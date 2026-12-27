@@ -1,6 +1,7 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
+import { back, topSurface } from '../gamepad/focus';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -40,6 +41,11 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       e.preventDefault();
       if (!e.repeat) close();
       return;
+    }
+    // The Hotkeys page and its choices go one step back. With a controller the game has done it before this is asked.
+    if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) && !isSyntheticBack(e)) {
+      const page = topSurface();
+      if (page?.matches('[data-pad-dialog]')) { e.preventDefault(); if (!e.repeat) back(page); return; }
     }
     // First the large window on top, then always the pane that was opened last. From wherever the focus is: also from a
     // field or a button of another pane, and Safari on a Mac leaves it outside the window.

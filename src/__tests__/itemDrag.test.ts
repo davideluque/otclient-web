@@ -6,7 +6,7 @@ import { containerSlotPosition, inventorySlotPosition } from '../lib/net/common/
 
 const SWORD = { id: 10 }, HAM = { id: 14, count: 5 };
 const tile = { x: 100, y: 200, z: 7 };
-let under: Element | null, carried: CarriedThing[], move: Mock<DragHost['move']>, stop: () => void;
+let under: Element | null, carried: CarriedThing[], move: Mock<DragHost['move']>, refused: Mock<() => void>, gone: Mock<() => void>, stop: () => void;
 const at = (item: { id: number }, position: CarriedThing['from']['position']): CarriedThing => ({ item, from: { position, thingId: item.id, stackPos: 0 } });
 
 /** A bag with two places, a head, and the game behind them. */
@@ -20,7 +20,9 @@ beforeEach(() => {
   document.elementFromPoint = () => under;
   carried = [at(SWORD, containerSlotPosition(2, 0)), at(HAM, containerSlotPosition(2, 1))];
   move = vi.fn<DragHost['move']>();
-  stop = bindItemDrag({ carried: () => carried, tileAt: event => event.target === el.game ? tile : null, move });
+  refused = vi.fn<() => void>();
+  gone = vi.fn<() => void>();
+  stop = bindItemDrag({ carried: () => carried, tileAt: event => event.target === el.game ? tile : null, move, refused, gone });
 });
 afterEach(() => { stop(); vi.runAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });
 
@@ -34,7 +36,7 @@ it('moves a thing to another place, the body or the ground', () => {
   drag(el.first, el.second);
   drag(el.first, el.head);
   drag(el.first, el.game);
-  expect(move.mock.calls).toEqual([containerSlotPosition(2, 1), inventorySlotPosition(1), tile].map(to => [carried[0], to]));
+  expect(move.mock.calls.map(call => call.slice(0, 2))).toEqual([containerSlotPosition(2, 1), inventorySlotPosition(1), tile].map(to => [carried[0], to]));
   expect(document.querySelector('.item-drag')).toBeNull();
 });
 
@@ -44,6 +46,7 @@ it('does nothing between the places, on the same place or beside everything', ()
   drag(el.first, document.body);
   drag(el.head, el.game); // Nothing is worn there.
   expect(move).not.toHaveBeenCalled();
+  expect(refused).toHaveBeenCalledTimes(2); // Putting it back is no mistake.
   expect(dropPlace(0, 0)).toBeUndefined();
 });
 
@@ -66,11 +69,12 @@ it('follows the item when the bag changes, and drops nothing that is gone', () =
   pointer('pointerdown', el.first, 0); pointer('pointermove', el.head, 50);
   carried = [at(HAM, containerSlotPosition(2, 0)), at(SWORD, containerSlotPosition(2, 1))];
   pointer('pointerup', el.head, 50);
-  expect(move).toHaveBeenLastCalledWith(carried[1], inventorySlotPosition(1));
+  expect(move).toHaveBeenLastCalledWith(carried[1], inventorySlotPosition(1), expect.anything());
   pointer('pointerdown', el.first, 0); pointer('pointermove', el.head, 50);
   carried = [];
   pointer('pointerup', el.head, 50);
   expect(move).toHaveBeenCalledOnce();
+  expect(gone).toHaveBeenCalledOnce();
 });
 
 it('leaves a finger and the right button alone, and ends when the button came up elsewhere', () => {

@@ -67,6 +67,7 @@ import { bindInteractions, type InteractionsHandle, type ThingRef } from './inte
 import { carriedThings } from './carriedThings';
 import { piecesOf } from './carriedItemMenu';
 import { bindItemDrag } from '../itemDrag';
+import { askHowMany, closeHowMany } from './moveStack';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
@@ -463,6 +464,7 @@ const login = mountLoginScreen(root, {
     teardownRenderer = null;
     stopItemDrag?.();
     stopItemDrag = null;
+    closeHowMany();
     teardownInteractions?.destroy();
     teardownInteractions = null;
     teardownCombat?.destroy();
@@ -632,9 +634,16 @@ const login = mountLoginScreen(root, {
     stopItemDrag = bindItemDrag({
       carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
       tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
-      move: ({ from: { position, thingId, stackPos }, item }, to) => {
-        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, piecesOf(itemMenu, item.id, item.count)));
-      },
+      move: ({ item }, to, event) => askHowMany(piecesOf(itemMenu, item.id, item.count), event, count => {
+        // The question can stand there for a while: the item is where it is now, or gone.
+        const now = teardownContainers && teardownInventory && client.getState() === 'in_game'
+          ? carriedThings(teardownContainers.manager, teardownInventory.items).find(one => one.item === item) : undefined;
+        if (!now) { itemGone(); return; }
+        const { position, thingId, stackPos } = now.from;
+        client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, count));
+      }),
+      refused: refusedDrop,
+      gone: itemGone,
     });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
@@ -1223,7 +1232,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
         onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
         onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
-        onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
+        onTooLate: itemGone,
+        onRefusedDrop: refusedDrop,
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
@@ -1326,6 +1336,9 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+const itemGone = (): void => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.');
+const refusedDrop = (): void => teardownChat?.showGameMessage('statusSmall', 'It cannot go there.');
 
 /** Null when the files do not say. */
 const isBody = (id: number): boolean | null => isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id));

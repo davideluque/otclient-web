@@ -12,6 +12,7 @@ import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
 import { markBagCell } from './itemDrag';
+import { onMousePress, type MousePress } from './ui/mousePress';
 import { onSecondPress, type SecondPress } from './ui/secondPress';
 
 export interface ContainerPaneOptions {
@@ -23,8 +24,10 @@ export interface ContainerPaneOptions {
   renderThumb?: (itemId: number) => HTMLCanvasElement | null;
   onClose?: (cid: number) => void;
   onUp?: (cid: number) => void;
-  onItemTap?: (cid: number, slot: number, item: MapTileItem) => void;
-  /** The right mouse button, or a finger that stays on the item. */
+  /** `mouse`: a plain left click, not a finger or a key. */
+  onItemTap?: (cid: number, slot: number, item: MapTileItem, mouse: boolean) => void;
+  onItemMouse?: (cid: number, slot: number, item: MapTileItem, press: MousePress) => void;
+  /** A finger that stays on the item. */
   onItemMenu?: (cid: number, slot: number, item: MapTileItem, press: SecondPress) => void;
   /** A line under the items, or nothing. */
   note?: (container: OpenContainer) => string | null;
@@ -130,7 +133,8 @@ export function createContainerPane(
     cell.className = 'cell filled';
     markBagCell(cell, container.id, slot);
     onSecondPress(cell, press => opts.onItemMenu?.(container.id, slot, item, press));
-    cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
+    const { clicked } = onMousePress(cell, press => opts.onItemMouse?.(container.id, slot, item, press));
+    cell.addEventListener('click', event => opts.onItemTap?.(container.id, slot, item, clicked(event)));
     const thumb = opts.renderThumb?.(item.id) ?? null;
     if (thumb) {
       thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';

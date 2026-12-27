@@ -223,7 +223,7 @@ export async function checkLayout(page, info, width, height) {
   const container = page.locator('.container-pane .window');
   await safe(container);
   await shot('container');
-  await container.locator('.cell.filled').click();
+  await container.locator('.cell.filled').click({modifiers:['Control']});
   await safe(page.locator('.action-sheet'));
   await clearsGuide(page.locator('.action-sheet'));
   await shot('item-actions');

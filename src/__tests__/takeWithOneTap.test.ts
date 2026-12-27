@@ -65,12 +65,71 @@ it('opens the menu of a thing in a body when the finger stays, and takes nothing
   expect(sent).toEqual(taken);
 });
 
-it('opens it with the right mouse button too', () => {
+it('opens it where a phone asks for the menu by itself', () => {
   open([BODY]);
   const asked = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
   cell(0).dispatchEvent(asked);
   expect(asked.defaultPrevented).toBe(true);
   expect(labels()).toContain('Loot');
+  expect(sent).toEqual([]);
+});
+
+/** Both buttons: the second one goes down while the first is held. */
+const mouse = (el: HTMLElement, button: 0 | 2, keys: MouseEventInit = {}, both = false) => {
+  const at = { bubbles: true, cancelable: true, clientX: 10, clientY: 10, ...keys }, bit = button ? 2 : 1;
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse', button, buttons: bit }));
+  el.dispatchEvent(new MouseEvent('mousedown', { ...at, button, buttons: bit }));
+  if (button) el.dispatchEvent(new MouseEvent('contextmenu', { ...at, button }));
+  if (both) {
+    el.dispatchEvent(new MouseEvent('mousedown', { ...at, button: 2 - button, buttons: 3 }));
+    el.dispatchEvent(new MouseEvent('mouseup', { ...at, button: 2 - button, buttons: bit }));
+  }
+  el.dispatchEvent(new MouseEvent('mouseup', { ...at, button, buttons: 0 }));
+  if (!button) el.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+};
+const kinds = () => sent.map(packet => packet[0]);
+const USE = 0x82, LOOK = 0x8c, MOVE = 0x78;
+
+it('uses with the right button, looks with Shift or both buttons, and takes with a left click from a body', () => {
+  open([BODY]);
+  mouse(cell(0), 2);
+  mouse(cell(0), 0, { shiftKey: true });
+  mouse(cell(0), 2, { shiftKey: true });
+  mouse(cell(0), 0, {}, true);
+  mouse(cell(0), 2, {}, true);
+  expect(kinds()).toEqual([USE, LOOK, LOOK, LOOK, LOOK]);
+  expect(labels()).toEqual([]);
+  mouse(cell(0), 0);
+  expect(kinds()).toEqual([USE, LOOK, LOOK, LOOK, LOOK, MOVE]);
+});
+
+it('does nothing with a plain left click in a bag, and opens the menu with Ctrl or Cmd', () => {
+  open([BAG]);
+  mouse(cell(0), 0);
+  expect(labels()).toEqual([]);
+  for (const [button, keys] of [[0, { ctrlKey: true }], [2, { metaKey: true }]] as const) {
+    mouse(cell(0), button, keys);
+    expect(labels()).toContain('To backpack');
+    document.querySelector<HTMLElement>('.action-sheet .cancel')!.click();
+  }
+  expect(sent).toEqual([]);
+});
+
+it('asks for a target with the right button, and opens a bag in its window', () => {
+  const armUseWith = vi.fn();
+  open([BAG], { armUseWith, needsTarget: id => id === SWORD, isContainer: id => id === BAG }, [SWORD, BAG]);
+  mouse(cells()[0], 2);
+  expect(armUseWith).toHaveBeenCalledOnce();
+  expect(sent).toEqual([]);
+  mouse(cells()[1], 2);
+  expect(sent.map(packet => [packet[0], packet[packet.length - 1]])).toEqual([[USE, 0]]);
+});
+
+it('counts a drag as no press at all', () => {
+  open([BODY]);
+  const el = cell(0), at = { bubbles: true, button: 2, clientX: 10, clientY: 10 };
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse' }));
+  el.dispatchEvent(new MouseEvent('mouseup', { ...at, clientX: 30 }));
   expect(sent).toEqual([]);
 });
 

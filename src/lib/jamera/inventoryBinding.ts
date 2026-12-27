@@ -1,4 +1,4 @@
-import { carriedItemMenu, openCarried, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, lookAtCarried, openCarried, useCarried, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
@@ -62,6 +62,14 @@ export function bindInventory(
     ensurePane().setSlot(name,item?.id ?? null,item?.count);
     for (const listener of listeners) listener();
   };
+  const worn = (wireSlot: number, itemId: number) => ({ position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot });
+  const windowId = (wireSlot: number, itemId: number) => () => nextContainerId(wireSlot === PLAYER_BACKPACK_SLOT, itemId);
+  const openMenu = (wireSlot: number, itemId: number, count: number | undefined): void => {
+    selectedSlot = wireSlot;
+    sheet = showActionSheet({ ...carriedItemMenu(client, opts, worn(wireSlot, itemId), count ?? 1, {
+      toBackpack: 'Unequip → backpack', windowId: windowId(wireSlot, itemId), bags: opts.bags, show: next => { sheet = showActionSheet({ ...next, parent }); },
+    }), parent });
+  };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {
     if (!pane) {
@@ -72,19 +80,21 @@ export function bindInventory(
           open = false;
           pane?.setVisible(false);
         },
-        onSlotTap: (wireSlot, itemId, count) => {
+        onSlotTap: (wireSlot, itemId, count, mouse) => {
           sheet?.close();
-          const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
-          const backpack = wireSlot === PLAYER_BACKPACK_SLOT, windowId = () => nextContainerId(backpack, itemId);
-          if (backpack) {
-            openCarried(client, from, windowId);
+          const from = worn(wireSlot, itemId);
+          if (wireSlot === PLAYER_BACKPACK_SLOT) {
+            openCarried(client, from, windowId(wireSlot, itemId));
             return;
           }
-          if (opts.offerItem?.(from)) return;
-          selectedSlot = wireSlot;
-          sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, {
-            toBackpack: 'Unequip → backpack', windowId, bags: opts.bags, show: next => { sheet = showActionSheet({ ...next, parent }); },
-          }), parent });
+          if (!opts.offerItem?.(from) && !mouse) openMenu(wireSlot, itemId, count);
+        },
+        onSlotMouse: (wireSlot, itemId, count, press) => {
+          sheet?.close();
+          const from = worn(wireSlot, itemId);
+          if (press === 'menu') openMenu(wireSlot, itemId, count);
+          else if (press === 'look') lookAtCarried(client, from);
+          else useCarried(client, opts, from, count ?? 1, windowId(wireSlot, itemId));
         },
       });
       pane.setVisible(open);

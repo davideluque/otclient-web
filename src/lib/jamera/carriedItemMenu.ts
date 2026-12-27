@@ -61,6 +61,19 @@ export function openCarried(client: GameClient, from: ThingRef, windowId: () => 
   if (id !== null) sendOf(client)(client.getProtocol().actions.buildUseItem(from.position, from.thingId, from.stackPos, id));
 }
 
+/** What the right mouse button does, as in Tibia: a bag opens, and what needs a target asks for one, a potion too. */
+export function useCarried(client: GameClient, opts: CarriedItemOptions, from: ThingRef, count: number, windowId: () => number | null): void {
+  const { actions } = client.getProtocol(), { position, thingId: id, stackPos } = from;
+  if (opts.isContainer?.(id)) openCarried(client, from, windowId);
+  else if (actions.useOnItself?.(id, count)) sendOf(client)(actions.buildUseItemWith(position, id, stackPos, position, id, stackPos));
+  else if (opts.needsTarget?.(id) && opts.armUseWith) opts.armUseWith(from);
+  else openCarried(client, from, () => 0);
+}
+
+export function lookAtCarried(client: GameClient, { position, thingId, stackPos }: ThingRef): void {
+  sendOf(client)(client.getProtocol().actions.buildLookAt(position, thingId, stackPos));
+}
+
 /** The menu of one item in a bag or on the player, for mouse and touch: what is done most often comes first. */
 export function carriedItemMenu(
   client: GameClient, opts: CarriedItemOptions, from: ThingRef, count: number, place: CarriedPlace,

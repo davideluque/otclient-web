@@ -21,12 +21,12 @@ for (const tv of [false, true]) {
 
     const cells = page.locator('.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
-    await cells.first().click();
-    const sheet = page.locator('.action-sheet');
-    await sheet.getByRole('button', {name:'Use',exact:true}).click();
+    // As in Tibia: the right button uses an item and opens a bag; Ctrl and a click ask for the menu.
+    await cells.first().click({button:'right'});
+    await expect(page.locator('.action-sheet')).toHaveCount(0);
     await expect(cells).toHaveCount(1);
-    await cells.first().click();
-    await sheet.getByRole('button', {name:'Open',exact:true}).click();
+    await cells.first().click({modifiers:['Control']});
+    await page.locator('.action-sheet').getByRole('button', {name:'Open',exact:true}).click();
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();

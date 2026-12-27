@@ -32,6 +32,8 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     server.send(Buffer.from([4 + words.length, 0, 0x96, 1, words.length, 0, ...Buffer.from(words)]));
 
     const press = locator => touch ? locator.tap() : locator.click();
+    // The menu of an item: a tap, or Ctrl and a click.
+    const ask = locator => touch ? locator.tap() : locator.click({modifiers:['Control']});
     const sheet = page.locator('.action-sheet');
     const choose = name => press(sheet.getByRole('button',{name,exact:true}));
     const cells = page.locator('.container-pane .cell.filled');
@@ -54,7 +56,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(cells).toHaveCount(3);
 
     // The 7.6 files have no names, so the menu never offers to use an unknown thing on you.
-    await press(cells.nth(1));
+    await ask(cells.nth(1));
     await offers('Item',['Use with…','Drop','Trade with…','Look']);
     if (touch) {
       // At the bottom, where the thumb is. Turning the phone does nothing by itself, and the menu still fits.
@@ -72,13 +74,13 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
-    await press(cells.nth(2));
+    await ask(cells.nth(2));
     await offers('Bag',['Open','Drop','Trade with…','Look']);
     await choose('Open');
     await expect(cells).toHaveCount(1);
 
     // Wear what lies in it, and take it off again.
-    await press(cells);
+    await ask(cells);
     await offers('Item',['Wear','Loot','Use with…','Drop','Trade with…','Look']);
     await choose('Wear');
     await expect(worn).toHaveCount(2);
@@ -86,7 +88,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const move = packets(0x78).at(-1);
     expect([move.readUInt16LE(8), move.readUInt16LE(11), move.readUInt16LE(13)]).toEqual([LOOSE, 0xffff, 6]);
     // Slot 6 of the wire, the left hand.
-    await press(page.locator('.inventory-pane .slot').nth(5));
+    await ask(page.locator('.inventory-pane .slot').nth(5));
     await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
     await choose('Unequip → backpack');
     await expect(worn).toHaveCount(1);
@@ -117,10 +119,12 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await page.getByRole('button',{name:'Close chat',exact:true}).click();
 
     const press = locator => touch ? locator.tap() : locator.click();
+    // The menu of an item: a tap, or Ctrl and a click.
+    const ask = locator => touch ? locator.tap() : locator.click({modifiers:['Control']});
     await press(page.locator('.game-menu-btn'));
     await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
     await press(page.locator('.inventory-pane .slot.filled'));
-    await press(page.locator('.container-pane .cell.filled').nth(1));
+    await ask(page.locator('.container-pane .cell.filled').nth(1));
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
     await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Drop','Trade with…','Look','Cancel']);

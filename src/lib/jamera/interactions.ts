@@ -15,7 +15,8 @@ import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
-import { dropPlace, swallowClick } from '../itemDrag';
+import { dropPlace, same, swallowClick } from '../itemDrag';
+import { askHowMany } from './moveStack';
 
 /**
  * World-interaction input on the game canvas:
@@ -192,6 +193,8 @@ export interface InteractionsOptions {
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
+  /** Something was dragged to where nothing can lie. */
+  onRefusedDrop?: () => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
   creatureDrawnAt?: (x: number, y: number) => number | null;
   /**
@@ -1105,8 +1108,15 @@ export function bindInteractions(
   const capture = (pointerId: number): void => { try { canvas.setPointerCapture(pointerId); } catch { /* unsupported in test/old WebKit */ } };
   /** Only what was picked up: something else may lie there by now. */
   const dropDragged = (e: PointerEvent, to: WirePosition | null): void => {
-    const now = to && topMoveableItemAtTile(dragItem!.position);
-    if (now?.item === dragItem!.item) moveItem(now!, to!);
+    const item = dragItem!;
+    const move = (count: number): void => {
+      const now = topMoveableItemAtTile(item.position);
+      if (now?.item !== item.item || now.count < count) tooLate(); else moveItem({ ...now, count }, to!);
+    };
+    if (!to) opts.onRefusedDrop?.();
+    else if (same(to, item.position)) { /* Put back. */ }
+    else if (e.pointerType === 'mouse') askHowMany(item.count, e, move);
+    else move(item.count);
     if (e.pointerType === 'touch') lastTouchTapAt = Date.now(); else swallowClick();
     clearDrag();
     cancelPress(e);
@@ -1196,8 +1206,7 @@ export function bindInteractions(
       return;
     }
     if (e.pointerId === dragPointerId && dragItem && dragging) {
-      const { x, y, z } = dragItem.position, to = worldTileAtPointer(e.clientX, e.clientY);
-      dropDragged(e, to.x === x && to.y === y && to.z === z ? null : to);
+      dropDragged(e, worldTileAtPointer(e.clientX, e.clientY));
       return;
     }
     if (e.pointerId === dragPointerId) clearDrag();

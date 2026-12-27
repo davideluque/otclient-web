@@ -1,4 +1,4 @@
-import { carriedItemMenu, piecesOf, takeIntoBackpack, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, lookAtCarried, piecesOf, takeIntoBackpack, useCarried, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -140,13 +140,19 @@ export function bindContainers(
       renderThumb: opts.renderThumb,
       onClose: requestClose,
       onUp: (cid) => { send(protocol.containers.buildUp(cid)); },
-      onItemTap: (cid, slot, item) => {
+      onItemTap: (cid, slot, item, mouse) => {
         const from = itemFrom(cid, slot, item);
         if (opts.offerItem?.(from)) return;
-        if (isBody(cid)) take(cid, item); else openMenu(cid, slot, item);
+        if (isBody(cid)) take(cid, item); else if (!mouse) openMenu(cid, slot, item);
+      },
+      onItemMouse: (cid, slot, item, press) => {
+        const from = itemFrom(cid, slot, item);
+        if (press === 'menu') openMenu(cid, slot, item);
+        else if (press === 'look') lookAtCarried(client, from);
+        else useCarried(client, opts, from, item.count ?? 1, () => cid);
       },
       onItemMenu: openMenu,
-      note: ({ id }) => !isBody(id) ? null : window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to take, hold for more' : 'Click to take, right-click for more',
+      note: ({ id }) => !isBody(id) ? null : window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to take, hold for more' : 'Click to take, right-click to use',
     });
     unsubscribe = manager.subscribe(() => {
       drawPane();

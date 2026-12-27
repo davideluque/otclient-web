@@ -11,6 +11,7 @@
  */
 import { makeDraggable } from './draggable';
 import { markWornCell } from './itemDrag';
+import { onMousePress, type MousePress } from './ui/mousePress';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -90,7 +91,8 @@ export interface InventoryPaneOptions {
    * Tap on a filled slot. `wireSlot` is the 1-based creature.h value
    * (1 head … 10 ammo); `count` is present when the slot holds a stack.
    */
-  onSlotTap?: (wireSlot: number, itemId: number, count?: number) => void;
+  onSlotTap?: (wireSlot: number, itemId: number, count: number | undefined, mouse: boolean) => void;
+  onSlotMouse?: (wireSlot: number, itemId: number, count: number | undefined, press: MousePress) => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -135,8 +137,12 @@ export function createInventoryPane(
     const state: SlotState = { cell, label, count, itemId: null };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
     markWornCell(cell, wireSlot);
-    cell.addEventListener('click', () => {
-      if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount);
+    const { clicked } = onMousePress(cell, press => {
+      if (state.itemId !== null) opts.onSlotMouse?.(wireSlot, state.itemId, state.itemCount, press);
+    });
+    cell.addEventListener('contextmenu', event => event.preventDefault());
+    cell.addEventListener('click', event => {
+      if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, clicked(event));
     });
     slots.set(name, state);
   }

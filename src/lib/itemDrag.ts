@@ -14,7 +14,7 @@ function placeOf(cell: HTMLElement): WirePosition {
   return slot === undefined ? inventorySlotPosition(first) : containerSlotPosition(first, slot);
 }
 const cellAt = (x: number, y: number): HTMLElement | null => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-place]') ?? null;
-const same = (a: WirePosition, b: WirePosition): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
+export const same = (a: WirePosition, b: WirePosition): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
 
 /** The place on a window under the pointer; null between the places, undefined beside the windows. */
 export function dropPlace(x: number, y: number): WirePosition | null | undefined {
@@ -34,12 +34,17 @@ export interface DragHost {
   carried(): readonly CarriedThing[];
   /** The tile in the game under the pointer, or null beside the game. */
   tileAt(event: MouseEvent): WirePosition | null;
-  move(thing: CarriedThing, to: WirePosition): void;
+  /** `event` says which keys were held. */
+  move(thing: CarriedThing, to: WirePosition, event: MouseEvent): void;
+  /** It was let go where nothing can lie. */
+  refused(): void;
+  /** It is not there any more. */
+  gone(): void;
 }
 
 /**
- * Drags things with the mouse from a bag or the body to another place, a bag that lies there or the ground (#976), always
- * the whole pile. A finger does not drag here: it scrolls, and has the menu of the item.
+ * Drags things with the mouse from a bag or the body to another place, a bag that lies there or the ground (#976), for a pile
+ * the game asks how many. A finger does not drag here: it scrolls, and has the menu of the item.
  */
 export function bindItemDrag(host: DragHost): () => void {
   let from: { item: Readonly<MapTileItem>; cell: HTMLElement; x: number; y: number; pointer: number } | null = null;
@@ -93,7 +98,9 @@ export function bindItemDrag(host: DragHost): () => void {
     swallowClick();
     // The bag can have changed meanwhile: the item is where it is now, or gone.
     const thing = host.carried().find(one => one.item === item), to = place === undefined ? host.tileAt(event) : place;
-    if (thing && to && !same(thing.from.position, to)) host.move(thing, to);
+    if (!thing) host.gone();
+    else if (!to) host.refused();
+    else if (!same(thing.from.position, to)) host.move(thing, to, event);
   };
   window.addEventListener('pointerdown', down);
   window.addEventListener('pointermove', move);

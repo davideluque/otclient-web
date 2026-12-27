@@ -21,29 +21,35 @@ const overlap = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
   * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
+/** More lines than this below its creature a number would say nothing any more. */
+const MAX_LINES = 4;
+/** World pixels that the picture shows. */
+export interface View { left: number; right: number; bottom: number }
+
 /** The side of its tile, 1 (right) or -1 (left), and how much lower than usual a number starts. */
 interface Place { side: 1 | -1; drop: number }
 
 /**
- * Where a new number goes: first where more of it stays in `view` (world pixels), then not more than two
- * lines lower than usual, then where it covers less of the names around it on its way up, then as high as it can.
- * `others` are the numbers there now. All rise equally fast, so what is apart now stays apart.
+ * Where a new number goes: first where more of it stays in `view`, then not more than two lines lower than usual, then where it covers less of the names around it on its way up, then as high as it can.
+ * Where both sides are full it covers the numbers there, as the newest one. `others` are the numbers there now. All rise equally fast, so what is apart now stays apart.
  */
 export function textPlace(centerX: number, tileY: number, width: number, height: number, names: readonly Rect[],
-  others: readonly Rect[] = [], risen = 0, view: { left: number; right: number } = { left: -Infinity, right: Infinity }): Place {
+  others: readonly Rect[] = [], risen = 0, view: View = { left: -Infinity, right: Infinity, bottom: Infinity }): Place {
   const look = (side: 1 | -1) => {
     const x = centerX + (side > 0 ? SIDE_PX : -SIDE_PX - width), top = tileY + START_PX - height;
-    let drop = 0;
+    let drop = 0, full = false;
     for (;;) {
       const y = top - risen + drop;
       // The least that is shared counts as nothing: these are fractions of a pixel.
       const under = others.filter(other => overlap({ x, y, width, height }, other) > .01).map(other => other.y + other.height);
       if (!under.length) break;
       drop += Math.min(...under) - y;
+      if (drop > MAX_LINES * height + .01 || top + drop + height > view.bottom) { drop = 0; full = true; break; }
     }
     const way = { x, y: top + drop - TEXT_RISE_PX, width, height: height + TEXT_RISE_PX };
     return { side, drop, order: [
       Math.max(0, view.left - x) + Math.max(0, x + width - view.right),
+      Number(full),
       Number(drop > 2 * height + .01),
       names.reduce((sum, name) => sum + overlap(way, name), 0),
       drop,
@@ -108,7 +114,7 @@ export class CombatTextRenderer {
    * name plates of this floor, which must stand where this frame shows them.
    */
   update(world: GameWorld, now: number, plates: Iterable<{ readonly container: Container }> = [],
-    view?: { left: number; right: number }): void {
+    view?: View): void {
     const texts = world.animatedTexts.filter((t) => t.z === world.playerZ);
 
     while (this.sprites.length > texts.length) {

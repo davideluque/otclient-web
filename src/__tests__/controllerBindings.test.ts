@@ -38,7 +38,7 @@ it('displays the registry artwork and shared cooldown, then clears an empty laye
   expect(first.dataset.cooling).toBe('true');
   hud.update(0, bindings, () => 20, 21);
   expect(first.dataset.cooling).toBe('false');
-  hud.update(1, bindings, () => 0, 21);
+  hud.update(2, bindings, () => 0, 21);
   expect(slot().querySelector('img')).toBeNull();
   expect(slot().textContent).toContain('—');
   // An empty set says where to fill it (#695).

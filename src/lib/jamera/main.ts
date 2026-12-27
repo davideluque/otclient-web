@@ -204,7 +204,7 @@ function loadController(firstPad?: number) {
       const toNpc = chat.buildSayToNpc?.(text);
       login.client.send(toNpc ?? chat.buildSay(text));
       if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();

@@ -11,8 +11,17 @@ it('gives a beginner the two spells it can cast: ✕ heals, □ is the fire wave
   const { starterBindings } = await on('860-canary');
   const words = starterBindings()!;
   expect(words.slice(0, 6)).toEqual(['exura dis', '', 'exevo dis flam hur', '', '', '']);
-  expect(words.slice(6).every(word => word === '')).toBe(true);
+  expect(words.slice(6, 12)).toEqual(['', '', '', '', 'action:minimap-in', 'action:minimap-out']); // #956
+  expect(words.slice(12).every(word => word === '')).toBe(true);
   expect(words).toHaveLength(24);
+});
+
+it('leaves every slot a player already has as it is, also the empty ones (#956)', async () => {
+  const { loadBindings, saveBindings } = await on('760');
+  expect(loadBindings().slice(6, 12)).toEqual(['', '', '', '', 'action:minimap-in', 'action:minimap-out']);
+  const own = Array.from({ length: 24 }, (_, i) => i === 10 ? 'exura' : '');
+  saveBindings(own);
+  expect(loadBindings()).toEqual(own);
 });
 
 it('has nothing for a server without such spells', async () => {

@@ -66,6 +66,8 @@ export interface ControllerOptions {
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
+  /** The small map one step nearer or further. */
+  zoomMinimap?: (by: 1 | -1) => void;
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -704,6 +706,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }
+      else if (action === 'minimap-in' || action === 'minimap-out') { if (!ui) options.zoomMinimap?.(action === 'minimap-in' ? 1 : -1); }
       else if (action === 'full-chat') { if (!ui) fullChat(); }
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }

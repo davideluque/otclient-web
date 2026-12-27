@@ -17,6 +17,7 @@ import { spells as spells86 } from './8.6/spells';
 import { spells as spellsCanary } from './8.6/canary/pace';
 import type { FirstSpells, SpellDef, Vocation } from '../spells';
 import { firstSpells } from './8.6/firstSpells';
+import { fluidPatterns } from './8.6/fluidPatterns';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -90,3 +91,6 @@ const SPELL_LISTS: Readonly<Record<string, readonly SpellDef[]>> = {
 export const spellsOf = (version: string): readonly SpellDef[] => SPELL_LISTS[version] ?? [];
 const FIRST_SPELLS: Readonly<Record<string, Readonly<Record<Vocation, FirstSpells>>>> = { '860': firstSpells, '860-canary': firstSpells };
 export const firstSpellsOf = (version: string): Readonly<Record<Vocation, FirstSpells>> | null => FIRST_SPELLS[version] ?? null;
+const FLUID_PATTERNS: Readonly<Record<string, readonly number[]>> = { '860': fluidPatterns, '860-canary': fluidPatterns };
+/** Which place in its picture a fluid has, where the server sends the fluid and not its colour. */
+export const fluidPatternsOf = (version: string): readonly number[] | null => FLUID_PATTERNS[version] ?? null;

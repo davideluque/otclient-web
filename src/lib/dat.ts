@@ -154,6 +154,8 @@ const WEB_FORMAT: DatFormat = { spritesU32: true, frameGroups: true, enhancedAni
 export interface ThingType {
   id: number;
   category: ThingCategory;
+  /** Pools and vials: the place in the picture for each fluid the server can send. */
+  fluidPatterns?: readonly number[];
   attrs: Map<number, boolean | number | Light | MarketData | { x: number; y: number }>;
   /** The standing pose where the file has separate idle and walking groups. */
   frameGroup: FrameGroup;

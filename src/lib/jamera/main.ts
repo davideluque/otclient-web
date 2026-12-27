@@ -65,6 +65,7 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
+import { piecesOf } from './carriedItemMenu';
 import { bindItemDrag } from '../itemDrag';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
@@ -633,7 +634,7 @@ const login = mountLoginScreen(root, {
       carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
       tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
       move: ({ from: { position, thingId, stackPos }, item }, to) => {
-        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, item.count ?? 1));
+        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, piecesOf(itemMenu, item.id, item.count)));
       },
     });
     quiver?.destroy();

@@ -298,7 +298,9 @@ export function bindInteractions(
     const stackPos = tile ? world.topDownItemStackPos(tile) : null;
     const thing = stackPos === null ? undefined : tile!.things[stackPos];
     if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
-    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
+    // A vial's number says what it holds.
+    const count = datIndex?.get(thing.item.id)?.attrs.has(DatAttr.FluidContainer) ? 1 : Math.max(1, thing.item.count ?? 1);
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {

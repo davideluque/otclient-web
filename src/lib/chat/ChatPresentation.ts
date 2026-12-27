@@ -203,7 +203,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     openQuick,
     openFromMenu: () => {
       const computer = document.documentElement.classList.contains('computer');
-      if (padInUse() || isBigScreen() && !computer) openFull(); else openQuick(computer);
+      // Upright the small one is on the screen already.
+      if (padInUse() || isUprightPhone() || isBigScreen() && !computer) openFull(); else openQuick(computer);
     },
     openFull,
     openChannels,

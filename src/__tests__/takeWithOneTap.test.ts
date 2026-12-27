@@ -125,7 +125,76 @@ it('asks for a target with the right button, and opens a bag in its window', () 
   expect(sent.map(packet => [packet[0], packet[packet.length - 1]])).toEqual([[USE, 0]]);
 });
 
-it('counts a drag as no press at all', () => {
+it('sends a dragged thing only after the answer to what was taken before, from where it is then', () => {
+  const binding = open([BODY], {}, [SWORD, SHIELD]);
+  const shield = binding.manager.get(0)!.items[1], send = vi.fn(() => true);
+  cells()[0].click();
+  expect(binding.move(shield, send)).toBe(true);
+  expect(binding.move(shield, send)).toBe(true); // Twice is once.
+  expect(send).not.toHaveBeenCalled();
+  gone(0);
+  expect(send.mock.calls).toEqual([[{ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: SHIELD, stackPos: 0 }]]);
+});
+
+it('drops what waits when the body closes, and goes on after one that cannot go any more', () => {
+  const binding = open([BODY], {}, [SWORD, SHIELD]), [sword, shield] = binding.manager.get(0)!.items;
+  const never = vi.fn(() => false), then = vi.fn(() => true);
+  binding.move(sword, never);
+  binding.move(shield, then);
+  expect([never.mock.calls.length, then.mock.calls.length]).toEqual([1, 1]);
+  const late = vi.fn(() => true);
+  binding.move(sword, late);
+  binding.manager.close(0);
+  vi.runOnlyPendingTimers();
+  expect(late).not.toHaveBeenCalled();
+  expect(binding.move(sword, late)).toBe(false);
+});
+
+it('goes on after a move inside its own bag, which the server may not answer', () => {
+  const binding = open([BAG], {}, [SWORD, SHIELD]), [sword, shield] = binding.manager.get(0)!.items, then = vi.fn(() => true);
+  binding.move(sword, () => true, true);
+  binding.move(shield, then);
+  expect(then).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000);
+  expect(then).toHaveBeenCalledOnce();
+});
+
+it('holds a place for a dropped thing: the same bag, and what lay there', () => {
+  const binding = open([BAG, BAG], {}, [SWORD, SHIELD]), slot = (z: number) => ({ x: 0xffff, y: 0x40, z });
+  const onShield = binding.hold(slot(1)), empty = binding.hold(slot(5)), hand = { x: 0xffff, y: 6, z: 0 };
+  expect(binding.hold(hand)()).toEqual(hand);
+  gone(0);
+  expect(onShield()).toEqual(slot(0));
+  expect(empty()).toEqual(slot(255));
+  gone(0);
+  expect(onShield()).toBeNull();
+  // Another bag under the same number is not the one it was dropped on.
+  binding.manager.open({ containerId: 0, containerItemId: BAG, name: 'Other', capacity: 8, hasParent: false, items: [] });
+  expect(empty()).toBeNull();
+});
+
+it('counts a drag as no press at all, also one that comes back', () => {
+  open([BODY]);
+  const back = cell(0), here = { bubbles: true, button: 0, buttons: 1, shiftKey: true, clientX: 10, clientY: 10, pointerType: 'mouse' };
+  back.dispatchEvent(new PointerEvent('pointerdown', here));
+  window.dispatchEvent(new PointerEvent('pointermove', { ...here, clientX: 40 }));
+  back.dispatchEvent(new MouseEvent('mouseup', { ...here, buttons: 0 }));
+  expect(sent).toEqual([]);
+});
+
+it('takes nothing when both buttons went down and the left one came up first', () => {
+  open([BODY]);
+  const el = cell(0), at = { bubbles: true, cancelable: true, clientX: 10, clientY: 10 };
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse', button: 0, buttons: 1 }));
+  el.dispatchEvent(new MouseEvent('mousedown', { ...at, button: 0, buttons: 1 }));
+  el.dispatchEvent(new MouseEvent('mousedown', { ...at, button: 2, buttons: 3 }));
+  el.dispatchEvent(new MouseEvent('mouseup', { ...at, button: 0, buttons: 2 }));
+  el.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+  el.dispatchEvent(new MouseEvent('mouseup', { ...at, button: 2, buttons: 0 }));
+  expect(kinds()).toEqual([LOOK]);
+});
+
+it('counts a drag of the right button as no press', () => {
   open([BODY]);
   const el = cell(0), at = { bubbles: true, button: 2, clientX: 10, clientY: 10 };
   el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse' }));

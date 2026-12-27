@@ -101,7 +101,7 @@ import { padInput, padUsed } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
-import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
+import { containerSlotOf, inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
@@ -634,14 +634,25 @@ const login = mountLoginScreen(root, {
     stopItemDrag = bindItemDrag({
       carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
       tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
-      move: ({ item }, to, event) => askHowMany(piecesOf(itemMenu, item.id, item.count), event, count => {
-        // The question can stand there for a while: the item is where it is now, or gone.
-        const now = teardownContainers && teardownInventory && client.getState() === 'in_game'
-          ? carriedThings(teardownContainers.manager, teardownInventory.items).find(one => one.item === item) : undefined;
-        if (!now) { itemGone(); return; }
-        const { position, thingId, stackPos } = now.from;
-        client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, count));
-      }),
+      move: ({ item, from }, to, event) => {
+        const bags = teardownContainers;
+        if (!bags) return;
+        const place = bags.hold(to), pieces = piecesOf(itemMenu, item.id, item.count);
+        const source = containerSlotOf(from.position), target = containerSlotOf(to);
+        const sameBag = source !== null && source.id === target?.id;
+        askHowMany(pieces, event, count => {
+          /** The question can stand there for a while: the thing goes from where it is now, or nothing goes at all. */
+          const send = ({ position, thingId, stackPos }: ThingRef): boolean => {
+            const there = place();
+            if (!there || client.getState() !== 'in_game' || piecesOf(itemMenu, item.id, item.count) < count) { itemGone(); return false; }
+            client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, there, count));
+            return true;
+          };
+          if (bags.move(item, send, sameBag)) return;
+          const worn = source ? undefined : carriedThings(bags.manager, teardownInventory?.items ?? new Map()).find(one => one.item === item && !containerSlotOf(one.from.position));
+          if (worn) send(worn.from); else itemGone();
+        });
+      },
       refused: refusedDrop,
       gone: itemGone,
     });
@@ -1234,6 +1245,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
         onTooLate: itemGone,
         onRefusedDrop: refusedDrop,
+        holdPlace: to => teardownContainers?.hold(to) ?? (() => to),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of

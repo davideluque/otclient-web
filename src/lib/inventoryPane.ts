@@ -119,7 +119,7 @@ export function createInventoryPane(
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 
-  interface SlotState { cell: HTMLElement; label: HTMLElement; count: HTMLElement; itemId: number | null; itemCount?: number }
+  interface SlotState { cell: HTMLElement; label: HTMLElement; count: HTMLElement; itemId: number | null; itemCount?: number; changes: number }
   const slots = new Map<InventorySlotName, SlotState>();
   for (const name of INVENTORY_SLOTS) {
     const [col, row] = SLOT_GRID[name];
@@ -134,12 +134,12 @@ export function createInventoryPane(
     count.className = 'count';
     cell.append(label, count);
     el.appendChild(cell);
-    const state: SlotState = { cell, label, count, itemId: null };
+    const state: SlotState = { cell, label, count, itemId: null, changes: 0 };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
     markWornCell(cell, wireSlot);
     const { clicked } = onMousePress(cell, press => {
       if (state.itemId !== null) opts.onSlotMouse?.(wireSlot, state.itemId, state.itemCount, press);
-    });
+    }, () => state.changes);
     cell.addEventListener('contextmenu', event => event.preventDefault());
     cell.addEventListener('click', event => {
       if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, clicked(event));
@@ -155,6 +155,7 @@ export function createInventoryPane(
       const s = slots.get(slot);
       if (!s) return;
       s.itemId = itemId;
+      s.changes++;
       s.itemCount = count;
       s.cell.querySelector('canvas')?.remove();
       if (itemId === null) {

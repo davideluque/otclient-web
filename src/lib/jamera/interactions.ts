@@ -193,6 +193,8 @@ export interface InteractionsOptions {
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
+  /** Holds a place in a bag for as long as the player chooses how many; null once it is gone. */
+  holdPlace?: (to: WirePosition) => () => WirePosition | null;
   /** Something was dragged to where nothing can lie. */
   onRefusedDrop?: () => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
@@ -1108,10 +1110,10 @@ export function bindInteractions(
   const capture = (pointerId: number): void => { try { canvas.setPointerCapture(pointerId); } catch { /* unsupported in test/old WebKit */ } };
   /** Only what was picked up: something else may lie there by now. */
   const dropDragged = (e: PointerEvent, to: WirePosition | null): void => {
-    const item = dragItem!;
+    const item = dragItem!, place = to && (opts.holdPlace?.(to) ?? (() => to));
     const move = (count: number): void => {
-      const now = topMoveableItemAtTile(item.position);
-      if (now?.item !== item.item || now.count < count) tooLate(); else moveItem({ ...now, count }, to!);
+      const now = topMoveableItemAtTile(item.position), there = place!();
+      if (!there || now?.item !== item.item || now.count < count) tooLate(); else moveItem({ ...now, count }, there);
     };
     if (!to) opts.onRefusedDrop?.();
     else if (same(to, item.position)) { /* Put back. */ }

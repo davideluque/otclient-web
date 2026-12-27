@@ -2,15 +2,18 @@ import { carriedItemMenu, lookAtCarried, piecesOf, takeIntoBackpack, useCarried,
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
-import { containerSlotPosition } from '../net/common/virtualPosition';
+import { ANY_SLOT, containerSlotOf, containerSlotPosition } from '../net/common/virtualPosition';
+import type { ThingRef } from './interactions';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import type { SecondPress } from '../ui/secondPress';
 
-/** So long the next thing tapped in a body waits for the answer to the one before. */
-const ANSWER_MS = 3000;
+/** So long the next thing waits for the answer to the one before: a late answer must not meet a new move. */
+const ANSWER_MS = 8000;
+/** To its own bag again, which the server may leave without an answer. */
+const SAME_BAG_MS = 1000;
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
@@ -19,6 +22,13 @@ export interface ContainerBindingHandle {
   closeAll(): void;
   /** The bags in view that a thing can go to; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
+  /**
+   * Moves a thing out of an open bag, after everything that is still under way there. False when it lies in none.
+   * `send` gets its place at that moment, and returns false when it cannot go any more.
+   */
+  move(item: Readonly<MapTileItem>, send: (from: ThingRef) => boolean, sameBag?: boolean): boolean;
+  /** Holds a place in a bag where something is let go: the same bag and the thing there, or null once either is gone. */
+  hold(to: WirePosition): () => WirePosition | null;
   /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
   refused(): void;
   /** Windows that are drawn somewhere else, by number. */
@@ -99,10 +109,10 @@ export function bindContainers(
     sheet = showActionSheet({ ...menu, parent, finger: press?.pointer === undefined ? undefined : press });
   };
   /**
-   * What was tapped in bodies, one at a time: a thing taken moves the others up, so the place of the next one is only
-   * certain after the answer. The first is under way while `answer` runs.
+   * What was tapped in bodies or dragged out of bags, one at a time: a thing taken moves the others up, so the place of
+   * the next one is only certain after the answer. The first is under way while `answer` runs.
    */
-  let takes: { window: OpenContainer; item: MapTileItem }[] = [];
+  let takes: { window: OpenContainer; item: Readonly<MapTileItem>; send(from: ThingRef): boolean; sameBag?: boolean }[] = [];
   let answer: ReturnType<typeof setTimeout> | undefined;
   /** Refused, or no answer: then nobody knows what lies where, so the rest waits for a new tap. */
   const stopTaking = (): void => {
@@ -114,9 +124,10 @@ export function bindContainers(
     clearTimeout(answer);
     answer = undefined;
     if (!takes.length) return;
-    const { window, item } = takes[0];
-    takeIntoBackpack(client, itemFrom(window.id, window.items.indexOf(item), item), piecesOf(opts, item.id, item.count));
-    answer = setTimeout(stopTaking, ANSWER_MS);
+    const { window, item, send: go, sameBag } = takes[0];
+    const next = (): void => { takes.shift(); takeNext(); };
+    if (!go(itemFrom(window.id, window.items.indexOf(item), item))) { next(); return; }
+    answer = setTimeout(sameBag ? next : stopTaking, sameBag ? SAME_BAG_MS : ANSWER_MS);
   };
   /** What is gone from its window was taken, by the player or somebody else. */
   const followTakes = (): void => {
@@ -124,11 +135,25 @@ export function bindContainers(
     takes = takes.filter(({ window, item }) => isOpen(window) && window.items.includes(item));
     if (takes[0] !== first) takeNext();
   };
+  const queue = (one: typeof takes[number]): void => {
+    if (takes.some(other => other.item === one.item)) return; // It is on its way.
+    takes.push(one);
+    if (takes.length === 1) takeNext();
+  };
   const take = (cid: number, item: MapTileItem): void => {
     const window = manager.get(cid);
-    if (!window || takes.some(one => one.item === item)) return;
-    takes.push({ window, item });
-    if (takes.length === 1) takeNext();
+    if (window) queue({ window, item, send: from => { takeIntoBackpack(client, from, piecesOf(opts, item.id, item.count)); return true; } });
+  };
+  const hold = (to: WirePosition): () => WirePosition | null => {
+    const place = containerSlotOf(to), window = place && manager.get(place.id);
+    if (!place) return () => to;
+    const there = window?.items[place.slot];
+    return () => {
+      if (!window || !isOpen(window)) return null;
+      if (!there) return containerSlotPosition(window.id, ANY_SLOT);
+      const slot = window.items.indexOf(there);
+      return slot < 0 ? null : containerSlotPosition(window.id, slot);
+    };
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
@@ -184,7 +209,13 @@ export function bindContainers(
   });
 
   return {
-    manager, bags,
+    manager, bags, hold,
+    move(item, send, sameBag) {
+      const window = manager.list.find(one => isOpen(one) && one.items.includes(item));
+      if (!window) return false;
+      queue({ window, item, send, sameBag });
+      return true;
+    },
     refused: stopTaking,
     closeLeftovers() {
       leftovers?.stop();

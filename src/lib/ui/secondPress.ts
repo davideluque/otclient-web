@@ -21,7 +21,8 @@ export function onSecondPress(el: HTMLElement, run: (press: SecondPress) => void
   for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) el.addEventListener(type, () => clearTimeout(timer));
   el.addEventListener('contextmenu', event => {
     event.preventDefault();
-    if (!mouse) ask(event.clientX, event.clientY);
+    // Drawn again under the button of the mouse, this one never saw it go down.
+    if (!mouse && (event as PointerEvent).pointerType !== 'mouse') ask(event.clientX, event.clientY);
   });
   el.addEventListener('click', event => {
     if (!done || !event.detail) return; // Keys have no press before them.

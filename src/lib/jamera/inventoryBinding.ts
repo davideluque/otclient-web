@@ -84,7 +84,7 @@ export function bindInventory(
           sheet?.close();
           const from = worn(wireSlot, itemId);
           if (wireSlot === PLAYER_BACKPACK_SLOT) {
-            openCarried(client, from, windowId(wireSlot, itemId));
+            if (!mouse) openCarried(client, from, windowId(wireSlot, itemId));
             return;
           }
           if (!opts.offerItem?.(from) && !mouse) openMenu(wireSlot, itemId, count);

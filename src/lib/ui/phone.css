@@ -32,6 +32,9 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:var(--hud-top) }
   html:not(.tv-layout) .battle-list { top:var(--map-top); right:calc(var(--corner-right) + var(--map) + 8px) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
+  /* What the player looks at stands under the bars and between the thumbs. */
+  html:not(.tv-layout) .look-text { top:calc((var(--under-bars) + 100vh - 8px)/2); left:calc((100vw + var(--glance-left) - var(--corner-right) - 200px)/2); width:max(300px,min(640*var(--px),100vw - var(--glance-left) - var(--corner-right) - 216px)) }
+  html:not(.tv-layout) .look-text .message { --most:calc(100vh - var(--under-bars) - 24px) }
 }
 @media (orientation:portrait) {
   /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
@@ -55,6 +58,9 @@ html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-b
 /* What the game has to say stands at the lower end of the world: above the lines, if they have to stand there too. */
 html.phone-upright .game-message-overlay { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translate(-50%,-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .game-message-overlay { top:calc(var(--world-bottom) - 104px) }
+/* A long text leaves the bars free, and upright the line for short news below it. */
+html.phone-upright .look-text { top:calc((var(--under-bars) + var(--world-bottom) - 40px)/2) }
+html.phone-upright .look-text .message { --most:calc(var(--world-bottom) - var(--under-bars) - 48px) }
 html.phone-upright .controller-r3 { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
 /* The phone's keyboard has the place of the controls. */

@@ -515,6 +515,7 @@ const login = mountLoginScreen(root, {
     // connection while it's showing and it must outlive the session.
     const onDeath = (): void => {
       diedThisSession = true;
+      teardownCombat?.fightOver();
       touchHotkeys?.release();
       showDeathDialog({ onContinue: () => leaveDeadGame(client) });
     };
@@ -539,7 +540,7 @@ const login = mountLoginScreen(root, {
     teardownCombatModes = bindCombatModes(client, () => {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
-    }, () => readManualDirection() !== null);
+    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); });
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     hotkeyOwner = character ? {
@@ -656,7 +657,8 @@ const login = mountLoginScreen(root, {
     bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
-    teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
+    teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
+      (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);
@@ -670,6 +672,7 @@ const login = mountLoginScreen(root, {
 
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);
+    teardownStatus.bar.setSecureOff(!teardownCombatModes.modes.state.secure);
     teardownTextWindows?.destroy();
     teardownTextWindows = bindTextWindows(client, document.body, {
       isWritable: (id) => {
@@ -1243,10 +1246,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,itemId,thing) => controller?.expectContainer(id,itemId,thing), selfMoving, makePartyHost(client, world),
             client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody);
+          if (teardownBattle) controller.bindBattle(teardownBattle, name => teardownChat?.manager.openPrivateChannel(name, true));
         };
         bindPadWorld();
       } : undefined,
       () => teardownCombat?.followId ?? 0,
+      () => controller?.markedId ?? 0,
     );
     const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
     teardownRenderer = () => {

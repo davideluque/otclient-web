@@ -61,7 +61,7 @@ describe('the L1 and L2 tags at rest', () => {
 
 describe('what a slot shows', () => {
   const none = new Set<never>();
-  const free = {mana: 100, manaCost: () => 0, pressed: none};
+  const free = {mana: 100, manaCost: () => 0, pressed: none, taken: none};
   it('counts the seconds of a cooldown, sweeps over its whole length and glows once when ready', () => {
     const hud = createControllerHUD();
     const words = loadBindings();

@@ -25,16 +25,18 @@ function readPreset(text: string): Preset | null {
 /** The hotkeys of a character as the server keeps them (#965). `written`: the server had newer ones. */
 export function keptHotkeys(who: string, written: () => void): KeptParts {
   return {
+    last: 'hotkeys',
+    tooLong: 'One of your presets is too long for the server, so it stays on this device only. Shorter texts help.',
     read() {
-      const parts: Record<string, string> = { hotkeys: '' };
-      const own = hasOwnBindings(who), { active, list } = loadPresets(who);
+      const own = hasOwnBindings(who), { active, list, beginner } = loadPresets(who);
+      const parts: Record<string, string> = {};
       // What everybody starts with is nobody's choice.
-      if (own) parts.hotkeys = asciiJson({ active, loot: loadLootButton(who), buttons: gestureEdits(loadGestures(who)) });
       for (let i = 0; i < MAX_PRESETS; i++) parts[presetName(i)] = own && list[i] ? presetText(list[i]) : '';
+      parts.hotkeys = own ? asciiJson({ active, loot: loadLootButton(who), buttons: gestureEdits(loadGestures(who)), ...beginner && { beginner } }) : '';
       return parts;
     },
     write(parts) {
-      let chosen: { active?: unknown; loot?: unknown; buttons?: unknown } = {};
+      let chosen: { active?: unknown; loot?: unknown; buttons?: unknown; beginner?: unknown } = {};
       try { chosen = JSON.parse(parts.hotkeys || '{}') as typeof chosen ?? {}; } catch { /* The presets count without it. */ }
       const list: Preset[] = [];
       let active = 0;
@@ -44,7 +46,7 @@ export function keptHotkeys(who: string, written: () => void): KeptParts {
         if (i === chosen.active) active = list.length;
         list.push(found);
       }
-      if (list.length) savePresets(list, active, who);
+      if (list.length) savePresets({ list, active, beginner: chosen.beginner === true }, who);
       const loot = lootButtons.find(button => button === chosen.loot);
       if (loot) saveLootButton(loot, who);
       if (typeof chosen.buttons === 'object' && chosen.buttons)

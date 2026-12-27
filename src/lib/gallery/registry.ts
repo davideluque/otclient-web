@@ -13,8 +13,8 @@ import { createControllerHUD } from '../gamepad/hud';
 import { loadBindings } from '../gamepad/bindings';
 import { createJoystick } from '../joystick';
 import { createDevControls } from '../devControls';
+import { createTouchHotkeys } from '../touchHotkeys';
 import { createHud } from '../hud';
-import { createSpellBar } from '../spellBar';
 import { createSkillPane, SKILL_NAMES } from '../skillPane';
 import { createGameMenu } from '../gameMenu';
 import { showStorageNotice } from '../storageNotice';
@@ -26,9 +26,6 @@ import { createSettingsPane } from '../settingsPane';
 import { createMinimap, minimapIndexToRgb } from '../minimap';
 import { createBattleList } from '../battleList';
 import { createVipList } from '../vipList';
-import { createSpellCustomizer } from '../spellCustomizer';
-import { DEFAULT_SLOTS } from '../spells';
-import { createCombatModes } from '../combatModes';
 import { createStatusBar, StatusIcon } from '../statusBar';
 import { createMetricsOverlay } from '../jamera/metricsOverlay';
 import { reportMetric } from '../jamera/metrics';
@@ -109,35 +106,19 @@ export const ENTRIES: GalleryEntry[] = [
   },
 
   {
-    name: 'Spell bar',
-    description:
-      'Cast buttons fanned along a quarter-circle hugging the '
-      + 'bottom-right corner (MOBA-style): slot 1 sits left of the big '
-      + 'corner anchor (the ⚔ auto-attack toggle in game), the last '
-      + 'slot straight above it. Faces are the tibia.com spell library '
-      + 'images (emoji fallback); cooldown presses are swallowed and '
-      + 'buttons can be disabled (e.g. not enough mana). Configure '
-      + 'slots via menu → Hotkeys.',
+    name: 'Touch hotkeys',
+    description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one opens the Hotkeys page in the game.',
     mount({ knobs, log }) {
-      const bar = createSpellBar({
-        spells: [
-          { id: 'exura', label: 'exura', iconUrl: '/assets/spells/lighthealing.png', cooldownMs: 1000 },
-          { id: 'exori', label: 'exori', cooldownMs: 4000 },
-          { id: 'utani-hur', label: 'haste', iconUrl: '/assets/spells/haste.png', cooldownMs: 2000 },
-        ],
-        onCast: (id) => log(`cast: ${id}`),
+      const words = ['exura', 'exori', 'utani hur', 'exura vita', 'action:map', ...Array<string>(18).fill(''), 'utevo lux'];
+      let until = 0, attacking = false;
+      const buttons = createTouchHotkeys({
+        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; }, choose: index => log('empty button ' + index),
+        repeats: () => false, attack: () => { attacking = !attacking; log('attack: ' + attacking); }, attacking: () => attacking,
+        cooldown: binding => binding === 'exori' ? until : 0, state: { mana: 100, manaCost: binding => binding === 'exura vita' ? 160 : 20 },
       });
-      // The in-game ⚔ anchor, so the gallery shows the full corner shape.
-      const anchor = document.createElement('button');
-      anchor.type = 'button';
-      anchor.className = 'anchor';
-      anchor.textContent = '⚔';
-      anchor.addEventListener('click', () => log('anchor (auto-attack) tapped'));
-      bar.el.prepend(anchor);
-      knobs.button('Trigger exori cooldown externally', () => bar.triggerCooldown('exori'));
-      knobs.toggle('exura enabled', true, (on) => bar.setEnabled('exura', on));
-      knobs.toggle('Visible', true, (on) => bar.setVisible(on));
-      return () => bar.destroy();
+      const timer = setInterval(buttons.update, 100);
+      knobs.toggle('Attacking', false, on => { attacking = on; });
+      return () => { clearInterval(timer); buttons.destroy(); };
     },
   },
 
@@ -311,22 +292,6 @@ export const ENTRIES: GalleryEntry[] = [
   },
 
   {
-    name: 'Combat modes',
-    description:
-      'The classic trio (right edge, above the spell bar): fight stance '
-      + 'cycles offensive/balanced/defensive, chase follows the target, '
-      + 'secure mode blocks attacking players. Wire: one 0xA0 per change.',
-    mount({ knobs, log }) {
-      const modes = createCombatModes({
-        onChange: (s) => log(`0xA0 fight=${s.fightMode} chase=${s.chase} secure=${s.secure}`),
-      });
-      knobs.button('Force defensive externally', () => modes.setState({ fightMode: 3 }));
-      knobs.toggle('Visible', true, (on) => modes.setVisible(on));
-      return () => modes.destroy();
-    },
-  },
-
-  {
     name: 'Status bar',
     description:
       'Player condition chips (top-left, under the HUD) from the 0xA2 '
@@ -373,24 +338,6 @@ export const ENTRIES: GalleryEntry[] = [
       });
       knobs.toggle('Visible', true, (on) => list.setVisible(on));
       return () => list.destroy();
-    },
-  },
-
-  {
-    name: 'Spell customizer',
-    description:
-      'Hotkeys menu (menu → Hotkeys): tap a slot to open the full spell '
-      + 'picker — every castable spell on the server, with tibia.com '
-      + 'library icons. Picking a spell already on another slot swaps '
-      + 'the two. Changes apply to the live spell bar immediately.',
-    mount({ knobs, log }) {
-      const customizer = createSpellCustomizer({
-        initial: [...DEFAULT_SLOTS],
-        onChange: (slots) => log(`slots → ${slots.join(' | ')}`),
-      });
-      knobs.button('Open', () => customizer.open());
-      knobs.button('Close', () => customizer.close());
-      return () => customizer.destroy();
     },
   },
 

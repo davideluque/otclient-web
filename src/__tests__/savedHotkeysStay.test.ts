@@ -2,6 +2,7 @@
 // #966: what somebody could cast before an update, they can cast after it. Every button is pressed in every set.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import { mountController } from '../lib/gamepad/runtime';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
@@ -38,7 +39,7 @@ function login(): void {
   controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   controller.enter({ targetId: 0, cooldownUntil: () => 0, manaCost: () => 0, cast, attackNextMonster: vi.fn(), stopAll: vi.fn() } as unknown as CombatBindingHandle,
     { id: ME, level: () => 100, people: () => null } as unknown as HotkeyOwner);
-  controller.level(100);
+  characterHotkeys.level(100);
   hold(L1, true); hold(L1, false); wait(700);
 }
 /** What each button casts, pressed and held, in each set. Whatever a button opens instead is closed again. */

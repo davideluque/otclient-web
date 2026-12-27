@@ -1,4 +1,5 @@
 import { gestureLabel, gestureNames, type Gesture, type GestureBindings } from './gestures';
+import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
 import { dialog, selectAndBack } from './focus';
 import { hotkeyName } from './hotkeyArt';
@@ -28,6 +29,8 @@ export interface BindingsOptions {
   loot?: { get(): LootButton; set(button: LootButton): void };
   presets?: Presets;
   controller?: ControllerSettings;
+  /** Opened with a finger or the mouse: the round buttons on the screen instead of a controller. `index`: starts at the choice for this one. */
+  touch?: { index?: number };
 }
 /** What belongs to the controller itself (#966). */
 export interface ControllerSettings {
@@ -44,8 +47,8 @@ export interface ControllerSettings {
 }
 
 /** The Hotkeys page, and behind it the choice of what a button does. */
-export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller }: BindingsOptions = {}) {
-  const panel = dialog('Hotkeys');
+export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller, touch }: BindingsOptions = {}) {
+  const panel = dialog('Hotkeys', touch ? null : undefined);
   panel.el.classList.add('pad-editor');
   let leave: (() => void) | null = null;
   const clear = () => {
@@ -55,7 +58,8 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     panel.setHints(selectAndBack);
     panel.el.querySelectorAll('div,button,p:not(.gp-hints)').forEach(el => el.remove());
   };
-  const chosen: PageChoice = { set: 0, slot: 0, gesture: null };
+  const at = touch?.index ?? 0;
+  const chosen: PageChoice = { set: Math.floor(at / slotButtons.length), slot: at % slotButtons.length, gesture: null };
   let view: () => void = () => {};
   let selectedGesture: {name: Gesture; edge: Edge} | null = null;
   function gestureGrid() {
@@ -84,9 +88,10 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     clear();
     panel.heading.textContent = 'Hotkeys';
     panel.el.classList.add('pad-hotkeys');
+    panel.el.classList.toggle('no-pad', !!touch);
     selectedGesture = null;
     leave = drawHotkeysPage(panel, {
-      words, repeatSlots, gestures, owner, chosen, change, directions: gestureGrid,
+      words, repeatSlots, gestures, owner, chosen, change, touch: !!touch, directions: gestureGrid,
       pick(edge) {
         if (edge && chosen.gesture && chosen.gesture !== 'stick') selectedGesture = {name:chosen.gesture, edge};
         picker();
@@ -182,7 +187,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     clear();
     const target = selectedGesture, slot = chosen.set * slotButtons.length + chosen.slot;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + slotCombo(chosen.set, chosen.slot);
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + (touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : slotCombo(chosen.set, chosen.slot));
     };
     view = title;
     title();
@@ -201,7 +206,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     if (current) panel.button('Clear', () => assign(''));
     leave = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign });
   }
-  grid();
+  if (touch?.index === undefined) grid(); else picker();
   // Another pad family redraws the slot or stick view with its names at once.
   const stop = onFamilyChange(() => {
     if (!panel.el.isConnected) { stop(); return; }

@@ -24,14 +24,21 @@ function freeName(list: readonly Preset[]): string {
   return name;
 }
 
+export interface PresetList {
+  list: Preset[];
+  active: number;
+  /** The character started without a vocation, and has not got the first spells of one yet. */
+  beginner: boolean;
+}
 /** What this browser has for a character, or what a new one starts with. There is always one preset. */
-export function loadPresets(who?: string): { active: number; list: Preset[] } {
+export function loadPresets(who?: string): PresetList {
   const now = (): Omit<Preset, 'name'> => ({ words: loadBindings(who), repeat: loadRepeatSlots(who) });
   const list: Preset[] = [];
-  let active = 0;
+  let active = 0, beginner = false;
   try {
     // A character with hotkeys from before there were presets keeps those, whatever this device has for a new one.
-    const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown } | null;
+    const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown; beginner?: unknown } | null;
+    beginner = value?.beginner === true;
     const all: unknown[] = Array.isArray(value?.list) ? value.list.slice(0, MAX_PRESETS) : [];
     all.forEach((one, i) => {
       // The one in use has a second copy. Another one that cannot be read is gone, but only that one.
@@ -42,15 +49,15 @@ export function loadPresets(who?: string): { active: number; list: Preset[] } {
     });
   } catch { /* The hotkeys in use are there without this. */ }
   if (!list.length) list.push({ name: SUGGESTED[0], ...now() });
-  return { active, list };
+  return { list, active, beginner };
 }
 
 /**
  * All presets of a character, in one piece: what is read back always belongs together. The ones in use are also written
  * where they were before there were presets: only an older version of the page reads them there.
  */
-export function savePresets(list: readonly Preset[], active: number, who?: string): void {
-  try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list })); } catch { /* They stay for this session. */ }
+export function savePresets({ list, active, beginner }: PresetList, who?: string): void {
+  try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list, ...beginner && { beginner } })); } catch { /* They stay for this session. */ }
   saveBindings(list[active].words, who);
   saveRepeatSlots(list[active].repeat, who);
 }
@@ -60,11 +67,11 @@ export function savePresets(list: readonly Preset[], active: number, who?: strin
  * the game and the editor work with these two arrays.
  */
 export function createPresets(words: string[], repeat: boolean[]) {
-  let who: string | undefined, list: Preset[] = [], active = 0;
+  let who: string | undefined, list: Preset[] = [], active = 0, beginner = false;
   const now = () => ({ words: [...words], repeat: [...repeat] });
   function save(): void {
     list[active] = { ...list[active], ...now() };
-    savePresets(list, active, who);
+    savePresets({ list, active, beginner }, who);
   }
   function fill(from: Preset): void {
     words.splice(0, words.length, ...from.words);
@@ -77,7 +84,7 @@ export function createPresets(words: string[], repeat: boolean[]) {
   }
   function load(owner?: string): void {
     who = owner;
-    ({ list, active } = loadPresets(who));
+    ({ list, active, beginner } = loadPresets(who));
     fill(list[active]);
   }
   const names = () => list.map(({ name }) => name);
@@ -104,6 +111,26 @@ export function createPresets(words: string[], repeat: boolean[]) {
       list[active].name = clean;
       save();
       return true;
+    },
+    /** A new character begins with the ones in use. */
+    begin(): void { beginner = true; save(); },
+    /** It started here without a vocation, and has not got the first spells of one yet. */
+    get beginner() { return beginner; },
+    /**
+     * The first spells of a vocation: they take the places of the beginner's spells, which stop working, in every
+     * preset. In the one in use the rest goes to its place if that is empty. What the player chose or cleared stays.
+     * Returns the new ones in the preset in use.
+     */
+    learn(before: readonly string[], first: readonly string[]): string[] {
+      list[active] = { ...list[active], ...now() };
+      const next = new Map(before.flatMap((word, i): [string, string][] => word ? [[word, first[i]]] : []));
+      list = list.map(one => ({ ...one, words: one.words.map(word => next.get(word) ?? word) }));
+      const had = [...words], mine = list[active].words;
+      first.forEach((word, i) => { if (word && !before[i] && !mine[i] && !mine.includes(word)) mine[i] = word; });
+      fill(list[active]);
+      beginner = false;
+      save();
+      return [...new Set(words.filter((word, i) => word && word !== had[i]))];
     },
     /** The one in use goes; the last one stays. */
     remove(): boolean {

@@ -21,6 +21,7 @@ export function savePhrases(phrases: readonly string[], id = who): void {
 
 /** The phrases of a character as the server keeps them (#965). */
 export const keptPhrases = (id: string): KeptParts => ({
+  tooLong: 'Your quick phrases are too long for the server together, so they stay on this device only.',
   read() {
     const phrases = savedPhrases(id);
     let chosen = phrases.length > 0;

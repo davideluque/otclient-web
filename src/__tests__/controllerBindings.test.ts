@@ -4,28 +4,23 @@ import { loadBindings, saveBindings } from '../lib/gamepad/bindings';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import { createControllerHUD } from '../lib/gamepad/hud';
-import { saveSpellSlots } from '../lib/spells';
 afterEach(() => localStorage.clear());
-it('seeds 24 independent slots from the current touch layout', () => {
-  saveSpellSlots(['utani hur','exura','exura gran']);
+it('has 24 independent slots', () => {
   const words = loadBindings();
   expect(words).toHaveLength(24);
-  expect(words.slice(0,3)).toEqual(['utani hur','exura','exura gran']);
+  expect(words.slice(0,3)).toEqual(['exura','exura vita','utevo lux']);
   words[23] = 'exori';
   saveBindings(words);
   expect(loadBindings()[23]).toBe('exori');
-  expect(JSON.parse(localStorage.getItem('jamera.spellSlots')!)).toHaveLength(3);
 });
 
 it('leaves spells that need a spoken argument out of controller slots', () => {
-  saveSpellSlots(['exura sio','exura','exiva']);
-  expect(loadBindings().slice(0,3)).toEqual(['','exura','']);
   const saved = Array<string>(24).fill('');
-  saved[5] = 'exani hur'; saved[6] = 'exura';
+  saved[4] = 'exura sio'; saved[5] = 'exani hur'; saved[6] = 'exura';
   localStorage.setItem('jamera.controllerSpells', JSON.stringify(saved));
   const words = loadBindings();
   expect(words).toHaveLength(24);
-  expect(words.slice(5,7)).toEqual(['','exura']);
+  expect(words.slice(4,7)).toEqual(['','','exura']);
 });
 
 it('displays the registry artwork and shared cooldown, then clears an empty layer', () => {
@@ -41,8 +36,6 @@ it('displays the registry artwork and shared cooldown, then clears an empty laye
   hud.update(2, bindings, () => 0, 21);
   expect(slot().querySelector('img')).toBeNull();
   expect(slot().textContent).toContain('—');
-  // An empty set says where to fill it (#695).
-  expect(hud.el.querySelector<HTMLElement>('.controller-hud-empty')!.hidden).toBe(false);
   hud.destroy();
 });
 

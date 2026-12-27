@@ -4,11 +4,6 @@
 
 type ButtonName = (button: 'l1' | 'l2' | 'r1' | 'l3' | 'r3' | 'cross' | 'circle' | 'square' | 'triangle' | 'options' | 'create') => string;
 
-/** A spell set with nothing assigned (#695): where to fill it. */
-export function emptySetHint(name: ButtonName): string {
-  return 'No hotkeys here yet. ' + name('options') + ' → Hotkeys';
-}
-
 /** The one-time tip in the first fight. Null when no button picks the next target. */
 export const attackTip = (next: string | undefined): string | null => next ? (next.startsWith('Hold ') ? '' : 'Press ') + next + ' to attack the nearest monster.' : null;
 

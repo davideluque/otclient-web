@@ -1,7 +1,9 @@
 import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
 import { SPELLS, spellIconUrl, spellSymbol, type SpellDef, type SpellGroup } from '../spells';
 import { padUsed, type PadInputDetail } from '../ui/gamePanel';
+import { showPopup } from '../ui/popup';
 import { namedActions } from './actions';
+import { characterHotkeys } from './characterHotkeys';
 import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
 import { canLearn, loadVocation, saveVocation, vocationName, vocations, vocationTold, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -85,7 +87,12 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
 
   function askVocation(): void {
     list.appendChild(document.createElement('p')).textContent = 'What is your vocation? The game shows only spells you can learn. You can change it here later.';
-    for (const vocation of vocations) choice(vocationName(vocation), '', '', () => { saveVocation(owner!, vocation); draw(); });
+    for (const vocation of vocations) choice(vocationName(vocation), '', '', () => {
+      saveVocation(owner!, vocation);
+      const text = characterHotkeys.vocationChosen();
+      if (text) showPopup(text, { ms: 8000 });
+      draw();
+    });
   }
 
   function customForm(): void {

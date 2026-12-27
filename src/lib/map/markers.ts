@@ -46,6 +46,7 @@ const PARTS = 4;
  * the part, so a change is one part only.
  */
 export const keptMarkers = (owner: string): KeptParts => ({
+  tooLong: 'You have more marks on the map than the server can keep, so some stay on this device only.',
   read() {
     const parts = Array.from({ length: PARTS }, (): unknown[] => []);
     for (const { x, y, z, icon, text } of load(owner)) parts[(x + y + z) % PARTS].push([x, y, z, icon, text]);

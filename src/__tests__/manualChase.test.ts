@@ -29,7 +29,7 @@ it('manual input suppresses chase on the wire and preserves the preference throu
     expect(packets.at(-1)?.[2]).toBe(0);
     modes.deliberateTarget();
     expect(packets.at(-1)?.[2]).toBe(1);
-  } finally { modes.destroy(); localStorage.clear(); }
+  } finally { localStorage.clear(); }
 });
 
 it('reads the current input before automatic targeting and both explicit chase controls', () => {
@@ -41,7 +41,7 @@ it('reads the current input before automatic targeting and both explicit chase c
     send: (p: {toUint8Array(): Uint8Array}) => packets.push([...p.toUint8Array()]),
   } as unknown as GameClient;
   let holding = false;
-  const modes = bindCombatModes(client, document.body, undefined, () => holding);
+  const modes = bindCombatModes(client, undefined, () => holding);
   try {
     modes.update({ chase: true });
     holding = true; // Stick changed this frame, before the movement timer.
@@ -49,20 +49,20 @@ it('reads the current input before automatic targeting and both explicit chase c
     expect(packets.at(-1)?.[2]).toBe(0);
     modes.deliberateTarget();
     modes.update({ chase: true });
-    modes.modes.el.querySelector<HTMLButtonElement>('[data-role=chase]')!.click();
+    modes.update({ chase: true });
     expect(packets.slice(2).every(p => p[2] === 0)).toBe(true);
     expect(JSON.parse(localStorage.getItem('jamera.combatModes')!).chase).toBe(true);
     holding = false;
     modes.manualDirection(false, true);
     modes.deliberateTarget();
     expect(packets.at(-1)?.[2]).toBe(1);
-  } finally { modes.destroy(); localStorage.clear(); }
+  } finally { localStorage.clear(); }
 });
 
 it('counts only new walking intent while the manual override is in use', () => {
   const client = { getProtocol: () => new GameProtocol(), send: () => {} } as unknown as GameClient;
   let holding = true;
-  const modes = bindCombatModes(client, document.body, undefined, () => holding);
+  const modes = bindCombatModes(client, undefined, () => holding);
   try {
     const heldBeforeSelecting = modes.movementRevision;
     modes.manualDirection(true, true);
@@ -75,5 +75,5 @@ it('counts only new walking intent while the manual override is in use', () => {
     holding = true;
     modes.manualDirection(true, true);
     expect(modes.movementRevision).toBe(before);
-  } finally { modes.destroy(); localStorage.clear(); }
+  } finally { localStorage.clear(); }
 });

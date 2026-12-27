@@ -33,7 +33,6 @@ const tag = (hud: Hud, set: number) => hud.el.querySelector<HTMLElement>('.contr
 /** The buttons of the set in view. */
 const items = (hud: Hud) => [...hud.el.querySelectorAll<HTMLElement>('ul.on li')];
 const slots = (hud: Hud) => items(hud).map(li => li.textContent);
-const emptyLine = (hud: Hud) => hud.el.querySelector<HTMLElement>('.controller-hud-empty')!;
 
 describe('the L1 and L2 tags at rest', () => {
   it('show the base set and say aloud what the others hold on a fresh profile', () => {
@@ -44,7 +43,6 @@ describe('the L1 and L2 tags at rest', () => {
     expect([1, 2].map(set => tag(hud, set).getAttribute('aria-label'))).toEqual(['L1: Zoom small map in, Zoom small map out', 'L2: empty']);
     expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual(['false', 'false']);
     expect(slots(hud)[0]).toMatch(/^✕ /);
-    expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });
 
@@ -182,7 +180,6 @@ describe('a held set', () => {
     // Both tags light up while both are held.
     expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual([1, 2].map(set => String((layer & set) !== 0)));
     slots(hud).forEach((text, i) => expect(text).toBe(prefixes[i] + 'exura'));
-    expect(emptyLine(hud).hidden).toBe(true);
     // Letting go returns to the plain button names.
     hud.update(0, words, () => 0, 1);
     expect(slots(hud)[0]).toMatch(/^✕ /);
@@ -194,23 +191,19 @@ describe('a held set', () => {
     const hud = createControllerHUD();
     hud.update(1, partlyFilled(), () => 0, 0);
     expect(slots(hud)).toEqual(['L1 + ✕ exura gran', 'L1 + ○ —', 'L1 + □ exura', 'L1 + △ —', 'L1 + R1 Next target', 'L1 + R2 —']);
-    expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });
 
-  it('an empty held set shows one line saying where to fill it, with the pad in use', () => {
+  it('an empty held set shows its buttons and writes nothing, with the pad in use (#948)', () => {
     const hud = createControllerHUD();
     hud.update(2, loadBindings(), () => 0, 0);
     expect(items(hud).every(li => li.dataset.empty === 'true')).toBe(true);
-    expect(emptyLine(hud).hidden).toBe(false);
-    expect(emptyLine(hud).textContent).toBe('No hotkeys here yet. Options → Hotkeys');
+    expect([...hud.el.querySelectorAll<HTMLElement>('.controller-hud-notes > *')].filter(note => !note.hidden)).toEqual([]);
+    expect(hud.el.textContent).not.toContain('No hotkeys');
     setDetectedPad(XBOX);
     hud.update(2, loadBindings(), () => 0, 1);
-    expect(emptyLine(hud).textContent).toBe('No hotkeys here yet. Menu → Hotkeys');
     expect(hud.el.querySelector('strong')!.textContent).toBe('LT');
     expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['LB', 'LT']);
-    hud.update(0, loadBindings(), () => 0, 2);
-    expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });
 

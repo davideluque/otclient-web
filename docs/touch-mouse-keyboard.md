@@ -15,5 +15,6 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
 | Make the chat large, and small again | Tap ⤢ and ⤡ in the chat | Click ⤢ and ⤡ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
+| Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
 
 On the keyboard, **F10** shows all keys.

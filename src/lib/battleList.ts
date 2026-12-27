@@ -3,10 +3,11 @@
  * target. Pure component: the host supplies entries and receives tap
  * callbacks; the live binding owns world polling and the combat wire.
  */
-import { keepInView, padInput, watchFade } from './ui/gamePanel';
+import { keepInView, padInput, watchFade, wholeRows } from './ui/gamePanel';
+import { rowFits, rowsLost } from './ui/phoneScreen';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
-import { pointerKey, watchRelease } from './pressHold';
+import { pointerKey, watchPress, watchRelease } from './pressHold';
 
 export interface BattleEntry extends CreatureMarkers {
   id: number;
@@ -60,6 +61,8 @@ export function healthColor(percent: number): string {
 
 const STYLE_ID = 'battle-list-style';
 const LONG_PRESS_MS = 500;
+/** A list that has not moved for this long has come to rest. */
+const REST_MS = 150;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -84,7 +87,7 @@ function ensureStyles(): void {
     .pad-input .battle-list .entry { padding: calc(1*var(--gp-u)) calc(6*var(--gp-u)) calc(2*var(--gp-u)); line-height: 1.15; }
     .pad-input .battle-list .drag-handle { padding-bottom: calc(3*var(--gp-u)); }
     .pad-input .battle-list .drag-handle .spacer { display: none; }
-    .battle-list .more[hidden] { display: none; }
+    .battle-list .more[hidden], .battle-list .rest { display: none; }
     .battle-list .empty { color: var(--gp-soft); text-align: center; padding: calc(4*var(--px)) 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
@@ -143,8 +146,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   dragHandle.append(spacer, title, closeBtn);
   const entriesEl = document.createElement('div');
   entriesEl.className = 'entries gp-list';
-  const stopFade = watchFade(entriesEl);
+  const stopFade = watchFade(entriesEl, () => countMore());
   let targetedId: number | null = null;
+  /** All creatures around, also those beyond the longest list. */
+  let total = 0;
   const leaveBtn = document.createElement('button');
   leaveBtn.type = 'button';
   leaveBtn.className = 'leave-party';
@@ -160,7 +165,11 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   moreEl.className = 'more';
   moreEl.hidden = true;
   dragHandle.append(moreEl);
-  el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
+  // A phone has no room for the title. There the number stands below the rows (ui/phone.css).
+  const restEl = document.createElement('div');
+  restEl.className = 'rest';
+  restEl.hidden = true;
+  el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl, restEl);
   parent.appendChild(el);
 
   let visible = true;
@@ -282,6 +291,21 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     if (isThere(id)) opts.onSelect(id, { by: e.detail > 0 ? pressedBy : 'mouse', x: e.clientX, y: e.clientY });
   });
 
+  // A finger can stop anywhere. Once it is up and the list rests, whole rows are in view (on a phone only).
+  const press = watchPress(entriesEl);
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const restSoon = (): void => {
+    clearTimeout(resting);
+    resting = setTimeout(() => {
+      if (press.held) { restSoon(); return; }
+      const row = entriesEl.querySelector<HTMLElement>('.entry');
+      if (!row) return;
+      const top = wholeRows(entriesEl, entriesEl.scrollTop, row.offsetHeight);
+      if (Math.abs(top - entriesEl.scrollTop) > 1) entriesEl.scrollTop = top;
+    }, REST_MS);
+  };
+  entriesEl.addEventListener('scroll', restSoon, { passive: true });
+
   const outOfView = (row: HTMLElement): boolean => {
     const list = entriesEl.getBoundingClientRect(), at = row.getBoundingClientRect();
     if (at.top < list.top || at.bottom > list.bottom) return true;
@@ -303,8 +327,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
         rows.delete(id);
       }
     }
+    total = all;
     if (!entries.length) {
-      moreEl.hidden = true;
+      moreEl.hidden = restEl.hidden = true;
       if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
@@ -342,18 +367,42 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
     }
     if (!still) targetedId = target;
-    countMore(all);
+    countMore();
   };
 
-  /** A controller cannot scroll the list: say how many creatures are not in it. */
-  function countMore(all: number): void {
+  /** Says how many creatures are not in view: beside the title for a controller, which cannot scroll the list, and below the rows on a phone. */
+  function countMore(): void {
+    fitRows();
     const { scrollTop, clientHeight } = entriesEl;
     // Half a row is no row.
     const seen = [...rows.values()].filter(({ button }) => !button.classList.contains('gone') && button.offsetTop >= scrollTop - 1
       && button.offsetTop + button.offsetHeight <= scrollTop + clientHeight + 1).length;
-    moreEl.hidden = !padInput() || seen >= all;
-    const line = '+' + (all - seen);
-    if (moreEl.textContent !== line) moreEl.textContent = line;
+    restEl.hidden = seen >= total;
+    moreEl.hidden = !padInput() || restEl.hidden;
+    const line = '+' + (total - seen);
+    for (const el of [moreEl, restEl]) if (el.textContent !== line) el.textContent = line;
+  }
+
+  /** On a phone the buttons of a party take the room of rows: the list never reaches the hotkeys or the chat (ui/phone.css). */
+  function fitRows(): void {
+    // Only a phone has a number of rows.
+    const most = Number(getComputedStyle(document.documentElement).getPropertyValue('--rows'));
+    let value = '';
+    el.classList.remove('tight'); // It hides a button that has to be measured.
+    if (most > 0) {
+      const room = parseFloat(getComputedStyle(el).maxHeight);
+      const height = ({ offsetHeight }: HTMLElement): number => offsetHeight && offsetHeight + 3; // With the gap below it.
+      const leave = height(leaveBtn), shared = height(sharedExpBtn), tight = shared > 0 && !rowFits(room, leave + shared);
+      el.classList.toggle('tight', tight);
+      value = String(rowsLost(most, room, tight ? leave : leave + shared) || '');
+    }
+    if (el.style.getPropertyValue('--rows-lost') !== value) el.style.setProperty('--rows-lost', value);
+  }
+  function showButton(button: HTMLElement, shown: boolean): void {
+    const display = shown ? '' : 'none';
+    if (button.style.display === display) return;
+    button.style.display = display;
+    countMore();
   }
 
   setEntries([]);
@@ -361,10 +410,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   return {
     el,
     setEntries,
-    setInParty: (inParty) => { leaveBtn.style.display = inParty ? '' : 'none'; },
+    setInParty: (inParty) => showButton(leaveBtn, inParty),
     setSharedExpLabel: (label) => {
       if (label !== null && sharedExpBtn.textContent !== label) sharedExpBtn.textContent = label;
-      sharedExpBtn.style.display = label === null ? 'none' : '';
+      showButton(sharedExpBtn, label !== null);
     },
     get visible() { return visible; },
     setVisible: (v) => {
@@ -376,6 +425,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     },
     destroy: () => {
       stopFade();
+      clearTimeout(resting);
+      press.destroy();
       stopReleases();
       cancelLongPress();
       el.remove();

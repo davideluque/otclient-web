@@ -12,4 +12,8 @@ Playwright starts and stops Vite (15180), the WebSocket proxy (18090), and the m
 
 The development controller walkthroughs share one Playwright worker. CI spreads the browser tests over several machines, with the walkthroughs on one of their own (`.github/workflows/ci.yml`). For a full local run, use `E2E_FULL_BROWSER_GATE=1 npm run test:e2e`: the other browser tests in parallel first, then each walkthrough alone. For a filtered run, use `npm run test:e2e -- -g 'test name'`.
 
+CI sets `E2E_DRAW=mesa` (package `mesa-vulkan-drivers`): Mesa draws the frames instead of Chromium's SwiftShader. On the same machine a frame at 1280x720 takes 33 to 41 ms of processor time instead of 250 to 480, so the game runs at 60 frames a second instead of 7 to 15. A test that presses faster than the game or the server allows shows up only then.
+
+When a part of the browser tests fails, its `test-results/` can be downloaded from the run for three days.
+
 The test checks character selection, the rendered map, server-confirmed keyboard movement, a chat echo and its speech bubble. Unhandled opcodes and uncaught page errors fail the run. Screenshots are written beneath `test-results/`. Set `E2E_SHOT` to choose a different success screenshot path or `PW_CHROME` to use an existing Chromium executable.

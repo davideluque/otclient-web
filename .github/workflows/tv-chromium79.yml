@@ -109,10 +109,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
+      - run: sudo apt-get install -y mesa-vulkan-drivers
       - run: npm run tv:build
       - run: npm run test:e2e -- -g 'TV layout and focus'
         env:
           TV_SMOKE: '1'
+          E2E_DRAW: mesa
       - uses: actions/upload-artifact@v7
         if: always()
         with:

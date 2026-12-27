@@ -154,6 +154,7 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,TOUCHPAD);
   await expect(screen).toHaveCount(0);
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
+  await page.waitForTimeout(250); // The server ignores a second use within 200 ms.
 
   // Inside the bag a tap on circle goes one step back; a hold closes the bag, the backpack and the screen.
   await tap(page,TOUCHPAD);
@@ -210,6 +211,7 @@ for (const delay of [0, 130]) test('opening the inventory leaves open bags alone
   await expect(windows).toHaveCount(0);
   await tap(page,TOUCHPAD);
   await expect(screen.locator('.inv-cell[data-place="0"] .inv-item')).toHaveCount(3);
+  await page.waitForTimeout(250); // Past those 200 ms: only the close is still on its way.
   await tap(page,TOUCHPAD);
   await tap(page,TOUCHPAD);
   await expect(screen.locator('.gp-tabs [aria-pressed=true]')).toHaveText('Backpack');

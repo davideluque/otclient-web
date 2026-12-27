@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {walkthrough} from './controller-walkthrough.mjs';
-import {boxesInHold, fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
+import {boxesInHold, fakeController, holdForTile, openMenu, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 const row = '.loot-row', picked = row + ' [aria-current=true]', items = row + ' .loot-item';
@@ -183,9 +183,7 @@ test('after a kill Cross opens the body and takes item by item; what does not fi
 
 test('no button takes everything at once, and the touchpad opens the inventory on the corpse',async({page})=>{
   await start(page);
-  await press(page,11);
-  try { await expect(page.locator('.action-sheet-backdrop')).toBeVisible(); }
-  finally { await press(page,11,false); }
+  await holdForTile(page);
   await expect(page.locator('.action-sheet')).not.toContainText(/all/i);
   await tap(page,1);
   await neutral(page);

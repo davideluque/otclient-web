@@ -169,7 +169,8 @@ it('presses the second set with 7 to 12 whatever set is on, and turns only when 
   expect(options.press).toHaveBeenLastCalledWith('exori', false);
   touch.key(0);
   expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
-  words.splice(0, 24, ...filled([0, 'exura']));
+  // The zoom that everybody starts with is no second set, but its keys work.
+  words.splice(0, 24, ...filled([0, 'exura'], [10, 'action:minimap-in']));
   touch.update();
   expect(touch.nextSet()).toBeNull();
   touch.key(7);

@@ -33,12 +33,12 @@ function worldWith(creatures: WorldCreature[]): GameWorld {
 const markers = (layer: Container) =>
   layer.children.flatMap(child => child.children.filter(g => g.label === 'attack-target'));
 
-function draw(world: GameWorld, targetId: number, followId = 0, atlas = {} as SpriteAtlas): Container[] {
+function draw(world: GameWorld, targetId: number, followId = 0, atlas = {} as SpriteAtlas, markedId = 0): Container[] {
   const floors = [new Container(), new Container()];
   drawCreatures(
     world, atlas, new Map([[7, floors[0]], [6, floors[1]]]),
     new PicturePages(), new Map(), () => false, 1000, null, targetId,
-    undefined, undefined, undefined, followId,
+    undefined, undefined, undefined, followId, markedId,
   );
   return floors;
 }
@@ -74,6 +74,14 @@ describe('attack target marker', () => {
     expect(marks(0, wolf.id)).toEqual(['followed']);
     expect(marks(rat.id, wolf.id).sort()).toEqual(['attack-target', 'followed']);
     expect(marks(rat.id, rat.id)).toEqual(['attack-target']);
+  });
+
+  it('gives the creature marked in the Battle list the white frame, also when it is the target', () => {
+    const rat = creature(0x40000001, 101, 100), wolf = creature(0x40000002, 102, 100);
+    const marks = (target: number, marked: number) => draw(worldWith([rat, wolf]), target, 0, undefined, marked)[0].children
+      .flatMap(child => child.children.map(({ label }) => label)).filter(label => label === 'marked' || label === 'attack-target');
+    expect(marks(rat.id, wolf.id).sort()).toEqual(['attack-target', 'marked']);
+    expect(marks(rat.id, rat.id)).toEqual(['marked']);
   });
 
   it('draws nothing without a target', () => {

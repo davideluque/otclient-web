@@ -208,6 +208,16 @@ describe('the world of an upright phone', () => {
     expect(screen.height).toBeGreaterThan(290);
   });
 
+  it.each(['Send message', 'Default'])('%s keeps the keyboard of a phone open, and after a mouse the arrow keys walk again', name => {
+    chat();
+    const button = [...document.querySelectorAll<HTMLElement>('.quick-chat button')].find(el => (el.getAttribute('aria-label') ?? el.textContent) === name)!;
+    const staysInField = (pointerType: string) => {
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }));
+      return !button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    };
+    expect(['mouse', 'touch', 'mouse'].map(staysInField)).toEqual([false, true, false]);
+  });
+
   it('leaves the TV and a computer alone', () => {
     root.classList.add('tv-layout');
     const { screen } = world();

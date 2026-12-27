@@ -39,7 +39,7 @@ const cases: Record<string, { read: (protocol: GameProtocol, p: InputPacket) => 
       thing: { kind: 'creature', creature: {
         id: f.id, name: f.name, health: f.health_percent, direction: f.facing, outfit: outfit(f.outfit),
         lightLevel: f.light_level, lightColor: f.light_color, speed: f.speed, skull: undefined, shield: undefined,
-        walkthrough: f.blocks_path === 0,
+        walkthrough: f.blocks_path === 0, guildmate: [1, 4].includes(f.guild_emblem),
       } },
     }),
   },

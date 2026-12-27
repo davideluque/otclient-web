@@ -5,6 +5,7 @@ import { GameWorld } from '../../lib/GameWorld';
 import type { WorldCreature } from '../../lib/GameWorld';
 import { resetButtonNames } from '../../lib/gamepad/buttonNames';
 import { mountController } from '../../lib/gamepad/runtime';
+import { bindBattleList } from '../../lib/jamera/battleBinding';
 import { bindCombat } from '../../lib/jamera/combatBinding';
 import type { InteractionsHandle, OpenableThing, TileActions } from '../../lib/jamera/interactions';
 import { PacketDispatcher } from '../../lib/net/common/PacketDispatcher';
@@ -13,12 +14,13 @@ import type { GameClient } from '../../lib/net/common/GameClient';
 import type { WirePosition } from '../../lib/net/common/types';
 
 /** The real controller and the real fight on a stand-in for the map: from the pressed button to what is sent. */
-export const L1 = 4, L2 = 6, L3 = 10, R3 = 11, SELF = 0x10000001, RAT = 0x40000001, WOLF = 0x40000002, NPC = 0x80000001;
+export const L1 = 4, L2 = 6, L3 = 10, R3 = 11, SELF = 0x10000001, RAT = 0x40000001, WOLF = 0x40000002, NPC = 0x80000001, ANNA = 0x10000002;
 let controller: ReturnType<typeof mountController> | undefined;
 let combat: ReturnType<typeof bindCombat> | undefined;
+let battle: ReturnType<typeof bindBattleList> | undefined;
 export const startClock = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'Date'] });
 export function endPlay(): void {
-  controller?.destroy(); controller = undefined; combat?.destroy(); combat = undefined;
+  controller?.destroy(); controller = undefined; combat?.destroy(); combat = undefined; battle?.destroy(); battle = undefined;
   vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   document.body.replaceChildren(); resetButtonNames(); localStorage.clear();
 }
@@ -55,6 +57,9 @@ export function play(start: Record<string, Partial<TileActions>>) {
     isContainer: () => true, isStackable: () => false, wornIn: () => null, nameOf: () => null, useVerb: () => null, needsTarget: () => false,
     useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: () => true, leaveOut: () => {} });
   control.bindWorld(new Container(), world, interactions, protocol.creature.isMonsterId, combat, () => {}, undefined, undefined, protocol.creature.isPlayerId);
+  const fight = combat, list = battle = bindBattleList(world, () => fight);
+  list.setVisible(false);
+  control.bindBattle(list, () => {});
   const wait = (ms: number) => { for (let left = ms; left > 0; left -= 16) { vi.advanceTimersByTime(Math.min(16, left)); frame(performance.now()); } };
   const hold = (index: number, down: boolean) => { pad.buttons[index] = { pressed: down, value: Number(down) }; wait(16); };
   const tap = (index: number, ms = 80) => { hold(index, true); wait(ms); hold(index, false); };

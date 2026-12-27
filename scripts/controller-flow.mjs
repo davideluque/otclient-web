@@ -355,3 +355,13 @@ export const boxesInHold = (page, button, others) => page.evaluate(([button, oth
     else failed(Error('no ring'));
   });
 }), [button, others]);
+
+/** Holds R3 for the menu of the tile. With somebody around the hold opens the Battle list, and triangle leads on to that menu. */
+export async function holdForTile(page) {
+  const list = page.locator('.battle-pick'), menu = page.locator('.action-sheet');
+  await press(page,11);
+  try { await list.or(menu).waitFor(); }
+  finally { await press(page,11,false); }
+  if (await list.count()) await tap(page,3);
+  await menu.waitFor();
+}

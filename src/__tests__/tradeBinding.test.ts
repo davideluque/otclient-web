@@ -8,7 +8,9 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlags';
-import { ThingCategory, type DatFile } from '../lib/dat';
+import { DatAttr, ThingCategory, type DatFile } from '../lib/dat';
+
+const VIAL = 2874, ARROWS = 2544;
 
 beforeEach(() => {
   const frameGroup = {
@@ -17,8 +19,8 @@ beforeEach(() => {
     animationPhases: 1, spriteIds: [1],
   };
   setItemWireFlags({
-    items: [2853, 3031, 3035].map((id) => ({
-      id, category: ThingCategory.Item, attrs: new Map(), frameGroup,
+    items: [2853, 3031, 3035, VIAL, ARROWS].map((id) => ({
+      id, category: ThingCategory.Item, attrs: new Map(id === VIAL ? [[DatAttr.FluidContainer, true]] : id === ARROWS ? [[DatAttr.Stackable, true]] : []), frameGroup,
     })),
   } as unknown as DatFile);
 });
@@ -64,6 +66,18 @@ describe('bindTrade', () => {
     accept.click();
     expect(accept.disabled).toBe(true);
     expect([...send.mock.calls[0][0].toUint8Array()]).toEqual([0x7f]);
+  });
+
+  it('numbers a pile, and never a vial', () => {
+    const { client, protocol, dispatcher } = makeClient();
+    bindTrade(client);
+    const out = new OutputPacket();
+    out.addU8(protocol.serverOpcodes.TradeRequest);
+    out.addString('Alice');
+    out.addU8(3);
+    for (const [id, count] of [[VIAL, 7], [ARROWS, 1], [ARROWS, 38]]) { out.addU16(id); out.addU8(count); }
+    dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    expect([...document.querySelectorAll('.trade-item')].map(item => item.querySelector('.trade-count')?.textContent ?? '')).toEqual(['', '', '38']);
   });
 
   it('keeps the same pane and its dragged position when the counter-offer arrives', () => {

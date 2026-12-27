@@ -4,6 +4,7 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { itemAmount } from '../items/itemAmount';
 import { helpsYou, itemTitle, itemUses, tapVerb, wearSlot, type ItemKinds } from '../items/itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
@@ -181,7 +182,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     if (found.item !== amountOf) { amountOf = found.item; amount = max; }
     return Math.min(amount, max);
   }
-  const countOf = (item: Readonly<MapTileItem>) => host.isStackable(item.id) ? Math.max(1, item.count ?? 1) : 1;
+  const countOf = (item: Readonly<MapTileItem>) => itemAmount(item, host.isStackable);
   function destination({ place, index }: Spot): WirePosition {
     if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
     return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index === UP ? UP_SLOT : index);

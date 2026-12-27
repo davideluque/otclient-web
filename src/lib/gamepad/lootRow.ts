@@ -1,4 +1,5 @@
 import './lootRow.css';
+import { amountText } from '../items/itemAmount';
 import type { MapTileItem } from '../net/common/types';
 import { LOOT_COLUMNS, type LootView } from './looting';
 
@@ -64,7 +65,8 @@ export function createLootRow(host: LootRowHost) {
         if (selected?.item === item) cell.setAttribute('aria-current', 'true');
         const picture = host.renderThumb(item.id, item.count);
         if (picture) cell.appendChild(picture);
-        if (host.isStackable(item.id) && (item.count ?? 1) > 1) make('span', 'loot-count', cell, String(item.count));
+        const amount = amountText(item, host.isStackable);
+        if (amount) make('span', 'loot-count', cell, amount);
         cell.addEventListener('click', () => { if (window.id !== null) host.pick(window.id, item); });
       });
       const below = items.length - top - ROWS * LOOT_COLUMNS;

@@ -35,6 +35,8 @@ import { ChatManager } from '../chat/ChatManager';
 import { createChatUI } from '../chat/ChatUI';
 import { createFullChatView } from '../chat/FullChatView';
 import { resolveProtocolProfile } from '../net/createProtocol';
+import { DatAttr } from '../dat';
+import { setItemWireFlags } from '../net/common/itemFlags';
 
 export interface GalleryCtx {
   /** Inline area inside the gallery card (fixed-position components ignore it). */
@@ -52,6 +54,9 @@ export interface GalleryEntry {
   /** Mount the component; return a teardown that fully removes it. */
   mount(ctx: GalleryCtx): () => void;
 }
+
+/** There is no .dat here to say what stacks: arrows, gold and apples do. */
+const knowPiles = (): void => setItemWireFlags({ items: [2544, 3031, 2674].map(id => ({ id, attrs: new Map([[DatAttr.Stackable, true]]) })) });
 
 export const ENTRIES: GalleryEntry[] = [
   {
@@ -190,6 +195,7 @@ export const ENTRIES: GalleryEntry[] = [
       + 'from the atlas; here (no atlas) they fall back to the textual '
       + '#id form — the same fallback pre-asset mounts use.',
     mount({ knobs, log }) {
+      knowPiles();
       const pane = createInventoryPane();
       knobs.button('Equip a kit', () => {
         pane.setSlot('head', 2457); pane.setSlot('armor', 2463);
@@ -214,6 +220,7 @@ export const ENTRIES: GalleryEntry[] = [
       + 'one), ✕ closes, tapping an item looks at it. No atlas here, so '
       + 'cells show the textual #id fallback.',
     mount({ knobs, log }) {
+      knowPiles();
       const corpse: OpenContainer = {
         id: 0, itemId: 2813, name: 'Dead Rat', capacity: 6, hasParent: false,
         items: [{ id: 2853 }, { id: 3031, count: 12 }, { id: 2696 }],

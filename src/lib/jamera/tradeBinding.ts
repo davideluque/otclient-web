@@ -3,11 +3,12 @@ import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { InputPacket } from '../net/common/InputPacket';
 import type { MapTileItem } from '../net/common/types';
+import { amountText } from '../items/itemAmount';
 import { makeDraggable } from '../draggable';
 import { paneSlot } from '../openPanes';
 
 export interface TradeBindingOptions {
-  renderThumb?: (itemId: number) => HTMLCanvasElement | null;
+  renderThumb?: (itemId: number, count?: number) => HTMLCanvasElement | null;
 }
 
 export interface TradeBindingHandle {
@@ -111,13 +112,14 @@ export function bindTrade(
       button.className = 'trade-item';
       button.setAttribute('aria-label', `Look at trade item ${index + 1}`);
       button.addEventListener('click', () => send(protocol.actions.buildLookInTrade(isCounter, index)));
-      const thumb = opts.renderThumb?.(item.id) ?? null;
+      const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
       if (thumb) button.appendChild(thumb);
       else button.textContent = `#${item.id}`;
-      if (item.count !== undefined) {
+      const amount = amountText(item);
+      if (amount) {
         const count = document.createElement('span');
         count.className = 'trade-count';
-        count.textContent = String(item.count);
+        count.textContent = amount;
         button.appendChild(count);
       }
       grid.appendChild(button);

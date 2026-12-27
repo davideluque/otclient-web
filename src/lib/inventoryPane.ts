@@ -9,6 +9,7 @@
  * thumbnails need the atlas and arrive with a later renderer pass; the
  * slot semantics and wire plumbing don't have to wait for them.
  */
+import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot } from './openPanes';
 
@@ -85,7 +86,7 @@ export interface InventoryPaneOptions {
    * fit). Return null to fall back to the textual #id label — also the
    * behavior when the option is absent (gallery, pre-asset mounts).
    */
-  renderThumb?: (itemId: number) => HTMLCanvasElement | null;
+  renderThumb?: (itemId: number, count?: number) => HTMLCanvasElement | null;
   /**
    * Tap on a filled slot. `wireSlot` is the 1-based creature.h value
    * (1 head … 10 ammo); `count` is present when the slot holds a stack.
@@ -157,7 +158,7 @@ export function createInventoryPane(
         s.count.textContent = '';
       } else {
         s.cell.classList.add('filled');
-        const thumb = opts.renderThumb?.(itemId) ?? null;
+        const thumb = opts.renderThumb?.(itemId, count) ?? null;
         if (thumb) {
           thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';
           s.cell.appendChild(thumb);
@@ -165,7 +166,7 @@ export function createInventoryPane(
         } else {
           s.label.textContent = `#${itemId}`;
         }
-        s.count.textContent = count !== undefined && count > 1 ? String(count) : '';
+        s.count.textContent = amountText({ id: itemId, count });
       }
     },
     setVisible: (visible) => { el.style.display = visible ? 'grid' : 'none'; slot.set(visible); },

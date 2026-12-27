@@ -13,6 +13,7 @@ import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openMoveAim } from './moveAim';
 import { openBattlePick, type BattlePick, type BattlePickHost } from './battlePick';
 import type { FloorItem, OpenableThing, ThingRef } from '../jamera/interactions';
+import { itemAmount } from '../items/itemAmount';
 import { helpsYou, tapVerb } from '../items/itemVerb';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
@@ -881,7 +882,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     else if (inventoryHost?.containers.get(id)) { chest = null; showInventory({ place: id, index: 0, closes: true }); }
   }
   function describeItem(item: MapTileItem): string {
-    const name = inventoryHost?.nameOf(item.id), many = inventoryHost?.isStackable(item.id) ? item.count ?? 1 : 1;
+    const name = inventoryHost?.nameOf(item.id), many = inventoryHost ? itemAmount(item, inventoryHost.isStackable) : 1;
     if (name) return name.charAt(0).toUpperCase() + name.slice(1) + (many > 1 ? ' × ' + many : '');
     // Without names (7.6): say what the client can tell for certain.
     if (many > 1) return 'Stack of ' + many;
@@ -913,7 +914,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const send = (packet: Parameters<typeof client.send>[0]) => {
       try { return client.send(packet) !== false; } catch { return false; }
     };
-    const amount = (item: MapTileItem) => host.isStackable(item.id) ? Math.max(1, item.count ?? 1) : 1;
+    const amount = (item: MapTileItem) => itemAmount(item, host.isStackable);
     lootRow = createLootRow({
       renderThumb: host.renderThumb, isStackable: host.isStackable, describe: describeItem,
       pick: (id, item) => looting?.pick(id, item, performance.now()), close: () => looting?.closeAll(),

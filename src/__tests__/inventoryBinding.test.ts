@@ -11,7 +11,7 @@ import type { GameClient } from '../lib/net/common/GameClient';
 import type { DatFile } from '../lib/dat';
 import { DatAttr, ThingCategory } from '../lib/dat';
 
-const ARROWS_ID = 2544;
+const ARROWS_ID = 2544, VIAL_ID = 2874;
 
 function makeClient() {
   const protocol = new GameProtocol();
@@ -31,7 +31,8 @@ beforeEach(() => {
   };
   setItemWireFlags({
     signature: 0, itemCount: ARROWS_ID, creatureCount: 0, effectCount: 0, missileCount: 0,
-    items: [{ id: ARROWS_ID, category: ThingCategory.Item, attrs: new Map([[DatAttr.Stackable, true]]), frameGroup }],
+    items: [{ id: ARROWS_ID, category: ThingCategory.Item, attrs: new Map([[DatAttr.Stackable, true]]), frameGroup },
+      { id: VIAL_ID, category: ThingCategory.Item, attrs: new Map([[DatAttr.FluidContainer, true]]), frameGroup }],
     creatures: [], effects: [], missiles: [],
   } as unknown as DatFile);
 });
@@ -63,6 +64,18 @@ describe('bindInventory', () => {
     clear.addU8(10);
     dispatcher.dispatch(new InputPacket(clear.toArrayBuffer()));
     expect(pane.textContent).not.toContain('#2544');
+  });
+
+  it('shows no number on a vial in the hand', () => {
+    const { client, dispatcher } = makeClient();
+    bindInventory(client);
+    const set = new OutputPacket();
+    set.addU8(0x78);
+    set.addU8(6); // left hand
+    set.addU16(VIAL_ID);
+    set.addU8(7);
+    dispatcher.dispatch(new InputPacket(set.toArrayBuffer()));
+    expect([...document.querySelectorAll('.inventory-pane .count')].map(count => count.textContent).join('')).toBe('');
   });
 
   it('starts hidden and toggle() shows it', () => {

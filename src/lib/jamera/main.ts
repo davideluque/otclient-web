@@ -100,6 +100,7 @@ import { padInput, padUsed } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
+import { isStackableItem } from '../net/common/itemFlags';
 import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
@@ -1264,7 +1265,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             controller.bindInventory({
               client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
-              ...itemKinds, isStackable: id => itemAttr(id, DatAttr.Stackable) === true,
+              ...itemKinds, isStackable: isStackableItem,
               floorItem: interactions.floorItem, armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
               renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
               capacity: () => teardownStats?.capacity ?? null,

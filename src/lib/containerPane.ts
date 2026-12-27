@@ -10,6 +10,7 @@
 
 import type { OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
+import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot, type PaneSlot } from './openPanes';
 
@@ -19,7 +20,7 @@ export interface ContainerPaneOptions {
    * fit). Return null to fall back to the textual #id label — also the
    * behavior when the option is absent (gallery, pre-asset mounts).
    */
-  renderThumb?: (itemId: number) => HTMLCanvasElement | null;
+  renderThumb?: (itemId: number, count?: number) => HTMLCanvasElement | null;
   onClose?: (cid: number) => void;
   onUp?: (cid: number) => void;
   onItemTap?: (cid: number, slot: number, item: MapTileItem) => void;
@@ -122,17 +123,18 @@ export function createContainerPane(
     cell.type = 'button';
     cell.className = 'cell filled';
     cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
-    const thumb = opts.renderThumb?.(item.id) ?? null;
+    const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
     if (thumb) {
       thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';
       cell.appendChild(thumb);
     } else {
       cell.textContent = `#${item.id}`;
     }
-    if (item.count !== undefined) {
+    const amount = amountText(item);
+    if (amount) {
       const count = document.createElement('span');
       count.className = 'count';
-      count.textContent = String(item.count);
+      count.textContent = amount;
       cell.appendChild(count);
     }
     return cell;

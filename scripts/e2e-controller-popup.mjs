@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, tap} from './controller-flow.mjs';
+import {fakeController, select, tap} from './controller-flow.mjs';
 
 const CROSS = 0, CIRCLE = 1, L1 = 4, OPTIONS = 9, DOWN = 13, RIGHT = 15;
 const NAME = 'DualSense Wireless Controller';
@@ -43,7 +43,9 @@ const disconnect = page => page.evaluate(() => { window.testPad.connected = fals
 
 const PARTS = {
   login: '.jamera-login > h1,.login-panel,.login-panel input,.login-panel form button,.login-corner,.login-corner > .gp-button',
-  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn',
+  // These can change by themselves.
+  live: '.controller-hud-notes > *,.controller-r3,.battle-list,.skill-pane,.game-metrics',
+  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.quick-chat-input-row,.joystick',
 };
 const look = (page, where) => page.evaluate(parts => Array.from(document.querySelectorAll(parts)).map(el => {
   const { x, y, width, height } = el.getBoundingClientRect();
@@ -64,11 +66,12 @@ async function standsAside(page, covered, info, picture) {
   const note = await popup(page).boundingBox(), {width, height} = page.viewportSize();
   expect(note.x + note.width).toBeLessThanOrEqual(width);
   expect(note.y + note.height).toBeLessThanOrEqual(height);
-  // The player's character, with its name, in the middle of the game.
-  const character = {name:'character', x:width / 2 - height * .06, y:height * .33, width:height * .12, height:height * .2};
-  // The chat at the bottom left, with as many lines as it can show.
+  // The player's character, with its name, in the middle of the game, which ends above the chat on a phone held upright.
+  const world = await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue('--world-bottom')) || innerHeight);
+  const character = {name:'character', x:width / 2 - world * .06, y:world * .33, width:world * .12, height:world * .2};
+  // The last lines of the chat, as many as it can show. Only a phone held upright has no other room.
   const chat = await page.evaluate(() => {
-    const stack = document.querySelector('.tv-layout .chat-glance-stack');
+    const stack = document.querySelector('html:not(.phone-upright) .chat-glance-stack');
     if (!stack) return [];
     const {x, bottom, width} = stack.getBoundingClientRect(), height = parseFloat(getComputedStyle(stack).maxHeight);
     return [{name:'full chat', x, y:bottom - height, width, height}];
@@ -102,8 +105,12 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     if (where === 'game') await expect(page.locator('.controller-hud')).toBeVisible();
     // The controller's own things are on the screen now: they stay as they are when the popup goes.
     const connected = await boxes(page,where);
-    const at = await standsAside(page,connected,info,shot('connected'));
-    if (where === 'game') expect(at.x,'in line with the large bars').toBeCloseTo((await page.locator('.hud').boundingBox()).x,0);
+    const at = await standsAside(page,[...connected,...await look(page,'live')],info,shot('connected'));
+    // At the bottom right (#1004), in the game and before it.
+    expect(at.x,'at the right').toBeGreaterThan(width * .35);
+    expect(at.y,'at the bottom').toBeGreaterThan(height / 2);
+    if (where === 'game') expect(at.x + at.width).toBeLessThanOrEqual((await page.locator('.controller-hud').boundingBox()).x);
+    else expect(at.x + at.width,'in line with the corner').toBeCloseTo((await page.locator('.login-corner').boundingBox()).x + (await page.locator('.login-corner').boundingBox()).width,0);
     if (where === 'login') expect(connected).toEqual(before);
     await expect(popup(page)).toHaveCount(0);
     expect(await boxes(page,where)).toEqual(connected);
@@ -129,68 +136,87 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
   });
 }
 
-for (const [width, height] of [[960,540], [1100,700]]) test('the popup leaves the character in view at Large in a window of ' + width, async ({page}) => {
+for (const [width, height] of [[960,540], [1100,700]]) test('the popup covers nothing at Large in a window of ' + width, async ({page}, info) => {
   await page.setViewportSize({width,height});
   await open(page,'large');
   await enter(page);
+  await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
   await connect(page);
   await expect(popup(page)).toHaveText(NAME + ' connected');
+  await standsAside(page,[...await boxes(page,'game'),...await look(page,'live')],info,'popup-connected-window-' + width);
   await disconnect(page);
   await expect(popup(page)).toContainText('disconnected');
-  const note = await popup(page).boundingBox(), facts = await page.locator('.hud-facts').boundingBox();
-  expect(note.x + note.width).toBeLessThanOrEqual(width / 2 - height * .06);
-  expect(note.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+  await standsAside(page,[...await boxes(page,'game'),...await look(page,'live')],info,'popup-disconnected-window-' + width);
 });
 
-test('the popup leaves the character and the bars in view on a phone', async ({page}) => {
-  const [width, height] = [844,390];
-  await page.setViewportSize({width,height});
-  await open(page,'medium');
-  await enter(page);
-  await connect(page);
-  await expect(popup(page)).toHaveText(NAME + ' connected');
-  const note = await popup(page).boundingBox(), bars = await page.locator('.hud').boundingBox();
-  expect(note.x + note.width).toBeLessThanOrEqual(width);
-  expect(note.x).toBeGreaterThanOrEqual(bars.x + bars.width);
-  expect(note.y + note.height).toBeLessThanOrEqual(height * .33);
-  // Without the controller the menu button is back.
-  for (const view of [{width,height}, {width:390,height:844}]) {
-    await page.setViewportSize(view);
-    await tap(page,CIRCLE);
-    await expect(page.locator('html.pad-input')).toHaveCount(1);
+test.describe('on a phone', () => {
+  test.use({hasTouch:true, isMobile:true, viewport:{width:844,height:390}});
+  for (const [width, height] of [[844,390], [640,360], [390,844], [360,640]]) test('the popup stays clear of the thumbs: ' + width, async ({page}, info) => {
+    await page.setViewportSize({width,height});
+    await open(page,'medium');
+    await enter(page);
+    await expect(page.locator('.joystick')).toBeVisible();
+    if (!await page.locator('.battle-list').isVisible()) {
+      await page.locator('.game-menu-btn').tap();
+      await page.locator('.game-menu-pane.open').getByRole('button',{name:'Battle',exact:true}).tap();
+    }
+    await expect(page.locator('.battle-list')).toBeVisible();
+    const clear = async picture => {
+      const covered = [...await boxes(page,'game'),...await look(page,'live')];
+      const note = await standsAside(page,width > height ? covered : covered.filter(box => box.name !== 'chat-glance-stack'),info,picture + '-' + width);
+      expect(note.x).toBeGreaterThanOrEqual(0);
+      expect(note.y + note.height).toBeGreaterThan(height * .5);
+    };
+    await connect(page);
+    await expect(popup(page)).toHaveText(NAME + ' connected');
+    await clear('popup-phone-connected');
     await disconnect(page);
     await expect(popup(page)).toContainText('disconnected');
-    const gone = await popup(page).boundingBox(), menu = await page.locator('.game-menu-btn').boundingBox();
-    // Upright the button is at the bottom, below the popup.
-    expect(gone.x + gone.width <= menu.x || gone.y >= menu.y + menu.height || gone.y + gone.height <= menu.y).toBe(true);
-    await page.evaluate(() => { window.testPad.connected = true; });
-  }
+    await expect(page.locator('.touch-hotkeys')).toBeVisible();
+    await clear('popup-phone-disconnected');
+  });
 });
 
-test('the popup leaves the skills and a battle list at the left in view', async ({page}) => {
+for (const side of ['left', 'right']) test('the popup leaves the skills, a battle list and the frame rate in view: ' + side, async ({page}, info) => {
   await page.setViewportSize({width:1280,height:720});
-  await page.addInitScript(() => localStorage.setItem('jamera.battle.side','left'));
+  await page.addInitScript(side => { localStorage.setItem('jamera.battle.side',side); localStorage.setItem('jamera.settings.v1.device.showMetrics','true'); }, side);
   await open(page,'large');
   // It starts on the login page and is still there in the game.
   await connect(page);
   await enter(page);
-  // The box of the bars is wider than what it shows: look at each part without parts of its own.
-  const apart = async selector => expect(await page.locator(selector).first().evaluate(el => {
-    const a = document.querySelector('.gp-popup').getBoundingClientRect();
-    const parts = el.matches('.hud') ? [...el.querySelectorAll('*')].filter(part => !part.childElementCount) : [el];
-    return parts.map(part => part.getBoundingClientRect()).filter(b => b.width && b.height
-      && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).length;
-  }), selector).toBe(0);
   const menu = page.locator('.game-menu-pane.open');
   for (const names of [['Battle'], ['Character','Skills']]) {
     await tap(page,OPTIONS);
     for (const name of names) await menu.getByRole('button',{name,exact:true}).evaluate(el => el.click());
     await disconnect(page);
     await expect(popup(page)).toContainText('disconnected');
-    for (const part of ['.hud','.minimap',names[0] === 'Battle' ? '.battle-list' : '.skill-pane']) await apart(part);
+    for (const pane of ['.battle-list','.skill-pane'].slice(0,names.length)) await expect(page.locator(pane)).toBeVisible();
+    await expect(page.locator('.game-metrics')).toBeVisible();
+    await standsAside(page,[...await boxes(page,'game'),...await look(page,'live')],info,['popup',names[0].toLowerCase(),side].join('-'));
     await page.evaluate(() => { window.testPad.connected = true; });
     await tap(page,CIRCLE);
   }
+});
+
+test('the popup stands beside the bars while the big chat is open, and R1 at its edge in line with Send', async ({page}, info) => {
+  await page.setViewportSize({width:1280,height:720});
+  await open(page,'large');
+  await enter(page);
+  await connect(page);
+  await expect(async () => {
+    await tap(page,OPTIONS);
+    await expect(page.locator('.game-menu-pane.open')).toHaveCount(1,{timeout:1000});
+  }).toPass();
+  await select(page,'.game-menu-pane.open','Chat');
+  const chat = page.locator('.full-chat.open');
+  await expect(chat).toBeVisible();
+  await expect(popup(page)).toHaveCount(0);
+  const right = async part => { const box = await part.boundingBox(); return box.x + box.width; };
+  expect(await right(chat.locator('.gp-tabs > button + .gp-key'))).toBeCloseTo(await right(chat.locator('.full-chat-input-row button').last()),0);
+  await page.evaluate(() => { window.testPad.id = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'; });
+  await expect(popup(page)).toHaveText('Xbox Wireless Controller connected');
+  await expect(chat).toBeVisible();
+  await standsAside(page,[{name:'chat',...await chat.locator('.full-chat-card').boundingBox()},{name:'bars',...await page.locator('.hud').boundingBox()}],info,'popup-big-chat');
 });
 
 test('the popup leaves what is selected alone, and another controller is named', async ({page}) => {

@@ -32,11 +32,11 @@ afterEach(() => {
 
 const words = (): string[] => JSON.parse(localStorage.getItem(PRESETS)!).list[0].words;
 
-it('gives a new character two spells and the zoom of the small map, and says at level 8 that there are better spells', async () => {
+async function character() {
   vi.resetModules();
   vi.stubEnv('VITE_CLIENT_VERSION', '860-canary');
   const { mountController: mount } = await import('../lib/gamepad/runtime');
-  const enter = (level: number) => {
+  return (level: number) => {
     controller?.destroy();
     controller = mount(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
     controller.enter({ targetId: 0, cooldownUntil: () => 0, manaCost: () => 0, cast: vi.fn() } as unknown as CombatBindingHandle,
@@ -45,15 +45,32 @@ it('gives a new character two spells and the zoom of the small map, and says at 
     press();
     return told;
   };
+}
+/** The hotkeys as the page saved them, with these words now. */
+function change(words: string[]): void {
+  const mine = JSON.parse(localStorage.getItem(PRESETS)!) as { list: { words: string[] }[] };
+  mine.list[0].words = words;
+  localStorage.setItem(PRESETS, JSON.stringify(mine));
+}
+
+it('gives a new character two spells and the zoom of the small map, and says at level 8 that there are better spells', async () => {
+  const enter = await character();
   expect(enter(1)).toBeNull();
   expect(words().filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur', 'action:minimap-in', 'action:minimap-out']);
   expect(words().slice(10, 12)).toEqual(['action:minimap-in', 'action:minimap-out']);
-  expect(enter(40)).toMatch(/^Your vocation has better spells/);
+  expect(enter(7)).toBeNull();
+  expect(enter(8)).toMatch(/^Your vocation has better spells/);
   // Somebody who began before the zoom hotkeys (#956) has nothing in those two places: they stay empty, and the hint comes too.
-  const mine = JSON.parse(localStorage.getItem(PRESETS)!) as { list: { words: string[] }[] };
   const before = words().map(word => word.startsWith('action:') ? '' : word);
-  mine.list[0].words = before;
-  localStorage.setItem(PRESETS, JSON.stringify(mine));
-  expect(enter(40)).toMatch(/^Your vocation has better spells/);
+  change(before);
+  expect(enter(8)).toMatch(/^Your vocation has better spells/);
   expect(words()).toEqual(before);
+});
+
+it('does not bring back what a new character took away', async () => {
+  const enter = await character(), none = Array<string>(24).fill('');
+  enter(1);
+  change(none);
+  expect(enter(2)).toBeNull();
+  expect(words()).toEqual(none);
 });

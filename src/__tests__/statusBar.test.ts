@@ -10,7 +10,7 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import type { GameClient } from '../lib/net/common/GameClient';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
 
 describe('createStatusBar', () => {
   it('shows exactly the chips in the mask and hides the bar when empty', () => {
@@ -43,6 +43,25 @@ describe('8.60 icons (#820)', () => {
 });
 
 describe('condition names', () => {
+  it('name the protection zone only the first three times on this device, and every other one always (#954)', () => {
+    const named = (times: number, bit: number) => {
+      const bar = createStatusBar(), seen: boolean[] = [];
+      for (let i = 0; i < times; i++) {
+        bar.setIcons(bit);
+        const chip = bar.el.querySelector(`[data-bit="${bit}"]`)!;
+        expect(chip.classList.contains('on')).toBe(true);
+        seen.push(chip.classList.contains('named'));
+        bar.setIcons(0);
+      }
+      bar.destroy();
+      return seen;
+    };
+    expect(named(2, StatusIcon.ProtectionZone)).toEqual([true, true]);
+    expect(named(3, StatusIcon.ProtectionZone)).toEqual([true, false, false]); // After a new login it goes on counting.
+    expect(named(5, StatusIcon.Poison)).toEqual([true, true, true, true, true]);
+    expect(named(5, StatusIcon.ZoneBlocked)).toEqual([true, true, true, true, true]);
+  });
+
   it('show for about two seconds when a condition starts, and again when it returns', () => {
     vi.useFakeTimers();
     const bar = createStatusBar();

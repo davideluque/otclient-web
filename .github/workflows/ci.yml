@@ -84,7 +84,8 @@ jobs:
           if [[ "$PART" == walkthroughs ]]; then
             npm run test:e2e -- --project='controller walkthroughs'
           else
-            npm run test:e2e -- --project=browser --shard="$PART"
+            # Shared out test by test, not file by file. Three at once fill the four cores; six make tests that count frames fail.
+            npm run test:e2e -- --project=browser --fully-parallel --workers=3 --shard="$PART"
           fi
       # The pictures, and the traces of the walkthroughs. Everything in them is made up by the tests.
       - name: Keep the pictures of a failed part

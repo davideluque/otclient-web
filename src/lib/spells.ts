@@ -5,9 +5,8 @@ import { firstSpellsOf, spellsOf } from './net/createProtocol';
  * What the spell bar, the hotkeys and the HUD know about spells. Each server
  * has its own list in its folder below net/.
  *
- * Icons are the tibia.com spell library images (static.tibia.com
- * /images/library/<slug>.png) shipped under /assets/spells/; other spells
- * get a painted one (gamepad/spellPictures.ts).
+ * Most have a painted picture in /assets/spells/ (docs/spell-pictures.md);
+ * the others get a small one made from their words (gamepad/spellPictures.ts).
  */
 
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
@@ -39,38 +38,56 @@ export interface SpellDef {
   strike?: true;
 }
 
-/**
- * Spell names with a downloaded tibia.com library image (58 of 72 —
- * custom spells like Berserk Paladin, long-removed ones like Force
- * Strike, and the house commands have no official image).
- */
-const ICON_SLUGS: ReadonlySet<string> = new Set<string>([
-  'animatedead', 'berserk', 'cancelinvisibility', 'challenge', 'chameleon',
-  'conjurearrow', 'conjurebolt', 'conjureexplosivearrow', 'conjurepoisonedarrow',
-  'conjurepowerbolt', 'convincecreature', 'creatureillusion', 'desintegrate',
-  'destroyfield', 'enchantstaff', 'energybeam', 'energybomb', 'energyfield',
-  'energystrike', 'energywall', 'energywave', 'explosion', 'findperson',
-  'fireball', 'firebomb', 'firefield', 'firewall', 'firewave', 'flamestrike',
-  'food', 'greatenergybeam', 'greatfireball', 'greatlight', 'haste',
-  'healfriend', 'heavymagicmissile', 'intensehealing', 'intensehealingrune',
-  'levitate', 'light', 'lighthealing', 'lightmagicmissile', 'magicrope',
-  'magicshield', 'magicwall', 'masshealing', 'paralyze', 'poisonbomb',
-  'poisonfield', 'poisonwall', 'soulfire', 'stronghaste', 'suddendeath',
-  'summoncreature', 'ultimatehealing', 'ultimatehealingrune', 'ultimatelight',
-  'wildgrowth',
-]);
+/** The painted pictures for all spells, by file name (docs/spell-pictures.md). */
+const PAINTED: ReadonlySet<string> = new Set(`
+  animatedeadrune annihilation apprenticesstrike arrowcall avalancherune avatarofbalance avataroflight
+  avatarofnature avatarofsteel avatarofstorm balancedbrawl berserk blankrune bloodrage bruisebane brutalstrike
+  buzz cancelinvisibility cancelmagicshield chainedpenance challenge chameleonrune charge chillout
+  chivalrouschallenge conjurearrow conjurebolt conjureexplosivearrow conjurepiercingbolt conjurepoisonedarrow
+  conjurepowerbolt conjureroyalstar conjuresniperarrow conjurewandofdarkness convincecreaturerune creatureillusion
+  curebleeding cureburning curecurse cureelectrification curepoison curepoisonrune curse deathstrike
+  destroyfieldrune devastatingknockout disintegraterune divinecaldera divinedazzle divineempowerment divinegrenade
+  divinehealing divinemissile doublejab electrify enchantparty enchantspear enchantstaff energybeam energybombrune
+  energyfieldrune energystrike energywallrune energywave enlightenparty envenom eternalwinter etherealspear
+  executionersthrow explosionrune exposeweakness fairwoundcleansing fierceberserk findfiend findperson
+  fireballrune firebombrune firefieldrune firewallrune firewave flamestrike flurryofblows focusharmony
+  focusserenity food forcefuluppercut frontsweep greatdeathbeam greatenergybeam greaterflurryofblows
+  greatertigerclash greatfireballrune greatfirewave greatlight groundshaker haste healfriend healparty
+  heavymagicmissilerune hellscore holyflash holymissilerune housedoorlist houseguestlist housekick
+  housesubownerlist iceburst icestrike icewave iciclerune ignite inflictwound intensehealing intensehealingrune
+  intenserecovery intensewoundcleansing invisibility lesseretherealspear lesserfrontsweep levitate light
+  lightestmagicmissile lightestmissilerune lighthealing lightmagicmissilerune lightning lightstoneshowerrune
+  magicpatch magicrope magicshield magicwallrune masshealing massspiritmend mentorother monkfamiliar mudattack
+  mysticrepulse naturesembrace paralyzerune physicalstrike poisonbombrune poisonfieldrune poisonwallrune
+  practisefirewave practisehealing protector protectparty rageoftheskies recovery restoration restorebalance
+  salvation sapstrength scorch sharpshooter soulfirerune spiritmend spiritualoutburst stalagmiterune
+  stoneshowerrune strongenergystrike strongetherealspear strongflamestrike stronghaste strongicestrike
+  strongicewave strongterrastrike suddendeathrune summoncreature summondruidfamiliar summonknightfamiliar
+  summonpaladinfamiliar summonsorcererfamiliar sweepingtakedown swiftfoot swiftjab terraburst terrastrike
+  terrawave thunderstormrune tigerclash trainparty ultimateenergystrike ultimateflamestrike ultimatehealing
+  ultimatehealingrune ultimateicestrike ultimatelight ultimateterrastrike virtueofharmony virtueofjustice
+  virtueofsustain whirlwindthrow wildgrowthrune woundcleansing wrathofnature
+`.trim().split(/\s+/));
 
-/** Slug used both for the asset filename and the tibia.com library URL. */
+/** Spells that some server calls by another name than their picture: found by their words. */
+const PAINTED_BY_WORDS: Readonly<Record<string, string>> = {
+  'exana pox': 'curepoison', 'exana flam': 'cureburning', 'adana pox': 'curepoisonrune', 'adito tera': 'disintegraterune',
+  'exori mort': 'deathstrike', 'exevo gran mas vis': 'rageoftheskies', 'adori dis min vis': 'lightestmagicmissile',
+  'utevo gran res dru': 'summondruidfamiliar', 'utevo gran res eq': 'summonknightfamiliar',
+  'utevo gran res sac': 'summonpaladinfamiliar', 'utevo gran res ven': 'summonsorcererfamiliar',
+};
+
+/** The name of a spell as a file name. */
 export function spellSlug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, '');
+  return name.toLowerCase().replace(/[^a-z]/g, '');
 }
 
-/** /assets/spells/<slug>.png when the library image exists, else null. */
+/** The painted picture of a spell, or null when it has none. */
 export function spellIconUrl(def: SpellDef): string | null {
   const slug = spellSlug(def.name);
-  // Newer servers call the spell that makes a rune "Fireball Rune".
-  const known = ICON_SLUGS.has(slug) ? slug : slug.replace(/rune$/, '');
-  return ICON_SLUGS.has(known) ? `/assets/spells/${known}.png` : null;
+  // Older servers call the spell that makes a "Fireball Rune" just "Fireball".
+  const file = [slug, slug + 'rune', PAINTED_BY_WORDS[def.words]].find(name => PAINTED.has(name));
+  return file ? `/assets/spells/${file}.webp` : null;
 }
 
 /** The spells of this page's server. */

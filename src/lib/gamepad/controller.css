@@ -129,7 +129,8 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .pad-choice > span:last-child { min-width:0 }
 .pad-choice small { display:block; color:var(--gp-soft); font-size:.86em }
 .pad-choice-icon { flex:none; width:calc(42*var(--gp-u)); margin-right:calc(10*var(--gp-u)); font-size:calc(30*var(--gp-u)); text-align:center }
-.pad-choice-icon img { display:block; width:100%; height:auto; image-rendering:pixelated }
+.pad-choice-icon img { display:block; width:100%; height:auto }
+.pad-choice-icon img[src^="data:"] { image-rendering:pixelated }
 .pad-choice[data-current] { border-color:var(--gp-key-edge) }
 /* Set but not usable yet, or not by this character. */
 .gp-button.low { color:var(--gp-soft) }

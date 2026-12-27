@@ -14,7 +14,7 @@ describe('content of the server package', () => {
   }
 
   it('accepts the pages, the proxy and the server files', () => {
-    for (const name of ['web/jamera.html', 'web/assets/main-a1b2c3d4.js', 'web/assets/spells/heal.png', 'proxy/server.cjs',
+    for (const name of ['web/jamera.html', 'web/assets/main-a1b2c3d4.js', 'web/assets/spells/heal.webp', 'proxy/server.cjs',
       'server/otclient.sh', 'server/nginx-site.conf.example', 'VERSION.txt']) put(name);
     expect(packageProblems(folder)).toEqual([]);
   });

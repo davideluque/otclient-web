@@ -30,10 +30,10 @@ describe('spell registry', () => {
     expect(spellByWords('exevo vis hur')).toBeUndefined();
   });
 
-  it('maps icon urls to the downloaded library assets', () => {
+  it('finds the painted picture of a spell', () => {
     const exura = spellByWords('exura')!;
-    expect(spellIconUrl(exura)).toBe('/assets/spells/lighthealing.png');
-    // Custom server spell with no tibia.com image: it gets a painted one.
+    expect(spellIconUrl(exura)).toBe('/assets/spells/lighthealing.webp');
+    // Only this server has it: it gets a small one made from its words.
     const custom = spellByWords('exori sonu')!;
     expect(spellIconUrl(custom)).toBeNull();
   });

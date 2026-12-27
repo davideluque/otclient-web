@@ -185,6 +185,9 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await shot('open-tab');
     for (let i = 0; i < 4 && await active.textContent() !== 'Help'; i++) await tap(page, 5);
     await expect(active).toHaveText('Help');
+    // R1 stands at the right edge, in line with Send (#1004).
+    const edge = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().right);
+    expect(await edge('.full-chat .gp-tabs > button + .gp-key')).toBeCloseTo(await edge('.full-chat-input-row button'), 0);
     // R1 goes on to + and #, which wait for Cross.
     const plus = page.getByRole('button', { name: 'New private chat' }), channels = page.getByRole('button', { name: 'Channels' });
     await tap(page, 5);

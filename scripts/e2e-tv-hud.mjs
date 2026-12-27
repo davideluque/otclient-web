@@ -327,7 +327,7 @@ test('frame rate and ping belong to the small map, or stand beside the menu butt
   await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
   for (const other of ['.hud','.battle-list']) expect(overlap(await box(line), await box(page.locator(other))), other).toBe(false);
   await page.screenshot({path:info.outputPath('fps-line.png')});
-  // A popup, which stands at the top while Skills is open, leaves it free too.
+  // A popup leaves all of them free.
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Character',exact:true}).click();
   await page.locator('.game-menu-pane').getByRole('button',{name:'Skills',exact:true}).click();
@@ -335,7 +335,7 @@ test('frame rate and ping belong to the small map, or stand beside the menu butt
   await page.evaluate(async () => (await import('/src/lib/ui/popup.ts')).showPopup('Connect it again and press a button, or go on with mouse and keyboard.',{ms:60_000}));
   await expect(line).toBeVisible();
   await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
-  for (const other of ['.game-metrics','.battle-list']) expect(overlap(await box(page.locator('.gp-popup')), await box(page.locator(other))), other).toBe(false);
+  for (const other of ['.game-metrics','.battle-list','.skill-pane']) expect(overlap(await box(page.locator('.gp-popup')), await box(page.locator(other))), other).toBe(false);
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {

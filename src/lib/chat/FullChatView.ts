@@ -77,6 +77,9 @@ function ensureStyles(): void {
     .full-chat .gp-tabs > .gp-key { flex: none; margin-bottom: var(--tab-gap); }
     .full-chat .gp-tabs > .gp-key:first-child { margin-right: calc(16*var(--gp-u)); }
     .full-chat .gp-tabs > button + .gp-key { margin-left: calc(10*var(--gp-u)); }
+    /* On a computer the close button keeps its room while a controller is used: R1 stands there, in line with Send (#1004). */
+    .full-chat .gp-tabs { position: relative; }
+    html.computer .full-chat .gp-tabs > button + .gp-key { position: absolute; top: 0; right: 0; bottom: var(--tab-gap); margin: auto 0; }
     /* Two rows of tabs at most. More scroll up and down, which a mouse wheel can do too. */
     .full-chat-tabs { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; max-height: calc(2*var(--tab-height)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
     .full-chat-tabs::-webkit-scrollbar { display: none; }

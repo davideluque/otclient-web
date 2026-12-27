@@ -259,6 +259,23 @@ it('tries again later when the server cannot save now, and never a text it does 
   expect(server.parts.get('a')!.text).toBe('better');
 });
 
+it('takes a refused text for the one of another device when the server has it later', () => {
+  const mine = { a: 'old' };
+  const { store } = login(mine);
+  vi.advanceTimersByTime(5000);
+  server.refuse = 'size';
+  mine.a = 'A';
+  vi.advanceTimersByTime(5000);
+  expect(server.puts).toHaveLength(2);
+  mine.a = 'B';
+  store.destroy();
+  server.refuse = '';
+  server.parts.set('a', { number: server.clock += 7, text: 'A' });
+  const { written } = login(mine);
+  vi.advanceTimersByTime(5000);
+  expect(written).toEqual([{ a: 'A' }]);
+});
+
 it('does not send what is too long, and says so once', () => {
   const { notices } = login({ a: 'x'.repeat(3501), b: 'y'.repeat(3500) });
   vi.advanceTimersByTime(30_000);

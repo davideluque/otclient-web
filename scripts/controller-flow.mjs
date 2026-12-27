@@ -332,8 +332,13 @@ export async function verifyHatRoll(page) {
  * Holds a button without a picture on the screen, or several together, until each ring shows, and lets go in that same frame.
  * Gives the boxes of `others` before and during the hold, of the words for the last button and of its ring (null: not on the screen),
  * and in `cut` every text in that corner that is not shown whole.
+ * A ring is there for less than a second. A slow machine can stand still for longer after a picture, so frames have to come quickly first.
  */
-export const boxesInHold = (page, button, others) => page.evaluate(([button, others]) => new Promise((done, failed) => {
+export const boxesInHold = (page, button, others) => page.evaluate(async ([button, others]) => {
+  const frame = () => new Promise(next => requestAnimationFrame(next));
+  const until = performance.now() + 8000;
+  for (let quick = 0, last = await frame(); quick < 5 && last < until;) { const now = await frame(); quick = now - last < 100 ? quick + 1 : 0; last = now; }
+  return new Promise((done, failed) => {
   const box = selector => {
     const r = [...document.querySelectorAll(selector)].find(el => el.getClientRects().length)?.getBoundingClientRect();
     return r ? {x:r.x, y:r.y, width:r.width, height:r.height} : null;
@@ -354,7 +359,8 @@ export const boxesInHold = (page, button, others) => page.evaluate(([button, oth
     if (ring) requestAnimationFrame(() => requestAnimationFrame(() => done(seen)));
     else failed(Error('no ring'));
   });
-}), [button, others]);
+  });
+}, [button, others]);
 
 /** Holds R3 for the menu of the tile. With somebody around the hold opens the Battle list, and triangle leads on to that menu. */
 export async function holdForTile(page) {

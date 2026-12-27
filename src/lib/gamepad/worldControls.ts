@@ -67,7 +67,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** Asks where a thing on the floor goes (#807). */
   let mover: ((item: FloorItem) => void) | null = null;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
-  const isNpc = (id: number) => !!isPlayer && id !== world.playerCreatureId && !isMonster(id) && !isPlayer(id);
+  const isNpc = (id: number) => !!isPlayer && world.isNpc(id);
   /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
   const settle = createNpcSettle();
   let nearby: NearbyNpc | null = null;

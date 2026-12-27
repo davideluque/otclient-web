@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it, vi } from 'vitest';
-import { CanvasTextMetrics, Container } from 'pixi.js';
+import { CanvasTextMetrics, Container, type Text } from 'pixi.js';
+import { healthBand } from '../lib/ui/tokens';
 import { creatureDrawOrder } from '../lib/render/tileFloor';
 import { CreatureSprites, drawCreatures, plateCenterX } from '../lib/render/creatures';
 import type { NameplateHandle } from '../lib/render/nameplate';
@@ -65,6 +66,46 @@ describe('drawCreatures nameplate parenting', () => {
     );
     return nameplates;
   };
+
+  it('keeps bars for self, other players, monsters and unclassified creatures', () => {
+    const ids = [1, 0x10000002, 0x40000001, 2];
+    const world = worldWith(ids.map((id, i) => ({ ...creature(id, 'A', 50 + i, 60, 8), health: 20 })));
+    const plates = draw(world, new Container(), null);
+    for (const id of ids) {
+      const [name, bar] = plates.get(id)!.container.children;
+      expect(bar.visible).toBe(true);
+      expect(name.y).toBe(-2);
+      expect((name as Text).style.fill).toBe(healthBand.red);
+    }
+  });
+
+  it('shows only a lower green name for an NPC and updates the cached plate when its kind changes', () => {
+    const npc = creature(0x80000001, 'A', 50, 60, 8);
+    npc.health = 20;
+    npc.skull = 'Red';
+    npc.shield = 'Member';
+    const world = worldWith([npc]);
+    const floor = new Container();
+    const plates = draw(world, floor, null);
+    const plate = plates.get(npc.id)!;
+    const [name, bar] = plate.container.children;
+    expect(plate.container.children.filter(child => child.visible)).toEqual([name]);
+    expect(name.y).toBe(4);
+    expect((name as Text).style.fill).toBe(healthBand.brightGreen);
+    expect(plate.halfWidth()).toBe(name.width / 2);
+
+    world.playerCreatureId = npc.id;
+    draw(world, floor, null, plates);
+    expect(bar.visible).toBe(true);
+    expect(name.y).toBe(-2);
+    expect((name as Text).style.fill).toBe(healthBand.red);
+    expect(plate.container.children).toHaveLength(4);
+
+    world.playerCreatureId = 1;
+    draw(world, floor, null, plates);
+    expect(plate.container.children.filter(child => child.visible)).toEqual([name]);
+    expect(name.y).toBe(4);
+  });
 
   it('parents every plate in the open into the top layer', () => {
     const world = worldWith([

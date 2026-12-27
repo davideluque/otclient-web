@@ -576,7 +576,7 @@ const login = mountLoginScreen(root, {
       onDeathMessage: onDeath,
       onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onHitBy: attacker => controller?.hitBy(attacker),
-      isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
+      isNpc: name => world.getAllCreatures().some(c => c.name === name && world.isNpc(c.id)),
       isSelf: name => name === character?.name,
       // A player or NPC of the same name keeps its lines in the chat.
       isMonster: name => {

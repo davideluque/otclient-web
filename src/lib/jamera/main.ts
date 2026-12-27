@@ -1489,7 +1489,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
     () => teardownChat?.presentation.openQuick(true),
     () => teardownCombat?.stopAll(),
-    () => touchHotkeys?.nextSet());
+    () => touchHotkeys?.nextSet(),
+    () => teardownCombat?.attackNextMonster());
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the

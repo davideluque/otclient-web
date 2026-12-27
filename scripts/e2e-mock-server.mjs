@@ -96,6 +96,11 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
       const world = window.jameraWorld;
       return world.getCreature(world.playerCreatureId).direction === 3;
     });
+    await page.keyboard.press('Shift+KeyS');
+    await page.waitForFunction(() => {
+      const world = window.jameraWorld;
+      return world.getCreature(world.playerCreatureId).direction === 2;
+    });
     expect(await page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
 
     await page.keyboard.down('ArrowRight');

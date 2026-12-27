@@ -297,7 +297,7 @@ it('loots with R3 when that is chosen, and does not use the tile as well', () =>
 it('a heal on R3 as loot button is kept like any other', () => {
   saveLootButton('r3');
   const gestures = defaultGestures(false); gestures.r3 = { press: 'exura', hold: '' };
-  saveGestures(false, gestures);
+  saveGestures(gestures);
   const t = setup();
   t.control.health(100, 200);
   t.monster(101); t.creatures.pop(); t.kill(99); t.tick(400);

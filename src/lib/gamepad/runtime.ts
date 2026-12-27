@@ -2,7 +2,9 @@ import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+import { gesturesSavedElsewhere, goneButtons, loadGestures, saveGestures } from './gesturePreferences';
+import { hotkeyName } from './hotkeyArt';
+import { showPopup } from '../ui/popup';
 import { createLooting, type Looting } from './looting';
 import { createLootRow } from './lootRow';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
@@ -23,13 +25,14 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
-import { gestureLabel, gestureNames } from './gestures';
-import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
+import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
+import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotCombo, slotNames } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
-import { hasOwnBindings, loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots, starterBindings, VOCATION_LEVEL } from './bindings';
+import { hasOwnBindings, loadLootButton, saveLootButton, starterBindings, VOCATION_LEVEL } from './bindings';
+import { createPresets } from './presets';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
@@ -43,7 +46,6 @@ import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
 import type { Vocation } from '../spells';
-import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -107,6 +109,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.dispatchEvent(new Event('pad-input-changed'));
     options.inputChanged?.(pad);
   }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
+  const otherTab = (event: StorageEvent) => {
+    presets.savedElsewhere(event.key);
+    if (gesturesSavedElsewhere(event.key)) Object.assign(gestures, loadGestures());
+  };
+  window.addEventListener('storage', otherTab);
   const stopPlayStyle = onPlayStyle(() => { markPlaying(); input.refresh(); });
   // The press that loaded controller support is pad use, even if it was released before the first frame.
   if (options.firstPad !== undefined) input.padUsed();
@@ -118,12 +125,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
   // A computer has mouse and keyboard, and a popup when a controller connects: there nothing is added to the page.
   if (tv) document.querySelector('.jamera-login')?.appendChild(hint);
-  const words = loadBindings();
+  /** The hotkeys in use, and with which of them the game repeats. */
+  const words: string[] = [], repeatSlots: boolean[] = [];
+  const presets = createPresets(words, repeatSlots);
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
   /** In this session: a beginner was seen, and the player was told about the vocation. */
-  let levelSeen = false, toldVocation = false;
-  const repeatSlots = loadRepeatSlots();
+  let levelSeen = false, toldVocation = false, levelKnown = false;
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -132,9 +140,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A flick can start and end between two looks of the walk controller: such a diagonal still owes its step.
   let unseenDiagonal: WalkDirection | null = null;
   let diagonalTaps: WalkDirection[] = [];
-  let classic = getClassicSticks();
-  const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
-  let gestures = classic ? layouts.classic : layouts.standard;
+  const gestures = loadGestures();
   let state = idle();
   /** Buttons first pressed in a menu and not let go since. */
   const menuPresses = new Set<Button>();
@@ -177,8 +183,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
   function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
     const l1 = now.has('l1');
-    return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
-      && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
+    return (['touchpad', 'create', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
+      && gestures[gestureKey(button, l1, now.has('l2'))].press === 'action:inventory');
   }
   function showInventory(start?: StartAt) {
     if (inventory) { inventory.close(); return; }
@@ -248,8 +254,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   };
   function interactionLabel(layer: number, binding: string) {
     for (const name of gestureNames) {
-      const l1 = (layer & 1) !== 0;
-      if (l1 && (name === 'r3' || name === 'l3' || name === 'create') || !l1 && (name === 'l1R3' || name === 'l1L3' || name === 'l1Create')) continue;
+      if (!gestureThere(name, (layer & 1) !== 0, (layer & 2) !== 0)) continue;
       if (gestures[name].press === binding) return gestureLabel(name);
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }
@@ -278,7 +283,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
   let swallowed = false;
-  let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
   const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
@@ -431,7 +435,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function padNotice() {
     closePadNotice();
-    noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open')
+    noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open,[data-pad-dialog]')
       ? document.activeElement : null;
     disconnectedPad = dialog('Controller disconnected. Reconnect and press a button.', null);
     const button = disconnectedPad.button('Continue without controller', closePadNotice);
@@ -449,16 +453,55 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
+  function beginner(level: number): string | null {
+    const starter = owner && starterBindings();
+    if (!starter) return null;
+    if (level < VOCATION_LEVEL) {
+      if (levelSeen || hasOwnBindings(owner!.id)) return null;
+      levelSeen = true;
+      words.splice(0, words.length, ...starter);
+      presets.begin();
+      return null;
+    }
+    if (toldVocation) return null;
+    toldVocation = true;
+    return words.every((word, i) => word === starter[i])
+      ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
+  }
+  /**
+   * Hotkeys on buttons that are gone move to free ones, and the player hears it once (#966). It waits for the level,
+   * and for the controller: a browser shows it only after a press, and without it the buttons have no names.
+   */
+  function settleHotkeys(): void {
+    if (!combat || !levelKnown) return;
+    const news = presets.settle(goneButtons(), binding => gestureNames.some(name => gestureThere(name, name.startsWith('l1'), name.startsWith('l2')) && (gestures[name].press === binding || gestures[name].hold === binding)));
+    if (!news) return;
+    const name = (binding: string) => hotkeyName(binding) || binding;
+    const lines = news.moved.map(({ binding, slot }) => name(binding) + ' is now on ' + slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length) + '.');
+    if (news.without.length) lines.push(news.without.map(name).join(', ') + (news.without.length > 1 ? ' have' : ' has') + ' no button now. Put it on one in Hotkeys.');
+    if (news.others) lines.push('Your other presets changed too: see Hotkeys.');
+    showPopup(lines.join(' '), { title: 'Some hotkeys have a new button', ms: 12000 });
+  }
+  function nextPreset(now: number) {
+    const several = presets.names().length > 1;
+    presets.next();
+    state = { ...state, repeatingSlots: 0 }; // A button still held was pressed for the other spell.
+    worldHint = several ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.';
+    hintUntil = now + 2000;
+  }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words, owner?.id); saveRepeatSlots(repeatSlots, owner?.id); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo, owner,
-      { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } });
+    settleHotkeys();
+    editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
+      loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
+      // Without a controller there is nothing to test or to forget.
+      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
+        names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
     editor.onClose(() => { vocation = loadVocation(owner); });
   }
-  function openSheet(returnTo?: HTMLElement) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures, returnTo, lootButton); }
   function showSheet() {
-    if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
-    else if (!currentScope()) openSheet();
+    if (editor?.el.isConnected) editor.close();
+    else if (!currentScope()) { spellTip.dismiss(); showEditor(); }
   }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
@@ -473,6 +516,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const hadPad = id !== null;
       id = pad?.id ?? null;
       setDetectedPad(id);
+      if (pad) settleHotkeys();
       deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
@@ -574,11 +618,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const [x, y] = [snapshot.left, snapshot.right, arrows].reduce((most, way) => Math.hypot(way[0], way[1]) > Math.hypot(most[0], most[1]) ? way : most);
       if (Math.hypot(x, y) >= STICK_REST) ui.dispatchEvent(new CustomEvent('pad-stick', { detail: { x, y, ms: Math.min(50, sampleMs) } }));
     }
+    // Hotkeys shows the set of the shoulder and trigger that are held. They do nothing else there.
+    const layered = ui?.dataset.padLayer !== undefined;
+    if (layered && ui!.dataset.padLayer !== String(next.layer)) {
+      ui!.dataset.padLayer = String(next.layer);
+      ui!.dispatchEvent(new CustomEvent('pad-layer', { detail: next.layer }));
+    }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
-      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
+      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));
       if (button) heldPanelButton = {button, repeatAt: now + 400};
-      else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
+      // Held since the page before, L2 only shows its set here.
+      else if (heldPanelButton && (!next.pressed.has(heldPanelButton.button) || layered && layerButtons[3].includes(heldPanelButton.button))) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
         && (heldPanelButton.button === 'l2' || heldPanelButton.button === 'r2');
       if (heldPanelButton && (button || repeat)) {
@@ -590,7 +641,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     } else heldPanelButton = null;
     if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
-    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
     const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
       && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
@@ -646,6 +697,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'loot-take') looting?.take(now);
       else if (action === 'loot-close') looting?.closeAll();
       else if (action === 'tile-options') { if (!ui) worldActions?.options(talk); }
+      else if (action === 'next-preset') { if (!ui) nextPreset(now); }
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
@@ -834,7 +886,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     inventory?.close(); inventory = null; inventoryHost = null;
     aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null;
     hud?.destroy(); hud = null; combat = null;
-    sheet?.close(); sheet = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
@@ -863,27 +914,17 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level(level: number): string | null {
-      const starter = owner && starterBindings();
-      if (!starter) return null;
-      if (level < VOCATION_LEVEL) {
-        if (levelSeen || hasOwnBindings(owner!.id)) return null;
-        levelSeen = true;
-        words.splice(0, words.length, ...starter);
-        saveBindings(words, owner!.id);
-        return null;
-      }
-      if (toldVocation) return null;
-      toldVocation = true;
-      return words.every((word, i) => word === starter[i])
-        ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
+      const text = beginner(level);
+      levelKnown = true;
+      if (id !== null) settleHotkeys();
+      return text;
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       owner = who;
-      levelSeen = toldVocation = false;
+      levelSeen = toldVocation = levelKnown = false;
       vocation = loadVocation(who);
-      words.splice(0, words.length, ...loadBindings(who?.id));
-      repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));
+      presets.load(who?.id);
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();
@@ -934,28 +975,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
-    get classicSticks() { return classic; },
-    changeClassic(on: boolean) {
-      classic = on;
-      setClassicSticks(on);
-      gestures = on ? layouts.classic : layouts.standard;
-      reset();
-    },
-    /** Settings → Controller: how long a hold takes, in milliseconds. */
-    get holdMs() { return holdMs; },
-    changeHoldMs(ms: number) { holdMs = ms; saveHoldMs(ms); },
     get hasDevice() { return id !== null; },
-    /** Settings → Controller → Button names: Automatic or one family. */
-    get buttonNames(): FamilyChoice { return familyChoice(); },
-    setButtonNames(choice: FamilyChoice) { setFamilyChoice(choice); },
     buttonName,
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
     paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
-    /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
-    showSpellTip() { spellTip.showAgain(); attackTip.showAgain(); },
-    useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,
+    useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
@@ -963,6 +989,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('storage', otherTab);
       window.removeEventListener('focus', focus);
       clearTimeout(backTimer);
       document.removeEventListener('webOSRelaunch', relaunch);

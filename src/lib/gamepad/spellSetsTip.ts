@@ -2,7 +2,7 @@
  * The one-time tip that more spells sit behind L1 and L2 (#695). It shows
  * the first time the controller is used in the game, only while things are
  * calm, and goes away for good once the player holds a set, opens the full
- * layout, or has had it in view long enough to read. Settings → Controller
+ * layout, or has had it in view long enough to read. Hotkeys
  * can ask for it again.
  */
 const key = 'jamera.controller.spellSetsTip';
@@ -45,7 +45,7 @@ export function createSpellSetsTip() {
       return true;
     },
     dismiss,
-    /** Settings → Controller: show it again at the next calm moment. */
+    /** Hotkeys: show it again at the next calm moment. */
     showAgain() {
       seen = false; shownFor = 0; last = null;
       try { localStorage.removeItem(key); } catch { /* Shown again this session. */ }

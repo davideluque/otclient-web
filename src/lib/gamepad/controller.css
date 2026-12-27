@@ -48,14 +48,68 @@
   .pad-named .gp-key { display:none }
 }
 
-[data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
+[data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 
-/* Hotkeys: a column for each button, a row for each held set. */
+/* Hotkeys (#966): the controller with a line from each button to what it does. --hk: one unit of the drawing (padPicture.ts). */
+[data-pad-dialog].pad-hotkeys { width:auto; --hk:min(var(--gp-u),(90vw - 46*var(--gp-u))/1222,(var(--panel-room,90vh) - 100*var(--gp-u))/500) }
+.pad-hotkeys .gp-title { position:absolute }
+/* On a computer Close and the hints share a row: only one of them is ever in view. It grows with the page, so in Large it takes no room from the picture. */
+html.computer .pad-hotkeys > .gp-touch { order:8; align-self:flex-end; height:calc(28*var(--gp-u)); min-height:0; margin:0 0 calc(-28*var(--gp-u)); padding:0 calc(16*var(--gp-u)); font-size:max(17*var(--gp-u),var(--readable)); line-height:1 }
+[data-pad-dialog].pad-hotkeys > .gp-hints { margin-top:0 }
+html.computer [data-pad-dialog].pad-hotkeys > .gp-hints { display:flex; min-height:calc(28*var(--gp-u)) }
+.pad-presets { margin:0 0 calc(2*var(--gp-u)) calc(150*var(--gp-u)); flex-wrap:nowrap !important }
+.pad-presets button { flex:0 1 auto; min-height:calc(38*var(--gp-u)); padding:0 calc(16*var(--gp-u)); white-space:nowrap }
+/* Five long names: the names get shorter, never the one in use with its "Edit". */
+.pad-presets button { min-width:0; overflow:hidden; text-overflow:ellipsis }
+.pad-presets button[aria-pressed=true] { flex-shrink:0 }
+.pad-presets small { margin-left:calc(8*var(--gp-u)); color:var(--gp-soft) }
+.pad-page { display:flex; flex:none; font-size:max(19*var(--hk),var(--readable)); line-height:1.16 }
+.pad-map { position:relative; flex:none; width:calc(860*var(--hk)); height:calc(500*var(--hk)) }
+.pad-map > svg { position:absolute; top:0; left:0; width:100%; height:100%; font-family:var(--gp-font) }
+.pad-sets { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; justify-content:center; color:var(--gp-soft) }
+.gp-panel .pad-set { height:calc(38*var(--hk)); margin-left:calc(8*var(--hk)); padding:0 calc(10*var(--hk)); background:none; border:2px solid transparent; border-radius:3px; line-height:1 }
+.pad-set[aria-pressed=true] { background:var(--gp-selected-fill); border-color:var(--gp-key-edge); color:#fff }
+.pad-page .gp-key { min-width:calc(28*var(--hk)); height:calc(28*var(--hk)); padding:0 calc(6*var(--hk)); font-size:max(17*var(--hk),var(--readable)); line-height:calc(25*var(--hk)) }
+.pad-page .gp-key.round { width:calc(28*var(--hk)); padding:0 }
+.pad-page .gp-key + .gp-key { margin-left:calc(4*var(--hk)) }
+.pad-spot { position:absolute; box-sizing:border-box; display:flex; align-items:center; height:calc(52*var(--hk)); padding:0 calc(4*var(--hk)); background:none; border:2px solid transparent; border-radius:3px; text-align:left }
+.pad-spot.left { flex-direction:row-reverse; text-align:right }
+.gp-panel .pad-set:focus, .gp-panel .pad-spot:focus, .pad-active .gp-panel .pad-set:focus, .pad-active .gp-panel .pad-spot:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
+.pad-spot.sel { border-color:var(--gp-key-edge); background:var(--gp-selected-fill) }
+.pad-spot-art { position:relative; flex:none; width:calc(40*var(--hk)); height:calc(40*var(--hk)); margin-right:calc(8*var(--hk)); background:var(--gp-sunken); border:calc(2*var(--hk)) solid #d8cbb0; border-radius:50%; box-sizing:border-box }
+.pad-spot.left .pad-spot-art { margin:0 0 0 calc(8*var(--hk)) }
+.pad-page .pad-art .glyph { font-size:1em; line-height:calc(36*var(--hk)) }
+.pad-page .pad-tag { display:none }
+.pad-spot-text { flex:1; min-width:0 }
+.pad-spot-text b, .pad-spot-text small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700 }
+.pad-spot-text small { color:var(--gp-soft); font-size:max(16*var(--hk),var(--readable)) }
+/* Nothing on it: only its ring, until it is chosen. */
+.pad-spot.empty .pad-spot-art { border-style:dashed; border-color:var(--gp-key-edge) }
+.pad-spot.empty:not(.sel) .pad-spot-text { visibility:hidden }
+.pad-spot.low { color:var(--gp-soft) }
+.pad-spot.low .pad-art { opacity:.45 }
+.pad-column { flex:none; width:calc(342*var(--hk)); margin-left:calc(20*var(--hk)) }
+.pad-card { display:flex; flex-direction:column; min-height:calc(306*var(--hk)); box-sizing:border-box; margin-bottom:calc(12*var(--hk)); padding:calc(12*var(--hk)) calc(14*var(--hk)) calc(14*var(--hk)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px)) }
+.pad-who { display:flex; align-items:center; min-height:calc(80*var(--hk)) }
+.pad-who .pad-spot-art { width:calc(72*var(--hk)); height:calc(72*var(--hk)); margin-right:calc(16*var(--hk)) }
+.pad-who .pad-art .glyph { font-size:1.8em; line-height:calc(68*var(--hk)) }
+.pad-who > div { min-width:0 }
+.pad-who h3 { margin:0 0 calc(4*var(--hk)); color:var(--gp-gold); font:700 calc(25*var(--hk))/1.15 var(--gp-title-font); overflow-wrap:break-word }
+.pad-card p { flex:1 0 auto; margin:calc(8*var(--hk)) 0; font-weight:500; overflow-wrap:break-word }
+.pad-column .gp-button { display:block; width:100%; min-height:calc(42*var(--hk)); margin-top:calc(6*var(--hk)); padding:0 calc(12*var(--hk)); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pad-card .gp-button { background:var(--gp-surface) }
+.pad-side .gp-button .gp-key { margin-right:calc(8*var(--hk)) }
+html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
+/* A hotkey whose button is gone, to be put on the chosen one. */
+.gp-panel .pad-without { position:absolute; left:0; top:calc(350*var(--hk)); width:calc(205*var(--hk)); padding:calc(4*var(--hk)) calc(10*var(--hk)); background:var(--gp-raised); border:2px dashed var(--gp-key-edge); border-radius:3px; text-align:left }
+.pad-without small, .pad-without b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pad-without small { color:var(--gp-soft) }
+.gp-panel .pad-without:focus { border:2px solid var(--gp-selected); background:var(--gp-selected-fill) }
+.pad-more { margin-top:calc(8*var(--hk)) }
+.gp-panel .pad-more .gp-button { min-height:calc(34*var(--hk)); margin-top:0; background:none; border-color:transparent; border-bottom-color:var(--gp-divider); border-radius:0 }
+.gp-panel .pad-more .gp-button:focus { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
+.pad-value { float:right; color:var(--gp-soft) }
 .pad-editor .gp-tabs { flex-wrap:wrap }
-.pad-slots { display:grid; grid-template-columns:auto repeat(6,minmax(0,1fr)); align-items:center; justify-items:center }
-.pad-slots strong { padding-right:calc(10*var(--gp-u)); justify-self:start; white-space:nowrap }
-.pad-slots strong .gp-key { margin-right:calc(3*var(--gp-u)) }
-.pad-slots .gp-button { width:calc(100% - 6*var(--gp-u)); height:calc(62*var(--gp-u)); margin:calc(3*var(--gp-u)); padding:0 calc(6*var(--gp-u)); overflow:hidden; font-size:calc(18*var(--gp-u)); line-height:1.15 }
 .pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
 .pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
 .pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
@@ -65,7 +119,7 @@
 .pad-choices > label .gp-field { display:block; width:100%; margin-top:calc(4*var(--gp-u)) }
 .pad-choice { display:flex; align-items:center }
 .pad-choice > span:last-child { min-width:0 }
-.pad-choice small, .pad-slots small { display:block; color:var(--gp-soft); font-size:.86em }
+.pad-choice small { display:block; color:var(--gp-soft); font-size:.86em }
 .pad-choice-icon { flex:none; width:calc(42*var(--gp-u)); margin-right:calc(10*var(--gp-u)); font-size:calc(30*var(--gp-u)); text-align:center }
 .pad-choice-icon img { display:block; width:100%; height:auto; image-rendering:pixelated }
 .pad-choice[data-current] { border-color:var(--gp-key-edge) }
@@ -79,8 +133,19 @@
 /* Touch: names do not fit beside each other. */
 @media (max-width:899px) {
   .pad-choices { grid-template-columns:minmax(0,1fr) }
-  .pad-slots { flex:none; grid-template-columns:auto repeat(6,minmax(calc(88*var(--px)),1fr)); overflow-x:auto; scrollbar-width:none }
-  .pad-slots::-webkit-scrollbar { display:none }
+  /* No room for the picture: the buttons as a list, the chosen one below. */
+  [data-pad-dialog].pad-hotkeys { width:94vw; --hk:1px }
+  .pad-hotkeys .gp-title { position:static }
+  .pad-presets { margin-left:0; flex-wrap:wrap !important }
+  .pad-page { display:block }
+  .pad-map { display:flex; flex-wrap:wrap; width:auto; height:auto }
+  .pad-map > svg, .pad-fixed { display:none }
+  .pad-sets { position:static; flex:1 0 100%; margin-bottom:6px }
+  .pad-spot { position:static; flex:0 0 50%; flex-direction:row !important; width:50% !important; text-align:left }
+  .pad-spot .pad-spot-art { margin:0 8px 0 0 !important }
+  .pad-column { width:auto; margin:8px 0 0 }
+  .gp-panel .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
+  .pad-card { min-height:0 }
 }
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }

@@ -2,10 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
-import { defaultGestures } from '../lib/gamepad/gestures';
 import { buttonName } from '../lib/gamepad/buttonNames';
-import { stickTargetHint } from '../lib/controllerHints';
-import { namedText, type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
+import { type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
 
 const PS = (button: Parameters<typeof buttonName>[0]) => buttonName(button, 'playstation');
 const root = document.documentElement;
@@ -279,19 +277,5 @@ describe('Settings explanations', () => {
       {kind:'toggle',section:'Combat',label:'Mystery',defaultValue:false,get:()=>false,set:()=>{}},
     ];
     expect(explained).toHaveLength(3);
-  });
-
-  it('describes "R3 picks the target" the way defaultGestures binds both states', () => {
-    const words: Record<string,string> = {
-      'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'attacks the nearest monster or uses what is in front of you',
-    };
-    for (const classic of [true, false]) {
-      const gestures = defaultGestures(classic), text = namedText(stickTargetHint(classic), PS);
-      expect(text).toContain('R3 ' + words[gestures.r3.press]);
-      expect(text).toContain('L3 ' + words[gestures.l3.press]);
-    }
-    // Turning it on takes interaction off R3.
-    expect(defaultGestures(true).r3.press).not.toBe('action:interact');
-    expect(namedText(stickTargetHint(true), button => buttonName(button, 'xbox'))).toContain('RS targets the next monster, LS stops attacking');
   });
 });

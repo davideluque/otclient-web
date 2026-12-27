@@ -31,7 +31,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
 
   function show(id: number, list: Item[], name: string): void {
     windows.set(id, list);
-    const w = frame().u8(0x6e).u8(id).u16(BAG).str(name).u8(CAPACITY).u8(0).u8(list.length);
+    const w = frame().u8(0x6e).u8(id).u16(BAG).str(name).u8(CAPACITY).u8(Number(list !== pack)).u8(list.length);
     for (const item of list) write(w, item);
     send(w);
   }

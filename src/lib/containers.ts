@@ -18,6 +18,14 @@ export interface OpenContainer {
   fromWornSlot?: boolean;
 }
 
+/** What stands above each window, by its number: those that share a name are counted, so that a menu can name one of them. */
+export function windowNames(windows: readonly OpenContainer[]): Map<number, string> {
+  return new Map(windows.map(({ id, name }) => {
+    const alike = windows.filter(other => other.name === name);
+    return [id, alike.length > 1 ? name + ' ' + (alike.findIndex(other => other.id === id) + 1) : name];
+  }));
+}
+
 /** The server rejects window ids above 0x0F (player.cpp addContainer). */
 export const MAX_CONTAINER_ID = 0x0f;
 const PENDING_OPEN_TTL_MS = 5_000;

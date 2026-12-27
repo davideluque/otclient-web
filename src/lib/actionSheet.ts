@@ -20,6 +20,8 @@ export interface ActionSheetOptions {
   title?: string;
   /** A sentence below the title, in normal type. */
   note?: string;
+  /** A number to choose first, from 1 to `max`; `changed` hears every change. */
+  amount?: { value: number; max: number; changed(value: number): void };
   actions: ActionSheetAction[];
   parent?: HTMLElement;
   /** Runs once when the sheet goes away, however it closed (before a selected action runs). */
@@ -58,6 +60,10 @@ function ensureStyles(): void {
     }
     .action-sheet .gp-title { flex: none; margin-bottom: calc(8*var(--px)); white-space: normal; }
     .action-sheet .note { flex: none; margin: 0 0 calc(12*var(--px)); line-height: 1.35; }
+    .action-sheet .amount { display: flex; flex: none; align-items: center; margin-bottom: calc(12*var(--px)); }
+    .action-sheet .amount button { flex: none; width: calc(48*var(--px)); margin: 0; padding: 0; }
+    .action-sheet .amount input { flex: 1; min-width: 0; height: calc(44*var(--px)); margin: 0 calc(10*var(--px)); }
+    .action-sheet .amount output { flex: none; min-width: 3em; margin-right: calc(10*var(--px)); text-align: right; font-weight: bold; }
     .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 calc(6*var(--px)); }
     .action-sheet button.hold { position: relative; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
     .action-sheet button.hold i { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(255,59,48,0.45); transform: scaleX(0); transform-origin: left; pointer-events: none; }
@@ -131,6 +137,31 @@ function holdToSelect(button: HTMLButtonElement, { ms, text }: { ms: number; tex
   button.addEventListener('click', () => { if (timer === undefined) label.textContent = text(); });
 }
 
+/** − ▬▬●▬▬ + and the number: the slider is quick, the buttons are exact. */
+function amountRow({ value, max, changed }: NonNullable<ActionSheetOptions['amount']>): HTMLElement {
+  const row = document.createElement('div'), output = document.createElement('output'), slider = document.createElement('input');
+  row.className = 'amount';
+  slider.type = 'range';
+  slider.min = '1';
+  slider.max = String(max);
+  slider.value = String(value);
+  slider.setAttribute('aria-label', 'How many');
+  const show = (): void => { output.textContent = slider.value; changed(Number(slider.value)); };
+  const step = (by: number, sign: string, name: string): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'gp-button';
+    button.textContent = sign;
+    button.setAttribute('aria-label', name);
+    button.addEventListener('click', () => { slider.value = String(Number(slider.value) + by); show(); });
+    return button;
+  };
+  slider.addEventListener('input', show);
+  row.append(output, step(-1, '−', 'One less'), slider, step(1, '+', 'One more'));
+  show();
+  return row;
+}
+
 export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   ensureStyles();
 
@@ -196,6 +227,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     note.textContent = opts.note;
     sheet.appendChild(note);
   }
+  if (opts.amount) sheet.appendChild(amountRow(opts.amount));
   const list = document.createElement('div');
   list.className = 'gp-list';
   sheet.appendChild(list);

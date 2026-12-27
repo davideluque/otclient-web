@@ -65,6 +65,8 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
+import { piecesOf } from './carriedItemMenu';
+import { bindItemDrag } from '../itemDrag';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
@@ -459,6 +461,8 @@ const login = mountLoginScreen(root, {
     bindPadWorld = null;
     teardownRenderer?.();
     teardownRenderer = null;
+    stopItemDrag?.();
+    stopItemDrag = null;
     teardownInteractions?.destroy();
     teardownInteractions = null;
     teardownCombat?.destroy();
@@ -563,7 +567,7 @@ const login = mountLoginScreen(root, {
       world.getAllCreatures(), client.getProtocol().creature.isNpcId);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
-      onSmallStatus: text => controller?.refuseLoot(text),
+      onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       isSelf: name => name === character?.name,
@@ -592,6 +596,7 @@ const login = mountLoginScreen(root, {
     const itemMenu = {
       ...itemKinds,
       isRotatable: (id: number) => itemAttr(id, DatAttr.Rotatable) === true,
+      isStackable: (id: number) => itemAttr(id, DatAttr.Stackable) === true,
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
@@ -599,6 +604,7 @@ const login = mountLoginScreen(root, {
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
+      bags: () => teardownContainers?.bags() ?? [],
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -618,8 +624,18 @@ const login = mountLoginScreen(root, {
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
+      isBody,
+      isQuiver: id => quiver?.isQuiver(id) === true,
     });
     teardownContainers.closeLeftovers();
+    stopItemDrag?.();
+    stopItemDrag = bindItemDrag({
+      carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+      tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
+      move: ({ from: { position, thingId, stackPos }, item }, to) => {
+        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, piecesOf(itemMenu, item.id, item.count)));
+      },
+    });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
     quiver = bindQuiver({
@@ -1242,7 +1258,6 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
-          const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
@@ -1311,6 +1326,9 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+/** Null when the files do not say. */
+const isBody = (id: number): boolean | null => isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id));
 
 /** What the menus of tiles and creatures act on; null while the game is not up. */
 function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
@@ -1601,6 +1619,7 @@ let teardownShop: ShopBindingHandle | null = null;
 
 // Per-session canvas interactions (look/use), replaced with the renderer.
 let teardownInteractions: InteractionsHandle | null = null;
+let stopItemDrag: (() => void) | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => WalkDirection | null = () => null;

@@ -8,9 +8,11 @@
  * walking the player — same reason the other overlays are DOM.
  */
 
-import type { OpenContainer } from './containers';
+import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
+import { markBagCell } from './itemDrag';
+import { onSecondPress, type SecondPress } from './ui/secondPress';
 
 export interface ContainerPaneOptions {
   /**
@@ -22,6 +24,10 @@ export interface ContainerPaneOptions {
   onClose?: (cid: number) => void;
   onUp?: (cid: number) => void;
   onItemTap?: (cid: number, slot: number, item: MapTileItem) => void;
+  /** The right mouse button, or a finger that stays on the item. */
+  onItemMenu?: (cid: number, slot: number, item: MapTileItem, press: SecondPress) => void;
+  /** A line under the items, or nothing. */
+  note?: (container: OpenContainer) => string | null;
 }
 
 export interface ContainerPaneHandle {
@@ -73,6 +79,7 @@ function ensureStyles(): void {
       display: flex; align-items: center; justify-content: center;
       color: #e0e0e0; font-size: max(var(--readable), .6rem); text-align: center;
     }
+    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: #cfcfcf; font-size: max(var(--readable), .7rem); }
     .container-pane .cell.filled {
       border-color: #9a9a9a; opacity: 1; cursor: pointer;
     }
@@ -115,11 +122,14 @@ export function createContainerPane(
     if (!item) {
       const empty = document.createElement('div');
       empty.className = 'cell';
+      markBagCell(empty, container.id, slot);
       return empty;
     }
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
+    markBagCell(cell, container.id, slot);
+    onSecondPress(cell, press => opts.onItemMenu?.(container.id, slot, item, press));
     cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
     const thumb = opts.renderThumb?.(item.id) ?? null;
     if (thumb) {
@@ -137,7 +147,7 @@ export function createContainerPane(
     return cell;
   };
 
-  const renderWindow = (container: OpenContainer): HTMLElement => {
+  const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
     win.dataset.containerId = String(container.id);
@@ -145,7 +155,7 @@ export function createContainerPane(
     head.className = 'head';
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = container.name;
+    name.textContent = title;
     head.appendChild(name);
     if (container.hasParent) {
       head.appendChild(headerButton('⬆', 'Up', () => opts.onUp?.(container.id)));
@@ -162,6 +172,12 @@ export function createContainerPane(
       grid.appendChild(renderCell(container, slot));
     }
     win.append(head, grid);
+    const text = opts.note?.(container);
+    if (text) {
+      const note = win.appendChild(document.createElement('p'));
+      note.className = 'note';
+      note.textContent = text;
+    }
     return win;
   };
 
@@ -173,7 +189,8 @@ export function createContainerPane(
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop;
       clearWindowDrags();
-      el.replaceChildren(...sorted.map(renderWindow));
+      const names = windowNames(sorted);
+      el.replaceChildren(...sorted.map(container => renderWindow(container, names.get(container.id)!)));
       el.style.display = sorted.length > 0 ? 'flex' : 'none';
       el.scrollTop = scrollTop;
     },

@@ -105,3 +105,44 @@ it('changes coins by using them on themselves where the server wants that', () =
   expect(change(3492, 100, useCoins)).toEqual({ label: 'Use', sent: [['use', position, 3492, 2, 0]] });
   expect(change(3031, 100)).toEqual({ label: 'Use', sent: [['use', position, 3031, 2, 0]] });
 });
+
+const open = () => true;
+const bags = () => [{ id: 0, name: 'Backpack', here: true, open }, { id: 1, name: 'Locker', here: false, open }];
+it('moves an item to another open bag or the depot', () => {
+  const t = setup(SWORD, 1, {}, { toBackpack: null, bags });
+  expect(t.labels).toEqual(['Wear', 'Move to Locker', 'Use with…', 'Drop', 'Trade with…', 'Look']);
+  t.choose('Move to Locker');
+  // 255 is "wherever there is room".
+  expect(t.sent).toEqual([['move', position, SWORD, 2, { x: 0xffff, y: 0x41, z: 255 }, 1]]);
+});
+
+it('moves nothing into a window that has become another bag', () => {
+  const t = setup(SWORD, 1, {}, { bags: () => bags().map(bag => ({ ...bag, open: () => false })) });
+  t.choose('Move to Locker');
+  expect(t.sent).toEqual([]);
+});
+
+it('moves one vial, whatever its number says it holds', () => {
+  for (const holds of [0, 7]) {
+    const t = setup(POTION, holds, { isStackable: () => false });
+    t.choose('Loot');
+    expect(t.sent).toEqual([['move', position, POTION, 2, slot(3), 1]]);
+  }
+});
+
+it('splits a pile: first how many, then where to', () => {
+  const show = vi.fn(), isStackable = () => true;
+  const t = setup(FOOD, 50, { isStackable }, { toBackpack: 'To backpack', bags, show });
+  t.choose('Only a part…');
+  expect(t.sent).toEqual([]);
+  const part = show.mock.lastCall![0];
+  expect(part).toMatchObject({ title: 'Ham', amount: { value: 25, max: 49 } });
+  expect(part.actions.map((action: { label: string }) => action.label)).toEqual(['To backpack', 'Move to Locker', 'A pile of its own, here', 'Drop']);
+  part.amount.changed(7);
+  for (const { onSelect } of part.actions) onSelect();
+  const from = ['move', position, FOOD, 2];
+  expect(t.sent).toEqual([[...from, slot(3), 7], [...from, { x: 0xffff, y: 0x41, z: 255 }, 7], [...from, { x: 0xffff, y: 0x40, z: 255 }, 7], [...from, { x: 1, y: 2, z: 7 }, 7]]);
+  // One piece, or a vial with a number for what it holds, is no pile.
+  expect(setup(FOOD, 1, { isStackable }, { show }).labels).not.toContain('Only a part…');
+  expect(setup(FOOD, 7, { isStackable: () => false }, { show }).labels).not.toContain('Only a part…');
+});

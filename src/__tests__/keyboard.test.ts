@@ -161,6 +161,32 @@ describe('createKeyboard', () => {
     expect(toggles).toEqual(['night']);
   });
 
+  it('leaves Ctrl, Cmd and Alt to the browser, without leaving the page, and still walks with Shift', () => {
+    kb = createKeyboard();
+    for (const held of ['ctrlKey', 'metaKey', 'altKey']) {
+      for (const code of ['KeyA', 'Numpad4', ...held === 'ctrlKey' ? [] : ['ArrowLeft']]) {
+        const event = new KeyboardEvent('keydown', { code, [held]: true, cancelable: true });
+        window.dispatchEvent(event);
+        expect(kb.heldDirection, held + ' ' + code).toBeNull();
+        expect(event.defaultPrevented).toBe(true);
+      }
+    }
+    release('KeyA');
+    expect(kb.takeTaps()).toEqual([]);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', shiftKey: true }));
+    expect(kb.heldDirection).toBe(Direction.West);
+  });
+
+  it('stops when Cmd is let go, because macOS does not tell of a key released before', () => {
+    kb = createKeyboard();
+    press('KeyW');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'MetaLeft', key: 'Meta', metaKey: true }));
+    expect(kb.heldDirection).toBe(Direction.North);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta' }));
+    expect(kb.heldDirection).toBeNull();
+    expect(kb.takeTaps()).toEqual([]);
+  });
+
   it('clears direction on blur', () => {
     kb = createKeyboard();
     press('KeyW');

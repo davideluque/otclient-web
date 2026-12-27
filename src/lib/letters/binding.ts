@@ -3,7 +3,6 @@ import type { InteractionsHandle } from '../jamera/interactions';
 import { openListWindow, type ListWindowHandle } from '../listWindow';
 import type { WirePosition } from '../net/common/types';
 import { npcsInEarshot } from '../npcEarshot';
-import { RECENT_DAMAGE_MS } from '../gamepad/npcNearby';
 import type { PanelButtonName } from '../ui/gamePanel';
 import { createLetterBox } from './letterBox';
 import { letterText, type Buttons, type Facts, type Letter, type Way } from './letters';
@@ -14,6 +13,8 @@ import { createPostman } from './postman';
 const LOOK_MS = 250;
 /** How long a body counts as the player's own. */
 const KILL_MS = 60_000;
+/** So long after the last damage it is no quiet moment. */
+const HURT_MS = 5000;
 /** A death, the mark on the body and the end of the fight come one after the other. */
 const DEATH_MS = 1000;
 
@@ -76,7 +77,7 @@ export function createLetters(host: LettersHost) {
     const spellsRead = box.readAt('new-spells');
     // What takes a search is asked only by a letter that still has to come.
     return {
-      steps: world.selfSteps - firstSteps, level: level() ?? 0, monster, target: targetId !== 0, hurt: now - hurtAt < RECENT_DAMAGE_MS, halfLost, newSpells,
+      steps: world.selfSteps - firstSteps, level: level() ?? 0, monster, target: targetId !== 0, hurt: now - hurtAt < HURT_MS, halfLost, newSpells,
       get body() { return !!kill && kill.at.z === world.playerZ && steps(kill.at) <= 1 && !!things?.containersOn(kill.at).some(thing => isBody(thing.thingId)); },
       get wayUp() { return !!things && around.some(at => things.describeTile(at).useVerb === 'Climb'); },
       get person() { return npcsInEarshot({ x: world.playerX, y: world.playerY, z: world.playerZ }, world.getAllCreatures(), isNpc).length > 0; },

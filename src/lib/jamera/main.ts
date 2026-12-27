@@ -65,6 +65,7 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
+import { bindItemDrag } from '../itemDrag';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
@@ -459,6 +460,8 @@ const login = mountLoginScreen(root, {
     bindPadWorld = null;
     teardownRenderer?.();
     teardownRenderer = null;
+    stopItemDrag?.();
+    stopItemDrag = null;
     teardownInteractions?.destroy();
     teardownInteractions = null;
     teardownCombat?.destroy();
@@ -624,6 +627,14 @@ const login = mountLoginScreen(root, {
       isBody,
     });
     teardownContainers.closeLeftovers();
+    stopItemDrag?.();
+    stopItemDrag = bindItemDrag({
+      carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+      tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
+      move: ({ from: { position, thingId, stackPos }, item }, to) => {
+        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, item.count ?? 1));
+      },
+    });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
     quiver = bindQuiver({
@@ -1607,6 +1618,7 @@ let teardownShop: ShopBindingHandle | null = null;
 
 // Per-session canvas interactions (look/use), replaced with the renderer.
 let teardownInteractions: InteractionsHandle | null = null;
+let stopItemDrag: (() => void) | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => WalkDirection | null = () => null;

@@ -15,6 +15,7 @@ import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
+import { dropPlace } from '../itemDrag';
 
 /**
  * World-interaction input on the game canvas:
@@ -100,6 +101,8 @@ export interface InteractionsHandle {
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
+  /** The tile under the pointer, or null beside the game or over a window. */
+  tileUnder(event: MouseEvent): WirePosition | null;
   /** Nothing waits for a target any more, whatever it was. */
   cancelArmed(): void;
   /** Says that what a menu or an aim was opened for is gone, covered or out of reach. */
@@ -1141,6 +1144,15 @@ export function bindInteractions(
       lastTouchTapAt = Date.now();
       return;
     }
+    // From the ground into a window that stands over the game or beside it.
+    const place = e.pointerId === dragPointerId && dragItem && dragging ? dropPlace(e.clientX, e.clientY) : undefined;
+    if (dragItem && place !== undefined) {
+      if (place) moveItem(dragItem, place);
+      if (e.pointerType === 'touch') lastTouchTapAt = Date.now(); else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
+      clearDrag();
+      cancelPress(e);
+      return;
+    }
     if (!inPlayArea(e)) {
       if (e.pointerId === dragPointerId) clearDrag();
       cancelPress(e);
@@ -1198,6 +1210,7 @@ export function bindInteractions(
     cancelTrade,
     armMove,
     cancelArmed: disarm,
+    tileUnder: event => event.target === canvas && inPlayArea(event) ? worldTileAtPointer(event.clientX, event.clientY) : null,
     tooLate,
     armPartner,
     offerItem,

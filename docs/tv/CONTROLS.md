@@ -102,7 +102,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 
 **NPCs with a finger or the mouse.** Tap the NPC and choose **Talk**, or say `hi` in the chat. What it understands stands as buttons in the small chat: the words it marks, yes and no after a question, trade and bye.
 
-**Bags with a finger or the mouse.** In the window of a dead body one tap takes an item, the whole pile. In any other bag a tap opens the menu of the item. A finger that stays, or the right mouse button, opens the menu everywhere. It uses, wears, drops or trades the item, moves it to another open bag or the depot (**Move to …**), and with **Only a part…** you first choose how many.
+**Bags with a finger or the mouse.** In the window of a dead body one tap takes an item, the whole pile. In any other bag a tap opens the menu of the item. A finger that stays, or the right mouse button, opens the menu everywhere. It uses, wears, drops or trades the item, moves it to another open bag or the depot (**Move to …**), and with **Only a part…** you first choose how many. The mouse also drags things, always the whole pile: between bags, onto your body, to the ground and from the ground into a bag.
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).
 

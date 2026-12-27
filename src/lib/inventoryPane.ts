@@ -10,6 +10,7 @@
  * slot semantics and wire plumbing don't have to wait for them.
  */
 import { makeDraggable } from './draggable';
+import { markWornCell } from './itemDrag';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -133,6 +134,7 @@ export function createInventoryPane(
     el.appendChild(cell);
     const state: SlotState = { cell, label, count, itemId: null };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
+    markWornCell(cell, wireSlot);
     cell.addEventListener('click', () => {
       if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount);
     });

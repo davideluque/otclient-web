@@ -11,6 +11,7 @@
 import type { OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
+import { markBagCell } from './itemDrag';
 import { onSecondPress, type SecondPress } from './ui/secondPress';
 
 export interface ContainerPaneOptions {
@@ -121,11 +122,13 @@ export function createContainerPane(
     if (!item) {
       const empty = document.createElement('div');
       empty.className = 'cell';
+      markBagCell(empty, container.id, slot);
       return empty;
     }
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
+    markBagCell(cell, container.id, slot);
     onSecondPress(cell, press => opts.onItemMenu?.(container.id, slot, item, press));
     cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
     const thumb = opts.renderThumb?.(item.id) ?? null;

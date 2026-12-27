@@ -34,7 +34,7 @@ export function gestureLabel(gesture: Gesture): string {
 }
 export interface GestureBinding { press: string; hold: string }
 export type GestureBindings = Record<Gesture,GestureBinding>;
-export function defaultGestures(classic: boolean): GestureBindings {
+export function defaultGestures(): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
@@ -43,13 +43,8 @@ export function defaultGestures(classic: boolean): GestureBindings {
   // On every pad, and nothing anybody presses in a fight: a whole preset must not change by accident.
   result.l1Touchpad.press = result.l2Create.press = 'action:next-preset';
   result.touchpad = {press:'action:inventory', hold:'action:map'};
-  if (classic) {
-    result.r3.press = 'action:next';
-    result.l3.press = 'action:stop';
-  } else {
-    result.r3 = {press:'action:interact', hold:'action:battle'};
-    result.l3 = {press:'action:next', hold:'action:stop'};
-  }
+  result.r3 = {press:'action:interact', hold:'action:battle'};
+  result.l3 = {press:'action:next', hold:'action:stop'};
   return result;
 }
 

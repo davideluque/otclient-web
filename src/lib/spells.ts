@@ -1,5 +1,8 @@
 import { resolveClientVersion } from './clientVersion';
+import type { Vocation } from './net/common/types';
 import { firstSpellsOf, spellsOf } from './net/createProtocol';
+
+export type { Vocation };
 
 /**
  * What the spell bar, the hotkeys and the HUD know about spells. Each server
@@ -7,12 +10,10 @@ import { firstSpellsOf, spellsOf } from './net/createProtocol';
  *
  * Icons are the tibia.com spell library images (static.tibia.com
  * /images/library/<slug>.png) shipped under /assets/spells/; other spells
- * show their own symbol, or the one of their group.
+ * get a painted one (gamepad/spellPictures.ts).
  */
 
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
-/** `none`: a character that has not chosen yet. */
-export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
 
 /** The words of the spells a new character has on its hotkeys. */
 export interface FirstSpells { healing: string; attack: string; light?: string }
@@ -23,8 +24,6 @@ export interface SpellDef {
   name: string;
   /** `conjure` also holds summoning. */
   group: SpellGroup;
-  /** Shown when there is no library image; without one, the symbol of the group. */
-  icon?: string;
   /** Client-side recast throttle. */
   cooldownMs: number;
   /** The level it needs. */
@@ -74,9 +73,6 @@ export function spellIconUrl(def: SpellDef): string | null {
   const known = ICON_SLUGS.has(slug) ? slug : slug.replace(/rune$/, '');
   return ICON_SLUGS.has(known) ? `/assets/spells/${known}.png` : null;
 }
-
-const GROUP_SYMBOLS: Readonly<Record<SpellGroup, string>> = { attack: '⚔️', healing: '💚', support: '✨', conjure: '🔮' };
-export const spellSymbol = (def: SpellDef): string => def.icon ?? GROUP_SYMBOLS[def.group];
 
 /** The spells of this page's server. */
 export const SPELLS: readonly SpellDef[] = spellsOf(resolveClientVersion().profileVersion);

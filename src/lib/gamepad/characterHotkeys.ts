@@ -53,6 +53,8 @@ function createCharacterHotkeys() {
       presets.begin();
       return null;
     },
+    /** The server had other hotkeys than this browser (#965). */
+    changed(): void { presets.load(owner?.id); },
     /** The vocation has just become known. */
     vocationChosen: (): string | null => waits() ? learn() : null,
   };

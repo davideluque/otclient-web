@@ -5,7 +5,7 @@
     { "id": "panel", "name": "A panel or menu is open", "why": "Nothing you press in a panel may reach the game behind it." },
     { "id": "pane", "name": "You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds", "why": "Only the very next press can close it again; after that every button is itself." },
     { "id": "list", "name": "The Battle list has the D-pad, after holding R3", "why": "Who opened it wants to choose somebody. Walking with the stick, the shoulder buttons and every set with L1 or L2 go on." },
-    { "id": "way", "name": "A free ladder or sewer grate in front of you or under you", "why": "Leaving may save a life. With a creature on it you could not get there, so that one comes first." },
+    { "id": "way", "name": "A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you", "why": "Leaving may save a life. With a creature on it you could not get there, so that one comes first." },
     { "id": "items", "name": "Bodies are open and an item is selected", "why": "A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds." },
     { "id": "bodies", "name": "Bodies are open and nothing is selected", "why": "Only the D-pad has a job here: it brings the selection back." },
     { "id": "fight", "name": "A fight: you have a target, something attacks you, or a monster stands right beside you", "why": "In a fight every hotkey is a hotkey." },
@@ -65,7 +65,8 @@
         { "date": "2026-12-26", "pr": 990, "what": "Attacks the nearest monster first, then each other one in turn" },
         { "date": "2026-12-26", "pr": 1026, "what": "Climbs first at a ladder, also in a fight" },
         { "date": "2026-12-26", "pr": 1013, "what": "The same in every set" },
-        { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody" }
+        { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody" },
+        { "date": "2026-12-27", "pr": 1063, "what": "Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag" }
       ]
     },
     {

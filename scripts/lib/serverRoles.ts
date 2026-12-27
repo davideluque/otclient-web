@@ -73,6 +73,8 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 const stripLuaComments = (text: string) => text.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\n]*/g, '');
 
+const blankStrings = (text: string) => text.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (all) => ' '.repeat(all.length));
+
 /** The text between the braces of `name = { ... }`, or null. */
 function luaTable(text: string, name: string): string | null {
   const start = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*\\{`).exec(text);
@@ -82,6 +84,23 @@ function luaTable(text: string, name: string): string | null {
   for (let i = from; i < text.length; i++) {
     if (text[i] === '{') depth++;
     else if (text[i] === '}' && --depth === 0) return text.slice(from, i);
+  }
+  return null;
+}
+
+/** The text between the innermost braces around `at`, or null. `code` has no strings. */
+function tableAround(code: string, at: number): string | null {
+  let depth = 0;
+  let from = at - 1;
+  for (; from >= 0; from--) {
+    if (code[from] === '}') depth++;
+    else if (code[from] === '{' && depth-- === 0) break;
+  }
+  if (from < 0) return null;
+  depth = 0;
+  for (let to = at; to < code.length; to++) {
+    if (code[to] === '{') depth++;
+    else if (code[to] === '}' && depth-- === 0) return code.slice(from + 1, to);
   }
   return null;
 }
@@ -162,7 +181,7 @@ function scriptActions(script: string, library: string, unresolved: (what: strin
     }
     return null;
   };
-  const code = script.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (text) => ' '.repeat(text.length));
+  const code = blankStrings(script);
 
   // Files reuse a variable for one registration after another, so an action
   // is a variable from one assignment to the next. Other events hold null.
@@ -256,6 +275,22 @@ export function toRanges(ids: Iterable<number>): IdRanges {
   return out;
 }
 
+/** `function <name>(...) ... end` in the shared scripts, without the text of its strings, or ''. */
+function luaFunction(library: string, name: string): string {
+  const code = blankStrings(library);
+  const from = code.search(new RegExp(`(?<![\\w.:])function\\s+${escapeRegExp(name)}\\s*\\(`));
+  const to = from < 0 ? -1 : blockEnd(code, from);
+  return to < 0 ? '' : code.slice(from, to);
+}
+
+/** The ids that `Tile:isRopeSpot` looks for, and those `onUseRope` takes besides. */
+function ropeSpotIds(library: string): number[] {
+  const listed = [...luaFunction(library, 'Tile:isRopeSpot').matchAll(/\btable\.contains\(\s*(?:\{([^}]*)\}|(\w+))/g)]
+    .flatMap(([, list, name]) => numbers(list ?? luaTable(library, name) ?? ''));
+  const conditions = [...luaFunction(library, 'onUseRope').matchAll(/\b(?:else)?if\b((?:(?!\bthen\b)[\s\S])*:isRopeSpot\((?:(?!\bthen\b)[\s\S])*)\bthen\b/g)];
+  return [...listed, ...conditions.flatMap(([, condition]) => [...condition.matchAll(/:getItemById\((\d+)\)/g)].map((m) => Number(m[1])))];
+}
+
 const DOOR_TABLES = ['KeyDoorTable', 'CustomDoorTable', 'QuestDoorTable', 'LevelDoorTable'];
 
 export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
@@ -297,6 +332,9 @@ export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
   const food = new Set<number>();
   const scriptedItems = new Set<number>();
   const climb = new Set<number>();
+  const ropes = new Set<number>();
+  /** Also other tools, and those can jam. */
+  const ropeTools = new Set<number>();
   for (const { path, text } of scripts) {
     // The server skips files whose name starts with '#'.
     if (!path.startsWith('scripts/') || /(^|\/)#/.test(path)) continue;
@@ -304,19 +342,35 @@ export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
     const report = (what: string) => { if (!DOOR_TABLES.some((name) => text.includes(name))) unresolved.push(`${path}: ${what}`); };
     const { actions, code, users } = scriptActions(text, library, report);
     for (const { ids } of actions) ids.forEach((id) => scriptedItems.add(id));
+    /** A method is given with its colon. */
     const usersOf = (call: string) => {
-      const found = users(new RegExp(`:${call}\\(`, 'g'));
-      if (!found) unresolved.push(`${path}: which action calls :${call}()`);
+      const found = users(new RegExp(`${call.startsWith(':') ? '' : '(?<![\\w.:]|function\\s+)'}${call}\\(`, 'g'));
+      if (!found) unresolved.push(`${path}: which action calls ${call}()`);
       return found ?? [];
     };
-    for (const { ids, bodies } of usersOf('feed')) {
+    for (const { ids, bodies } of usersOf(':feed')) {
       // Ids registered without an entry in the food table do nothing.
       const looked = bodies.length > 0 ? bodies.join('\n') : code;
       const tables = [...new Set([...looked.matchAll(/(?<![\w.])(\w+)\[/g)].map((m) => m[1]))];
       const keys = new Set(tables.flatMap((name) => tableKeys(luaTable(text, name) ?? '')));
       for (const id of ids) if (keys.size === 0 || keys.has(id)) food.add(id);
     }
-    for (const { ids } of usersOf('moveUpstairs')) ids.forEach((id) => climb.add(id));
+    for (const { ids } of usersOf(':moveUpstairs')) ids.forEach((id) => climb.add(id));
+    for (const { ids, bodies } of usersOf('onUseRope')) {
+      const only = !/\bonUse(?!Rope\b)[A-Z]\w*\(/.test(bodies.join('\n'));
+      ids.forEach((id) => (only ? ropes : ropeTools).add(id));
+    }
+    // A list of tools: { ids = { ... }, callback = onUseRope }, in either order.
+    for (const { index } of code.matchAll(/=\s*onUseRope\b(?!\s*\()/g)) {
+      const ids = numbers(/\bids\s*=\s*\{([^}]*)\}/.exec(tableAround(code, index) ?? '')?.[1] ?? '');
+      if (ids.length === 0) unresolved.push(`${path}: which items use onUseRope`);
+      ids.forEach((id) => ropes.add(id));
+    }
+  }
+
+  const ropeSpots = ropeSpotIds(library);
+  if ((ropeSpots.length === 0) !== (ropes.size + ropeTools.size === 0)) {
+    unresolved.push(ropeSpots.length === 0 ? 'Tile:isRopeSpot (where a rope leads up) not found' : 'which items are ropes');
   }
 
   const closedDoors = new Set<number>();
@@ -359,6 +413,7 @@ export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
       food: clientIds(food), scripted: clientIds(scripted),
       distRead: clientIds(distRead), useRead: clientIds(useRead),
       useable: clientIds(useable), moveable: clientIds(moveable),
+      ropeSpots: clientIds(ropeSpots), ropes: [...clientIds(ropes), ...clientIds(ropeTools)],
       names,
     },
     unresolved,

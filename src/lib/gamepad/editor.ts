@@ -106,8 +106,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     });
     close.dataset.padBack = '';
   }
-  const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add(),
-    without: all.without, putFirst: all.putFirst, dropFirst: all.dropFirst });
+  const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add() });
   /** The name of the preset in use, and taking it away. */
   function presetView() {
     if (!presets) return;
@@ -188,7 +187,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     clear();
     const target = selectedGesture, slot = chosen.set * slotButtons.length + chosen.slot;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + (touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : slotCombo(chosen.set, chosen.slot));
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : 'Hotkey for ' + slotCombo(chosen.set, chosen.slot);
     };
     view = title;
     title();

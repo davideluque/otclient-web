@@ -1,11 +1,12 @@
 import type { PacketDispatcher } from '../../common/PacketDispatcher';
 import type {
-  ActionsProtocol, ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, LoginProtocol, MapProtocol,
+  ActionsProtocol, CharacterStoreProtocol, ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, LoginProtocol, MapProtocol,
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
 import { buildSayToNpcPacket, isMoveRefusal } from '../chatProtocol';
 import { createMapReaders } from '../mapParser';
+import { characterStore, parseCharacterStore } from './characterStoreProtocol';
 import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
 import { useCoins } from './coins';
 import { parseCreature, parseCreatureOutfit } from './creatureParser';
@@ -28,7 +29,8 @@ const FIRST_PLAYER = 0x10000000, FIRST_MONSTER = 0x50000001, FIRST_NPC = 0x80000
 
 /**
  * Canary with Ardora's changes, for its 8.60 clients: the 8.60 protocol, with
- * other layouts for the packets below and with question windows and quests.
+ * other layouts for the packets below and with question windows, quests and a
+ * store for what a player chose.
  * The layouts are described in docs/ardora/canary-profile.md of the server.
  */
 export class CanaryGameProtocol extends GameProtocol {
@@ -45,6 +47,7 @@ export class CanaryGameProtocol extends GameProtocol {
   declare readonly effects: EffectsProtocol;
   declare readonly outfits: GameProtocolSpec['outfits'];
   readonly choiceWindows: ChoiceWindowProtocol = { parse: parseChoiceWindow, buildAnswer: buildChoiceAnswer };
+  readonly characterStore: CharacterStoreProtocol = characterStore;
   readonly quests: QuestProtocol = {
     buildRequestLog: buildRequestQuestLog,
     buildRequestQuest,
@@ -85,6 +88,7 @@ export class CanaryGameProtocol extends GameProtocol {
     super.registerWireSkips(dispatcher, onChannelsRead);
     dispatcher.on(CanaryServerOp.PlayerStats, (p) => { parsePlayerStats(p); });
     dispatcher.on(CanaryServerOp.ShopGoods, (p) => { parseShopGoods(p); });
+    dispatcher.on(CanaryServerOp.CharacterStore, (p) => { parseCharacterStore(p); });
     dispatcher.on(CanaryServerOp.ChoiceWindow, (p) => { parseChoiceWindow(p); });
     dispatcher.on(CanaryServerOp.QuestLog, (p) => { parseQuestLog(p); });
     dispatcher.on(CanaryServerOp.QuestMissions, (p) => { parseQuestMissions(p); });

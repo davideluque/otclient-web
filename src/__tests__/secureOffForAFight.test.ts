@@ -258,7 +258,9 @@ describe('it comes back on when a held attack ends before it was sent', () => {
     'the player %s', (_, now) => {
       for (const wait of [0, 500]) {
         const g = waiting();
+        expect(g.combat.fairTargetId).toBe(ANNA);
         Object.assign(g.who(ANNA), now);
+        expect(g.combat.fairTargetId).toBe(0); // No rune from a hotkey may hit them.
         if (wait) vi.advanceTimersByTime(wait); else g.combat.confirmStop();
         isOver(g);
       }

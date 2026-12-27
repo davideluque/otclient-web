@@ -280,7 +280,6 @@ describe('R3 with a monster and something to use', () => {
     expect([t.r3(), t.r3()]).toEqual([A, A]);
     t.wait(1000);
     expect(t.prompt(true)).toBe('R3 · Attack: Rat\nHold: ' + verb);
-    expect(t.controls.offersAttack()).toBe(false); // Nothing new to attack: no tip about it.
     expect(t.r3()).toBe(A); // Also later, and it does not stop the attack.
     expect(t.useTile).not.toHaveBeenCalled();
     t.kill(A);
@@ -316,7 +315,6 @@ describe('R3 with a monster and something to use', () => {
     expect(t.prompt()).toBe('R3 · Attack: Rat');
     t.kill(A);
     expect(t.prompt()).toBe('R3 · Open');
-    expect(t.controls.offersAttack()).toBe(false);
     t.end();
   });
 

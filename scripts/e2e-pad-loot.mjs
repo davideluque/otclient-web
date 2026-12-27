@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {walkthrough} from './controller-walkthrough.mjs';
-import {fakeController, holdForTile, openMenu, select, tap} from './controller-flow.mjs';
+import {boxesInHold, fakeController, holdForTile, openMenu, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 const row = '.loot-row', picked = row + ' [aria-current=true]', items = row + ' .loot-item';
@@ -30,7 +30,7 @@ async function start(page,w=1280,h=720,full=false,checkpoint) {
   await page.setViewportSize({width:w,height:h});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
-  await page.goto('/jamera.html?' + (w === 390 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/jamera.html?' + (w < 900 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -117,6 +117,22 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(await page.evaluate(()=>[window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
     checkpoint('Check server acknowledgements in chat');
     await ackCount(page,'Backpack received',3);
+  });
+}
+
+for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium'],[844,390,'medium']]) {
+  test('what a held button does stays off the bodies and the chat, at '+width+' '+size+' (#950)',async({page},info)=>{
+    await page.addInitScript(()=>localStorage.setItem('jamera.pad.holdMs','1000'));
+    await start(page,width,height);
+    await page.evaluate(size=>{document.documentElement.dataset.uiSize=size;},size);
+    await open(page);
+    // As high as with three rows of items.
+    await page.addStyleTag({content:'.loot-items{min-height:calc(130*var(--gp-u))!important}'});
+    await page.screenshot({path:info.outputPath('bodies-'+width+'-'+size+'.png')});
+    const {before,during,hint,cut} = await boxesInHold(page,17,[row+' .loot-bodies','.chat-glance-stack','.controller-hud ul']);
+    expect(during[0]).toEqual(before[0]);
+    for (const other of during) if (other) expect(overlaps(hint,other)).toBe(false);
+    expect(cut).not.toContain('Map');
   });
 }
 

@@ -105,3 +105,16 @@ it('shows the entries behind an entry in its place, and goes back to it', () => 
   expect(names()).toEqual(['Map','Character']);
   menu.destroy();
 });
+
+it('shows a picture and a number at the end of an entry, as they are when the menu opens', () => {
+  let count = 2;
+  const menu = createGameMenu([{ ...item('Letters','a'), mark: () => ({ picture: count ? 'sealed.webp' : 'open.webp', count }) }]);
+  const entry = () => entries(menu.el)[0];
+  menu.open();
+  expect([entry().textContent, entry().getAttribute('aria-label'), entry().querySelector('img')!.getAttribute('src')]).toEqual(['Letters2','Letters, 2 new','sealed.webp']);
+  menu.close();
+  count = 0;
+  menu.open();
+  expect([entry().textContent, entry().getAttribute('aria-label'), entry().querySelectorAll('img').length]).toEqual(['Letters','Letters',1]);
+  menu.destroy();
+});

@@ -38,6 +38,8 @@ export interface CombatBindingHandle {
   readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
   readonly targetId: number;
+  /** The same, but 0 for a player whom I would not attack like this any more: nothing may hit them. */
+  readonly fairTargetId: number;
   /** Programmatic engage/disengage — the Settings toggle's entry point. */
   setAttacking(on: boolean): void;
   /**
@@ -384,6 +386,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
     get attacking() { return attacking; },
     get targetId() { return currentTarget; },
+    get fairTargetId() { return turned() ? 0 : currentTarget; },
     setAttacking,
     attackTarget,
     attackNeeds: needs,

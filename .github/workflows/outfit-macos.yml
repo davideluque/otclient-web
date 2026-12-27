@@ -1,7 +1,8 @@
 name: macOS browser tests
 
+# After the merge: a Mac is often not free for a long time, and nothing should wait for it.
 on:
-  pull_request:
+  push:
     branches: [main]
     paths:
       - 'scripts/e2e-mock-server.mjs'

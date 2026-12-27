@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
+import {lettersRead} from './letters-read.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
 const CROSS = 0, CIRCLE = 1, OPTIONS = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
@@ -19,7 +20,7 @@ async function open(page, saved = {}) {
     sessionStorage.opened = '1';
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
-  }, saved);
+  }, {[lettersRead.name]:lettersRead.value, ...saved});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto(address);
   await expect(cog(page)).toBeVisible();

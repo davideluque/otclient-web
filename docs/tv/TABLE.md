@@ -269,7 +269,7 @@ The second way to the next preset, beside L2 + Create.
 
 ### Options (the same with L1 or L2 held)
 
-Always the way to the menu and back to the game.
+Always the way to the menu and back to the game. A letter with a tip over the game is read with it; the next press opens the menu.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -277,3 +277,4 @@ Always the way to the menu and back to the game.
 | Otherwise | Game menu | – |
 
 - 2026-11-28, #427: Opens the menu, and closes everything
+- 2026-12-27, #1065: Also the OK of a letter, because nobody needs it to survive

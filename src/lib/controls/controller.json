@@ -244,9 +244,10 @@
       "buttons": ["options"], "with": ["", "l1", "l2", "l1+l2"],
       "press": { "panel": "close-all", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "menu" },
       "hold": "once",
-      "why": "Always the way to the menu and back to the game.",
+      "why": "Always the way to the menu and back to the game. A letter with a tip over the game is read with it; the next press opens the menu.",
       "history": [
-        { "date": "2026-11-28", "pr": 427, "what": "Opens the menu, and closes everything" }
+        { "date": "2026-11-28", "pr": 427, "what": "Opens the menu, and closes everything" },
+        { "date": "2026-12-27", "pr": 1065, "what": "Also the OK of a letter, because nobody needs it to survive" }
       ]
     }
   ]

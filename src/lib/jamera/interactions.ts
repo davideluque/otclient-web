@@ -78,6 +78,8 @@ export interface InteractionsHandle {
   useWithCreature(creatureId: number): boolean;
   /** True while crosshair use-with is waiting for a target. */
   readonly useWithArmed: boolean;
+  /** The next tap says where or with whom: using, moving or trading. */
+  readonly armed: boolean;
   /** The item id that waits for a target, or null. */
   readonly useWithItem: number | null;
   /**
@@ -1191,6 +1193,7 @@ export function bindInteractions(
   return {
     describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armed?.kind === 'use'; },
+    get armed() { return armed !== null; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,
     cancelUseWith,

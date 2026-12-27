@@ -16,6 +16,8 @@ export interface GameMenuItem {
   visible?: () => boolean;
   /** For a pane that stays open: draws a switch that shows whether it is. */
   on?: () => boolean;
+  /** A small picture at the end of the entry, and how many new things are behind it. */
+  mark?: () => { picture: string; count: number };
   /** A phone also has a button of its own for this entry. */
   icon?: readonly IconShape[];
   /** Neighbours with the same group stay together; a thin line separates groups. */
@@ -82,6 +84,9 @@ function ensureStyles(): void {
       background: radial-gradient(circle at .5em 50%, var(--gp-soft) .3em, transparent .34em) var(--gp-sunken);
     }
     .game-menu-list button[aria-pressed=true]::after { border-color: var(--gp-gold); background: radial-gradient(circle at 1.35em 50%, var(--gp-gold) .3em, transparent .34em) var(--gp-sunken); }
+    .game-menu-list button .mark { position: absolute; right: .5em; top: 0; bottom: 0; display: flex; align-items: center; color: var(--gp-gold); }
+    .game-menu-list .mark img { width: 1.9em; height: 1.9em; margin-left: .4em; }
+    .game-menu-list button.marked { position: relative; }
     .game-menu-list .starts-group { margin-top: calc(13*var(--px)); position: relative; overflow: visible; }
     .game-menu-list .starts-group::before { content: ''; position: absolute; left: calc(10*var(--px)); right: calc(10*var(--px)); top: calc(-9*var(--px)); border-top: 1px solid var(--gp-divider); }
     .game-menu-list button:active { background: var(--gp-raised); }
@@ -158,6 +163,17 @@ export function createGameMenu(
   function drawHints(): void {
     showHints(hints, padInput() ? buttonName() : null, [[['cross'], 'Select'], [['circle'], 'Back']]);
   }
+  function drawMark(button: HTMLElement, label: string, { picture, count }: { picture: string; count: number }): void {
+    const mark = document.createElement('span'), image = document.createElement('img');
+    mark.className = 'mark';
+    image.src = picture;
+    image.alt = '';
+    if (count) mark.append(String(count));
+    mark.append(image);
+    button.classList.add('marked');
+    button.setAttribute('aria-label', count ? `${label}, ${count} new` : label);
+    button.replaceChildren(label, mark);
+  }
   /** Which entries there are, and where a group begins, depend on what is visible now. */
   function arrange(): void {
     let previous: GameMenuItem | null = null;
@@ -165,6 +181,7 @@ export function createGameMenu(
       const button = list.children[i] as HTMLElement;
       button.hidden = !!item.visible && !item.visible();
       if (item.on) button.setAttribute('aria-pressed', String(item.on()));
+      if (item.mark) drawMark(button, item.label, item.mark());
       if (button.hidden) return;
       button.classList.toggle('starts-group', previous !== null && previous.group !== item.group);
       previous = item;

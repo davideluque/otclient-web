@@ -1,14 +1,11 @@
 // @vitest-environment happy-dom
-// #695: the L1 / L2 spell sets are visible at rest, obvious when held, and taught once.
+// #695: the L1 / L2 spell sets are visible at rest, and obvious when held.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { resetButtonNames, setDetectedPad, slotCombo } from '../lib/gamepad/buttonNames';
-import { buttonFor } from '../lib/gamepad/editor';
 import { closeDialog } from '../lib/gamepad/focus';
-import { defaultGestures } from '../lib/gamepad/gestures';
 import { createControllerHUD, setLabels } from '../lib/gamepad/hud';
 import { mapFrame, idle } from '../lib/gamepad/mapping';
-import { createSpellSetsTip, SPELL_TIP_READ_MS } from '../lib/gamepad/spellSetsTip';
 
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)';
 beforeEach(() => setDetectedPad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'));
@@ -219,81 +216,5 @@ describe('a held set', () => {
     const base = mapFrame(released, {pressed: new Set(['cross'] as never), left: [0, 0], right: [0, 0]}, 'game', words, 30);
     expect(base.layer).toBe(0);
     expect(base.actions).toEqual([{cast: words[0]}]);
-  });
-});
-
-describe('the one-time spell sets tip', () => {
-  const calm = {calm: true, layer: 0};
-  it('shows once at a calm moment and is gone after the player holds a set', () => {
-    const tip = createSpellSetsTip();
-    expect(tip.update({...calm, calm: false, now: 0})).toBe(false); // In a fight, a menu or a pane.
-    expect(tip.update({...calm, now: 10})).toBe(true);
-    expect(tip.update({...calm, calm: false, now: 20})).toBe(false); // A fight starts: it steps aside.
-    expect(tip.update({...calm, now: 30})).toBe(true);
-    expect(tip.update({calm: true, layer: 1, now: 40})).toBe(false);
-    expect(tip.update({...calm, now: 50})).toBe(false);
-    expect(createSpellSetsTip().update({...calm, now: 60})).toBe(false); // Remembered next session.
-  });
-
-  it('never dismisses itself before it was seen, and counts as read after a while in view', () => {
-    const tip = createSpellSetsTip();
-    expect(tip.update({calm: true, layer: 1, now: 0})).toBe(false);
-    expect(tip.update({...calm, now: 10})).toBe(true);
-    expect(tip.update({...calm, now: 10 + SPELL_TIP_READ_MS - 1})).toBe(true);
-    expect(tip.update({...calm, now: 10 + SPELL_TIP_READ_MS})).toBe(false);
-    expect(tip.seen).toBe(true);
-  });
-
-  it('opening Hotkeys with a button dismisses it, and Hotkeys can show it again', () => {
-    const tip = createSpellSetsTip();
-    expect(tip.update({...calm, now: 0})).toBe(true);
-    tip.dismiss();
-    expect(tip.update({...calm, now: 10})).toBe(false);
-    tip.showAgain();
-    expect(createSpellSetsTip().seen).toBe(false);
-    expect(tip.update({...calm, now: 20})).toBe(true);
-  });
-
-  it('the HUD words it with the pad in use', () => {
-    const words = loadBindings(), gestures = defaultGestures();
-    const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
-    hud.update(0, words, () => 0, 0);
-    const box = hud.el.querySelector<HTMLElement>('.controller-hud-tip')!;
-    expect(box.hidden).toBe(true);
-    hud.tip(true);
-    expect(box.hidden).toBe(false);
-    expect(box.textContent).toBe('Hold L1, L2 or both for more hotkeys. Menu → Hotkeys shows them all.');
-    setDetectedPad(XBOX);
-    hud.update(0, words, () => 0, 1);
-    expect(box.textContent).toBe('Hold LB, LT or both for more hotkeys. Menu → Hotkeys shows them all.');
-    hud.tip(false);
-    expect(box.hidden).toBe(true);
-    hud.destroy();
-  });
-
-  it('looks up the controls shortcut again when the tip returns', () => {
-    const words = loadBindings(), gestures = defaultGestures();
-    const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
-    const box = hud.el.querySelector('.controller-hud-tip')!;
-    gestures.l1Create.press = 'action:inventory';
-    gestures.l2Create.press = 'action:controls';
-    hud.tip(true);
-    expect(box.textContent).toContain('L2 + Create shows all of them.');
-    hud.tip(false);
-    gestures.l2Create.press = '';
-    gestures.r3.hold = 'action:controls';
-    hud.tip(true);
-    expect(box.textContent).toContain('Hold R3 for all of them.');
-    hud.tip(false);
-    gestures.r3.hold = '';
-    words[6] = 'action:controls';
-    hud.tip(true);
-    expect(box.textContent).toContain('L1 + ✕ shows all of them.');
-    hud.tip(false);
-    words[6] = '';
-    hud.tip(true);
-    expect(box.textContent).toContain('Menu → Hotkeys shows them all.');
-    expect(box.textContent).not.toContain('L1 + Create');
-    hud.destroy();
   });
 });

@@ -32,13 +32,15 @@ export const pickButtons = ['cross', 'circle', 'square', 'triangle'] as const;
 export type PickButton = typeof pickButtons[number];
 /** Closes the bodies: circle, unless circle is the loot button itself. */
 export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot === 'circle' ? 'cross' : 'circle';
-export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
+export type Action = 'activate' | 'back' | 'menu' | 'letter' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
   | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
   /** Presses that looted: nothing else until they are let go. */
   lootPresses?: ReadonlySet<Button>;
+  /** Options is down and read a letter: until it is let go, the other buttons go on as if it were up. */
+  letterPress?: boolean;
   /** The D-pad belongs to the open bodies until it is let go, also when they close meanwhile. */
   lootDpad?: boolean;
   /** The direction it moves over the items, once pressed for that. */
@@ -223,7 +225,7 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * `holds`: whether cross or circle has a second job when held in the panel in
  * front (#832). Without one it acts on the press.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, slowTap = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, slowTap = false, letter = false): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -272,11 +274,13 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   }
   let actions: Action[] = [];
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
-  const allowGesture = !transition && mode === 'game' && !pressed.has('options');
+  const letterPress = pressed.has('options') && (!!prev.letterPress || letter && mode === 'game' && edge('options'));
+  const menuPress = pressed.has('options') && !letterPress;
+  const allowGesture = !transition && mode === 'game' && !menuPress;
   // Looting decides on the way down, and only without L1 and L2: their hotkeys stay hotkeys.
   const lootPresses = new Set([...prev.lootPresses ?? []].filter(b => pressed.has(b)));
   const lootActions: Action[] = [];
-  if (mode === 'game' && loot && loot.press !== 'none' && layer === 0 && !pressed.has('options')) {
+  if (mode === 'game' && loot && loot.press !== 'none' && layer === 0 && !menuPress) {
     const closes = lootCloseButton(loot.button), picked = loot.press === 'pick' ? pickButtons.filter(edge) : [];
     if (loot.press === 'pick') {
       for (const button of picked) lootPresses.add(button);
@@ -326,8 +330,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       actions.push(direction === prev.direction ? { focus: direction, repeat: true } : { focus: direction });
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
-  } else if (edge('options')) actions.push('menu');
+  } else if (edge('options') && !letterPress) actions.push('menu');
   else {
+    if (edge('options')) actions.push('letter');
     actions.push(...lootActions);
     if (lootDpad && loot?.dpad) {
       // A D-pad that was walking when the bodies opened moves nothing before a new press.
@@ -364,5 +369,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     || actions.includes('full-chat') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { uiPress, holding, lootPresses, lootDpad, lootStep, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
+  return { uiPress, holding, lootPresses, letterPress, lootDpad, lootStep, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
 }

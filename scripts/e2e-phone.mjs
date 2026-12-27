@@ -153,3 +153,27 @@ test('upright the chat has its place below the game: write, hide it with one tap
   await expect(chat).toContainText('Where are you?');
   await expect(field).toHaveValue('half a sentence');
 });
+
+test('sideways the chat takes the corner of the joystick, and one tap on its ✕ gives it back',async({page}, info) => {
+  await play(page);
+  const chat = page.locator('.quick-chat'), joystick = page.locator('.joystick'), way = chat.getByRole('button',{name:'Close chat'});
+  for (const [width,height] of [[844,390],[640,360]]) {
+    await page.setViewportSize({width,height});
+    await expect(joystick).toBeVisible();
+    await page.locator('.chat-open-btn').tap();
+    await expect(chat).toBeVisible();
+    await expect(joystick).toBeHidden();
+    const box = await way.boundingBox();
+    expect(Math.min(box.width,box.height)).toBeGreaterThanOrEqual(40);
+    await page.screenshot({path:info.outputPath('sideways-' + width + '.png')});
+    await way.tap();
+    await expect(chat).toBeHidden();
+    await expect(joystick).toBeVisible();
+  }
+  // Turned with the chat open: upright both have a place.
+  await page.locator('.chat-open-btn').tap();
+  await expect(joystick).toBeHidden();
+  await page.setViewportSize({width:390,height:844});
+  await expect(chat).toBeVisible();
+  await expect(joystick).toBeVisible();
+});

@@ -103,13 +103,14 @@ import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
-  hasSizes, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
+  hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
 import { BAG } from '../gameMenu';
+import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
 
 let settingsPane: SettingsPaneHandle | null = null;
@@ -1475,11 +1476,14 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   const joystickQuery = window.matchMedia('(pointer: coarse)');
   const applyJoystickVisibility = (): void => {
     document.documentElement.classList.toggle('own-joystick', !tvMode && ownJoystick());
-    joystick.setVisible(showsJoystick());
+    // On a phone held sideways the chat has that corner while it is open.
+    joystick.setVisible(showsJoystick() && !(phoneChatOpen() && !isUprightPhone() && !isBigScreen()));
   };
   applyJoystickVisibility();
   joystickQuery.addEventListener('change', applyJoystickVisibility);
   const stopPlayStyle = onPlayStyle(applyJoystickVisibility);
+  const joystickEvents = [PHONE_CHAT_EVENT, 'resize', LAYOUT_EVENT];
+  for (const name of joystickEvents) window.addEventListener(name, applyJoystickVisibility);
 
   const keyboard = createKeyboard({
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
@@ -1575,6 +1579,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     walker.destroy();
     joystickQuery.removeEventListener('change', applyJoystickVisibility);
     stopPlayStyle();
+    for (const name of joystickEvents) window.removeEventListener(name, applyJoystickVisibility);
     joystick.destroy();
     keyboard.destroy();
     stopShortcuts();

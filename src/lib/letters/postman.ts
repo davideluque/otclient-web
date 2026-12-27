@@ -37,6 +37,8 @@ export function createPostman(box: LetterBox) {
         box.read(letter, way);
         if (open === letter) { open = null; notBefore = now + GAP_MS; }
       }
+      // The server can tell only now that it was read on another device.
+      if (open && box.knows(open, way)) open = null;
       if (open) {
         if (quietFor(open, facts) && free()) return open;
         interrupted(now);

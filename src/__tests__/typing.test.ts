@@ -59,6 +59,35 @@ describe('keys while a window is open and the focus is outside it', () => {
     expect([keyboard.heldDirection, keyboard.takeTaps()]).toEqual([null, []]);
   });
 
+  it('presses no button of the game behind a window, but the ones in it', () => {
+    const { did, add } = start(), press = (el: HTMLElement, code: string) => {
+      const event = new KeyboardEvent('keydown', { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const attack = add('touch-hotkeys').appendChild(document.createElement('button'));
+    for (const name of ['shop-pane', 'changelog-pane open']) {
+      const pane = add(name), own = pane.appendChild(document.createElement('button'));
+      expect([press(attack, 'Space'), press(attack, 'Enter'), press(own, 'Space'), press(own, 'Enter')], name).toEqual([true, true, false, false]);
+      pane.remove();
+    }
+    expect(did).toEqual([]);
+  });
+
+  it('opens the chat with Enter when Settings left the focus on the menu button', () => {
+    const { did, add } = start(), menu = document.body.appendChild(document.createElement('button'));
+    menu.className = 'game-menu-btn';
+    const press = (code: string) => menu.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true }));
+    press('Enter'); expect(did).toEqual([]); // On a TV its remote presses the button.
+    document.documentElement.classList.add('computer');
+    press('Enter'); expect(did).toEqual(['chat']);
+    const pane = add('game-menu-pane open');
+    press('Enter'); expect(did).toEqual(['chat']);
+    pane.remove();
+    press('Tab'); press('Enter'); expect(did).toEqual(['chat']);
+    document.documentElement.classList.remove('computer');
+  });
+
   it('leaves Escape to whoever closes the windows', () => {
     const { did, send, add } = start();
     add('trade-pane'); send('keydown', 'Escape');

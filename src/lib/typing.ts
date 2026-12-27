@@ -16,3 +16,7 @@ export const takesKeys = (el: Element | null): boolean => within(el) || !!docume
 
 /** The same for Escape. With the focus outside, a window does not hear it: then it is for whoever closes the windows. */
 export const takesEscape = within;
+
+/** A button or the page itself, while a window is open over it. A field, and what is in a window, is not behind it. */
+export const behindWindow = (el: Element | null): boolean => !within(el) && !!document.querySelector(opened)
+  && !el?.closest(opened) && !el?.closest('.vip-list,.game-menu-pane');

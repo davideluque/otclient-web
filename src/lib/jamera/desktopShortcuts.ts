@@ -1,5 +1,5 @@
 import { isSyntheticBack } from '../syntheticBack';
-import { takesEscape, takesKeys } from '../typing';
+import { behindWindow, takesEscape, takesKeys } from '../typing';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -41,10 +41,14 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       return;
     }
     const el = e.target instanceof HTMLElement ? e.target : null;
+    // Nor does a button of the game that still has the focus hear Space or Enter behind an open window.
+    if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
+    // Settings leave the focus on the menu button. Enter is the chat's there, unless the player went to it with Tab.
+    const left = !tabbed && !!el?.classList.contains('game-menu-btn') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
     const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,(e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
-    if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
+    if (action === null || help || e.defaultPrevented || (action === 'chat' && !left && el?.closest('button,a'))) return;
     if (action === 'target') {
       // Nobody attacks from the menu or the list of friends.
       if (tabbed && el?.closest('button,a,[tabindex]') || document.querySelector('.game-menu-pane.open,.vip-list.open')) return;

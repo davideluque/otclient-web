@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The letters with tips for new players (#1043): when one comes, when it goes, and that nothing meant for the game reads it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import readInTests from '../../scripts/letters-read.mjs?raw';
 import { controlTable, decided } from '../lib/controls/table';
 import { firstBindings } from '../lib/gamepad/bindings';
 import { createLetterBox } from '../lib/letters/letterBox';
@@ -146,6 +147,8 @@ describe('the mailbox', () => {
 describe('what a letter says', () => {
   it('has short words and a picture for every way to play', () => {
     expect(new Set(LETTERS.map(one => one.id)).size).toBe(LETTERS.length);
+    // The browser tests start as somebody who has read them all.
+    expect(LETTERS.map(one => one.id).filter(id => !readInTests.includes(`'${id}'`))).toEqual([]);
     for (const one of LETTERS) {
       expect(pictureUrl(one.picture), one.id).toBeTruthy();
       for (const way of ways) {

@@ -87,8 +87,8 @@ The baseline uses one mock atlas page. The real asset set, CPU/GPU memory, Bluet
 
 ## Chromium 79 in CI
 
-**TV Chromium 79** runs on every pull request targeting main, every push to main and manual dispatch. Changes to shared client code or dependencies can affect the TV bundle, so all paths are included.
+**TV Chromium 79** covers all paths. Pull requests targeting `main` reuse a result only when both the smoke test and the layout catalogue passed for the same Git tree. Without that result, **smoke** fails on drafts and TV tests wait until the pull request is ready for review. Both tests run on the latest push to `main` and on manual runs.
 
-Open the run in GitHub Actions and download **chromium79-evidence** for the 720p and 1080p screenshots and browser, preview and mock-server logs. **desktop-chromium-tv-layout** contains the layout screenshots from modern Chromium. Both jobs use the mock server. Physical TV and controller checks are tracked in the hardware-session issue.
+Open a full run in GitHub Actions and download **chromium79-evidence** for the 720p and 1080p screenshots and browser, preview and mock-server logs. **desktop-chromium-tv-layout** contains the layout screenshots from modern Chromium. Both jobs use the mock server. Physical TV and controller checks are tracked in the hardware-session issue.
 
-Branch protection still requires the existing CI **check**. Whether to require the legacy-browser job as well is an open decision for the owner.
+Branch protection on `main` requires both **check** and **smoke**.

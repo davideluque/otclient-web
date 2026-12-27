@@ -112,11 +112,16 @@ To try changes on a real device with a checklist in the game: [playtest.md](play
 
 ## Checks on a pull request
 
-`main` requires the CI status `check`. It passes when these three did:
+`main` requires both `check` and `smoke`.
 
-- `quality`: no private files, lint, build, types of the proxy, unit tests
-- `browser`: the browser tests
-- `security`: `npm audit` for high and critical findings
+- `check` requires the dependency audit in `same` (high and critical findings), `quality` (public files, lint, build, proxy types and unit tests) and all six browser parts.
+- `smoke` checks both TV resolutions in Chromium 79. The TV workflow also runs the layout catalogue.
+
+On a pull request, each workflow can reuse its own full pass for the same Git tree. The audit always runs. TV reuse requires both the smoke test and the layout catalogue to have passed.
+
+On a draft with no previous pass, only the audit and `quality` run. Both required checks report failure. Mark the pull request ready for review to start the full run.
+
+A newer run replaces the previous one for the same pull request or branch. The latest push to `main` always gets the full run.
 
 ### Dependency audit
 

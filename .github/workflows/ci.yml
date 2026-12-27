@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -12,14 +13,13 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# A new push to a pull request makes the older run worthless. On main every run counts.
+# Keep only the newest run for each pull request or branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # A step that moves onto the new main after the one before it was merged often has exactly the files that
-  # passed already. Then the lint, build, unit and browser tests are not repeated. On main they always run.
+  # Only pull requests can reuse a pass. Audit dependencies every time.
   same:
     runs-on: ubuntu-latest
     outputs:
@@ -29,6 +29,12 @@ jobs:
       - uses: actions/checkout@v7
       - id: files
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run audit:ci
       - id: before
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v6
@@ -60,7 +66,7 @@ jobs:
   browser:
     name: browser (${{ matrix.part }})
     needs: same
-    if: needs.same.outputs.passed != 'true'
+    if: needs.same.outputs.passed != 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -103,37 +109,32 @@ jobs:
           name: controller-walkthroughs
           path: ${{ runner.temp }}/controller-walkthroughs
 
-  security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run audit:ci
-
-  # Branch protection requires this single status for every PR.
+  # Branch protection needs a result even when a job was skipped.
   check:
-    needs: [same, quality, browser, security]
+    needs: [same, quality, browser]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify quality and dependency audit results
+      - name: Verify audit, quality and browser results
         env:
           SAME: ${{ needs.same.result }}
           PASSED: ${{ needs.same.outputs.passed }}
           QUALITY: ${{ needs.quality.result }}
           BROWSER: ${{ needs.browser.result }}
-          SECURITY: ${{ needs.security.result }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          test "$SAME" = success && test "$SECURITY" = success
+          if [[ "$DRAFT" == true && "$PASSED" != true ]]; then
+            echo '::error::A draft had only the quick checks. Mark it ready for the full run.'
+            exit 1
+          fi
+          test "$SAME" = success
           if [[ "$PASSED" == true ]]; then
-            test "$QUALITY" = skipped && test "$BROWSER" = skipped
+            test "$QUALITY" = skipped
+            test "$BROWSER" = skipped
             echo 'The same files passed these tests before.'
           else
-            test "$QUALITY" = success && test "$BROWSER" = success
+            test "$QUALITY" = success
+            test "$BROWSER" = success
           fi
       - name: Remember that these files passed
         if: needs.same.outputs.passed != 'true'

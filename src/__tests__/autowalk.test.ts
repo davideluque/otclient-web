@@ -131,10 +131,18 @@ describe('findWalkRoute', () => {
     expect(findWalkRoute(world, datIndex, 40, 30)).toBeNull(); // Farther than one can click.
   });
 
-  it('reaches every tile beside the player in one step, also diagonally', () => {
+  it('reaches the four tiles straight beside in one step, and the four diagonal ones in two straight steps', () => {
     const { world, datIndex } = makeWorld(['...', '...', '...'], 1, 1);
-    expect([[1, 0], [2, 1], [1, 2], [0, 1], [2, 0], [2, 2], [0, 2], [0, 0]].map(([x, y]) => findWalkRoute(world, datIndex, x, y)))
-      .toEqual([[0], [1], [2], [3], [4], [5], [6], [7]]);
+    const ways = ([[1, 0], [2, 1], [1, 2], [0, 1], [2, 0], [2, 2], [0, 2], [0, 0]] as const).map(([x, y]) => findWalkRoute(world, datIndex, x, y));
+    expect(ways.slice(0, 4)).toEqual([[0], [1], [2], [3]]);
+    expect(ways.slice(4).map(way => way!.sort())).toEqual([[0, 1], [1, 2], [2, 3], [0, 3]]);
+  });
+
+  it('goes to a tile diagonally beside around the free corner, and in one step only between two blocked ones', () => {
+    const oneFree = makeWorld(['.#', '..'], 1, 1);
+    expect(findWalkRoute(oneFree.world, oneFree.datIndex, 0, 0)).toEqual([3, 0]);
+    const noneFree = makeWorld(['.#', '#.'], 1, 1);
+    expect(findWalkRoute(noneFree.world, noneFree.datIndex, 0, 0)).toEqual([7]);
   });
 });
 

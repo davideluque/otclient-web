@@ -614,6 +614,50 @@ describe('inventory screen', () => {
     expect(t.screen.el.isConnected).toBe(true);
   });
 
+  it('closes a body on the floor and the screen with one circle, after a bag in it led back to it', () => {
+    const containers = new ContainerManager(), body = containers.nextFreeId(true, false, { x: 11, y: 10, z: 7 })!;
+    // As an 8.60 server says it: the tile is around the body.
+    const show = () => containers.open({ containerId: body, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: true, items: [{ id: BAG }] } as never);
+    show();
+    const t = setup({ containers }, false, { place: body, index: 0, closes: false });
+    expect(t.hints()).not.toContain('Back to');
+    t.press('activate');
+    const inner = t.sent.at(-1)![4] as number;
+    containers.open({ containerId: inner, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [] } as never);
+    expect(t.hints()).toContain('Back to Dead rat');
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['close', inner]);
+    containers.close(inner);
+    t.press('back');
+    expect(t.sent.filter(([what, id]) => what === 'up' || what === 'close' && id === body)).toEqual([['close', body]]);
+    expect(t.screen.el.isConnected).toBe(false);
+  });
+
+  it('leaves the body open when the screen closes from another place', () => {
+    const containers = new ContainerManager(), body = containers.nextFreeId(true, false, { x: 11, y: 10, z: 7 })!;
+    containers.open({ containerId: body, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: true, items: [{ id: SWORD }] } as never);
+    const t = setup({ containers }, false, { place: body, index: 0, closes: false });
+    t.press('l1');
+    t.press('back');
+    expect(t.screen.el.isConnected).toBe(false);
+    expect(containers.isClosing(body)).toBe(false);
+  });
+
+  it('knows that a bag was picked up from the floor into another one', () => {
+    const containers = new ContainerManager(), id = containers.nextFreeId(false, false, { x: 11, y: 10, z: 7 })!;
+    const show = () => containers.open({ containerId: id, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [] } as never);
+    show();
+    expect(containers.get(id)!.hasParent).toBe(false);
+    const t = setup({ containers });
+    t.floor.set('11,10', { id: BAG });
+    t.wear();
+    point(t.screen.el, 'floor', 5);
+    t.pick(); t.pick();
+    expect(t.sent.at(-1)![0]).toBe('move');
+    show();
+    expect(containers.get(id)!.hasParent).toBe(true);
+  });
+
   it('takes the outer bag for another one, also when it looks the same and comes together with a change', () => {
     const t = setup(), bag = { containerId: 5, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [{ id: SWORD }] };
     t.containers.open(bag as never);

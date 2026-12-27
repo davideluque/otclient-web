@@ -1,4 +1,13 @@
-import type { ContainerOpenEvent, MapTileItem } from './net/common/types';
+import type { ContainerOpenEvent, MapTileItem, WirePosition } from './net/common/types';
+import { containerSlotOf } from './net/common/virtualPosition';
+
+/** Where a container is that was opened from the floor: how many bags are around it, so 0 for a body itself, and the outermost one. */
+export interface OnFloor {
+  deep: number;
+  tile: WirePosition;
+  /** Unknown until it is shown. */
+  outermost?: number;
+}
 
 /** One open container window, mirrored from the server's packets. */
 export interface OpenContainer {
@@ -8,7 +17,15 @@ export interface OpenContainer {
   itemId: number;
   name: string;
   capacity: number;
+  /**
+   * Whether it lies in another bag. For some servers the tile is around what lies on the floor, and they say yes to that
+   * too: here it is no, as long as `onFloor` is certain.
+   */
   hasParent: boolean;
+  /** What the server said, for when `onFloor` is not certain any more. */
+  serverSaysParent?: boolean;
+  /** Absent when it is carried, or nobody knows. */
+  onFloor?: OnFloor;
   items: MapTileItem[];
   /**
    * Whether this client asked for the window from the worn backpack or quiver: true, false,
@@ -35,9 +52,9 @@ export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
 /** So long a window counts as another bag's when the server does not say what became of it. */
 const REPLACED_MS = 8000;
 
-function saysTheSame(window: OpenContainer, event: ContainerOpenEvent): boolean {
+function saysTheSame(window: OpenContainer, event: ContainerOpenEvent, hasParent: boolean): boolean {
   return window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
-    && window.hasParent === event.hasParent && window.items.length === event.items.length
+    && window.hasParent === hasParent && window.items.length === event.items.length
     && window.items.every(({ id, count }, slot) => id === event.items[slot].id && count === event.items[slot].count);
 }
 
@@ -50,9 +67,9 @@ export class ContainerManager {
   private containers = new Map<number, OpenContainer>();
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
-  private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
-  /** How many requests for another bag in the same window (Up, a bag inside it) still wait for their answer. */
-  private others = new Map<number, { count: number; expiresAt: number }>();
+  private asked = new Map<number, { fromWornSlot: boolean; onFloor?: OnFloor; expiresAt: number }>();
+  /** The requests for another bag in the same window (Up, a bag inside it) that still wait for their answer: the `onFloor` of each bag. */
+  private others = new Map<number, { onFloor: (OnFloor | undefined)[]; expiresAt: number }>();
   /** The windows that these requests were sent for, and until when: their number belongs to the other bag already. */
   private replaced = new WeakMap<OpenContainer, number>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
@@ -156,8 +173,13 @@ export class ContainerManager {
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
     const before = this.containers.get(event.containerId);
     const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
-    if (other && (!awaited || (!again && --other.count === 0))) this.others.delete(event.containerId);
-    if (again && !asked && !awaited && before && saysTheSame(before, event)) {
+    // Described `again` while another bag is awaited, it can be either of the two.
+    let onFloor = awaited ? again ? undefined : other.onFloor.shift() : asked && asked.expiresAt > Date.now() ? asked.onFloor : before?.onFloor;
+    if (onFloor?.deep && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
+    if (onFloor?.deep === 0) onFloor = { ...onFloor, outermost: event.containerItemId };
+    const hasParent = event.hasParent && onFloor?.deep !== 0;
+    if (other && (!awaited || !other.onFloor.length)) this.others.delete(event.containerId);
+    if (again && !asked && !awaited && before && saysTheSame(before, event, hasParent)) {
       this.notify(event.containerId);
       return;
     }
@@ -166,7 +188,9 @@ export class ContainerManager {
       itemId: event.containerItemId,
       name: event.name,
       capacity: event.capacity,
-      hasParent: event.hasParent,
+      hasParent,
+      serverSaysParent: event.hasParent,
+      ...(onFloor ? { onFloor } : {}),
       items: [...event.items],
       ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
     };
@@ -225,15 +249,17 @@ export class ContainerManager {
    * `fromWornSlot` says that the request uses the worn backpack. Using an
    * open container closes it, so nobody may use the backpack just to find
    * its window (#800): the window that answers this request carries the mark.
+   * `from`: where the container lies that is opened.
    */
-  nextFreeId(exclusive = false, fromWornSlot = false): number | null {
+  nextFreeId(exclusive = false, fromWornSlot = false, from?: WirePosition): number | null {
     this.prunePendingOpenIds();
+    const onFloor = from && this.onFloorAt(from);
     const expiresAt = Date.now() + (exclusive ? EXCLUSIVE_OPEN_TTL_MS : PENDING_OPEN_TTL_MS);
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
       if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
         if (id === this.keptId) this.keptId = null; // Never answered: free for anyone.
         this.pendingOpenIds.set(id, expiresAt);
-        this.asked.set(id, { fromWornSlot, expiresAt });
+        this.asked.set(id, { fromWornSlot, onFloor, expiresAt });
         return id;
       }
     }
@@ -242,8 +268,8 @@ export class ContainerManager {
       // not reuse an id while a controller request still awaits its reply.
       for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
         if (id !== this.keptId && this.containers.has(id) && !this.pendingOpenIds.has(id)) {
-          this.asked.set(id, { fromWornSlot, expiresAt });
-          this.awaitOther(id);
+          this.asked.set(id, { fromWornSlot, onFloor, expiresAt });
+          this.expect(id, onFloor);
           return id;
         }
       }
@@ -274,12 +300,48 @@ export class ContainerManager {
     this.notify(id);
   }
 
-  /** Call when a request is sent that shows another bag in this window. That bag may look the same, and is not. */
-  awaitOther(id: number): void {
+  /** Call when a request is sent that shows another bag in this window: the one around it, or one `inside` it. That bag may look the same, and is not. */
+  awaitOther(id: number, inside = false): void {
+    const waiting = this.expected(id), now = waiting.length ? waiting[waiting.length - 1] : this.containers.get(id)?.onFloor;
+    this.expect(id, now && (inside || now.deep > 0) ? { ...now, deep: now.deep + (inside ? 1 : -1) } : undefined);
+  }
+
+  private expect(id: number, onFloor: OnFloor | undefined): void {
     const window = this.containers.get(id);
     if (!window) return;
+    const waiting = this.expected(id), steps = [window.onFloor, ...waiting, onFloor];
+    // One that is never answered puts all the later ones off by one. Only Up after Up is certain then.
+    const certain = !waiting.length || steps.every((step, at) => step && (at === 0 || step.deep < steps[at - 1]!.deep));
     this.replaced.set(window, Date.now() + REPLACED_MS);
-    this.others.set(id, { count: (this.others.get(id)?.count ?? 0) + 1, expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
+    this.others.set(id, { onFloor: [...waiting, onFloor].map(step => certain ? step : undefined), expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
+  }
+
+  /** The `onFloor` of each bag that is still to come in this window. */
+  private expected(id: number): (OnFloor | undefined)[] {
+    const other = this.others.get(id);
+    return other && other.expiresAt > Date.now() ? other.onFloor : [];
+  }
+
+  /** The `onFloor` of a container that lies here. */
+  private onFloorAt(place: WirePosition): OnFloor | undefined {
+    if (place.x !== 0xffff) return { deep: 0, tile: { x: place.x, y: place.y, z: place.z } };
+    const slot = containerSlotOf(place), around = slot ? this.containers.get(slot.id)?.onFloor : undefined;
+    return around && { ...around, deep: around.deep + 1 };
+  }
+
+  /** Call when a thing is taken off the floor: it can lie in a bag from now on, with its window and those of the bags in it still open, or on their way. */
+  tookOffFloor(itemId: number, tile: WirePosition): void {
+    // It can have been pushed since it was opened, so its kind says more than its tile.
+    const gone = (it: OnFloor | undefined): boolean => !!it && (it.outermost === undefined
+      ? it.tile.x === tile.x && it.tile.y === tile.y && it.tile.z === tile.z : it.outermost === itemId);
+    for (const asked of this.asked.values()) if (gone(asked.onFloor)) delete asked.onFloor;
+    for (const other of this.others.values()) other.onFloor = other.onFloor.map(it => gone(it) ? undefined : it);
+    for (const window of this.containers.values()) {
+      if (!gone(window.onFloor)) continue;
+      delete window.onFloor;
+      window.hasParent = window.serverSaysParent ?? window.hasParent;
+      this.notify(window.id);
+    }
   }
 
   /** Whether another bag was asked for in this window, and has not come yet. */
@@ -290,6 +352,7 @@ export class ContainerManager {
   /** The server refused something that was no move, so maybe no other bag comes. */
   refused(): void {
     this.replaced = new WeakMap();
+    for (const other of this.others.values()) other.onFloor.fill(undefined);
   }
 
   /** Open, or asked for and not answered yet. */

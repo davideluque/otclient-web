@@ -176,6 +176,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   let lootFixture = false;
   let corpseId: number | null = null;
   let nested = false;
+  /** As an 8.60 server says it: also a body on the floor has something around it, and Up there shows what lies on the tile. */
+  let tileIsParent = false;
   let lootLimit = Infinity;
   let accepted = 0;
   const stackId = 114;
@@ -185,7 +187,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     corpseId = id;
     const items = inside ? [] : contents;
     const w = new FrameWriter().u8(0x6e).u8(id).u16(inside ? bagId : corpseItem).str(inside ? 'Nested bag' : 'Training corpse')
-      .u8(8).u8(Number(inside)).u8(items.length);
+      .u8(8).u8(Number(inside || tileIsParent)).u8(items.length);
     for (const item of items) {
       w.u16(item.id);
       if (item.id === stackId) w.u8(item.count);
@@ -227,6 +229,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const src = fromLoot(p);
     if (src) {
       if (src.item.id === bagId && p[9] === src.id) openLoot(src.id,true);
+      else if (src.item.id === bagId && tileIsParent) fixtureWindow(p[9], 'Nested bag', [], true);
       if (src.item.id === foodId && p[9] === 0) {
         contents.splice(src.slot,1);
         send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
@@ -575,6 +578,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         break;
       case 0x88:
         if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
+        else if (tileIsParent && payload[1] === corpseId) fixtureWindow(corpseId, 'Browse Field', [corpseItem]);
         break;
       case 0x87:
         if (bags) { bags.close(payload[1]); break; }
@@ -611,8 +615,9 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (text === 'fixture diagnostics warning') {
           send(new FrameWriter().u8(0xfe)); break;
         }
-        if (text === 'fixture loot' || text === 'fixture loot full') {
+        if (text === 'fixture loot' || text === 'fixture loot full' || text === 'fixture loot tile') {
           lootFixture = true;
+          carriedFixture = tileIsParent = text === 'fixture loot tile';
           contents.splice(0,contents.length,{id:stackId,count:5},{id:foodId,count:1},{id:bagId,count:1});
           lootLimit = text === 'fixture loot full' ? 1 : Infinity;
           accepted = 0;

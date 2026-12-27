@@ -254,7 +254,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       render();
       return true;
     }
-    const id = containers.nextFreeId(false, spot.place === 'worn');
+    const id = containers.nextFreeId(false, spot.place === 'worn', found.ref.position);
     if (id === null || containers.get(id)) return false;
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
@@ -284,6 +284,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     // The list can have shifted under a carried item: send nothing rather than something else.
     if (!home && still) {
       send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor), count));
+      if (from.place === 'floor' && cursor.place !== 'floor') containers.tookOffFloor(ref.thingId, ref.position);
     }
     cursor = from;
     render();
@@ -446,7 +447,11 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       case 'triangle': more(); break;
       case 'hold-circle': close(); break;
       case 'back':
-        if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) close();
+        if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) {
+          // A body or bag on the floor closes with the screen, so that the next one can be opened at once.
+          if (typeof cursor.place === 'number' && containers.get(cursor.place)?.onFloor?.deep === 0) opened.add(cursor.place);
+          close();
+        }
     }
   });
 

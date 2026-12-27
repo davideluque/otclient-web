@@ -12,6 +12,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
 | Look | Hold a finger on it, then **Look** | **Shift + click**, or right-click, then **Look** (the first entry) |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or right-click it, then **Move** and click the place |
+| Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
+| Make the chat large, and small again | Tap ⤢ and ⤡ in the chat | Click ⤢ and ⤡ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 
 On the keyboard, **F10** shows all keys.

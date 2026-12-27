@@ -16,4 +16,6 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 
+To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The line above the field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**, on a 7.6 server everybody around you. `bye`, walking away or closing the tab ends the talk.
+
 On the keyboard, **F10** shows all keys.

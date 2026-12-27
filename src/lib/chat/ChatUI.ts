@@ -1,4 +1,5 @@
-import { GUILD_CHANNEL_TAB_ID, isLocalChannel, type ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, isLocalChannel, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { isGreeting, opensOrEnds } from './npcTalk';
 import type { GameProtocol } from '../net/common/types';
 import type { OutputPacket } from '../net/common/OutputPacket';
 import { buildMessageRow, makeSpan } from './chatDom';
@@ -192,25 +193,53 @@ export function submitChatInput(
   text: string,
 ): void {
   if (chatManager.handleLocalCommand(text)) return;
-  const recipient = chatManager.activeChannel?.privateWith;
-  const packet = parseCommand(text, chatManager.activeChannelId, protocol, recipient);
+  if (tooFarToTell(chatManager, protocol, text)) return;
+  const active = chatManager.activeChannelId, recipient = chatManager.activeChannel?.privateWith;
+  const packet = parseCommand(text, active, protocol, recipient);
   if (!packet) return;
-  const aloud = recipient === undefined && isLocalChannel(chatManager.activeChannelId) && !text.trimStart().startsWith('/');
-  if (aloud) sayAloud(chatManager, protocol, sendPacket, text.trimStart());
-  else sendPacket(packet);
+  const aloud = recipient === undefined && isLocalChannel(active) && !text.trimStart().startsWith('/');
+  if (!aloud) sendPacket(packet);
+  else if (active === NPC_CHANNEL_ID) tellNpc(chatManager, protocol, sendPacket, text.trimStart());
+  else {
+    speak(chatManager, protocol, sendPacket, text.trimStart());
+    // What is written in the server's log is said in the normal chat, as in OTClient: there it can be read.
+    if (chatManager.activeChannelId === SERVER_LOG_CHANNEL_ID) chatManager.bringToFront(DEFAULT_CHANNEL_ID);
+  }
   if (recipient !== undefined && !text.trimStart().startsWith('/')) {
     chatManager.recordOwnPrivateMessage(recipient, text);
   }
 }
 
+/** A line for the NPCs that none of them would hear: the player is told, and the line should stay in the field. */
+export function tooFarToTell({ activeChannelId, talk }: ChatManager, protocol: GameProtocol, text: string): boolean {
+  if (activeChannelId !== NPC_CHANNEL_ID || !protocol.chat.buildSayToNpc || talk.near.length || !text.trim() || text.trimStart().startsWith('/')) return false;
+  talk.tooFar();
+  return true;
+}
+
+/** Says it to the NPCs around and to nobody else, or aloud where the server knows no such thing. */
+export function tellNpc(chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn, text: string): void {
+  const toNpc = protocol.chat.buildSayToNpc?.(text);
+  sendPacket(toNpc ?? protocol.chat.buildSay(text));
+  if (toNpc) chatManager.recordOwnToNpc(text);
+  chatManager.talk.said(text);
+}
+
 /**
- * Says it to everybody around, NPCs included. To them first: an NPC greeted
- * that way no longer listens to the "hi" said aloud, so it answers once.
+ * Says it to everybody around, NPCs included. During a talk with an NPC it goes to the NPC alone: in the tab of that talk,
+ * and with a second greeting, which leads back to that tab. A greeting reaches the NPCs first: greeted that way they no
+ * longer listen to the "hi" said aloud, and answer once.
  */
-export function sayAloud(chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn, text: string): void {
-  const toNpc = chatManager.npcNear() ? protocol.chat.buildSayToNpc?.(text) : undefined;
-  if (toNpc) sendPacket(toNpc);
-  sendPacket(protocol.chat.buildSay(text));
+export function speak(chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn, text: string): void {
+  const { chat } = protocol, { talk } = chatManager;
+  if (chat.buildSayToNpc && talk.partners.length && (chatManager.activeChannelId === NPC_CHANNEL_ID || isGreeting(text))) {
+    tellNpc(chatManager, protocol, sendPacket, text);
+    chatManager.bringToFront(NPC_CHANNEL_ID);
+    return;
+  }
+  if (chat.buildSayToNpc && talk.near.length && opensOrEnds(text)) sendPacket(chat.buildSayToNpc(text));
+  sendPacket(chat.buildSay(text));
+  talk.said(text);
 }
 
 /**

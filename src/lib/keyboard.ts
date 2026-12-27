@@ -27,6 +27,12 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   KeyS: { type: 'move', dir: Direction.South },
   KeyA: { type: 'move', dir: Direction.West },
 
+  // The letters around them walk diagonally, as in the original client.
+  KeyQ: { type: 'move', dir: Diagonal.NorthWest },
+  KeyE: { type: 'move', dir: Diagonal.NorthEast },
+  KeyZ: { type: 'move', dir: Diagonal.SouthWest },
+  KeyC: { type: 'move', dir: Diagonal.SouthEast },
+
   // Numpad corners walk diagonally, as in the original client. `code`
   // names the physical key, so they also work with Num Lock off (when the
   // keys read Home / Page Up / End / Page Down). The stand-alone Home and
@@ -43,6 +49,14 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   // Toggles
   KeyN: { type: 'toggle', id: 'night' },
 };
+
+/** One step in this key's direction, or null for a key that does not walk. */
+export function walkingStep(code: string): { x: number; y: number } | null {
+  const action = DEFAULT_BINDINGS[code];
+  if (action?.type !== 'move') return null;
+  const [x, y] = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]][action.dir];
+  return { x, y };
+}
 
 // --- Keyboard input handler ---
 
@@ -67,7 +81,7 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
-  /** Fires once for a Ctrl-arrow turn. */
+  /** Fires once for a turn on the spot: Ctrl or Cmd with an arrow, Shift with W A S D. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
   onToggle?: (id: string) => void;
@@ -95,6 +109,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Keys pressed since the last takeTaps, and those of them released again.
   const unseen = new Set<string>();
   let taps: WalkDirection[] = [];
+
+  // Keys that turned, or were pressed with Ctrl or Cmd for the browser. They come again and again while
+  // held, also after Ctrl, Cmd or Shift is let go: they walk only when pressed again.
+  const spent = new Set<string>();
 
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
@@ -127,16 +145,32 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     const action = bindings[e.code];
     if (!action) return;
 
-    if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow') && action.dir < 4) {
-      e.preventDefault();
-      unseen.delete(e.code);
-      onKeyUp(e);
-      if (!e.repeat) opts.onTurn(action.dir as Direction);
-      return;
-    }
     if (action.type === 'move') {
-      // Nor does a key start a walk while Cmd is down. The page stays: Cmd with an arrow would leave it.
-      if (e.metaKey) { letGo(); e.preventDefault(); return; }
+      if (!e.repeat) spent.delete(e.code);
+      const letter = e.code.startsWith('Key'), command = e.ctrlKey || e.metaKey;
+      const turns = opts.onTurn && action.dir < 4 && (e.code.startsWith('Arrow') ? command
+        // Whoever walks with W held and presses Shift + 1 walks on.
+        : letter && e.shiftKey && !command && !e.altKey && !heldKeys.has(e.code));
+      if (turns) {
+        e.preventDefault();
+        unseen.delete(e.code);
+        release(e.code);
+        if (e.metaKey) letGo();
+        if (e.repeat) return;
+        spent.add(e.code);
+        opts.onTurn!(action.dir as Direction);
+        return;
+      }
+      // No key starts a walk while Cmd is down, and no letter while Ctrl is: Ctrl + W closes the tab,
+      // so nobody should get used to Ctrl with the letters beside it.
+      if (e.metaKey || letter && e.ctrlKey && !heldKeys.has(e.code)) {
+        if (e.metaKey) letGo();
+        if (!e.repeat) spent.add(e.code);
+        // The page stays: Cmd with an arrow would leave it. Copy, undo and the like are the browser's.
+        if (!letter || action.dir < 4) e.preventDefault();
+        return;
+      }
+      if (spent.has(e.code)) { e.preventDefault(); return; }
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
         unseen.add(e.code);
@@ -153,14 +187,19 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   function onKeyUp(e: KeyboardEvent) {
     if (isCmd(e)) letGo();
-    if (!heldKeys.has(e.code)) return;
-    heldKeys.delete(e.code);
-    const idx = moveStack.indexOf(e.code);
+    spent.delete(e.code);
+    release(e.code);
+  }
+
+  function release(code: string) {
+    if (!heldKeys.has(code)) return;
+    heldKeys.delete(code);
+    const idx = moveStack.indexOf(code);
     if (idx !== -1) moveStack.splice(idx, 1);
-    const action = bindings[e.code];
+    const action = bindings[code];
     // Rolled through on the way to another key, a straight direction is not a tap.
     // A diagonal is always deliberate.
-    if (unseen.delete(e.code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
+    if (unseen.delete(code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
       taps.push(action.dir);
       if (taps.length > MAX_TAPS) taps.shift();
     }
@@ -171,6 +210,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // directions when alt-tabbing or switching apps.
   function onBlur() {
     letGo();
+    spent.clear();
     taps = [];
   }
 

@@ -1,10 +1,11 @@
 import { debugConsole } from '../debugConsole';
-import { ChatManager, GUILD_CHANNEL_TAB_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
+import { ChatManager, GUILD_CHANNEL_TAB_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
-import type { ChatDrafts } from '../chat/drafts';
+import { createDrafts, type ChatDrafts } from '../chat/drafts';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
+import { NpcTalk, opensOrEnds } from '../chat/npcTalk';
 import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
 import { routeServerText } from '../chat/serverTextRouting';
@@ -44,6 +45,8 @@ export interface ChatBindingHandle {
    * on 8.60). A route or chase that ends, or a character that may not move, gets the cancel alone.
    */
   afterSmallStatus(): boolean;
+  /** What this NPC said last, while the player talks with it. */
+  lastAnswer(name: string): string | null;
   destroy(): void;
 }
 
@@ -71,8 +74,10 @@ export interface ChatBindingOptions {
    * nothing hands it the reply.
    */
   channelLists?: ChannelListRequests;
-  /** Does an NPC stand close enough to hear the player? */
-  npcNear?: () => boolean;
+  /** The names of the NPCs that stand close enough to hear the player. */
+  npcsNear?: () => readonly string[];
+  /** Is any NPC in view? */
+  npcInView?: () => boolean;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
   /** Text not sent yet, from before a reconnect. */
@@ -82,6 +87,8 @@ export interface ChatBindingOptions {
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
+/** So often the chat looks who is near enough to talk to. */
+const FOLLOW_MS = 500;
 /** A refusal repeated sooner than this is one line in the chat. */
 const REPEATED_NOTICE_MS = 10_000;
 
@@ -94,7 +101,14 @@ export function bindChat(
   // Server tabs appear when the server confirms a join (0xAC), so a refused
   // login join (e.g. Trade for a player without vocation) shows no dead tab.
   const manager = new ChatManager();
-  if (opts.npcNear) manager.npcNear = opts.npcNear;
+  const talk = manager.talk = new NpcTalk({
+    near: () => opts.npcsNear?.() ?? [],
+    inView: () => opts.npcInView?.() ?? false,
+    tell: text => gameMessages.show('statusSmall', text),
+  });
+  /** A line is half written, in the field or on the controller's keyboard. */
+  manager.writing = () => !!drafts.get(manager.activeChannel) || !!document.querySelector('.pad-keyboard');
+  const drafts = opts.drafts ?? createDrafts();
 
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
@@ -152,6 +166,11 @@ export function bindChat(
         joined.delete(serverId);
         send(protocol.chat.buildCloseChannel(serverId));
       }
+      if (tabId === NPC_CHANNEL_ID) {
+        if (protocol.chat.buildCloseNpcTalk) send(protocol.chat.buildCloseNpcTalk());
+        talk.end();
+        manager.npcTabClosed = true;
+      }
       manager.removeChannel(tabId);
     },
   };
@@ -163,7 +182,7 @@ export function bindChat(
     parent,
     channelActions,
     buttonName: opts.buttonName,
-    drafts: opts.drafts,
+    drafts,
     // The first spells among the hotkeys that need no name.
     getEmergencySpells: () => characterHotkeys.words.filter(words => { const spell = spellByWords(words); return !!spell && !spell.parameter; })
       .slice(0, EMERGENCY_SPELL_LIMIT)
@@ -179,6 +198,7 @@ export function bindChat(
 
   // After the full chat, which it may stand over (see its style).
   const gameMessages = createGameMessageOverlay(parent);
+  const stopFollowing = setInterval(() => talk.follow(), FOLLOW_MS);
 
   const dispatcher = client.getDispatcher();
   const op = protocol.serverOpcodes;
@@ -187,10 +207,16 @@ export function bindChat(
     if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
     // An answer to this player alone comes from an NPC, also one that has just left the view.
     if (msg.toPlayer || msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
-    if (msg.position && opts.isSelf?.(msg.senderName)) { msg.own = true; msg.toNpc = manager.npcNear(); }
+    if (msg.position && opts.isSelf?.(msg.senderName)) { msg.own = true; msg.toNpc = talk.near.length > 0 && (!protocol.chat.buildSayToNpc || opensOrEnds(msg.text)); }
     if ((msg.messageType === 'monsterSay' || msg.messageType === 'monsterYell') && opts.isMonster?.(msg.senderName)) msg.onMapOnly = true;
     manager.handleMessage(msg);
+    // The 7.6 server says everything aloud: there the answer is what comes after the greeting.
+    const answer = msg.toPlayer || !protocol.chat.buildSayToNpc && msg.fromNpc && talk.waiting && talk.near.includes(msg.senderName);
+    // As in OTClient the talk comes to the front, but never away from a line that is half written.
+    if (answer && talk.answered(msg.senderName)) manager.bringToFront(NPC_CHANNEL_ID);
   });
+  // A talk from before a refresh or a lost connection may still be open, and no NPC answers a second greeting (#1093).
+  if (protocol.chat.buildCloseNpcTalk) send(protocol.chat.buildCloseNpcTalk(), false);
   dispatcher.on(op.ChannelOpen, (p) => {
     const channel = protocol.chat.parseChannelOpen(p);
     joined.add(channel.id);
@@ -255,6 +281,11 @@ export function bindChat(
     setNpcContext: (ctx) => presentation.setNpcContext(ctx),
     showGameMessage: (messageClass, text) => gameMessages.show(messageClass, text),
     afterSmallStatus: () => dispatcher.previousOpcode === op.TextMessage && lastTextKind === 'statusSmall',
+    lastAnswer: name => {
+      if (!talk.partners.includes(name)) return null;
+      const said = manager.getChannel(NPC_CHANNEL_ID)?.messages.filter(line => line.senderName === name) ?? [];
+      return said.length ? said[said.length - 1].text : null;
+    },
     destroy: () => {
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);
@@ -262,6 +293,8 @@ export function bindChat(
       dispatcher.off(op.PrivateChannelOpen);
       dispatcher.off(op.ChannelClose);
       dispatcher.off(op.TextMessage);
+      clearInterval(stopFollowing);
+      talk.destroy();
       presentation.destroy();
       gameMessages.destroy();
     },

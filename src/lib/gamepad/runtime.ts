@@ -44,6 +44,7 @@ import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
 import { createPadNews } from './padNews';
 import type { GameWorld } from '../GameWorld';
+import { hearingOf } from '../npcEarshot';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
@@ -152,7 +153,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
-    shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
+    shop?: NpcShopHost; quiet?: (names: string[] | null) => void; lastAnswer?: (name: string) => string | null} | null = null;
   let conversation: Conversation | null = null;
   /** NPCs that opened no shop when asked, by name: they stay in mind until the page is loaded again. */
   const withoutShop = new Set<string>();
@@ -277,7 +278,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     chatWorld?.quiet?.([npc.name, ...self ? [self] : []]);
     conversation = openNpcConversation(npc, {
       say: options.sayToNpc ?? say,
+      hears: chatWorld ? hearingOf(chatWorld.world).surely : undefined,
       listen: chatWorld?.listen,
+      goOn: chatWorld?.lastAnswer?.(npc.name) ?? null,
       withoutShop,
       hasOpenedShop: name => chatWorld?.shop?.hasOpened(name) === true,
       shopOpen: () => chatWorld?.shop?.isOpen() === true,
@@ -740,7 +743,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'map') { if (!ui) showMap(); }
       else if (action === 'minimap-in' || action === 'minimap-out') { if (!ui) options.zoomMinimap?.(action === 'minimap-in' ? 1 : -1); }
       else if (action === 'full-chat') { if (!ui) fullChat(); }
-      else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
+      else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null,options.sayToNpc); }
     }
     // After what was pressed in this frame: going back or choosing somebody else counts before a hold that is complete just now.
     pick?.update(now, next.mode === 'game' && !!next.lootPresses?.has('cross'));
@@ -1004,7 +1007,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * whose lines the chat preview leaves out while the conversation shows them.
      */
     bindChat(world: GameWorld, isNpc: (id: number) => boolean, listen?: (listener: (line: HeardLine) => void) => () => void,
-      shop?: NpcShopHost, quiet?: (names: string[] | null) => void) { chatWorld = {world,isNpc,listen,shop,quiet}; },
+      shop?: NpcShopHost, quiet?: (names: string[] | null) => void, lastAnswer?: (name: string) => string | null) { chatWorld = {world,isNpc,listen,shop,quiet,lastAnswer}; },
     /** `openPrivate`: makes a channel with this player the one that is written to. */
     bindBattle(list: BattlePickHost['battle'], openPrivate: (name: string) => void) { pick?.close(); battle = { list, openPrivate }; },
     /** Who the mark in the Battle list is on, or 0. */

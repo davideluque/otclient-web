@@ -39,3 +39,4 @@ dist-tv/
 .webos-build/
 docs/tv/device-report.json
 docs/tv/device-events.jsonl
+telemetry.jsonl

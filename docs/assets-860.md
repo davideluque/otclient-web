@@ -1,6 +1,6 @@
-# Asset set for the 8.60 client
+# Asset set for 8.60 and Canary
 
-The 8.60 client loads a set of files made once by a script. The original game
+The profiles `860` and `860-canary` load the same kind of set, made once by a script. The original game
 files are private. Neither they nor anything converted from them may enter a
 git repository, a build output or a public server folder.
 
@@ -8,7 +8,7 @@ git repository, a build output or a public server folder.
 npm run assets:convert -- <official dir> <server data dir> <out dir>
 ```
 
-- `<official dir>` holds `catalog-content.json`, the appearances file and the compressed sprite sheets. It is only read.
+- `<official dir>` is a recent official Tibia client. It holds `catalog-content.json`, the appearances file and the compressed sprite sheets. It is only read.
 - `<server data dir>` is the server's `data` folder (`items/items.otb`, `items/items.xml`, the Lua scripts and `world/world.otbm`).
 - `<out dir>` must be outside every git work tree; the script refuses anything else. It is created with mode 700.
 
@@ -22,7 +22,15 @@ drawings in the same format.
 
 ## Serving the files in development
 
-Set `OTCLIENT_ASSETS_860=<out dir>` in `.env.local`, which git ignores. `npm run dev`
+Write the profile and the folder into `.env.local`, which git ignores. For a TFS 8.60
+server, the profile is `860`.
+
+```sh
+VITE_CLIENT_VERSION=860-canary
+OTCLIENT_ASSETS_860=/path/to/out-dir
+```
+
+Then start the bridge and the client as in the [README](../README.md#start-it). `npm run dev`
 and `vite preview` then answer `/assets/860/` from that folder, for the desktop and the TV
 configuration. Builds never contain the files. Anyone who can reach such a server can
 download them, so do not expose one beyond your own network.

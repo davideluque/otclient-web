@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
-import { MARKER_TEXT_MAX, markerNear, openMarkers } from '../lib/map/markers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keptMarkers, MARKER_TEXT_MAX, markerNear, openMarkers } from '../lib/map/markers';
 
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 const key = 'jamera.map.markers:me';
@@ -34,4 +34,40 @@ it('finds the nearest mark on the same floor within reach', () => {
   expect(markerNear(marks, 11.8, 10.5, 7, 3)?.text).toBe('b');
   expect(markerNear(marks, 11.5, 10.5, 6, 3)?.text).toBe('c');
   expect(markerNear(marks, 20, 10.5, 7, 3)).toBeNull();
+});
+
+describe('on the server (#965)', () => {
+  const marks = Array.from({ length: 120 }, (_, i) => ({ x: 32000 + i, y: 32000 + i * 3, z: i % 16, icon: 'star' as const, text: 'Höhle ' + i }));
+  const sorted = (list: readonly { x: number }[]) => [...list].sort((a, b) => a.x - b.x);
+
+  it('brings the marks to another device, in four short ASCII texts', () => {
+    localStorage.setItem(key, JSON.stringify(marks));
+    const texts = keptMarkers('me').read();
+    expect(Object.keys(texts)).toEqual(['markers1', 'markers2', 'markers3', 'markers4']);
+    for (const text of Object.values(texts)) { expect(text).toMatch(/^[ -~]+$/); expect(text.length).toBeLessThan(3500); }
+    localStorage.clear();
+    const open = openMarkers('me'), other = keptMarkers('me');
+    other.write(texts);
+    expect(sorted(open.list)).toEqual(marks);
+    expect(other.read()).toEqual(texts);
+    // The map was open all the time: a new mark joins the ones that came.
+    open.set({ x: 1, y: 1, z: 7, icon: 'flag', text: '' });
+    expect(openMarkers('me').list).toHaveLength(121);
+  });
+
+  it('changes one part for one mark, and says nothing without marks', () => {
+    expect(new Set(Object.values(keptMarkers('me').read()))).toEqual(new Set(['']));
+    localStorage.setItem(key, JSON.stringify(marks));
+    const before = keptMarkers('me').read();
+    openMarkers('me').remove(marks[0]);
+    const after = keptMarkers('me').read();
+    expect(Object.keys(after).filter(name => after[name] !== before[name])).toHaveLength(1);
+  });
+
+  it('keeps the marks of a part that cannot be read', () => {
+    localStorage.setItem(key, JSON.stringify(marks));
+    const kept = keptMarkers('me'), texts = kept.read();
+    for (const bad of ['{', '{}', '[null]', '7']) kept.write({ ...texts, markers2: bad });
+    expect(sorted(openMarkers('me').list)).toEqual(marks);
+  });
 });

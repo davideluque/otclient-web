@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { lettersRead } from './letters-read.mjs';
 import { mockRsaKey } from './mock-rsa-key.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -31,6 +32,7 @@ export default defineConfig({
   outputDir: '../test-results',
   use: {
     baseURL: 'http://127.0.0.1:15180',
+    storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:15180', localStorage: [lettersRead] }] },
     viewport: { width: 1100, height: 700 },
     screenshot: 'only-on-failure',
     // E2E_BROWSER=webkit runs the same tests in Safari's engine.

@@ -91,6 +91,29 @@ describe('condition names', () => {
 });
 
 describe('bindStatus', () => {
+  it('shows Hungry when the food runs out, whatever the server sends meanwhile, and hides it after a meal (#954)', () => {
+    vi.useFakeTimers();
+    const protocol = new GameProtocol(), dispatcher = new PacketDispatcher();
+    const binding = bindStatus({ getProtocol: () => protocol, getDispatcher: () => dispatcher } as unknown as GameClient);
+    const on = () => [...binding.bar.el.querySelectorAll('.chip.on b')].map(b => b.textContent);
+    expect(on()).toEqual([]); // A server that says nothing about food.
+    binding.food(1210);
+    vi.advanceTimersByTime(10_000);
+    expect(on()).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(on()).toEqual(['Hungry']);
+    dispatcher.dispatch(new InputPacket(new Uint8Array([0xa2, StatusIcon.Haste]).buffer));
+    expect(on()).toEqual(['Hasted', 'Hungry']);
+    binding.food(1800);
+    expect(on()).toEqual(['Hasted']);
+    binding.food(0);
+    expect(on()).toEqual(['Hasted', 'Hungry']);
+    binding.food(1201);
+    binding.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it('renders 0xA2 bitmasks from the wire and unbinds on destroy', () => {
     const protocol = new GameProtocol();
     const dispatcher = new PacketDispatcher();

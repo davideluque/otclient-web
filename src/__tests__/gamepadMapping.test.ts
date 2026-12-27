@@ -298,3 +298,18 @@ describe('the loot button (#766)', () => {
     expect(frame(['right'],530,none).held).toBe(Direction.East);
   });
 });
+
+it('reads a letter with Options without taking anything else away from the game (#1043)', () => {
+  let state = idle();
+  const frame = (buttons: Button[], letter: boolean, left: [number, number] = [0, -1]) => {
+    state = mapFrame(state, { pressed: new Set(buttons), left, right: [0, 0] }, 'game', bindings, 0, undefined, undefined, undefined, undefined, undefined, undefined, letter);
+    return { actions: state.actions, held: state.held };
+  };
+  frame([], true, [0, 0]);
+  expect(frame([], true).held).toBe(Direction.North);
+  expect(frame(['options', 'cross'], true)).toEqual({ actions: ['letter', { cast: '0' }], held: Direction.North });
+  // The letter is gone now, and the button still down.
+  expect(frame(['options', 'square'], false)).toEqual({ actions: [{ cast: '2' }], held: Direction.North });
+  frame([], false);
+  expect(frame(['options', 'cross'], false)).toEqual({ actions: ['menu'], held: null });
+});

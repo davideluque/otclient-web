@@ -1,4 +1,5 @@
-/** The player's own marks on the large map (#856), saved on this device per character. */
+/** The player's own marks on the large map (#856), for each character. */
+import { asciiJson, type KeptParts } from '../characterStore';
 import type { WirePosition } from '../net/common/types';
 
 export const markerIcons = ['star', 'flag', 'house', 'coin', 'bag', 'sword', 'skull', 'cross', 'question', 'exclamation'] as const;
@@ -12,7 +13,7 @@ export const MARKER_TEXT_MAX = 40;
 const same = (a: WirePosition, b: WirePosition) => a.x === b.x && a.y === b.y && a.z === b.z;
 const coordinate = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
 
-function valid(value: unknown): value is MapMarker {
+function validMarker(value: unknown): value is MapMarker {
   if (typeof value !== 'object' || value === null) return false;
   const { x, y, z, icon, text } = value as Record<string, unknown>;
   return coordinate(x, 65535) && coordinate(y, 65535) && coordinate(z, 15)
@@ -26,27 +27,63 @@ export interface MarkerStore {
   remove(at: WirePosition): boolean;
 }
 
+const keyOf = (owner: string): string => 'jamera.map.markers:' + owner;
+function load(owner: string): MapMarker[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(keyOf(owner)) || '[]');
+    return Array.isArray(saved) ? saved.filter(validMarker) : [];
+  } catch { return []; }
+}
+function save(owner: string, list: readonly MapMarker[]): boolean {
+  try { localStorage.setItem(keyOf(owner), JSON.stringify(list)); return true; } catch { return false; }
+}
+
+/** Counts how often the server's marks took the place of the ones here: the map can be open then. */
+let replaced = 0;
+const PARTS = 4;
+/**
+ * The marks of a character as the server keeps them (#965): in four parts, because one is short. The place decides
+ * the part, so a change is one part only.
+ */
+export const keptMarkers = (owner: string): KeptParts => ({
+  tooLong: 'You have more marks on the map than the server can keep, so some stay on this device only.',
+  read() {
+    const parts = Array.from({ length: PARTS }, (): unknown[] => []);
+    for (const { x, y, z, icon, text } of load(owner)) parts[(x + y + z) % PARTS].push([x, y, z, icon, text]);
+    return Object.fromEntries(parts.map((marks, i) => ['markers' + (i + 1), marks.length ? asciiJson(marks) : '']));
+  },
+  write(texts) {
+    replaced++;
+    const mine = load(owner);
+    save(owner, Array.from({ length: PARTS }, (_, part) => part).flatMap(part => {
+      try {
+        const marks = JSON.parse(texts['markers' + (part + 1)] || '[]') as unknown[][];
+        return marks.map(([x, y, z, icon, text]) => ({ x, y, z, icon, text })).filter(validMarker);
+      } catch { return mine.filter(({ x, y, z }) => (x + y + z) % PARTS === part); }
+    }));
+  },
+});
+
 /** `owner`: the character, as an id that no other character has. */
 export function openMarkers(owner: string): MarkerStore {
-  const key = 'jamera.map.markers:' + owner;
-  let list: MapMarker[] = [];
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) || '[]');
-    if (Array.isArray(saved)) list = saved.filter(valid);
-  } catch { /* Without storage the marks last until the page closes. */ }
-  function save(): boolean {
-    try { localStorage.setItem(key, JSON.stringify(list)); return true; } catch { return false; }
+  // Without storage the marks last until the page closes.
+  let list = load(owner), seen = replaced;
+  function current(): MapMarker[] {
+    if (seen !== replaced) { seen = replaced; list = load(owner); }
+    return list;
+  }
+  function keep(marks: MapMarker[]): boolean {
+    list = marks;
+    return save(owner, list);
   }
   return {
-    get list() { return list; },
+    get list() { return current(); },
     set({ x, y, z, icon, text }) {
       const marker = { x, y, z, icon, text: text.trim().slice(0, MARKER_TEXT_MAX) };
-      list = [...list.filter(other => !same(other, marker)), marker];
-      return save();
+      return keep([...current().filter(other => !same(other, marker)), marker]);
     },
     remove(at) {
-      list = list.filter(other => !same(other, at));
-      return save();
+      return keep(current().filter(other => !same(other, at)));
     },
   };
 }

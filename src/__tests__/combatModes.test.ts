@@ -66,4 +66,36 @@ describe('bindCombatModes', () => {
     expect(binding.modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
     expect(sent[0]).toEqual([0xa0, 2, 0, 1]);
   });
+
+  it('keeps them for each character, starting with what the browser had', () => {
+    localStorage.setItem('jamera.combatModes', JSON.stringify({ fightMode: 3 }));
+    const bind = (who: string) => bindCombatModes(makeClient().client, undefined, undefined, undefined, who);
+    const ann = bind('ann');
+    expect(ann.modes.state.fightMode).toBe(3);
+    ann.update({ fightMode: 1, secure: false });
+    expect(bind('ann').modes.state).toEqual({ fightMode: 1, chase: false, secure: false });
+    expect(bind('bob').modes.state).toEqual({ fightMode: 3, chase: false, secure: true });
+  });
+
+  it('gives the choice to the server and takes a newer one, also into this fight (#965)', () => {
+    const { client, sent } = makeClient(), secure: boolean[] = [];
+    const ann = bindCombatModes(client, undefined, undefined, on => { secure.push(on); }, 'ann');
+    expect(ann.kept!.read()).toEqual({ fight: '' }); // Nobody chose anything.
+    ann.update({ chase: true });
+    const text = ann.kept!.read();
+    expect(text).toEqual({ fight: '{"fightMode":2,"chase":true,"secure":true}' });
+    // Off for one fight only: the choice stays on.
+    ann.liftSecure();
+    ann.update({ fightMode: 1 });
+    expect(ann.kept!.read().fight).toContain('"secure":true');
+    ann.kept!.write({ fight: '{"fightMode":3,"chase":false,"secure":false}' });
+    expect(sent[sent.length - 1]).toEqual([0xa0, 3, 0, 0]);
+    expect(secure[secure.length - 1]).toBe(false);
+    expect(ann.kept!.read()).toEqual({ fight: '{"fightMode":3,"chase":false,"secure":false}' });
+    ann.kept!.write({ fight: '{' });
+    expect(ann.modes.state.fightMode).toBe(3);
+    ann.kept!.write({ fight: '{"secure":"no"}' });
+    expect(ann.modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
+    expect(bindCombatModes(makeClient().client).kept).toBeNull();
+  });
 });

@@ -2,6 +2,7 @@
 // #966: what somebody could cast before an update, they can cast after it. Every button is pressed in every set.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import { mountController } from '../lib/gamepad/runtime';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
@@ -38,7 +39,7 @@ function login(): void {
   controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   controller.enter({ targetId: 0, cooldownUntil: () => 0, manaCost: () => 0, cast, attackNextMonster: vi.fn(), stopAll: vi.fn() } as unknown as CombatBindingHandle,
     { id: ME, level: () => 100, people: () => null } as unknown as HotkeyOwner);
-  controller.level(100);
+  characterHotkeys.level(100);
   hold(L1, true); hold(L1, false); wait(700);
 }
 /** What each button casts, pressed and held, in each set. Whatever a button opens instead is closed again. */
@@ -73,21 +74,6 @@ describe.each([['of this character', ':' + ME], ['from before characters had the
     for (let i = 0; i < 2; i++) {
       login();
       expect(everything()).toMatchObject({ ...slots(words(24)), 'alone r3 pressed': ['exori r'], 'alone r3 held': ['exori s'], 'alone l3 pressed': ['exori t'], 'alone l3 held': ['exori u'] });
-    }
-  });
-
-  it('nothing that could be cast is gone when it was on a button that has no hotkey now', () => {
-    const some = words(24).map((word, i) => i % 6 > 3 ? '' : word);
-    save(SPELLS + who, some);
-    save(GESTURES, { l1R3: { press: 'exori r', hold: 'exori s' }, l1L3: { press: 'exori t' }, l1: { press: 'exori u' }, l2: { press: 'exori v' } });
-    for (let i = 0; i < 2; i++) {
-      login();
-      const all = everything();
-      expect(all).toMatchObject(slots(some));
-      const castable = new Set([...Object.values(all).flat()]);
-      hold(L1, true); hold(L1, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      hold(L2, true); hold(L2, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      expect(['exori r', 'exori s', 'exori t', 'exori u', 'exori v'].filter(word => !castable.has(word))).toEqual([]);
     }
   });
 

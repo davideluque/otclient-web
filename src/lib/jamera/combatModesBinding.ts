@@ -1,3 +1,4 @@
+import { asciiJson, type KeptParts } from '../characterStore';
 import { debugConsole } from '../debugConsole';
 import { createCombatModes, type CombatModesHandle, type CombatModesState } from '../combatModes';
 import { telemetry } from './telemetry';
@@ -6,7 +7,8 @@ import type { GameClient } from '../net/common/GameClient';
 /**
  * Live combat modes: every change sends 0xA0 (fight/chase/secure) and
  * persists to localStorage; the saved state is restored and re-sent on
- * every login so the server matches what Settings shows.
+ * every login so the server matches what Settings shows. Each character has its own, and starts with what this
+ * browser had before that.
  */
 export interface CombatModesBindingHandle {
   update(next: Partial<CombatModesState>): void;
@@ -25,13 +27,16 @@ export interface CombatModesBindingHandle {
   restoreSecure(): void;
   /** Secure mode is on by choice, but off for a fight. */
   readonly secureLifted: boolean;
+  /** The player's choice as the server keeps it (#965). Null without a character. */
+  readonly kept: KeptParts | null;
 }
 
 const STORAGE_KEY = 'jamera.combatModes';
 
-function load(): Partial<CombatModesState> {
+const keyOf = (who?: string): string => who ? STORAGE_KEY + ':' + who : STORAGE_KEY;
+function load(who?: string): Partial<CombatModesState> {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<CombatModesState>;
+    return JSON.parse(localStorage.getItem(keyOf(who)) ?? localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<CombatModesState>;
   } catch {
     return {};
   }
@@ -39,7 +44,7 @@ function load(): Partial<CombatModesState> {
 
 export function bindCombatModes(client: GameClient, onManualOverride?: () => void, readHeld?: () => boolean,
   /** Told whenever secure mode really goes on or off. */
-  onSecure?: (on: boolean) => void): CombatModesBindingHandle {
+  onSecure?: (on: boolean) => void, who?: string): CombatModesBindingHandle {
   const send = (state: CombatModesState, fromPlayer = true): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure), fromPlayer);
@@ -73,12 +78,12 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
       modes.setState({ chase: savedChase && !suppressed });
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, chase: savedChase, secure: state.secure || secureLifted }));
+      localStorage.setItem(keyOf(who), JSON.stringify({ ...state, chase: savedChase, secure: state.secure || secureLifted }));
     } catch { /* Session settings remain usable. */ }
     send(modes.state);
     if (choseSecure) onSecure?.(modes.state.secure);
   }
-  const modes = createCombatModes(load());
+  const modes = createCombatModes(load(who));
   send(modes.state, false);
 
   function setSecure(on: boolean): void {
@@ -103,12 +108,27 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     send(modes.state);
   }
 
+  function update(next: Partial<CombatModesState>): void {
+    modes.setState(next);
+    commit(modes.state, next.chase !== undefined, next.secure !== undefined);
+  }
+
   return {
-    modes,
-    update(next) {
-      modes.setState(next);
-      commit(modes.state, next.chase !== undefined, next.secure !== undefined);
-    },
+    modes, update,
+    kept: who ? {
+      read() {
+        try {
+          const saved = localStorage.getItem(keyOf(who));
+          if (saved === null) return { fight: '' };
+          const { fightMode, chase, secure } = createCombatModes(JSON.parse(saved) as Partial<CombatModesState>).state;
+          return { fight: asciiJson({ fightMode, chase, secure }) };
+        } catch { return { fight: '' }; }
+      },
+      write({ fight }) {
+        // What is missing or wrong in it is safe: balanced, no chase, secure mode on.
+        try { update(createCombatModes(JSON.parse(fight || 'null') as Partial<CombatModesState> | null).state); } catch { /* The choice from here stays. */ }
+      },
+    } : null,
     get overrideEnabled() { return overrideEnabled; },
     setOverrideEnabled(on) {
       overrideEnabled = on;

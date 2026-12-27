@@ -11,6 +11,7 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6':
     case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code.slice(-1)) - 1;
     case 'KeyR': return 'set';
+    case 'Space': return 'target';
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -18,10 +19,22 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
   }
 }
 
-export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}) {
+export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, nextMonster: () => void = () => {}) {
   let help: HTMLDialogElement | null = null;
+  /** The player went to a button with Tab, and not with the mouse: then Space presses it. */
+  let tabbed = false, attacked = false;
+  function pointerdown() { tabbed = false; }
+  /** Firefox presses a button when Space is let go, whatever became of the press. */
+  function keyup(e: KeyboardEvent) {
+    if (e.code !== 'Space' || !attacked) return;
+    attacked = false;
+    e.preventDefault();
+  }
   function close() { help?.remove(); help = null; }
   function keydown(e: KeyboardEvent) {
+    if (e.code === 'Tab') tabbed = true;
+    // Held, it goes on being the press it was: no scrolling, and no button.
+    if (e.code === 'Space' && e.repeat && attacked) { e.preventDefault(); return; }
     if (help && (e.code === 'Escape' || e.code === 'F10')) {
       e.preventDefault();
       if (!e.repeat) close();
@@ -32,10 +45,16 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
+    if (action === 'target') {
+      // Nobody attacks from the menu or the list of friends.
+      if (tabbed && el?.closest('button,a,[tabindex]') || document.querySelector('.game-menu-pane.open') || el?.closest('.vip-list')) return;
+      attacked = true;
+    }
     e.preventDefault();
     if (typeof action === 'number') hotkey(action);
     else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
+    else if (action === 'target') nextMonster();
     else if (action === 'chat') chat();
     else {
       help = document.createElement('dialog');
@@ -47,7 +66,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';
@@ -65,5 +84,12 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     }
   }
   window.addEventListener('keydown',keydown);
-  return () => { window.removeEventListener('keydown',keydown); close(); };
+  window.addEventListener('keyup',keyup);
+  window.addEventListener('pointerdown',pointerdown,true);
+  return () => {
+    window.removeEventListener('keydown',keydown);
+    window.removeEventListener('keyup',keyup);
+    window.removeEventListener('pointerdown',pointerdown,true);
+    close();
+  };
 }

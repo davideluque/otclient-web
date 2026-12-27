@@ -1,6 +1,6 @@
 # Status
 
-State of 26 December 2026. **Everything that was built is on main, and nothing is running.** A new session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the wish, what is known, and how to check it on the TV.
+State of 27 December 2026. **`main` can be played at any moment.** What is built but not finished waits in open pull requests; each says what is missing. A new session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the wish, what is known, and how to check it on the TV.
 
 This file is public. Private paths, addresses and accounts stay out of it.
 
@@ -13,6 +13,9 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
 - **In a browser:** `npm run play` on a computer. The login page has full screen and a cog for the interface size and the music. How to play: [play-with-a-controller.md](play-with-a-controller.md) and [touch-mouse-keyboard.md](touch-mouse-keyboard.md).
 - **One interface size** (#940): Small, Medium (the start) and Large change everything on the screen together, on a computer and on the TV. A computer has the arrangement of the TV. The controller never changes the size and moves nothing. How it works: [CONTROLS.md](tv/CONTROLS.md), "Interface size".
+- **Keyboard and mouse:** the table of all keys is in [touch-mouse-keyboard.md](touch-mouse-keyboard.md), and **F10** shows it in the game. Space attacks the next monster (#1098). Esc closes what was opened last, one thing with each press (`src/lib/openPanes.ts`, #1102). While Settings, a shop, a trade or a book is open, no key reaches the game (`src/lib/typing.ts`, #1105).
+- **The chat** opens small at the bottom left and can be made big (#1101). On a phone held sideways the joystick makes room for it.
+- **NPCs** answer again after a refreshed page or a lost connection (#1097). The rules of such a talk are in #1093.
 - **Small messages** (`src/lib/ui/popup.ts`): the popup that says which controller connected or disconnected. Use it for other short tips as well.
 - **Login refusals** (#941): a wrong password is shown and not tried again. A limit says how long to wait.
 - **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. Steps: [hosting.md](hosting.md). Rehearsed on a copy, nothing is online. The LG TV has its own part there, "The LG TV".
@@ -27,7 +30,10 @@ Ideas, in the order they seem to help most:
 2. The shop is the slowest panel to open: its item pictures and its layout (#798).
 3. Quiet sound effects (#822): first one hit on the TV, because LG may play it late. A finished try is in the closed #842.
 4. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
-5. Playing on a phone (#859): the very last wish. Until then nothing that works on phones may break.
+5. Items with the mouse and a finger (#1096), and the frame rate beside the menu (#1091): both begun, both paused.
+6. What is left for playing on a phone (#859).
+
+Every action needs its own way on a computer, a controller and a phone, each one tried, before it counts as done.
 
 Old problems that are still open: a short press that sometimes walks two tiles (#449, an unfinished try in the closed #716), the TV's screensaver (#457, a try for the TV in the closed #650), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
 

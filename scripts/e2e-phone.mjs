@@ -41,7 +41,10 @@ test('on a phone everything has its own place, and every button is big enough fo
     const chat = page.locator('.quick-chat');
     if (await chat.isVisible() !== talk) await page.locator('.chat-open-btn').tap();
     await expect(chat).toBeVisible({visible:talk});
-    await page.waitForTimeout(100); // Two frames after a resize the world has its new place.
+    // The new places come with the next frames, and on a slow machine a frame can take long.
+    await page.waitForFunction(upright => document.documentElement.classList.contains('phone-upright') === upright, height > width);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+    await page.waitForTimeout(100);
     const found = await page.evaluate(([[left,right,top,bottom],talk]) => {
       const free = {left,right,top,bottom};
       // The longest numbers a player gets to see for a long time.

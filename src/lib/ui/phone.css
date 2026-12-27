@@ -35,7 +35,9 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
 }
 @media (orientation:portrait) {
   /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
-  html:not(.tv-layout) { --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px);
+  /* An iPhone moves the page up for its keyboard (--page-top): the bars and the map stay with the world. */
+  html:not(.tv-layout) { --hud-top:calc(var(--page-top,0px) + max(var(--game-inset-top,0px),var(--edge)));
+    --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px);
     --corner-left:max(var(--game-inset-left),8px); --above-joystick:calc(var(--game-inset-bottom) + 160px);
     --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - var(--corner-right)); --glance-bottom:calc(var(--game-inset-bottom) + 212px); --glance-lines:4 }
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; right:auto; bottom:var(--above-joystick) }

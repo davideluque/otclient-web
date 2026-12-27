@@ -5,6 +5,7 @@ import { buildMessageRow } from './chatDom';
 import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
+import { isUprightPhone } from '../ui/phoneScreen';
 import {
   bindVisualViewport,
   isLandscapeLayout,
@@ -86,8 +87,8 @@ function ensureStyles(): void {
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
     .quick-chat-head-actions button { width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0; font-size: 1.1em; }
     .quick-chat-head-actions button:active { color: #fff; }
-    /* On a phone the chat button closes it too and never moves. Only the keyboard takes its place. */
-    html:not(.tv-layout):not(.phone-typing) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
+    /* On a phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
+    html:not(.tv-layout):not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
     .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
     .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
@@ -206,8 +207,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
   const atNewest = (): boolean => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < READING_PX;
-  /** Where the player reads in this tab. At the newest line nothing is kept: later it opens at the newest one again. */
-  const saveScroll = (): void => opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), atNewest() ? 0 : messagesEl.scrollTop);
+  /** Where the player reads in this tab. At the newest line nothing (0) is kept: later it opens at the newest one again. */
+  const saveScroll = (): void => opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), atNewest() ? 0 : Math.max(1, messagesEl.scrollTop));
 
   let drawnTabs = '';
   const renderTabs = (): void => {
@@ -332,7 +333,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
   const applyLayout = (): void => {
-    const landscape = isLandscapeLayout();
+    const landscape = !isUprightPhone(); // Also a computer whose screen stands upright.
     el.classList.toggle('portrait', !landscape);
     el.classList.toggle('landscape', landscape);
     // Upright it is a part of the screen beside the game, and sideways a window over it.

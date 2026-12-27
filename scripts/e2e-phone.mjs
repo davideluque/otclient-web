@@ -145,6 +145,10 @@ test('upright the chat has its place below the game: write, hide it with one tap
   await page.evaluate(() => window.jameraChat.manager.handleMessage({senderName:'Eldrin',messageType:'say',text:'Where are you?',timestamp:Date.now()}));
   await expect(button.locator('.badge')).toHaveText('1');
   await expect(page.locator('.chat-glance-stack')).toContainText('Where are you?');
+  // The strip is there for these lines, so they do not fade as they do on the world.
+  await page.locator('.chat-glance-stack').evaluate(lines => lines.classList.add('idle'));
+  await expect(page.locator('.chat-glance-stack')).toHaveCSS('visibility','visible');
+  await expect(page.locator('.chat-glance-stack')).toHaveCSS('opacity','1');
   await button.tap();
   await expect(chat).toContainText('Where are you?');
   await expect(field).toHaveValue('half a sentence');

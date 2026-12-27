@@ -3,7 +3,7 @@ import type { Application } from 'pixi.js';
 import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
-import { PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
+import { KEYBOARD_PX, PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
 
 /**
  * Stage zoom + viewport tracking for the online client.
@@ -102,6 +102,8 @@ export function computeViewportZoom(screenWidth: number, screenHeight: number, a
  */
 export function bindViewportCover(app: Application, pixelRatio?: () => number): () => void {
   let resizeRaf: number | null = null;
+  /** The height of the page without a keyboard, for each width: upright and sideways. */
+  const heights = new Map<number, number>();
 
   const apply = (): void => {
     const viewport = window.visualViewport;
@@ -112,7 +114,11 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     if (!(w >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
     const free = readPlayArea(w, visible);
     // Zoomed in, the visible part says nothing about a keyboard.
-    const whole = viewport && viewport.scale > 1.01 ? visible : Math.max(visible, window.innerHeight);
+    let whole = viewport && viewport.scale > 1.01 ? visible : Math.max(visible, window.innerHeight);
+    // Some browsers make the whole page lower for the keyboard. The world must not shrink with it.
+    const known = heights.get(Math.round(w)) ?? 0, writing = document.activeElement?.matches('input, textarea') === true;
+    if (writing && known - whole > KEYBOARD_PX) whole = known;
+    else if (!writing) heights.set(Math.round(w), whole);
     const phone = isUprightPhone()
       ? sharePhoneScreen({ width: w, height: whole, visible, insetTop: free.y, insetBottom: visible - free.y - free.height, chatOpen: phoneChatOpen() }) : null;
     publishPhoneScreen(phone, top, free.y);

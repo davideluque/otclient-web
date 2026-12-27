@@ -15,7 +15,8 @@ import { CanaryGameProtocol } from './8.6/canary/CanaryGameProtocol';
 import { spells as spells76 } from './7.6/spells';
 import { spells as spells86 } from './8.6/spells';
 import { spells as spellsCanary } from './8.6/canary/pace';
-import type { SpellDef } from '../spells';
+import type { FirstSpells, SpellDef, Vocation } from '../spells';
+import { firstSpells } from './8.6/firstSpells';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -87,3 +88,5 @@ const SPELL_LISTS: Readonly<Record<string, readonly SpellDef[]>> = {
 };
 /** What can be cast on a profile's server. */
 export const spellsOf = (version: string): readonly SpellDef[] => SPELL_LISTS[version] ?? [];
+const FIRST_SPELLS: Readonly<Record<string, Readonly<Record<Vocation, FirstSpells>>>> = { '860': firstSpells, '860-canary': firstSpells };
+export const firstSpellsOf = (version: string): Readonly<Record<Vocation, FirstSpells>> | null => FIRST_SPELLS[version] ?? null;

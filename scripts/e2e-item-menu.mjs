@@ -106,7 +106,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
     await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0 && window.jameraPixi?.stage.children.length > 0);
-    const chat = page.getByRole('dialog',{name:'Quick chat'});
+    const chat = page.locator('.quick-chat');
     // Right after the login a key can come too early for the chat on a busy machine.
     await expect(async () => {
       if (!await chat.isVisible()) await page.keyboard.press('Enter');
@@ -114,7 +114,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     }).toPass({timeout:30_000});
     await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture inventory');
     await chat.getByRole('button',{name:'Send message'}).click();
-    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:'Close chat',exact:true}).click();
 
     const press = locator => touch ? locator.tap() : locator.click();
     await press(page.locator('.game-menu-btn'));

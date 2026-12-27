@@ -1042,6 +1042,7 @@ export interface QuestProtocol {
   parseQuest(packet: InputPacket): QuestMissions;
 }
 
+/** `none`: a character that has not chosen yet. */
 export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
 /** What the server says about the choices it keeps for the character. */
 export type CharacterStoreEvent =

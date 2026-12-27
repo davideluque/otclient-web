@@ -66,3 +66,21 @@ it('removes a preset that was removed on the other device', () => {
   kept.write({ ...kept.read(), preset2: '' });
   expect(loadPresets('me')).toMatchObject({ active: 0, list: [{ name: 'Hunting' }] });
 });
+
+it('counts another loot button alone as a choice', async () => {
+  const { characterHotkeys } = await import('../lib/gamepad/characterHotkeys');
+  characterHotkeys.enter({ id: 'me', level: () => 20, people: () => ({ party: [], nearby: [], vip: [] }) });
+  saveLootButton('r3', 'me');
+  characterHotkeys.presets.save(); // As the Hotkeys page does.
+  expect(keptHotkeys('me', () => {}).read().hotkeys).toContain('"loot":"r3"');
+});
+
+it('remembers on every device that a beginner still gets the first spells', () => {
+  const words: string[] = [], presets = createPresets(words, []);
+  presets.load('me');
+  presets.begin();
+  const parts = keptHotkeys('me', () => {}).read();
+  localStorage.clear();
+  keptHotkeys('me', () => {}).write(parts);
+  expect(loadPresets('me').beginner).toBe(true);
+});

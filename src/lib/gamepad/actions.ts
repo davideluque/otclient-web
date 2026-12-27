@@ -16,6 +16,7 @@ export const namedActions = [
   {id:'action:next-preset', action:'next-preset', label:'Next preset'},
   {id:'action:controls', action:'sheet', label:'Hotkeys'},
 ] as const;
+export type NamedAction = typeof namedActions[number]['action'];
 
 export function namedAction(binding: string) {
   return binding.startsWith('action:') ? namedActions.find(entry => entry.id === binding) : undefined;

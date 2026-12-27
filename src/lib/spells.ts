@@ -1,6 +1,6 @@
 import { resolveClientVersion } from './clientVersion';
 import type { Vocation } from './net/common/types';
-import { spellsOf } from './net/createProtocol';
+import { firstSpellsOf, spellsOf } from './net/createProtocol';
 
 export type { Vocation };
 
@@ -14,7 +14,9 @@ export type { Vocation };
  */
 
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
-/** `none`: a character that has not chosen yet. */
+
+/** The words of the spells a new character has on its hotkeys. */
+export interface FirstSpells { healing: string; attack: string; light?: string }
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */
@@ -80,27 +82,9 @@ export const spellSymbol = (def: SpellDef): string => def.icon ?? GROUP_SYMBOLS[
 /** The spells of this page's server. */
 export const SPELLS: readonly SpellDef[] = spellsOf(resolveClientVersion().profileVersion);
 
+/** The first hotkeys here for each vocation; null where a server has none. */
+export const FIRST_SPELLS = firstSpellsOf(resolveClientVersion().profileVersion);
+
 export function spellByWords(words: string): SpellDef | undefined {
   return SPELLS.find((s) => s.words === words);
-}
-
-/** The right-side slot configuration, persisted per browser. */
-export const SPELL_SLOT_COUNT = 3;
-export const DEFAULT_SLOTS: readonly string[] = ['exura', 'exura vita', 'utevo lux'];
-const STORAGE_KEY = 'jamera.spellSlots';
-
-export function loadSpellSlots(): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as unknown;
-    if (Array.isArray(raw) && raw.length === SPELL_SLOT_COUNT && raw.every((w) => spellByWords(String(w)))) {
-      return raw.map(String);
-    }
-  } catch { /* fall through to defaults */ }
-  return [...DEFAULT_SLOTS];
-}
-
-export function saveSpellSlots(slots: string[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(slots.slice(0, SPELL_SLOT_COUNT)));
-  } catch { /* storage blocked — session-only config */ }
 }

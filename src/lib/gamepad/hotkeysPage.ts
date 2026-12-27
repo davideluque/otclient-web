@@ -4,6 +4,7 @@ import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
 import type { dialog } from './focus';
 import { HOLD_CHOICES } from '../holdTime';
+import { touchPlace, touchSlots } from './touchNames';
 import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { MAX_PRESETS } from './presets';
@@ -23,6 +24,8 @@ export interface PageOptions {
   presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void };
   controller?: { holdMs(): number; setHoldMs(ms: number): void; tips(): void; test(returnTo: HTMLElement, holdChanged: () => void): void; trouble(): void };
   change(): void;
+  /** The round buttons on the screen are meant, not a controller. */
+  touch?: boolean;
 }
 
 const SLOTS = slotButtons.length;
@@ -42,7 +45,7 @@ export const repeatable = (binding: string) => !!binding && !namedAction(binding
  * Draws into the panel; the result takes the page's own keys away again.
  */
 export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageOptions): () => void {
-  const { el } = panel, { words, repeatSlots, gestures, owner, chosen, change } = options;
+  const { el } = panel, { words, repeatSlots, gestures, owner, chosen, change, touch } = options;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] => {
     const part = parent.appendChild(document.createElement(tag));
     part.className = className;
@@ -62,6 +65,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   picture.setAttribute('aria-hidden', 'true');
   let spots: { el: HTMLElement; line: string; lit: string; button: string; chosen(): boolean }[] = [];
 
+  const nameOf = (slot: number) => touch ? touchPlace(chosen.set * SLOTS + slot) : slotCombo(chosen.set, slot);
   const index = () => chosen.set * SLOTS + chosen.slot;
   const problem = (binding: string) => whyNot(binding, loadVocation(owner), owner?.level() ?? null);
 
@@ -141,18 +145,19 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   function draw(focus: boolean) {
     // Another controller may have no touchpad, and another set has other gestures.
     if (chosen.gesture && !(gestures && (chosen.gesture === 'stick' ? chosen.set === 0 : ofSet(chosen.set).some(({ gesture }) => gesture === chosen.gesture)))) chosen.gesture = null;
-    map.replaceChildren(picture);
+    map.replaceChildren(...touch ? [] : [picture]);
     spots = [];
     const sets = make('div', 'pad-sets', map);
     make('span', '', sets, 'Set:');
     layerNames().forEach((layer, set) => {
       const chip = button('pad-set', sets, () => turnTo(set));
-      if (set) chip.append(...layerButtons[set].map(held => keyBadge(buttonName(held)))); else chip.textContent = 'Alone';
-      chip.setAttribute('aria-label', set ? layer : 'Alone');
+      if (touch) chip.textContent = String(set + 1); else if (set) chip.append(...layerButtons[set].map(held => keyBadge(buttonName(held)))); else chip.textContent = 'Alone';
+      chip.setAttribute('aria-label', touch ? 'Set ' + (set + 1) : set ? layer : 'Alone');
       chip.setAttribute('aria-pressed', String(set === chosen.set));
       chip.addEventListener('focus', hint);
     });
-    slotButtons.forEach((key, slot) => {
+    for (const slot of touch ? touchSlots : slotButtons.keys()) {
+      const key = slotButtons[slot];
       const at = chosen.set * SLOTS + slot, binding = words[at], wrong = problem(binding);
       const repeats = repeatSlots?.[at] && repeatable(binding);
       const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
@@ -161,8 +166,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
       label.classList.toggle('empty', !binding);
       label.classList.toggle('low', !!wrong);
-      label.setAttribute('aria-label', slotCombo(chosen.set, slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
-    });
+      label.setAttribute('aria-label', nameOf(slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
+    }
     if (gestures) {
       for (const { button: key, gesture } of ofSet(chosen.set)) {
         const { press, hold } = gestures[gesture];
@@ -184,9 +189,9 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
         label.setAttribute('aria-label', 'Right stick: ' + (turns ? 'Look around' : 'Your own hotkeys'));
       }
     }
-    if (chosen.set === 0 || !gestures) fixed('walk', 'Walk', 'D-pad or left stick');
-    if (chosen.set === 0) fixed('options', 'Menu', 'Always');
-    if (chosen.set === 2) fixed('stick', 'Right stick', 'Walk diagonally');
+    if (!touch && (chosen.set === 0 || !gestures)) fixed('walk', 'Walk', 'D-pad or left stick');
+    if (!touch && chosen.set === 0) fixed('options', 'Menu', 'Always');
+    if (!touch && chosen.set === 2) fixed('stick', 'Right stick', 'Walk diagonally');
     show();
     if (focus) spots.find(one => one.chosen())?.el.focus();
   }
@@ -214,7 +219,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       one.el.classList.toggle('sel', one === mine);
       if (one === mine) one.el.dataset.padStart = ''; else delete one.el.dataset.padStart;
     }
-    picture.innerHTML = padPicture(layerButtons[chosen.set], mine?.button ?? '')
+    if (!touch) picture.innerHTML = padPicture(layerButtons[chosen.set], mine?.button ?? '')
       + spots.filter(one => one !== mine).map(one => one.line).join('') + (mine?.lit ?? '');
     card();
   }
@@ -245,7 +250,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       }
     } else {
       const line = make('span', 'pad-keys', text);
-      line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));
+      if (touch) line.textContent = nameOf(chosen.slot); else line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));
       make('p', '', box, about(binding));
       act(binding ? 'Change…' : 'Choose…', () => options.pick());
       if (binding) act('Clear', clear, 'square');

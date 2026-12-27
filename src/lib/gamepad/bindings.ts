@@ -1,8 +1,8 @@
 import { isReady, parseHotkey } from '../hotkey';
 import { readHotkeySetting } from '../hotkeyStorage';
-import { loadSpellSlots, SPELLS } from '../spells';
+import type { FirstSpells } from '../spells';
 import { namedAction } from './actions';
-import { lootButtons, slots, type LootButton } from './mapping';
+import { lootButtons, slots, type Button, type LootButton } from './mapping';
 
 /** Four layers of six slots. Names come from buttonNames: slotNames() and layerNames(). */
 export const LAYER_COUNT = 4;
@@ -30,17 +30,15 @@ export function loadBindings(who?: string): string[] {
   try {
     const value = saved(key, who);
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
-  } catch { /* Use the current touch slots on first use or invalid data. */ }
-  return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map((words, i) => validBinding(words || minimapZoom(i)));
+  } catch { /* Then the ones everybody starts with. */ }
+  return ['exura', 'exura vita', 'utevo lux', 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map((words, i) => validBinding(words || minimapZoom(i)));
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
-/** What a character without a vocation can cast from level 1: ✕ heals, □ attacks. Null where the server has no such spells (#909). */
-export function starterBindings(): string[] | null {
-  const words = (group: 'healing' | 'attack') => SPELLS.find(spell => spell.group === group && spell.vocations?.includes('none') && (spell.level ?? 0) <= 1)?.words;
-  const heal = words('healing'), attack = words('attack');
-  if (!heal || !attack) return null;
-  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => slots[i] === 'cross' ? heal : slots[i] === 'square' ? attack : minimapZoom(i));
+/** The first hotkeys: ✕ heals, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
+export function firstBindings({ healing, attack, light = '' }: FirstSpells): string[] {
+  const words: Partial<Record<Button, string>> = { cross: healing, square: attack, triangle: light };
+  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => words[slots[i]] ?? minimapZoom(i));
 }
 export function hasPresets(who: string): boolean {
   try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }

@@ -85,7 +85,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
     await expect(menu.locator('button:visible')).toHaveText(
-      ['Inventory','Map','Character','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
+      ['Inventory','Map','Character','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate((pane, low) => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < low).length, width === 1280 ? 34 : 44)).toBe(0); // A finger needs more than a mouse.
@@ -102,8 +102,8 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.screenshot({path:info.outputPath('menu-character-'+width+'x'+height+'.png')});
     await menu.getByRole('button',{name:'Back to the menu'}).click();
     await expect(menu.locator('.gp-title')).toHaveText('Menu');
-    await menu.getByRole('button',{name:'Touch spells'}).click();
-    await expect(page.locator('.spell-customizer')).toBeVisible();
+    await menu.getByRole('button',{name:'Hotkeys'}).click();
+    await expect(page.locator('.pad-hotkeys.no-pad .pad-spot')).toHaveCount(6);
   });
 }
 

@@ -1,14 +1,25 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { ChatManager } from '../lib/chat/ChatManager';
+import { createChatPresentation } from '../lib/chat/ChatPresentation';
+import { createDrafts } from '../lib/chat/drafts';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
   it('uses physical codes and keeps modified keys, repeats and text editing available', () => {
-    expect(['F1','F2','F3','Enter','F10','KeyX'].map(code => shortcutFor(code,false,false,false)))
-      .toEqual([0,1,2,'chat','help',null]);
+    expect(['F1','F2','F6','F7','Enter','F10','KeyX'].map(code => shortcutFor(code,false,false,false)))
+      .toEqual([0,1,5,null,'chat','help',null]);
     expect(shortcutFor('F1',true,false,false)).toBeNull();
+    expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
+      .toEqual([0,1,5,null,null,null]);
+    expect(['Digit1','Digit6','Digit7','F1','KeyQ','Enter'].map(code => shortcutFor(code,false,false,false,true)))
+      .toEqual([6,11,null,null,null,null]);
+    expect([shortcutFor('KeyQ',false,false,false), shortcutFor('KeyQ',false,true,false), shortcutFor('KeyQ',false,false,true)]).toEqual(['set',null,null]);
+    expect(shortcutFor('Digit1',true,false,false,true)).toBeNull();
+    expect(shortcutFor('Digit1',true,false,false)).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
     expect(shortcutFor('Enter',false,true,false)).toBeNull();
     expect(shortcutFor('F10',false,false,true)).toBeNull();
   });
@@ -18,6 +29,49 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('Escape',true,false,false)).toBeNull();
     expect(shortcutFor('Escape',false,true,false)).toBeNull();
     expect(shortcutFor('Escape',false,false,true)).toBeNull();
+  });
+});
+
+describe('the number keys', () => {
+  it('press the hotkeys by their place on the keyboard, and are only numbers while somebody types', () => {
+    const hotkey = vi.fn();
+    const off = bindDesktopShortcuts(hotkey, () => {});
+    const field = document.body.appendChild(document.createElement('input'));
+    const press = (el: HTMLElement, key: string) => {
+      const event = new KeyboardEvent('keydown',{code:'Digit1',key,bubbles:true,cancelable:true});
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press(document.body,'&')).toBe(true); // A French keyboard.
+    expect(hotkey).toHaveBeenCalledWith(0);
+    expect(press(field,'1')).toBe(false);
+    expect(hotkey).toHaveBeenCalledTimes(1);
+    field.remove();
+    // The big chat, a menu and the question after a death have the keys, wherever the focus is.
+    for (const name of ['full-chat open', 'action-sheet-backdrop', 'death-dialog']) {
+      const open = document.body.appendChild(document.createElement('div'));
+      open.className = name;
+      const button = open.appendChild(document.createElement('button'));
+      press(button,'1'); press(document.body,'1');
+      expect(hotkey, name).toHaveBeenCalledTimes(1);
+      open.remove();
+    }
+    // The big chat is part of the page from the start: closed, it takes nothing.
+    const drafts = createDrafts(), chat = createChatPresentation({chatManager:new ChatManager(),drafts,protocol:new GameProtocol(),sendPacket:() => {}});
+    press(document.body,'1');
+    expect(hotkey).toHaveBeenCalledTimes(2);
+    chat.openFull();
+    press(document.body,'1');
+    expect(hotkey).toHaveBeenCalledTimes(2);
+    chat.destroy();
+    // Battle stands beside the game: after a click on a monster the hotkeys work at once.
+    const battle = document.body.appendChild(document.createElement('div'));
+    battle.className = 'battle-list';
+    battle.dataset.padInput = '';
+    press(battle.appendChild(document.createElement('button')),'1');
+    expect(hotkey).toHaveBeenCalledTimes(3);
+    battle.remove();
+    off();
   });
 });
 

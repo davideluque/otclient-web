@@ -33,6 +33,18 @@ export const StatusIcon = {
 /** How long a new condition shows its name before only the icon stays. */
 export const NAME_MS = 2000;
 const NAME_FADE_MS = 300;
+/** The dove comes and goes with every step into a town, so soon everybody knows it: then it needs no name (#954). */
+const DOVE_NAMED = 3;
+const doveKey = 'jamera.doveNamed';
+let doveNamed = 0; // For a browser that saves nothing, or has no room left.
+function namesDove(): boolean {
+  let seen = doveNamed;
+  try { seen = Math.max(seen, Number(localStorage.getItem(doveKey)) || 0); } catch { /* Counted while the page is open. */ }
+  if (seen >= DOVE_NAMED) return false;
+  doveNamed = seen + 1;
+  try { localStorage.setItem(doveKey, String(doveNamed)); } catch { /* As above. */ }
+  return true;
+}
 
 const LINE = 2.5;
 const SWORDS = 'M4 3.500l12.500 12.500M20 3.500L7.500 16M13.500 19l5.500-5.500M10.500 19L5 13.500M17 17l3.500 3.500M7 17l-3.500 3.500';
@@ -72,40 +84,28 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .status-bar {
-      position: fixed; top: calc(86*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      max-width: calc(100vw - 16*var(--px) - var(--game-inset-left, env(safe-area-inset-left, 0px)) - var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      position: fixed; top: calc(var(--hud-top) + (83 + var(--hud-line, 0)) * var(--hud-u)); left: calc(var(--hud-left) + 76 * var(--hud-u));
+      /* Up to the minimap, and the menu button beside it on a computer. */
+      max-width: calc(100vw - var(--hud-left) - 76 * var(--hud-u) - var(--map-room));
       display: flex; z-index: 30; pointer-events: none;
     }
     .status-bar .chip {
-      box-sizing: border-box; height: calc(28*var(--px)); padding: 0 calc(4*var(--px)); border-radius: 3px;
-      background: var(--gp-raised); border: 1px solid var(--gp-frame); color: var(--gp-text);
+      box-sizing: border-box; height: calc(38 * var(--chip-u)); padding: 0 calc(5 * var(--chip-u)); border-radius: 3px;
+      background: var(--gp-raised); border: 2px solid var(--gp-frame); box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow); color: var(--gp-text);
       display: none; align-items: center; white-space: nowrap;
       /* Where many begin at once the names give way, never the icons. */
-      flex: 0 1 auto; min-width: calc(28*var(--px));
-      font: 700 0.85rem/1 var(--gp-font);
+      flex: 0 1 auto; min-width: calc(34 * var(--chip-u) + 4px);
+      font: 700 calc(21 * var(--chip-u))/1 var(--gp-font);
     }
     .status-bar .chip.on { display: flex; }
-    .status-bar .chip canvas { display: block; flex: none; width: calc(18*var(--px)); height: calc(18*var(--px)); }
+    .status-bar .chip canvas { display: block; flex: none; width: calc(24 * var(--chip-u)); height: calc(24 * var(--chip-u)); }
     .status-bar .chip b { display: none; min-width: 0; margin: 0 0 0 calc(6*var(--px)); overflow: hidden; text-overflow: ellipsis; }
     .status-bar .chip.named b { display: block; animation: chip-name ${NAME_FADE_MS}ms ${NAME_MS}ms both; }
     @keyframes chip-name { from { opacity: 1 } to { opacity: 0 } }
     /* Sibling margins, not flex gap (the TV's Chromium 79 ignores flex gap).
        Only shown chips count, so a hidden chip never leaves a space. */
-    .status-bar .chip.on ~ .chip.on { margin-left: calc(4*var(--px)); }
-    /* Big screen: under the bars of the HUD. */
-    .tv-layout .status-bar {
-      z-index: 31; /* Over the shade behind the bars. */
-      top: calc(max(var(--game-inset-top, 0px), 20 * var(--gp-u)) + (83 + var(--hud-line, 0)) * var(--hud-u));
-      left: calc(max(var(--game-inset-left, 0px), 20 * var(--gp-u)) + 76 * var(--hud-u));
-      /* Up to the minimap and the menu button beside it. */
-      max-width: calc(100vw - 2 * max(var(--game-inset-left, 0px), 20 * var(--gp-u)) - 76 * var(--hud-u) - 190 * var(--gp-u) - 56*var(--px));
-    }
-    .tv-layout .status-bar .chip {
-      height: calc(38 * var(--hud-u)); min-width: calc(24 * var(--hud-u) + 10 * var(--hud-u) + 4px); padding: 0 calc(5 * var(--hud-u)); border-width: 2px; font-size: calc(21 * var(--hud-u));
-      box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
-    }
-    .tv-layout .status-bar .chip canvas { width: calc(24 * var(--hud-u)); height: calc(24 * var(--hud-u)); }
-    .tv-layout .status-bar .chip.on ~ .chip.on { margin-left: calc(8 * var(--hud-u)); }
+    .status-bar .chip.on ~ .chip.on { margin-left: calc(8 * var(--chip-u)); }
+    .tv-layout .status-bar { z-index: 31; } /* Over the shade behind the bars. */
   `;
   document.head.appendChild(style);
 }
@@ -139,7 +139,7 @@ export function createStatusBar(parent: HTMLElement = document.body): StatusBarH
         const on = (mask & bit) !== 0;
         if (on !== node.classList.contains('on')) {
           node.classList.toggle('on', on);
-          node.classList.toggle('named', on);
+          node.classList.toggle('named', on && (bit !== StatusIcon.ProtectionZone || namesDove()));
           clearTimeout(chip.timer);
           if (on) chip.timer = setTimeout(() => node.classList.remove('named'), NAME_MS + NAME_FADE_MS);
         }

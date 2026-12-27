@@ -47,18 +47,18 @@ class Server {
 let server: Server;
 const open: CharacterStore[] = [];
 /** One device: its browser's copy is what `localStorage` and `mine` hold. */
-function login(mine: Record<string, string>, { answers = true, inWorld = () => true }: { answers?: boolean; inWorld?: () => boolean } = {}) {
-  const written: Record<string, string>[] = [], vocations: string[] = [];
+function login(mine: Record<string, string>, { answers = true, inWorld = () => true, last, saves = true }: { answers?: boolean; inWorld?: () => boolean; last?: string; saves?: boolean } = {}) {
+  const written: Record<string, string>[] = [], vocations: string[] = [], notices: string[] = [];
   const store = createCharacterStore({
-    protocol, id: 'one', inWorld, send: packet => server.hear(packet), onVocation: v => vocations.push(v),
-    parts: [{ read: () => ({ ...mine }), write(texts) { written.push(texts); Object.assign(mine, texts); } }],
+    protocol, id: 'one', inWorld, send: packet => server.hear(packet), onVocation: v => vocations.push(v), notice: text => notices.push(text),
+    parts: [{ last, tooLong: 'Too long.', read: () => ({ ...mine }), write(texts) { written.push(texts); if (saves) Object.assign(mine, texts); } }],
   });
   open.push(store);
   if (answers) server.to = store;
-  return { store, written, vocations };
+  return { store, written, vocations, notices };
 }
 beforeEach(() => { vi.useFakeTimers(); server = new Server(); });
-afterEach(() => { for (const store of open.splice(0)) store.destroy(); localStorage.clear(); vi.useRealTimers(); });
+afterEach(() => { for (const store of open.splice(0)) store.destroy(); vi.unstubAllGlobals(); localStorage.clear(); vi.useRealTimers(); });
 
 it('asks once, and only when the character is in the world', () => {
   let there = false;
@@ -150,6 +150,81 @@ it('takes the newer text when another device was faster', () => {
   expect(server.puts).toHaveLength(2);
 });
 
+it('takes over all parts or none: another device can have moved them', () => {
+  const mine = { a: 'one', b: 'two', end: 'x' };
+  login(mine, { last: 'end' });
+  vi.advanceTimersByTime(10_000);
+  expect(server.puts.map(put => put.split(' ')[1])).toEqual(['a', 'b', 'end']);
+  // The other device removed the first one while this one changes the second.
+  server.parts.set('a', { number: server.clock += 7, text: 'two' });
+  server.parts.set('b', { number: server.clock += 7, text: '' });
+  mine.b = 'two and more';
+  vi.advanceTimersByTime(10_000);
+  expect(mine).toEqual({ a: 'two', b: '', end: 'x' });
+  expect(server.puts).toHaveLength(4);
+});
+
+it('completes what was sent only half, and a device without a choice does not touch it', () => {
+  server.parts.set('a', { number: 5, text: 'half' });
+  const nothing = login({ a: '', b: '', end: '' }, { last: 'end' });
+  vi.advanceTimersByTime(20_000);
+  expect([server.puts, nothing.written]).toEqual([[], []]);
+  nothing.store.destroy();
+  localStorage.clear();
+  login({ a: 'half', b: 'rest', end: 'x' }, { last: 'end' });
+  vi.advanceTimersByTime(20_000);
+  expect(server.puts).toEqual(['put b 0 rest', 'put end 0 x']);
+});
+
+it('never sends over what it could not save here', () => {
+  server.parts.set('a', { number: 5, text: 'theirs' });
+  const { written } = login({ a: 'what everybody has' }, { saves: false });
+  vi.advanceTimersByTime(60_000);
+  expect(written).toHaveLength(1);
+  expect(server.puts).toEqual([]);
+});
+
+it('sends nothing where it cannot remember what the server has', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); } });
+  const { store } = login({ a: 'mine' });
+  vi.advanceTimersByTime(60_000);
+  store.flush();
+  expect(server.heard).toEqual(['get']);
+});
+
+it('asks again when an answer is lost, and does not take the late one for the newer change', () => {
+  const mine = { a: 'one' };
+  login(mine);
+  server.drop = true;
+  vi.advanceTimersByTime(4000);
+  expect(server.puts).toEqual(['put a 0 one']);
+  const { number } = server.parts.get('a')!;
+  mine.a = 'two';
+  vi.advanceTimersByTime(5000);
+  expect(server.puts).toHaveLength(1); // One at a time.
+  server.drop = false;
+  vi.advanceTimersByTime(10_000);
+  expect(server.heard.filter(said => said === 'get')).toHaveLength(2);
+  expect(server.puts).toEqual(['put a 0 one', `put a ${number} two`]);
+  expect(server.parts.get('a')!.text).toBe('two');
+});
+
+it('does not go round in circles with a server that always has something else', () => {
+  const mine = { a: 'old' };
+  login(mine);
+  vi.advanceTimersByTime(5000);
+  let number = server.clock;
+  mine.a = 'new';
+  vi.spyOn(server, 'hear').mockImplementation(packet => {
+    const said = String.fromCharCode(...packet.toUint8Array().slice(4));
+    server.heard.push(said);
+    server.say(`part a ${number += 7} old`);
+    if (said === 'get') server.say('end 0');
+  });
+  vi.advanceTimersByTime(600_000);
+  expect(server.heard.length).toBeLessThan(20);
+});
+
 it('leaves everything as it is on a server that does not answer', () => {
   const { written } = login({ a: 'mine' }, { answers: false });
   vi.advanceTimersByTime(29_000);
@@ -184,10 +259,11 @@ it('tries again later when the server cannot save now, and never a text it does 
   expect(server.parts.get('a')!.text).toBe('better');
 });
 
-it('does not send what is too long', () => {
-  login({ a: 'x'.repeat(3501), b: 'y'.repeat(3500) });
+it('does not send what is too long, and says so once', () => {
+  const { notices } = login({ a: 'x'.repeat(3501), b: 'y'.repeat(3500) });
   vi.advanceTimersByTime(30_000);
   expect(server.puts.map(put => put.slice(0, 7))).toEqual(['put b 0']);
+  expect(notices).toEqual(['Too long.']);
 });
 
 it('stays below the server\'s limit with everything to send', () => {

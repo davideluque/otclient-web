@@ -25,26 +25,30 @@ export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Voc
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
 const key = 'jamera.vocation';
-/** Holds the answer also where nothing can be saved. */
-const answers = new Map<string, Vocation>();
+/** Holds the answer also where nothing can be saved, and spares reading it for every picture. */
+const answers = new Map<string, Vocation | null>();
 /** The characters whose vocation the server said: they are never asked. */
 const told = new Set<string>();
 export const vocationTold = (owner: HotkeyOwner | null): boolean => !!owner && told.has(owner.id);
 export function tellVocation(owner: HotkeyOwner, vocation: Vocation): void {
-  told.add(owner.id);
+  told.delete(owner.id);
   saveVocation(owner, vocation);
+  told.add(owner.id);
 }
 /** Where the server does not say it, the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
-  const chosen = answers.get(owner.id);
-  if (chosen) return chosen;
+  let vocation = answers.get(owner.id);
+  if (vocation !== undefined) return vocation;
   try {
     const saved = readHotkeySetting(key, owner.id);
-    return vocations.find(vocation => vocation === saved) ?? null;
-  } catch { return null; }
+    vocation = vocations.find(one => one === saved) ?? null;
+  } catch { vocation = null; }
+  answers.set(owner.id, vocation);
+  return vocation;
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
+  if (told.has(owner.id)) return; // The question was still open when the server said it.
   answers.set(owner.id, vocation);
   try { localStorage.setItem(key + ':' + owner.id, vocation); } catch { /* Asked again after the next start. */ }
 }

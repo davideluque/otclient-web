@@ -3,6 +3,7 @@ import type { Application } from 'pixi.js';
 import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
+import { KEYBOARD_PX, PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
 
 /**
  * Stage zoom + viewport tracking for the online client.
@@ -19,9 +20,10 @@ import { TILE_SIZE } from '../../constants';
  * landscape keeps SPARE_TILES beyond every screen edge. A tall phone cannot both fill its entire screen
  * from that landscape-shaped packet and retain a useful field of view:
  * cover-scaling 13 rows onto an iPhone left only ~6 tiles across and made
- * the game look permanently zoomed in. Portrait therefore targets the
- * same 11-tile play width as the offline client. Known tiles accumulated
- * while walking naturally fill more of the tall viewport over time.
+ * the game look permanently zoomed in. An upright phone therefore shows
+ * the world only in the upper part of its screen, in full, and has the chat
+ * and the controls below it (ui/phoneScreen.ts). Other tall windows target
+ * the same 11-tile play width as the offline client.
  */
 export const GUARANTEED_TILES_X = 2 * Math.min(HALF_W_LEFT, HALF_W_RIGHT) + 1;
 export const GUARANTEED_TILES_Y = 2 * Math.min(HALF_H_TOP, HALF_H_BOTTOM) + 1;
@@ -100,17 +102,31 @@ export function computeViewportZoom(screenWidth: number, screenHeight: number, a
  */
 export function bindViewportCover(app: Application, pixelRatio?: () => number): () => void {
   let resizeRaf: number | null = null;
+  /** The height of the page without a keyboard, for each width: upright and sideways. */
+  const heights = new Map<number, number>();
 
   const apply = (): void => {
     const viewport = window.visualViewport;
     const w = viewport?.width ?? window.innerWidth;
-    const h = viewport?.height ?? window.innerHeight;
+    const visible = viewport?.height ?? window.innerHeight;
     const left = viewport?.offsetLeft ?? 0;
     const top = viewport?.offsetTop ?? 0;
-    if (!(w >= 1) || !(h >= 1)) return; // hidden tab / mid-orientation
-    const area = readPlayArea(w, h);
+    if (!(w >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
+    const free = readPlayArea(w, visible);
+    // Zoomed in, the visible part says nothing about a keyboard.
+    let whole = viewport && viewport.scale > 1.01 ? visible : Math.max(visible, window.innerHeight);
+    // Some browsers make the whole page lower for the keyboard. The world must not shrink with it.
+    const known = heights.get(Math.round(w)) ?? 0, writing = document.activeElement?.matches('input, textarea') === true;
+    if (writing && known - whole > KEYBOARD_PX) whole = known;
+    else if (!writing) heights.set(Math.round(w), whole);
+    const phone = isUprightPhone()
+      ? sharePhoneScreen({ width: w, height: whole, visible, insetTop: free.y, insetBottom: visible - free.y - free.height, chatOpen: phoneChatOpen() }) : null;
+    publishPhoneScreen(phone, top, free.y);
+    // The canvas ends where the world does; the player stands in the middle of the play area.
+    const h = phone ? phone.worldBottom : visible;
+    const area = phone ? { ...free, y: 2 * phone.playerY - h, height: 2 * (h - phone.playerY) } : free;
     if (area.width < 1 || area.height < 1) return;
-    const zoom = computeViewportZoom(w, h, area);
+    const zoom = phone ? phone.tile / TILE_SIZE : computeViewportZoom(w, h, area);
     const previous = playAreas.get(app);
     const areaChanged = previous?.x !== area.x || previous.y !== area.y
       || previous.width !== area.width || previous.height !== area.height;
@@ -165,6 +181,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   window.addEventListener('resize', schedule);
   window.addEventListener('orientationchange', schedule);
+  window.addEventListener(PHONE_CHAT_EVENT, apply);
   // visualViewport tracks the actually-visible area (excludes the URL
   // bar) on mobile; its resize catches URL-bar reveal/hide and pinch.
   window.visualViewport?.addEventListener('resize', schedule);
@@ -213,6 +230,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     unit.remove();
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
+    window.removeEventListener(PHONE_CHAT_EVENT, apply);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);
   };

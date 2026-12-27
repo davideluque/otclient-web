@@ -131,6 +131,9 @@ it('shows a bag in a body in its place, takes from it too, and leads back', () =
   expect(button('Up')).toBeNull();
   down(cells()[0]);
   vi.advanceTimersByTime(500);
+  // Look into it, or take it as it is.
+  const offered = [...document.querySelectorAll('button')].map(one => one.textContent);
+  expect(offered).toEqual(expect.arrayContaining(['Open', 'Loot']));
   [...document.querySelectorAll('button')].find(one => one.textContent === 'Open')!.click();
   up(cells()[0]);
   t.shows(0, BAG, 'Bag', [SWORD], true);

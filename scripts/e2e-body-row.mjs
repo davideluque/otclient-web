@@ -110,12 +110,18 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
     }
 
     // A controller has a row of its own, so the one for the finger makes way, and comes back with the finger.
-    await page.evaluate(() => { window.testPad.connected = true; });
-    await tap(page, 6);
+    await page.evaluate(() => {
+      window.testPad.connected = true;
+      window.dispatchEvent(Object.assign(new Event('gamepadconnected'), {gamepad:window.testPad}));
+    });
+    await expect(async () => {
+      await tap(page, 6);
+      await expect(page.locator('html')).toHaveClass(/pad-input/, {timeout:500});
+    }).toPass();
     await expect(row).toBeHidden();
     await expect(page.locator('html')).not.toHaveClass(/body-open/);
-    await page.evaluate(() => { window.testPad.connected = false; });
-    await page.locator('.hud').tap();
+    await touch('touchStart', {x:20,y:20});
+    await touch('touchCancel'); // Only a touch: a tap would walk.
     await expect(row).toBeVisible();
     await expect(cells).toHaveCount(3);
 

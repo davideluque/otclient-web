@@ -70,7 +70,8 @@ test('with the controller alone: into the form, a choice, and back', async ({pag
   await page.setViewportSize({width:1920,height:1080});
   await page.addInitScript(fakeController);
   await service(page,[]);
-  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+  // The page itself asks for controllers once. The code that listens to them comes after that, and asks in every frame.
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(3);
   await tap(page,4);
   const offer = page.getByRole('button',{name:'New here? Make an account'});
   await expect(offer).toBeVisible();

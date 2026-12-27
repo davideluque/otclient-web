@@ -1,4 +1,4 @@
-import type { Cells, Control, ControlTable } from '../../lib/controls/table';
+import type { Cells, Control, ControlTable, KeyControl } from '../../lib/controls/table';
 
 /** PlayStation names, as in the other documents. */
 const names: Record<string, string> = { cross: '✕', circle: '○', square: '□', triangle: '△', create: 'Create', options: 'Options', touchpad: 'Touchpad',
@@ -12,14 +12,14 @@ export const controlName = (control: Control): string => withNames(control) + co
   + (control.with.includes('') && control.with.length > 1 && !control.buttons.includes('l1') ? control.with.length === 4 ? ' (the same with L1 or L2 held)' : ' (the same with ' + control.with.filter(Boolean).map(one => one.split('+').map(nameOf).join(' and ')).join(', or ') + ' held)' : '');
 
 /** The table as a page to read: docs/tv/TABLE.md. */
-export function controlsPage(table: ControlTable): string {
+export function controlsPage(table: ControlTable, keyboard: { rule: string; keys: KeyControl[] }): string {
   const { situations, actions, controls } = table;
   const line = (cells: Cells, id: string) => cells[id] === '-' ? '' : actions[cells[id]].name;
   const hold = (control: Control, id: string): string => typeof control.hold !== 'string' ? line(control.hold, id)
     : line(control.press, id) && (control.hold === 'once' ? '–' : 'Goes on while held');
   return [
     '# The table of all controls', '',
-    'Made from `src/lib/controls/controller.json`. Change that file, not this page, and run `npx vitest run controlsTable -u`.',
+    'Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.',
     'For playing, [All buttons on one page](BUTTONS.md) is easier to read.', '',
     '**' + table.rule + '**', '',
     table.holding, '',
@@ -35,5 +35,8 @@ export function controlsPage(table: ControlTable): string {
         .map(({ id, name }) => `| ${id === 'nothing' ? 'Otherwise' : name} | ${line(control.press, id)} | ${hold(control, id)} |`), '',
       ...control.history.map(({ date, pr, what }) => `- ${date}, #${pr}: ${what}`), '',
     ]),
+    '## The keyboard', '', keyboard.rule, '',
+    '| Key | What it does | Why | Since |', '|---|---|---|---|',
+    ...keyboard.keys.map(({ name, does, why, history }) => `| ${name} | ${does} | ${why} | ${history.map(({ date, pr, what }) => `${date}, #${pr}: ${what}`).join('<br>')} |`), '',
   ].join('\n').trimEnd() + '\n';
 }

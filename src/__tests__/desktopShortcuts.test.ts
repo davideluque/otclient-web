@@ -96,6 +96,26 @@ describe('Space', () => {
   });
 });
 
+it('I and M open the inventory and the map, but not while somebody types or something else is open', () => {
+  const inventory = vi.fn(), map = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, undefined, inventory, map);
+  const press = (el: HTMLElement, init: KeyboardEventInit = {}) => {
+    for (const code of ['KeyI', 'KeyM']) el.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init }));
+    return [inventory.mock.calls.length, map.mock.calls.length];
+  };
+  const field = document.body.appendChild(document.createElement('input'));
+  expect(press(field)).toEqual([0, 0]);
+  field.remove();
+  for (const keys of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }]) expect(press(document.body, keys)).toEqual([0, 0]);
+  for (const name of ['game-menu-pane open', 'vip-list open', 'action-sheet-backdrop', 'death-dialog', 'full-chat open', 'settings-pane open', 'map-screen']) {
+    const open = document.body.appendChild(document.createElement('div'));
+    open.className = name;
+    expect(press(document.body), name).toEqual([0, 0]);
+    open.remove();
+  }
+  expect(press(document.body)).toEqual([1, 1]);
+  off();
+});
+
 describe('the number keys', () => {
   it('press the hotkeys by their place on the keyboard, and are only numbers while somebody types', () => {
     const hotkey = vi.fn();

@@ -1,0 +1,77 @@
+{
+  "rule": "These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes nothing about walking, and Shift only for W A S D. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl, Cmd or Alt no key is a shortcut.",
+  "keys": [
+    {
+      "name": "Arrows or W A S D", "does": "Walk",
+      "keys": ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "KeyW", "KeyD", "KeyS", "KeyA", "Numpad8", "Numpad6", "Numpad2", "Numpad4"],
+      "why": "W A S D leave the right hand for the mouse. That is why no shortcut is on these letters. On the numpad 8, 6, 2 and 4 walk too, as in the original game.",
+      "history": [{ "date": "2026-05-14", "pr": 77, "what": "Walk" }, { "date": "2026-12-11", "pr": 654, "what": "The numpad too" }]
+    },
+    {
+      "name": "Q E Z C", "does": "Walk diagonally (numpad 7 9 1 3 too)",
+      "keys": ["KeyQ", "KeyE", "KeyZ", "KeyC", "Numpad7", "Numpad9", "Numpad1", "Numpad3"],
+      "why": "As in the original game: the four letters at the corners of W A S D, and the corners of the numpad. Each lies on the side it walks to. The numbers of the numpad are no hotkeys.",
+      "history": [{ "date": "2026-12-11", "pr": 654, "what": "The numpad walks diagonally" }, { "date": "2026-12-27", "pr": 1086, "what": "Q E Z C too. Q was the next set of hotkeys before" }]
+    },
+    {
+      "name": "Shift + W A S D", "does": "Turn in place (Ctrl or Cmd + arrow too)",
+      "keys": ["shift+KeyW", "shift+KeyD", "shift+KeyS", "shift+KeyA", "ctrl+ArrowUp", "ctrl+ArrowRight", "ctrl+ArrowDown", "ctrl+ArrowLeft", "cmd+ArrowUp", "cmd+ArrowRight", "cmd+ArrowDown", "cmd+ArrowLeft"],
+      "why": "An attack that goes forward needs the right direction. Ctrl with an arrow is as in the original game; on a Mac the system takes that, so there it is Cmd. The letters turn with Shift, because Ctrl + W closes the tab. Who walks with a letter held and then presses Shift walks on, to use the second set.",
+      "history": [{ "date": "2026-11-28", "pr": 429, "what": "Ctrl + arrow" }, { "date": "2026-12-27", "pr": 1086, "what": "Shift + W A S D, and Cmd + arrow" }]
+    },
+    {
+      "name": "1–6", "does": "Your hotkeys, as on the round buttons (F1–F6 too)",
+      "keys": ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "F1", "F2", "F3", "F4", "F5", "F6"],
+      "why": "The numbers lie beside W A S D, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. A key without a hotkey opens the page where one chooses it.",
+      "history": [{ "date": "2026-11-28", "pr": 430, "what": "F1 to F3 cast the hotkeys" }, { "date": "2026-12-27", "pr": 1045, "what": "F1 to F6, and 1 to 6 as well, in the order of the round buttons: healing, attack, light" }]
+    },
+    {
+      "name": "Shift + 1–6", "does": "The hotkeys of the second set",
+      "keys": ["shift+Digit1", "shift+Digit2", "shift+Digit3", "shift+Digit4", "shift+Digit5", "shift+Digit6"],
+      "why": "Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number.",
+      "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The second set" }]
+    },
+    {
+      "name": "R", "does": "Next set of hotkeys",
+      "keys": ["KeyR"],
+      "why": "Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on.",
+      "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The next set, on Q" }, { "date": "2026-12-27", "pr": 1086, "what": "On R, because Q walks diagonally" }]
+    },
+    {
+      "name": "Space", "does": "Attack the next monster",
+      "keys": ["Space"],
+      "why": "The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody.",
+      "history": [{ "date": "2026-12-27", "pr": 1098, "what": "The next monster" }]
+    },
+    {
+      "name": "I", "does": "Open and close your inventory",
+      "keys": ["KeyI"],
+      "why": "The first letter, as in many other games. It lies away from the keys that walk, because nobody needs it in a hurry. It does nothing in the menu and the list of friends.",
+      "history": [{ "date": "2026-12-27", "pr": 1066, "what": "The inventory" }]
+    },
+    {
+      "name": "M", "does": "Open the large map",
+      "keys": ["KeyM"],
+      "why": "The first letter, as in many other games. In the map the same key sets a marker, but only when it is pressed again: held, it is still the press that opened the map. Esc closes the map. It does nothing in the menu and the list of friends.",
+      "history": [{ "date": "2026-12-27", "pr": 1066, "what": "The large map" }]
+    },
+    {
+      "name": "Enter", "does": "Open chat",
+      "keys": ["Enter"],
+      "why": "As in the original game and nearly every other one. With the focus on a button it presses that button. Only the menu button leaves it to the chat once the menu is closed, unless one went there with Tab.",
+      "history": [{ "date": "2026-11-28", "pr": 430, "what": "Opens the chat" }]
+    },
+    {
+      "name": "Esc", "does": "Close what you opened last, or stop attacking, following and walking",
+      "keys": ["Escape"],
+      "why": "One thing with each press: first the window on top, then the chat, bag, trade or other pane that was opened last, wherever the focus is. Only when nothing is open does it stop everything. A walking key that is still held goes on.",
+      "history": [{ "date": "2026-12-10", "pr": 643, "what": "Stops everything" }, { "date": "2026-12-13", "pr": 663, "what": "Closing a window with it no longer stops the attack" }, { "date": "2026-12-27", "pr": 1102, "what": "Closes what was opened last" }]
+    },
+    {
+      "name": "F10", "does": "Show controls",
+      "keys": ["F10"],
+      "why": "F11 and F12 belong to the browser, F1 to F6 are hotkeys. Pressed again it closes the list.",
+      "history": [{ "date": "2026-11-28", "pr": 430, "what": "Shows all keys" }]
+    }
+  ]
+}

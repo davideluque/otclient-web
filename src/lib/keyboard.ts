@@ -14,7 +14,7 @@ export const Diagonal = { NorthEast: 4, SouthEast: 5, SouthWest: 6, NorthWest: 7
  */
 export type KeyAction = { type: 'move'; dir: WalkDirection } | { type: 'toggle'; id: string };
 
-const DEFAULT_BINDINGS: Record<string, KeyAction> = {
+export const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   // Arrow keys
   ArrowUp:    { type: 'move', dir: Direction.North },
   ArrowRight: { type: 'move', dir: Direction.East },

@@ -611,6 +611,69 @@ describe('walking into something solid (#849)', () => {
     } finally { walker.destroy(); }
   });
 
+  describe('refused although it looks free (#949)', () => {
+    /** The server refuses every step east and answers after 50 ms, with the way the character faces there. */
+    const refusing = (refuse: () => boolean = () => true) => {
+      const { client, world, sent } = makeFakes();
+      const drawn: boolean[] = [], refusals: { x: number; y: number }[] = [], faced: number[] = [];
+      let facing: number = Direction.South, remembered = false;
+      const send = client.send.bind(client);
+      client.send = ((packet: Parameters<typeof send>[0]) => {
+        send(packet);
+        const op = sent[sent.length - 1];
+        if (op === ClientOp.TurnEast) setTimeout(() => { facing = Direction.East; }, 50);
+        else if (refuse()) setTimeout(() => walker.cancel(facing as WalkDirection, true), 50);
+        return true;
+      }) as typeof client.send;
+      const walker = createWalkController({
+        client, world, getHeldDirection: () => Direction.East, facing: () => facing,
+        solidAhead: () => remembered, onRefused: at => { refusals.push(at); remembered = true; },
+        onStepSent: (_dir, _now, solid) => { drawn.push(!solid); faced.push(facing); },
+      });
+      return { walker, world, sent, drawn, refusals, faced };
+    };
+
+    it('held on, only the first step is drawn, and the character turns there and stays so', () => {
+      const t = refusing();
+      try {
+        vi.advanceTimersByTime(3000);
+        expect(t.refusals[0]).toEqual({ x: 101, y: 100, z: 7 });
+        expect(t.drawn.length).toBeGreaterThan(5); // The server is still asked.
+        expect(t.drawn.filter(Boolean)).toHaveLength(1);
+        expect(t.sent.filter(op => op === ClientOp.TurnEast)).toHaveLength(1);
+        expect(new Set(t.faced.slice(2))).toEqual(new Set([Direction.East]));
+      } finally { t.walker.destroy(); }
+    });
+
+    it('means the tile of the step that failed, not of one that has just been made', () => {
+      const { client, world } = makeFakes(), refusals: { x: number; y: number }[] = [];
+      const walker = createWalkController({ client, world, getHeldDirection: () => Direction.East, onRefused: at => refusals.push(at) });
+      try {
+        vi.advanceTimersByTime(200); // Two steps are out.
+        // One packet: the first step is made, the second refused.
+        world.playerX++;
+        world.selfSteps++;
+        walker.cancel(Direction.East, true);
+        expect(refusals).toEqual([{ x: 102, y: 100, z: 7 }]);
+        // Nothing is out any more: this one ended a route or a chase.
+        walker.cancel(Direction.East, true);
+        expect(refusals).toHaveLength(1);
+      } finally { walker.destroy(); }
+    });
+
+    it('says nothing about the tile when the cancel only ended a route, or the character may not move', () => {
+      const t = refusing(() => false);
+      try {
+        vi.advanceTimersByTime(100); // The first step is out: on the server it ends a tap-to-walk route.
+        t.walker.cancel(Direction.South);
+        expect(t.refusals).toEqual([]);
+        vi.advanceTimersByTime(1000);
+        expect(t.drawn.length).toBeGreaterThan(1);
+        expect(t.drawn).not.toContain(false);
+      } finally { t.walker.destroy(); }
+    });
+  });
+
   it('a diagonal into something solid turns nowhere', () => {
     const { client, world, sent } = makeFakes();
     let held: WalkDirection | null = 5; // south-east

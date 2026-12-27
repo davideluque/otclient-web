@@ -288,6 +288,29 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
+  it('knows a refusal by the small text directly before it (#949)', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client, document.body), heard: boolean[] = [];
+    dispatcher.on(0xb5, p => { p.getU8(); heard.push(binding.afterSmallStatus()); });
+    dispatcher.on(0xa3, () => {});
+    const packet = (...ops: Array<'refused' | 'hit' | 'no target' | 'cancel'>) => {
+      const out = new OutputPacket();
+      for (const op of ops) {
+        if (op === 'cancel') { out.addU8(0xb5); out.addU8(1); }
+        else if (op === 'no target') out.addU8(0xa3);
+        else { out.addU8(0xb4); out.addU8(op === 'hit' ? TextMessageClass.EventDefault : TextMessageClass.StatusSmall); out.addString('Sorry, not possible.'); }
+      }
+      dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    };
+    packet('refused', 'cancel');
+    packet('refused'); packet('cancel'); // Split over two frames.
+    packet('cancel'); // The end of a route.
+    packet('hit', 'cancel');
+    packet('refused', 'no target', 'cancel'); // The end of a chase on 7.6.
+    expect(heard).toEqual([true, true, false, false, false]);
+    binding.destroy();
+  });
+
   it('still hands refused moves to the walking code', () => {
     const { client, dispatcher } = makeClient();
     const onSmallStatus = vi.fn();

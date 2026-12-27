@@ -28,6 +28,8 @@ export class PacketDispatcher {
   private bounds: PacketBounds | null = null;
   /** The packet read last, also from the frame before. */
   private previous: number | null = null;
+  /** In a handler: the opcode of the packet directly before this one. */
+  get previousOpcode(): number | null { return this.previous; }
 
   /**
    * Called around every packet's handlers, a throw included. Replaces any

@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindInteractions, type ThingRef } from '../lib/jamera/interactions';
+import { ContainerManager } from '../lib/containers';
+import { carriedThings } from '../lib/jamera/carriedThings';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindInventory } from '../lib/jamera/inventoryBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -181,6 +183,92 @@ describe('crosshair (use-with) mode', () => {
     expect(handle.offerItem(ropeFrom)).toBe(false);
     expect(sent).toHaveLength(1);
     handle.destroy();
+  });
+});
+
+describe('an armed item in a bag that changes (#976)', () => {
+  const RUNE = 200;
+  afterEach(() => vi.useRealTimers());
+  function start(kind: 'use' | 'trade', creatureId = 0x10203040) {
+    vi.useFakeTimers();
+    const canvas = document.createElement('canvas');
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
+    const player = { id: creatureId } as never;
+    const tile = { x: 100, y: 200, z: 7, things: [{ kind: 'creature', creature: player }], items: [], creatures: [player] } as unknown as MapTile;
+    const world = { playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1, getTile: () => tile, getCreature: () => ({ x: 100, y: 200, z: 7 }) } as unknown as GameWorld;
+    const sent: number[][] = [];
+    const client = { getProtocol: () => new GameProtocol(), send: (p: { toUint8Array(): Uint8Array }) => sent.push([...p.toUint8Array()]) } as unknown as GameClient;
+    const manager = new ContainerManager(), onTooLate = vi.fn(), attacked = vi.fn();
+    const handle = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, undefined,
+      { carried: () => carriedThings(manager, new Map()), onTooLate, onCreatureTap: attacked });
+    manager.open({ containerId: 1, containerItemId: BAG_ID, name: 'bag', capacity: 8, hasParent: false, items: [{ id: RUNE }, { id: RUNE }] });
+    const from = { position: containerSlotPosition(1, 1), thingId: RUNE, stackPos: 1 };
+    if (kind === 'use') handle.armUseWith(from); else handle.armTrade(from);
+    const touch = (type: string) => canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 1, clientX: 400, clientY: 300 }));
+    const tap = () => { touch('pointerdown'); touch('pointerup'); };
+    /** The slot of the bag that the server was told, or none. */
+    const slots = () => sent.map(packet => [packet[3], packet[5], packet[8]]);
+    return { handle, manager, onTooLate, attacked, tap, touch, slots };
+  }
+
+  it.each(['use', 'trade'] as const)('%s goes with the item to its new place', kind => {
+    const t = start(kind);
+    t.manager.addItem(1, { id: RUNE }); // Loot: it comes first, and the others move on.
+    t.tap();
+    expect(t.slots()).toEqual([[0x41, 2, 2]]);
+    expect(t.onTooLate).not.toHaveBeenCalled();
+    t.handle.destroy();
+  });
+
+  it.each([
+    ['is taken out, and another of its kind moves up', (manager: ContainerManager) => { manager.addItem(1, { id: RUNE }); manager.removeItem(1, 2); }],
+    ['becomes another item', (manager: ContainerManager) => manager.updateItem(1, 1, { id: RUNE + 1 })],
+    ['goes with its bag', (manager: ContainerManager) => manager.close(1)],
+  ])('nothing is used when it %s', (_, change) => {
+    for (const kind of ['use', 'trade'] as const) {
+      const t = start(kind);
+      change(t.manager);
+      vi.advanceTimersByTime(200);
+      expect(document.querySelector('.use-with-hint')).toBeNull();
+      expect(t.onTooLate).toHaveBeenCalledOnce();
+      t.handle.destroy();
+      // The tap can come before the next look at the bag.
+      const atOnce = start(kind);
+      change(atOnce.manager);
+      atOnce.tap();
+      expect(atOnce.slots()).toEqual([]);
+      expect(atOnce.onTooLate).toHaveBeenCalledOnce();
+      atOnce.handle.destroy();
+    }
+  });
+
+  it('goes with an arrow in the quiver that stays open in the background, and ends with it', () => {
+    for (const gone of [false, true]) {
+      const t = start('use'), id = t.manager.askKept(BAG_ID)!;
+      t.manager.open({ containerId: id, containerItemId: BAG_ID, name: 'quiver', capacity: 8, hasParent: false, items: [{ id: RUNE }] });
+      expect(t.manager.list.some(window => window.id === id)).toBe(false);
+      t.handle.armUseWith({ position: containerSlotPosition(id, 0), thingId: RUNE, stackPos: 0 });
+      t.manager.addItem(id, { id: RUNE });
+      if (gone) t.manager.removeItem(id, 1);
+      t.tap();
+      expect(t.slots()).toEqual(gone ? [] : [[0x40 + id, 1, 1]]);
+      expect(t.onTooLate).toHaveBeenCalledTimes(gone ? 1 : 0);
+      t.handle.destroy();
+    }
+  });
+
+  it('a tap that began as aiming does nothing when the item goes before the release', () => {
+    for (const kind of ['use', 'trade'] as const) {
+      const t = start(kind, 0x40000001);
+      t.touch('pointerdown');
+      t.manager.close(1);
+      vi.advanceTimersByTime(200);
+      t.touch('pointerup');
+      expect(t.slots()).toEqual([]);
+      expect(t.attacked).not.toHaveBeenCalled();
+      expect(t.onTooLate).toHaveBeenCalledOnce();
+      t.handle.destroy();
+    }
   });
 });
 

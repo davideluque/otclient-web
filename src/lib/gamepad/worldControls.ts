@@ -26,6 +26,8 @@ const DOUBLE_PRESS_MS = 600;
 const ATTACK_KEY = 'near:Attack:c';
 /** How long the corners around the tile R3 tried take to fade. */
 const MARK_MS = 500;
+/** At a rope spot, how long the line may take to notice that a bag with a rope was opened or closed. */
+const ROPE_CHECK_MS = 100;
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
@@ -70,16 +72,23 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let damagedAt = -Infinity;
   let nearbyChoice: InteractionAim | null = null;
   let attackChoice: InteractionAim | null = null;
+  /** At a rope spot what is carried counts too, and no revision tells when that changes: look again now and then. */
+  let nearRopeSpot = false, lookedAt = 0;
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
     // world.playerX/Y is the server-confirmed tile, never the walk prediction.
-    if (!cached || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
+    if (!cached || nearRopeSpot && performance.now() - lookedAt >= ROPE_CHECK_MS || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
       lastX !== world.playerX || lastY !== world.playerY || lastZ !== world.playerZ || lastFacing !== self.direction ||
       lastTarget !== combat.targetId) {
       lastX = world.playerX; lastY = world.playerY; lastZ = world.playerZ; lastFacing = self.direction;
       lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision; lastTarget = combat.targetId;
-      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile,
+      nearRopeSpot = false; lookedAt = performance.now();
+      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, position => {
+        const tile = interactions.describeTile(position);
+        nearRopeSpot ||= !!tile.ropeSpot;
+        return tile;
+      },
         // On 7.6 the dead stay on their tile for a moment.
         {isMonster: id => isMonster(id) && (world.getCreature(id)?.health ?? 1) > 0, isNpc});
     }
@@ -212,6 +221,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function release() { armedKey = undefined; }
   function use(talk?: Talk): string {
     const expected = armedKey === undefined ? shownKey : armedKey;
+    if (nearRopeSpot) cached = null; // The rope may have gone since the last look.
     const target = decide();
     armedKey = undefined;
     // The faced tile has not arrived: R3 waits silently (#713), whatever NPC is about.

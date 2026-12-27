@@ -56,6 +56,18 @@ describe('createChatPresentation', () => {
     presentation.destroy();
   });
 
+  it('gives the focus back when its own close button is clicked, in both sizes', () => {
+    const { presentation } = mountPresentation();
+    for (const [open, name] of [[() => presentation.openQuick(), '.quick-chat-close'], [() => presentation.openFull(), '.full-chat-close']] as const) {
+      open();
+      const close = document.querySelector(name) as HTMLButtonElement;
+      close.focus(); close.click();
+      expect(presentation.mode).toBe('glance');
+      expect(document.activeElement, name).toBe(document.body);
+    }
+    presentation.destroy();
+  });
+
   it('keeps the half-written line, the tab and the cursor when its size changes', () => {
     const { presentation, manager } = mountPresentation();
     manager.setActiveChannel(5);

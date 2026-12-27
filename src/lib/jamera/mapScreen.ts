@@ -308,7 +308,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       case 'PageUp': changeFloor(-1); break;
       case 'PageDown': changeFloor(1); break;
       case 'Home': toMe(); break;
-      case 'm': case 'M': markMiddle(); break;
+      case 'm': case 'M': if (!event.repeat) markMiddle(); break; // Held, it is still the M that opened the map.
       case 'Enter': if (onButton) return; if (!event.repeat) walkToMiddle(); break;
       case 'Escape': close(); break;
       default: return;

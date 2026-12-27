@@ -70,6 +70,14 @@ it('walks for a tap, not when a second finger joins', () => {
   expect(walkTo).toHaveBeenCalledOnce();
 });
 
+it('sets no marker while the M that opened it is still held', async () => {
+  const key = (repeat: boolean) => map.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', code: 'KeyM', repeat, bubbles: true, cancelable: true }));
+  key(true); key(true);
+  expect(map.el.querySelector('button')!.disabled).toBe(false);
+  key(false);
+  expect(map.el.querySelector('button')!.disabled).toBe(true);
+});
+
 it('goes one floor a press, however long the button is held', () => {
   const held = (input: string) => map.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: true, keys: false } }));
   press('l2'); held('l2'); held('l2');

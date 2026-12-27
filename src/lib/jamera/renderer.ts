@@ -14,7 +14,7 @@ import {
 } from '../render/floorStack';
 import type { NameplateHandle } from '../render/nameplate';
 import { createLiveTileAnimation } from '../render/liveTileAnimation';
-import { CombatTextRenderer } from './combatText';
+import { CombatTextRenderer, type View } from './combatText';
 import { SpeechBubbleRenderer } from '../chat/SpeechBubbleRenderer';
 import type { ChatManager } from '../chat/ChatManager';
 import type { GameWorld, WorldCreature } from '../GameWorld';
@@ -204,11 +204,11 @@ export function bindRenderer(
   };
 
   /** The part of the world the play area shows, in world pixels. */
-  const visibleX = (): { left: number; right: number } | undefined => {
+  const view = (): View | undefined => {
     if (!root) return undefined;
     const zoom = app.stage?.scale?.x || 1;
     const area = getPlayArea(app);
-    return { left: area.x / zoom - root.x, right: (area.x + area.width) / zoom - root.x };
+    return { left: area.x / zoom - root.x, right: (area.x + area.width) / zoom - root.x, bottom: (area.y + area.height) / zoom - root.y };
   };
 
   // Per-rebuild registry of creature display nodes at their build-time
@@ -783,7 +783,7 @@ export function bindRenderer(
     drawEffects(now);
     glide(now);
     // After the glide: the numbers keep clear of names where these are drawn now.
-    combatTexts.update(world, now, nameplates.values(), visibleX());
+    combatTexts.update(world, now, nameplates.values(), view());
     spanEnd(effectsSpan);
   };
 

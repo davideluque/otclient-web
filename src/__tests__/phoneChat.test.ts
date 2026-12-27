@@ -84,6 +84,62 @@ describe('the chat of an upright phone', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('comes back after a controller only when the finger is up, so that the first tap meets the tile under it', async () => {
+    const { presentation } = chat();
+    const input = (pad: boolean) => { root.classList.toggle('pad-input', pad); document.dispatchEvent(new Event('pad-input-changed')); };
+    const later = () => new Promise(done => setTimeout(done, 5));
+    input(true);
+    expect(presentation.mode).toBe('glance');
+    window.addEventListener('pointerdown', () => input(false), { capture: true, once: true });
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await later();
+    expect(presentation.mode).toBe('glance');
+    document.body.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    expect(presentation.mode).toBe('glance'); // The game still has to see this tap.
+    await later();
+    expect(presentation.mode).toBe('quick');
+    input(true);
+    input(false); // A key, for example: there is no finger to wait for.
+    await later();
+    expect(presentation.mode).toBe('quick');
+  });
+
+  it('leaves the full chat as the phone is held then, and as it was if nothing changed', () => {
+    const { presentation } = chat();
+    presentation.openFull();
+    presentation.fullView.close();
+    expect(presentation.mode).toBe('quick');
+    presentation.openFull();
+    turn('sideways');
+    presentation.fullView.close();
+    expect(presentation.mode).toBe('glance');
+    turn('upright');
+    presentation.openFull();
+    root.classList.add('pad-input');
+    document.dispatchEvent(new Event('pad-input-changed'));
+    presentation.fullView.close();
+    expect(presentation.mode).toBe('glance');
+  });
+
+  it('comes back at the oldest line for somebody who reads there', () => {
+    const { presentation, manager } = chat(), list = one('.quick-chat-messages');
+    manager.handleMessage({ senderName: 'Eldrin', messageType: 'say', text: 'Hello', timestamp: 1 });
+    Object.defineProperties(list, { scrollHeight: { value: 900 }, clientHeight: { value: 100 } });
+    list.scrollTop = 0;
+    one('.chat-open-btn').click();
+    list.scrollTop = 400;
+    presentation.setMode('quick');
+    expect(list.scrollTop).toBeLessThan(5);
+  });
+
+  it('is the window of the big screen on a computer whose screen stands upright', () => {
+    root.className = 'tv-layout';
+    const { presentation } = chat();
+    presentation.openQuick();
+    expect(one('.quick-chat').classList.contains('landscape')).toBe(true);
+    expect(one('.quick-chat').getAttribute('role')).toBe('dialog');
+  });
+
   it('is no window that takes the keys of the game', () => {
     chat();
     expect(one('.quick-chat').getAttribute('role')).toBe('region');
@@ -125,6 +181,17 @@ describe('the world of an upright phone', () => {
     expect(root.classList.contains('phone-typing')).toBe(true);
     expect(root.style.getPropertyValue('--chat-bottom')).toBe('500px');
     expect(screen.height).toBe(300);
+  });
+
+  it('knows the keyboard also in a browser that makes the whole page lower for it', () => {
+    chat();
+    const { screen, scale } = world(), tile = scale.x;
+    one<HTMLInputElement>('.quick-chat input').focus();
+    vi.stubGlobal('innerHeight', 500);
+    window.dispatchEvent(new Event('jamera:phone-chat')); // Measures at once.
+    expect(root.classList.contains('phone-typing')).toBe(true);
+    expect(scale.x).toBe(tile);
+    expect(screen.height).toBeGreaterThan(290);
   });
 
   it('leaves the TV and a computer alone', () => {

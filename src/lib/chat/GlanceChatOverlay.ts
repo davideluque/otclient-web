@@ -57,7 +57,7 @@ function ensureStyles(): void {
     .chat-glance-stack:empty { display: none; }
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
-    .chat-fades .chat-glance-stack.idle, html:not(.tv-layout):not(.chat-stays) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    .chat-fades .chat-glance-stack.idle, html:not(.tv-layout):not(.chat-stays):not(.phone-strip) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     /* Quick phrases: read what the others say while you answer. */
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }

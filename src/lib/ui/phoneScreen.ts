@@ -16,6 +16,8 @@ export const CONTROLS_PX = 212;
 export const SMALLEST_STRIP_PX = 44;
 /** Two lines of chat stay under the world while the chat is hidden. */
 const STRIP_PX = 88;
+/** The address bar of a browser changes the height a little: only more than this is a keyboard. */
+export const KEYBOARD_PX = 120;
 /** Tiles across: never fewer than 9, and never more than the 11 a phone always had. */
 const FEWEST_TILES = 9;
 const MOST_TILES = 11;
@@ -56,8 +58,7 @@ export function sharePhoneScreen({ width, height, visible, insetTop, insetBottom
   let tile = clamp((room - STRIP_PX) / rows, width / MOST_TILES, width / FEWEST_TILES);
   // A strip too low for a line would only be a black bar again: then the world has all of it.
   if (room - rows * tile < SMALLEST_STRIP_PX) tile = Math.max(tile, room / rows);
-  // The address bar of a browser changes the height a little: that alone is no keyboard.
-  const keyboard = chatOpen && height - visible > 120;
+  const keyboard = chatOpen && height - visible > KEYBOARD_PX;
   const chatBottom = keyboard ? visible : room;
   const chat = !chatOpen ? 0 : keyboard ? clamp(.4 * visible, 140, 200) : clamp(.31 * height, 160, 300);
   const worldBottom = Math.round(Math.max(insetTop, Math.min(rows * tile, chatBottom - chat)));
@@ -95,6 +96,7 @@ export function publishPhoneScreen(screen: PhoneScreen | null, top: number, inse
   root.classList.toggle('phone-typing', !!screen?.keyboard);
   root.classList.toggle('phone-chat', !!screen && chatOpen);
   const set = (name: string, value: string | null): void => { if (value === null) root.style.removeProperty(name); else root.style.setProperty(name, value); };
+  set('--page-top', screen && `${top}px`);
   set('--world-bottom', screen && `${top + screen.worldBottom}px`);
   set('--chat-bottom', screen && `${top + screen.chatBottom}px`);
   set('--rows', screen && String(battleRows(screen.worldBottom, insetTop)));

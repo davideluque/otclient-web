@@ -47,7 +47,11 @@ export interface ChatPresentationHandle {
 
 export function createChatPresentation(opts: ChatPresentationOptions): ChatPresentationHandle {
   const { chatManager, protocol, sendPacket, drafts = createDrafts() } = opts;
+  const padInUse = (): boolean => document.documentElement.classList.contains('pad-input');
   let modeBeforeFull: ChatPresentationMode = 'glance';
+  let heldBeforeFull = '';
+  /** How the phone is held, and by which hands. */
+  const held = (): string => isUprightPhone() ? padInUse() ? 'upright with a controller' : 'upright' : 'sideways';
   let quickWasOpen = false;
 
   const applyVisibility = (): void => {
@@ -79,7 +83,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     if (isBigScreen() || chatManager.presentationMode === 'full') return;
     if (quick.el.contains(document.activeElement)) return; // Somebody writes: turning takes nothing away.
     // A controller has its own ways into the chat, and none out of this one.
-    setMode(isUprightPhone() && openUpright() && !document.documentElement.classList.contains('pad-input') ? 'quick' : 'glance');
+    setMode(isUprightPhone() && openUpright() && !padInUse() ? 'quick' : 'glance');
   };
 
   const openQuick = (focusInput = false): void => {
@@ -91,6 +95,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   const openFull = (): void => {
     modeBeforeFull = chatManager.presentationMode;
     quickWasOpen = chatManager.presentationMode === 'quick';
+    heldBeforeFull = held();
     chatManager.setPresentationMode('full');
     applyVisibility();
     fullView.open();
@@ -129,6 +134,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       chatManager.setPresentationMode(restore);
       applyVisibility();
       if (restore === 'quick') quick.render();
+      if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
   });
 
@@ -154,7 +160,24 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   };
   window.addEventListener('resize', turned);
   /** Upright a controller hides the chat, which has no button for it there, and a finger brings it back. */
-  const inputChanged = (): void => { if (upright) settle(); };
+  let fingerDown = false, waiting = false;
+  const settleUpright = (): void => { if (upright) settle(); };
+  const inputChanged = (): void => {
+    if (padInUse()) { waiting = false; settleUpright(); return; }
+    // The chat moves the world up. The tap that brings it back must first reach the tile it was meant for.
+    waiting = true;
+    setTimeout(goOn);
+  };
+  const goOn = (): void => {
+    if (!waiting || fingerDown) return;
+    waiting = false;
+    settleUpright();
+  };
+  const down = (): void => { fingerDown = true; };
+  const up = (): void => { fingerDown = false; if (waiting) setTimeout(goOn); };
+  window.addEventListener('pointerdown', down, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
   document.addEventListener('pad-input-changed', inputChanged);
 
   applyVisibility();
@@ -171,6 +194,10 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),
     destroy: () => {
       window.removeEventListener('resize', turned);
+      waiting = false;
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('pad-input-changed', inputChanged);
       setPhoneChatOpen(false);
       unsubMessages();

@@ -152,10 +152,12 @@ export function createCharacterStore({ protocol, send, inWorld, id, parts, onVoc
           return;
         }
         case 'refused': {
-          const sent = known[event.name]?.sent;
+          const part = known[event.name], sent = part?.sent;
           onItsWay.delete(event.name);
           if (event.wait) restUntil = now() + ANSWER_MS;
           else if (sent !== undefined) refused.set(event.name, sent);
+          // It never arrived. The same text on the server later is another device's.
+          if (sent !== undefined) { known[event.name] = { number: part.number, text: part.text }; remember(); }
           return;
         }
         case 'food': onFood(event.seconds); return;

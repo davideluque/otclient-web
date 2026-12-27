@@ -67,6 +67,7 @@ function setup() {
       lastKill = now;
       return body;
     },
+    danger(on: boolean) { danger = on; },
     fight(on: boolean) { danger = on; return frame(); },
     allWindowsInUse(on: boolean) { full = on; },
     healing(on: boolean) { heal = on; },
@@ -475,6 +476,29 @@ it('uses and drops nothing that still waits when a fight begins', () => {
   t.fight(true); t.frame();
   t.containers.removeItem(0, 0); t.frame(2000);
   expect([t.moves.length, t.uses.length, t.drops.length]).toEqual([1, 0, 0]);
+});
+
+it('drops nothing when the answer to a take comes just as a fight begins', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 3], [MEAT, 1]);
+  t.calm();
+  t.looting.loot(now); t.answer();
+  t.looting.take(now); t.looting.take(now, 'drop');
+  t.danger(true); // No frame has seen it yet.
+  t.moved();
+  expect([t.moves.length, t.drops.length]).toEqual([0, 0]);
+});
+
+it('leaves the selection where the player moved it when a use changes nothing', () => {
+  const t = setup();
+  t.kill(101, [MEAT, 1], [SWORD]);
+  t.calm();
+  t.looting.loot(now); t.answer();
+  t.looting.take(now, 'use');
+  t.looting.move(Direction.East, now);
+  expect(t.item).toBe(SWORD);
+  t.frame(3000);
+  expect(t.item).toBe(SWORD);
 });
 
 it('asks of the buttons what the table of all controls says, in a fight too', () => {

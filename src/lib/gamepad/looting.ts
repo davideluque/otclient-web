@@ -187,7 +187,8 @@ export function createLooting(host: LootingHost) {
     while (takes.length && sentAt === null) {
       const { window, item, does } = takes[0];
       const index = window.open?.items.indexOf(item) ?? -1;
-      if (index >= 0 && window.id !== null) {
+      // An answer can come before the next frame, and a fight can have begun by then.
+      if (index >= 0 && window.id !== null && (does === 'take' || !bodies.danger(now))) {
         if (does === 'use') host.use(window.id, index, item);
         if (does === 'use' || host[does](window.id, index, item)) { sentAt = now; sentFrom = index; return; }
       }
@@ -197,7 +198,8 @@ export function createLooting(host: LootingHost) {
   }
   /** Nothing more is taken by itself: the items are where they were. */
   function stopTaking() {
-    const first = takes[0];
+    // The selection had moved on from this one. A use leaves it where it is, so then it stays where the player put it.
+    const first = takes.find(take => take.does !== 'use');
     takes = [];
     sentAt = null;
     if (first && windows.includes(first.window)) cursor = first;

@@ -851,7 +851,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // It is addressed by its place: gone or moved up by then, another item would be used.
       const { containers } = host;
       host.armUseWith(from, () => { lootAim = null; });
-      lootAim = () => containers.get(id)?.items[index] === item;
+      lootAim = () => containers.get(id)?.items[index] === item && !containers.isClosing(id);
     }
   }
   function bindLooting(host: InventoryHost, leaveOut: (ids: ReadonlySet<number>) => void) {

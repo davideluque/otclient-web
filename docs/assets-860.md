@@ -64,6 +64,13 @@ What the server does with its items, keyed by client id: stairs, doors, food,
 readable and usable objects, rope spots and ropes, and names. `parseItemKnowledge()` in
 `src/lib/jamera/itemKnowledge.ts` reads it. The client needs no `items.otb`.
 
+A new version of this file alone, without the pictures:
+
+1. Where the server's data is: `npm run assets:roles -- <server data dir> /var/tmp/otclient-items/items.json`. The folder must exist. Only you can read the new file; if the other computers log in as another user, `chmod 644` it.
+2. On each computer that serves a set: `npm run assets:fetch-items`. It finds the set by `OTCLIENT_ASSETS_860` and the other machine by `TV_SSH_HOST` ([Quick start](tv/QUICK_START.md#servers-on-another-machine)), fetches the file over ssh and names it in `manifest.json`. The old file stays, and a second run changes nothing. Without `TV_SSH_HOST`, name the machine: `npm run assets:fetch-items -- user@machine`.
+
+A set with an older file keeps working. It only lacks what the file did not know yet; before 27 December 2026 that is climbing with a rope.
+
 ### Sprite sheets
 
 RGBA PNG files of 512x512 pixels, 16 by 16 cells of 32 pixels. Sprite `n` (from 1; 0 is

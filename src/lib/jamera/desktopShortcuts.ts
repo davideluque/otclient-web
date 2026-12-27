@@ -11,6 +11,9 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6':
     case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code.slice(-1)) - 1;
     case 'KeyQ': return 'set';
+    case 'KeyE': return 'target';
+    case 'KeyI': return 'inventory';
+    case 'KeyM': return 'map';
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -18,7 +21,10 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
   }
 }
 
-export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}) {
+/** What one key opens or does, besides hotkeys, chat and stop. */
+export interface MoreShortcuts { target(): void; inventory(): void; map(): void }
+
+export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, more?: MoreShortcuts) {
   let help: HTMLDialogElement | null = null;
   function close() { help?.remove(); help = null; }
   function keydown(e: KeyboardEvent) {
@@ -37,6 +43,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
     else if (action === 'chat') chat();
+    else if (action !== 'help') more?.[action]();
     else {
       help = document.createElement('dialog');
       help.setAttribute('aria-label','Keyboard controls');
@@ -47,7 +54,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nE   Attack the next monster\nI   Inventory\nM   Large map\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

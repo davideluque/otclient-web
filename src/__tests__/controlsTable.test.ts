@@ -113,7 +113,7 @@ describe('the keys of the keyboard', () => {
     const results = (name: string) => { const row = keyTable.keys.find(one => one.name === name)!; return row.keys.map(code => shortcut(code, row.with ?? '')); };
     expect(results('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(results('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
-    expect(['Q', 'Enter', 'Esc', 'F10'].flatMap(results)).toEqual(['set', 'chat', 'stop', 'help']);
+    expect(['Q', 'E', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(results)).toEqual(['set', 'target', 'inventory', 'map', 'chat', 'stop', 'help']);
   });
 
   it('all stand in the list behind F10', () => {

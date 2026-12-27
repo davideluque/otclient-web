@@ -33,6 +33,21 @@
       "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The next set" }]
     },
     {
+      "name": "E", "keys": ["KeyE"], "does": "Attack the next monster",
+      "why": "Beside W, as Q is on the other side: changing the target is the most urgent thing after a hotkey, and the left hand stays where it walks.",
+      "history": [{ "date": "2026-12-27", "pr": 1067, "what": "The next monster" }]
+    },
+    {
+      "name": "I", "keys": ["KeyI"], "does": "Inventory",
+      "why": "The first letter, as in most games. Away from the walking keys, because nobody needs it in a hurry. The same key closes it.",
+      "history": [{ "date": "2026-12-27", "pr": 1067, "what": "Opens and closes the inventory" }]
+    },
+    {
+      "name": "M", "keys": ["KeyM"], "does": "Large map",
+      "why": "The first letter, as in most games. Inside the map the same key sets a marker.",
+      "history": [{ "date": "2026-12-27", "pr": 1067, "what": "Opens the large map" }]
+    },
+    {
       "name": "Enter", "keys": ["Enter"], "does": "Open chat",
       "why": "As in the original game and nearly every other one.",
       "history": [{ "date": "2026-11-28", "pr": 430, "what": "Opens the chat" }]

@@ -32,6 +32,20 @@ describe('desktop shortcuts', () => {
   });
 });
 
+it('E, I and M attack the next monster and open the inventory and the map, but not while somebody types', () => {
+  const more = { target: vi.fn(), inventory: vi.fn(), map: vi.fn() };
+  const off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, more);
+  const field = document.body.appendChild(document.createElement('input'));
+  const press = (el: HTMLElement, code: string, init: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init }));
+  const calls = () => [more.target, more.inventory, more.map].map(one => one.mock.calls.length);
+  for (const code of ['KeyE', 'KeyI', 'KeyM']) { press(field, code); press(document.body, code, { ctrlKey: true }); press(document.body, code, { repeat: true }); }
+  expect(calls()).toEqual([0, 0, 0]);
+  for (const code of ['KeyE', 'KeyI', 'KeyM']) press(document.body, code);
+  expect(calls()).toEqual([1, 1, 1]);
+  field.remove();
+  off();
+});
+
 describe('the number keys', () => {
   it('press the hotkeys by their place on the keyboard, and are only numbers while somebody types', () => {
     const hotkey = vi.fn();

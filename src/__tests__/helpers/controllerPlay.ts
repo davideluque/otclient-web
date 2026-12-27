@@ -42,7 +42,7 @@ export function play(start: Record<string, Partial<TileActions>>) {
   combat = bindCombat(client, world, true);
   const tiles = { ...start }, climbed: string[] = [], bodies: Record<string, OpenableThing[]> = {};
   const key = (p: WirePosition) => p.x + ',' + p.y;
-  const interactions = {
+  const interactions = { cancelArmed() {}, tooLate() {},
     describeTile: (p: WirePosition) => ({ inReach: true, use: null, canLook: true,
       creatureId: creatures.find(c => key(c) === key(p) && c.z === p.z)?.id ?? null, ...tiles[key(p)] }),
     useTile: (p: WirePosition) => { climbed.push(key(p) + ',' + p.z); return true; },

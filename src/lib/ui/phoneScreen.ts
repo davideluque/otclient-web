@@ -81,8 +81,10 @@ export function setPhoneChatOpen(open: boolean): void {
 export const isUprightPhone = (): boolean => !document.documentElement.classList.contains('tv-layout') && !isLandscapeLayout();
 
 const ABOVE_BATTLE_PX = 8 + 88 + 12;
-/** Its frame, and the line that says how many others there are (.rest in ui/phone.css). */
-const REST_PX = 16;
+const FRAME_PX = 2;
+/** One row, for a finger, and the line that says how many others there are (.rest in ui/phone.css). */
+const ROW_PX = 44;
+const REST_PX = 14;
 /** A world lower than this is on a small phone. */
 const SMALL_WORLD_PX = 470;
 /**
@@ -90,7 +92,19 @@ const SMALL_WORLD_PX = 470;
  * world stays in view, and three where it is small. A row has 44 px for a finger.
  */
 export const battleRows = (worldBottom: number, insetTop: number, chatOpen: boolean): number =>
-  clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - REST_PX - 8) / 44), 1, chatOpen || worldBottom < SMALL_WORLD_PX ? 3 : 4);
+  clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - REST_PX - FRAME_PX - 8) / ROW_PX), 1, chatOpen || worldBottom < SMALL_WORLD_PX ? 3 : 4);
+
+/** Is there place for one row below what stands above the rows (`above`)? `room` as for rowsLost. */
+export const rowFits = (room: number, above: number): boolean => !(room - above - REST_PX - FRAME_PX < ROW_PX);
+
+/**
+ * How many of its `most` rows the battle list gives up for what stands above them (`above`), so that it covers nothing
+ * below it. One always stays. `room`: the height for all of it with its frame, or NaN where it may only not get higher than without that.
+ */
+export function rowsLost(most: number, room: number, above: number): number {
+  const all = Number.isNaN(room) ? most * ROW_PX + REST_PX + FRAME_PX : room;
+  return clamp(most - Math.floor((all - above - REST_PX - FRAME_PX) / ROW_PX), 0, Math.max(0, most - 1));
+}
 
 let published = '';
 /** Tells the style sheets (ui/phone.css) where the parts begin and end. `top`: a phone can move the page up for its keyboard. */

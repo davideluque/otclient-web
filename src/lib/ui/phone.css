@@ -5,6 +5,7 @@ html:not(.tv-layout) {
   --button:44px; /* No button for a finger is smaller. */
   --step:48px; /* From one button to the next. */
   --corner-right:max(var(--game-inset-right),8px);
+  --touch-u:max(.565px,min(.64px,(100vh - 172px) / 282)); /* The unit of the hotkeys. The smallest button is 44 px for a finger: 78 units. */
   --under-bars:calc(var(--hud-top) + (83 + var(--hud-line,0))*var(--hud-u) + 32px); /* The conditions have their line there. */
 }
 html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { width:var(--button); height:var(--button) }
@@ -16,8 +17,12 @@ html:not(.tv-layout) .battle-list { left:auto; width:min(124px,34vw); }
 html:not(.tv-layout) .battle-list .drag-handle { display:none }
 /* Whole rows without a strip above them: as many as fit, the rest scrolls and is counted below them. */
 /* In a party its two buttons stand above the rows. */
-html:not(.tv-layout) .battle-list { --gp-fade:10px; padding-top:0; padding-bottom:0; max-height:none }
-html:not(.tv-layout) .battle-list .entries { max-height:calc(var(--rows)*var(--button)) }
+/* It lies under the chat and the hotkeys: should it ever get too high, a tap there is still theirs. */
+html:not(.tv-layout) .battle-list { z-index:24; --gp-fade:10px; padding-top:0; padding-bottom:0; max-height:none }
+/* What stands above the rows, as the buttons of a party do, takes the room of some of them (battleList.ts). */
+html:not(.tv-layout) .battle-list .entries { --whole-rows:1; max-height:calc((var(--rows) - var(--rows-lost,0))*var(--button)) }
+/* No room for even one row below both buttons: a creature is worth more than the switch, which is there again with the chat hidden or the phone turned. */
+html:not(.tv-layout) .battle-list.tight .shared-exp { display:none }
 html:not(.tv-layout) .battle-list .entry { box-sizing:border-box; height:var(--button) }
 /* How many others there are. With the frame it takes 16px (ui/phoneScreen.ts). */
 html:not(.tv-layout) .battle-list .rest:not([hidden]) { display:block; flex:none; box-sizing:border-box; height:14px; font-size:12px; font-weight:700; line-height:13px; text-align:center; border-top:1px solid var(--gp-divider) }
@@ -33,9 +38,12 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
     --glance-left:calc(max(var(--game-inset-left),8px) + 152px); --glance-width:min(340px,100vw - var(--glance-left) - var(--corner-right) - 200px); --glance-lines:3; --rows:3 }
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:var(--hud-top) }
   /* It lies on the world: what moves behind it can be noticed, and the names stay easy to read over snow too. */
-  html:not(.tv-layout) .battle-list { top:var(--hud-top); right:calc(var(--corner-right) + 3*var(--step)); background:rgba(28,20,14,.83); text-shadow:0 0 2px #000,0 1px 2px #000 }
+  /* Whatever is in it, it ends above the hotkeys: their upper two begin 265 units over their lower end, which is 12px over that of the screen. */
+  html:not(.tv-layout) .battle-list { --battle-top:var(--hud-top); top:var(--battle-top); max-height:calc(100vh - var(--battle-top) - var(--game-inset-bottom) - 12px - 267*var(--touch-u)); right:calc(var(--corner-right) + 3*var(--step)); background:rgba(28,20,14,.83); text-shadow:0 0 2px #000,0 1px 2px #000 }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
 }
+/* So narrow that it would lie on the numbers of the bars: below them and the buttons, beside the map. */
+@media (orientation:landscape) and (max-width:583px) { html:not(.tv-layout) .battle-list { --battle-top:calc(var(--hud-top) + var(--button)); right:calc(var(--corner-right) + var(--map) + 8px) } }
 /* On a low screen a third row would lie on the tiles beside the player. */
 @media (orientation:landscape) and (max-height:379px) { html:not(.tv-layout) { --rows:2 } }
 @media (orientation:portrait) {
@@ -49,7 +57,7 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
   html:not(.tv-layout) .game-menu-btn { left:var(--corner-left); z-index:19 } /* Like the two beside it: under its own menu. */
   html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }
   html:not(.tv-layout) .chat-open-btn { left:calc(var(--corner-left) + 2*var(--step)) }
-  html:not(.tv-layout) .battle-list { top:calc(var(--map-top) + max(var(--map),66px) + 12px); right:var(--corner-right) }
+  html:not(.tv-layout) .battle-list { --battle-top:calc(var(--map-top) + max(var(--map),66px) + 12px); top:var(--battle-top); max-height:calc(var(--world-bottom,40vh) - var(--battle-top) - 8px); right:var(--corner-right) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
   html:not(.tv-layout) .game-metrics.simple { top:auto; bottom:calc(4px + var(--game-inset-bottom)) }
 }
@@ -67,7 +75,7 @@ html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing
 /* The narrowest phones: the hotkeys leave room for the three buttons. */
 @media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) .touch-hotkeys { --pad-u:.565px } }
 /* The controller's buttons have the right side: the battle list goes to the left, under the bars. */
-html.pad-input:not(.tv-layout) .battle-list { top:var(--under-bars); right:auto; left:var(--hud-left) }
+html.pad-input:not(.tv-layout) .battle-list { top:var(--under-bars); max-height:none; right:auto; left:var(--hud-left) }
 html.pad-input.skills-open:not(.tv-layout) .battle-list { left:calc(var(--hud-left) + 190*var(--px) + 8px) }
 /* Beside the skills it stands over the line of R3: a low screen has room for two rows there. */
 @media (orientation:landscape) and (max-height:413px) { html.pad-input.skills-open:not(.tv-layout) { --rows:2 } }

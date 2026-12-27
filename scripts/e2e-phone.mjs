@@ -17,7 +17,7 @@ const openSettings = async page => {
   await page.getByRole('button',{name:'Settings',exact:true}).tap();
 };
 
-test('on a phone everything has its own place, and every button is big enough for a finger',async({page}) => {
+for (const party of [false,true]) test('on a phone everything has its own place, and every button is big enough for a finger' + (party ? ', also as the leader of a party' : ''),async({page}) => {
   // A hotkey in another set: the button that turns the sets is there.
   await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
   await play(page);
@@ -32,10 +32,20 @@ test('on a phone everything has its own place, and every button is big enough fo
     w.creatureRevision++;
   });
   await expect.poll(() => page.locator('.battle-list .entry').count()).toBeGreaterThanOrEqual(8);
+  if (party) {
+    // This server has no shared experience, so its button is only shown.
+    await page.addStyleTag({content:'.battle-list:not(.tight) .shared-exp { display:block !important }'});
+    await page.evaluate(() => {
+      const w = window.jameraWorld;
+      w.getCreature(w.playerCreatureId).shield = 'Leader';
+      document.querySelector('.battle-list .shared-exp').textContent = 'Enable shared experience';
+    });
+    await expect(page.locator('.battle-list .leave-party')).toBeVisible();
+  }
   // Left, right, top, bottom: what an iPhone, and an Android phone with a camera in the screen, keep free.
   const none = [0,0,0,0], iPhone = [47,47,0,21], upright = [0,0,47,34];
   const looks = [[844,390,none],[667,375,none],[640,360,none],[640,360,[0,0,0,21]],[844,390,[0,0,0,21]],[390,844,none],[360,640,none],
-    [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]]];
+    [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]],[480,320,none],[568,320,none],[360,620,none]];
   for (const [width,height,kept] of looks) {
     await page.setViewportSize({width,height});
     for (const talk of height > width ? [true,false] : [false]) {
@@ -47,10 +57,10 @@ test('on a phone everything has its own place, and every button is big enough fo
     const chat = page.locator('.quick-chat');
     if (await chat.isVisible() !== talk) await page.locator('.chat-open-btn').tap();
     await expect(chat).toBeVisible({visible:talk});
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(party ? 700 : 100); // With a party the rows are counted with the next refresh of the list, twice a second.
     // Two frames after a resize the world has its new place, and the battle list counts its rows again. A slow machine draws fewer than that in 100 ms.
     await page.evaluate(() => new Promise(done => { let frames = 4; requestAnimationFrame(function next() { if (--frames) requestAnimationFrame(next); else done(); }); }));
-    const found = await page.evaluate(([[left,right,top,bottom],talk]) => {
+    const found = await page.evaluate(([[left,right,top,bottom],talk,party]) => {
       const free = {left,right,top,bottom};
       // The longest numbers a player gets to see for a long time.
       document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
@@ -84,13 +94,25 @@ test('on a phone everything has its own place, and every button is big enough fo
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
       if (row < 44) problems.push('a row of the battle list is too low for a finger');
       const rows = Math.round(list.clientHeight / row), rest = document.querySelector('.battle-list .rest');
-      if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
+      if (party) {
+        if (rows < 1 || rows > 4) problems.push('in a party the battle list has ' + rows + ' rows');
+        // Only the smallest screens have no room for a creature below both buttons.
+        const small = innerWidth > innerHeight ? innerHeight < 340 : talk && innerHeight < 700;
+        if (!document.querySelector('.battle-list .leave-party').offsetHeight) problems.push('the button to leave the party is missing');
+        if (!small && !document.querySelector('.battle-list .shared-exp').offsetHeight) problems.push('the button for shared experience is missing');
+      } else if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (talk && innerHeight < 640 ? 1 : innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
       if (!rest.offsetHeight || rest.textContent !== '+' + (list.querySelectorAll('.entry').length - rows)) problems.push('the line below ' + rows + ' rows of ' + list.querySelectorAll('.entry').length + ' says ' + rest.textContent);
       return problems;
-    },[kept,talk]);
+    },[kept,talk,party]);
     expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);
     }
   }
+  // The list stops at whole rows, so the line below it counts right.
+  await page.locator('.battle-list .entries').evaluate(list => { list.scrollTop = 60; });
+  await expect.poll(() => page.evaluate(() => {
+    const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').offsetHeight, all = list.querySelectorAll('.entry').length;
+    return [list.scrollTop, document.querySelector('.battle-list .rest').textContent === '+' + (all - Math.round(list.clientHeight / row))];
+  })).toEqual([44,true]);
 });
 
 test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {

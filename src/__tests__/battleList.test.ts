@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBattleList, healthColor } from '../lib/battleList';
 import { bindBattleList } from '../lib/jamera/battleBinding';
+import { keepInView } from '../lib/ui/gamePanel';
 import { openCreatureMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameWorld } from '../lib/GameWorld';
@@ -70,6 +71,69 @@ describe('createBattleList', () => {
       list.setEntries([]);
       expect(rest.hidden).toBe(true);
     } finally { vi.restoreAllMocks(); list.destroy(); }
+  });
+
+  /** What the style sheets of a phone say (ui/phone.css). */
+  const onPhone = (rows: string, maxHeight: string) => vi.stubGlobal('getComputedStyle', () => ({
+    maxHeight, fontSize: '12px', getPropertyValue: (name: string) => name === '--rows' ? rows : name === '--whole-rows' ? '1' : '' }));
+
+  it('on a phone has fewer rows while the buttons of a party stand above them', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const lost = () => list.el.style.getPropertyValue('--rows-lost');
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.style.display === 'none' ? 0 : 30; });
+    try {
+      list.setInParty(true);
+      expect(lost()).toBe(''); // A TV and a computer have no number of rows.
+      list.setInParty(false);
+      onPhone('3', '173px');
+      list.setInParty(true);
+      expect(lost()).toBe('1');
+      list.setSharedExpLabel('Enable shared experience');
+      expect(lost()).toBe('1');
+      onPhone('3', '130px'); // Turned: the next refresh finds the new room.
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect(lost()).toBe('2');
+      const tight = () => list.el.classList.contains('tight');
+      expect(tight()).toBe(false);
+      onPhone('1', '110px'); // One row and one button: the switch for shared experience steps aside.
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect([tight(), lost()]).toEqual([true, '']);
+      list.setSharedExpLabel(null);
+      expect(tight()).toBe(false);
+      list.setInParty(false);
+      onPhone('3', '173px');
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect(lost()).toBe('');
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); }
+  });
+
+  it('on a phone stops at whole rows, for the mark of a controller and for a finger', () => {
+    vi.useFakeTimers();
+    const list = createBattleList({onSelect: vi.fn()});
+    const entries = list.el.querySelector<HTMLElement>('.entries')!;
+    const box = (top: number, height: number) => ({top, height, bottom: top + height} as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44);
+    try {
+      list.setEntries(Array.from({length: 8}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false})));
+      entries.getBoundingClientRect = () => box(0, 88);
+      const row = entries.children[1] as HTMLElement;
+      row.getBoundingClientRect = () => box(44 - entries.scrollTop, 44);
+      keepInView(entries, row);
+      expect(entries.scrollTop).toBe(22); // Elsewhere in the middle, between two halves.
+      onPhone('2', 'none');
+      keepInView(entries, row);
+      expect(entries.scrollTop).toBe(44);
+
+      const touch = (type: string, fingers: number) => entries.dispatchEvent(Object.assign(new Event(type), {targetTouches: Array(fingers)}));
+      touch('touchstart', 1);
+      entries.scrollTop = 100;
+      entries.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(1000);
+      expect(entries.scrollTop).toBe(100); // Never under a finger.
+      touch('touchend', 0);
+      vi.advanceTimersByTime(200);
+      expect(entries.scrollTop).toBe(88);
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); vi.useRealTimers(); }
   });
 
   it('brings the target back into view for a controller when the creatures change places', () => {

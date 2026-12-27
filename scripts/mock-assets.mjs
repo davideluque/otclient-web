@@ -50,13 +50,14 @@ function spr() {
   return Buffer.concat([Buffer.from([...u32(0), ...u16(sprites.length), ...offsets]), ...sprites]);
 }
 
-function otb() {
+function otb(pilesMove = false) {
   const start = 0xfe;
   const end = 0xff;
   const version = [...u32(3), ...u32(760), ...u32(0), ...Buffer.alloc(128)];
   const root = [0, ...u32(0), 1, ...u16(version.length), ...version];
   const ground = [1, ...u32(0), 0x10, ...u16(2), ...u16(102), 0x11, ...u16(2), ...u16(102)];
   const loose = [0, ...u32(1 << 6), 0x10, ...u16(2), ...u16(113), 0x11, ...u16(2), ...u16(113)];
+  const pile = [0, ...u32(1 << 6 | 1 << 7), 0x10, ...u16(2), ...u16(2148), 0x11, ...u16(2), ...u16(114)];
   const door = [13, ...u32(1), 0x10, ...u16(2), ...u16(1210), 0x11, ...u16(2), ...u16(108)];
   const ladder = [0, ...u32(0), 0x10, ...u16(2), ...u16(1386), 0x11, ...u16(2), ...u16(110)];
   // Jamera server ids, so the client's sign, bush and food knowledge applies.
@@ -64,10 +65,14 @@ function otb() {
   const bush = [0, ...u32(1), 0x10, ...u16(2), ...u16(2786), 0x11, ...u16(2), ...u16(116)];
   const berries = [0, ...u32(1 << 5 | 1 << 6 | 1 << 7), 0x10, ...u16(2), ...u16(2677), 0x11, ...u16(2), ...u16(117)];
   return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end,
-    start, ...door, end, start, ...ladder, end, start, ...sign, end, start, ...bush, end, start, ...berries, end, end]);
+    start, ...door, end, start, ...ladder, end, start, ...sign, end, start, ...bush, end, start, ...berries, end,
+    ...(pilesMove ? [start, ...pile, end] : []), end]);
 }
 
 export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };
+
+// The pile, 114, can be moved on the floor too.
+export const dragAssets = { ...mockAssets, 'items.otb': otb(true) };
 
 export const stressAssets = { ...mockAssets, 'Tibia.dat': dat(true) };
 

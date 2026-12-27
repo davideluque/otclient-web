@@ -29,6 +29,11 @@ export function containerSlotPosition(containerId: number, slot: number): WirePo
   return { x: 0xffff, y: 0x40 | containerId, z: slot };
 }
 
+/** The window and the slot that containerSlotPosition put in, or null for a slot of the player. */
+export function containerSlotOf({ y, z }: WirePosition): { id: number; slot: number } | null {
+  return y & 0x40 ? { id: y & 0x0f, slot: z } : null;
+}
+
 /** "Wherever there is room" in an open container: the server takes this number for no slot in particular. */
 export const ANY_SLOT = 255;
 

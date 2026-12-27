@@ -65,6 +65,7 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
+import { bindDragItems } from './dragItems';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
@@ -450,6 +451,8 @@ const login = mountLoginScreen(root, {
     teardownChat = null;
     teardownStats?.destroy();
     teardownStats = null;
+    stopItemDrag?.();
+    stopItemDrag = null;
     teardownInventory?.destroy();
     teardownInventory = null;
     teardownContainers?.destroy();
@@ -636,6 +639,12 @@ const login = mountLoginScreen(root, {
     });
     teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
     teardownContainers.closeLeftovers();
+    stopItemDrag?.();
+    // The one button of a TV's pointer has the menu, and drags on the floor as a finger does.
+    stopItemDrag = tvMode ? null : bindDragItems(client, {
+      bags: teardownContainers, worn: () => teardownInventory?.items ?? new Map(), floor: () => teardownInteractions,
+      isBag: itemKinds.isContainer, picture: renderThumb, onRefused: () => teardownChat?.showGameMessage('statusSmall', 'It cannot go there.'), onLost: itemGone,
+    });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
     quiver = bindQuiver({
@@ -1634,6 +1643,7 @@ let teardownShop: ShopBindingHandle | null = null;
 
 // Per-session canvas interactions (look/use), replaced with the renderer.
 let teardownInteractions: InteractionsHandle | null = null;
+let stopItemDrag: (() => void) | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => WalkDirection | null = () => null;

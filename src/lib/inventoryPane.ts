@@ -11,6 +11,7 @@
  */
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
+import { markWornCell } from './itemDrag';
 import { paneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress, type MousePress } from './ui/mousePress';
@@ -142,6 +143,7 @@ export function createInventoryPane(
     el.appendChild(cell);
     const state: SlotState = { cell, label, count, itemId: null, changes: 0 };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
+    markWornCell(cell, wireSlot);
     // First: it keeps a click from the taps that has had its answer.
     if (opts.onSlotMouse) onMousePress(cell, (press, event) => {
       if (state.itemId !== null) opts.onSlotMouse?.(wireSlot, state.itemId, state.itemCount, press, event);

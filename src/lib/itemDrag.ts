@@ -1,0 +1,102 @@
+import { ensureDragStyles } from './jamera/tapFeedback';
+import type { WirePosition } from './net/common/types';
+import { containerSlotPosition, inventorySlotPosition } from './net/common/virtualPosition';
+
+/** As far as any press may shake (ui/holdPress.ts, jamera/interactions.ts): what is a drag is no press any more. */
+const MOVE_PX = 12;
+
+/** Marks a place in a bag, or on the player, as somewhere to drag from and to. */
+export const markBagCell = (cell: HTMLElement, window: number, slot: number): void => { cell.dataset.place = window + ':' + slot; };
+export const markWornCell = (cell: HTMLElement, slot: number): void => { cell.dataset.place = String(slot); };
+
+/** The marked cell under the mouse, and the place it stands for. */
+export function cellUnder({ target }: MouseEvent): { cell: HTMLElement; place: WirePosition } | null {
+  const cell = target instanceof Element ? target.closest<HTMLElement>('[data-place]') : null;
+  if (!cell) return null;
+  const [first, slot] = cell.dataset.place!.split(':').map(Number);
+  return { cell, place: slot === undefined ? inventorySlotPosition(first) : containerSlotPosition(first, slot) };
+}
+
+export interface DragHost<T> {
+  /** What the left button went down on; null when it cannot be dragged. */
+  grab(event: MouseEvent): T | null;
+  picture(thing: T): HTMLElement | null;
+  /** The mouse goes over this now, null at the end. */
+  over(event: MouseEvent | null): void;
+  /** `event`: where it was let go, and with which keys. */
+  drop(thing: T, event: MouseEvent): void;
+}
+
+/**
+ * Drags with the left button of a mouse. Escape or another button calls it off. Until every button is up, nothing of it
+ * is a click or a menu, wherever the mouse is by then. A finger does not drag here: it scrolls, and has the menu of a thing.
+ */
+export function bindItemDrag<T>(host: DragHost<T>): () => void {
+  let from: { thing: T; x: number; y: number; pointer: number } | null = null, ghost: HTMLElement | null = null, busy = false;
+  const { classList: page } = document.documentElement;
+  const end = (): void => {
+    from = null;
+    if (!ghost) return;
+    ghost.remove();
+    ghost = null;
+    page.remove('item-dragging');
+    host.over(null);
+  };
+  const down = (event: PointerEvent): void => {
+    end();
+    busy = false;
+    const thing = event.pointerType === 'mouse' && event.button === 0 ? host.grab(event) : null;
+    if (thing) from = { thing, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+  };
+  const move = (event: PointerEvent): void => {
+    if (!from || event.pointerId !== from.pointer) return;
+    if (event.buttons !== 1) { // A second button, or let go outside the page.
+      end();
+      busy &&= event.buttons > 0;
+      return;
+    }
+    if (!ghost) {
+      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) <= MOVE_PX) return;
+      // Held long enough, the press has opened the menu instead.
+      if (event.target instanceof Element && event.target.closest('.action-sheet-backdrop')) { end(); return; }
+      ensureDragStyles();
+      busy = true;
+      page.add('item-dragging');
+      ghost = document.body.appendChild(document.createElement('div'));
+      ghost.className = 'world-item-drag';
+      const picture = host.picture(from.thing);
+      if (picture) ghost.appendChild(picture);
+    }
+    event.preventDefault();
+    ghost.style.left = event.clientX + 'px';
+    ghost.style.top = event.clientY + 'px';
+    host.over(event);
+  };
+  const up = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') return;
+    setTimeout(() => { busy = false; }); // After the click, which comes right behind.
+    const dropped = ghost && from;
+    end();
+    if (dropped) host.drop(dropped.thing, event);
+  };
+  const key = (event: KeyboardEvent): void => {
+    if (!ghost || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopImmediatePropagation(); // Nothing else closes with it.
+    end();
+  };
+  const swallow = (event: MouseEvent): void => {
+    if (event.type === 'click' && !event.detail) return; // From a key or a controller, not from this mouse.
+    if (!busy) { if (event.type === 'contextmenu') end(); return; } // On a Mac that is Ctrl and the left button.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const blur = (event: Event): void => { if (!(event.target instanceof Element)) end(); }; // Not when only a button loses the focus.
+  const heard = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', end], ['blur', blur],
+    ['keydown', key], ['click', swallow], ['contextmenu', swallow]] as [string, EventListener][];
+  for (const [type, listener] of heard) window.addEventListener(type, listener, true);
+  return () => {
+    end();
+    for (const [type, listener] of heard) window.removeEventListener(type, listener, true);
+  };
+}

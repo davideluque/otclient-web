@@ -15,6 +15,7 @@ import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
+import type { ItemPlace } from './itemMoves';
 import type { MouseNote } from './mouseNotes';
 import { onMousePress, type MousePress } from '../ui/mousePress';
 
@@ -104,6 +105,14 @@ export interface InteractionsHandle {
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
+  /** The tile in the game under the mouse, or null in the black, beside the game and over a window. */
+  tileUnder(event: MouseEvent): WirePosition | null;
+  /** The thing there that the mouse can drag away (itemDrag.ts); null while something waits for a target. */
+  floorItemUnder(event: MouseEvent): FloorItem | null;
+  /** Where such a thing lies, for as long as it is the same one and nothing lies on it. */
+  placeOnFloor(item: FloorItem): ItemPlace;
+  /** Marks the tile under the mouse as where something goes, or no tile. */
+  markTile(event: MouseEvent | null): void;
   /** Whether something waits for a target. */
   readonly isArmed: boolean;
   /** Nothing waits for a target any more, whatever it was. */
@@ -760,6 +769,34 @@ export function bindInteractions(
     return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
   }
 
+  function placeOnFloor({ item, position }: FloorItem): ItemPlace {
+    const tileNow = () => world.getTile(position.x, position.y, position.z);
+    const alike = (tile: MapTile | undefined) => tile?.items.filter(({ id, count }) => id === item.id && count === item.count).length ?? 0;
+    let tile = tileNow(), equal = alike(tile);
+    return {
+      now: () => {
+        const top = topMoveableItemAtTile(position);
+        tile = tileNow();
+        equal = alike(tile);
+        return top?.item === item ? top : null;
+      },
+      isThere: () => {
+        const now = tileNow(), left = alike(now);
+        if (!now) return true; // Only out of view.
+        // Once the whole tile was described again, nobody knows which of the equal things it is: then one less is the answer.
+        if (left < equal || now === tile && !now.items.includes(item)) return false;
+        equal = left;
+        return true;
+      },
+    };
+  }
+
+  function tileUnder(event: MouseEvent): WirePosition | null {
+    if (event.target !== canvas || !inPlayArea(event)) return null;
+    const tile = worldTileAtPointer(event.clientX, event.clientY);
+    return world.getTile(tile.x, tile.y, tile.z) ? tile : null;
+  }
+
   function moveFloorItem(item: FloorItem, destination: WirePosition): boolean {
     const now = pickupItem(item.position);
     return now?.item === item.item && moveItem(now, destination);
@@ -1144,9 +1181,17 @@ export function bindInteractions(
   };
 
   const updateDragMarkers = (clientX: number, clientY: number): void => {
-    if (!dragMarker || !dropMarker) return;
+    if (!dragMarker) return;
     dragMarker.style.left = `${clientX}px`;
     dragMarker.style.top = `${clientY}px`;
+    markDropTile(clientX, clientY);
+  };
+  const markDropTile = (clientX: number, clientY: number): void => {
+    if (!dropMarker) {
+      ensureDragStyles();
+      dropMarker = document.body.appendChild(document.createElement('div'));
+      dropMarker.className = 'world-item-drop';
+    }
     const camera = opts.getSelfRenderPos?.() ?? { x: world.playerX, y: world.playerY };
     const destination = worldTileAtPointer(clientX, clientY, camera);
     const zoom = app.stage?.scale?.x || 1;
@@ -1158,6 +1203,11 @@ export function bindInteractions(
     dropMarker.style.left = `${rect.left + centerX * (rect.width / app.screen.width)}px`;
     dropMarker.style.top = `${rect.top + centerY * (rect.height / app.screen.height)}px`;
     dropMarker.dataset.position = `${destination.x},${destination.y},${destination.z}`;
+  };
+  const markTile = (event: MouseEvent | null): void => {
+    if (event && tileUnder(event)) { markDropTile(event.clientX, event.clientY); return; }
+    dropMarker?.remove();
+    dropMarker = null;
   };
   const cancelPress = (e?: PointerEvent): void => {
     if (e && e.pointerId !== activePointerId) return;
@@ -1177,7 +1227,8 @@ export function bindInteractions(
       pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
     }
     if (e.button !== 0) return;
-    if (!armed && dragPointerId === null) {
+    // A mouse with all its buttons drags in itemDrag.ts, also into bags and out of them.
+    if (!armed && dragPointerId === null && (e.pointerType !== 'mouse' || opts.oneButton)) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {
         dragPointerId = e.pointerId;
@@ -1212,9 +1263,7 @@ export function bindInteractions(
         ensureDragStyles();
         dragMarker = document.createElement('div');
         dragMarker.className = 'world-item-drag';
-        dropMarker = document.createElement('div');
-        dropMarker.className = 'world-item-drop';
-        document.body.append(dragMarker, dropMarker);
+        document.body.append(dragMarker);
         canvas.style.cursor = 'grabbing';
         try { canvas.setPointerCapture(e.pointerId); } catch { /* unsupported in test/old WebKit */ }
       }
@@ -1295,6 +1344,11 @@ export function bindInteractions(
     armTrade,
     cancelTrade,
     armMove,
+    tileUnder, placeOnFloor, markTile,
+    floorItemUnder: event => {
+      const tile = armed ? null : tileUnder(event);
+      return tile && topMoveableItemAtTile(tile);
+    },
     get isArmed() { return armed !== null; },
     cancelArmed: disarm,
     tooLate,

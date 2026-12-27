@@ -714,13 +714,13 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
-  it('does not turn the mouse click after a drag into tap-to-walk', () => {
+  it('does not turn the click after a drag with the pointer of a TV into tap-to-walk', () => {
     const itemTile: MapTile = {
       x: 100, y: 200, z: 7,
       things: [{ kind: 'item', item: { id: 3031 } }],
       items: [{ id: 3031 }], creatures: [],
     };
-    const { canvas, handle, sent } = mount(itemTile, { moveableIds: new Set([3031]) });
+    const { canvas, handle, sent } = mount(itemTile, { moveableIds: new Set([3031]), oneButton: true });
     const mouse = (type: string, x: number) => canvas.dispatchEvent(new PointerEvent(type, {
       pointerType: 'mouse', pointerId: 1, button: 0, clientX: x, clientY: 300, bubbles: true,
     }));

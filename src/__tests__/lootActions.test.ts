@@ -168,7 +168,7 @@ describe('container item tap → action sheet', () => {
     expect(sent).toEqual([[0x78, 0xff, 0xff, 0x40, 0, 1, 0x25, 0x0b, 1, 0xff, 0xff, 6, 0, 0, 1]]);
   });
 
-  it('closes a container item sheet when server updates shift container slots', () => {
+  it('keeps the sheet of an item that moves to another slot, and follows it there', () => {
     const { client, dispatcher, sent } = makeClient();
     bindContainers(client, document.body);
     dispatcher.dispatch(openFrame(2, [{ id: BAG_ID }, { id: STACKABLE_ID, count: 12 }]));
@@ -176,12 +176,10 @@ describe('container item tap → action sheet', () => {
     containerCells()[1].click();
     expect(document.querySelector('.action-sheet-backdrop')).not.toBeNull();
 
-    // 0x70 prepends at slot 0, so the tapped stackable shifts from slot 1
-    // to slot 2. Keeping the old sheet would loot whatever is now at slot 1.
-    dispatcher.dispatch(addItemFrame(2, { id: BAG_ID }));
+    dispatcher.dispatch(addItemFrame(2, { id: BAG_ID })); // 0x70 prepends at slot 0.
 
-    expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
-    expect(sent).toEqual([]);
+    sheetButton('Look')!.click();
+    expect(sent).toEqual([[0x8c, 0xff, 0xff, 0x42, 0, 2, STACKABLE_ID & 255, STACKABLE_ID >> 8, 2]]);
   });
 
   it('Look sends the existing 0x8C; Drop is omitted without a player-position provider', () => {

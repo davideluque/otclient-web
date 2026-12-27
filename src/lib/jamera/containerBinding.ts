@@ -82,7 +82,7 @@ export function bindContainers(
   let elsewhere: ReadonlySet<number> = new Set();
   const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
   const drawPane = () => pane?.update(drawn());
-  let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null;
+  let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null, sheetBags = '';
   const closeSheet = (): void => {
     sheet?.close();
     sheet = sheetItem = null;
@@ -104,9 +104,10 @@ export function bindContainers(
     if (window) replaced.set(window, performance.now() + REPLACED_MS);
     return id;
   };
+  const isReplaced = (window: OpenContainer): boolean => (replaced.get(window) ?? 0) > performance.now();
   /** Neither closed, on its way out, nor another bag under the same number. */
   const isOpen = (window: OpenContainer): boolean =>
-    manager.get(window.id) === window && !manager.isClosing(window.id) && !((replaced.get(window) ?? 0) > performance.now());
+    manager.get(window.id) === window && !manager.isClosing(window.id) && !isReplaced(window);
   /** Where a thing lies in one of these windows or on the player. */
   const placeIn = (windows: OpenContainer[], item: Readonly<MapTileItem>) =>
     carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
@@ -119,12 +120,15 @@ export function bindContainers(
     return manager.shown.filter(({ id }) => isBody(id) !== true && (id === inside || !isBackpack(id)))
       .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => isOpen(window) }));
   };
+  /** Two of the same name are numbered, and the numbers move up when one closes. */
+  const bagNames = () => bags().map(({ id, name }) => `${id} ${name}`).join();
   const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
   const openMenu = (cid: number, slot: number, item: MapTileItem, press: Press | null, stayed = false) => {
     const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
     const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
     closeSheet();
     sheetItem = item;
+    sheetBags = bagNames();
     sheet = showActionSheet({ ...carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
       move: send => moves.move(item, send), use: run => moves.use(item, run),
@@ -153,14 +157,21 @@ export function bindContainers(
     unsubscribe = manager.subscribe(() => {
       drawPane();
       // What the menu does follows its thing to a new place. Changed, gone or behind a closed window, it is not the thing that was tapped.
-      if (sheetItem && !placeIn(manager.shown.filter(isOpen), sheetItem)) closeSheet();
+      if (sheetItem && (!placeIn(manager.shown.filter(isOpen), sheetItem) || sheetBags !== bagNames())) closeSheet();
       moves.follow();
     });
     stopKept = manager.subscribeKept(moves.follow);
   }
 
+  /** Something in a bag changed in this message: a window described in it now is the same one again, not the answer to a request. */
+  let changed = false;
+  const change = (): void => {
+    if (!changed) dispatcher.nextFrame(() => { changed = false; });
+    changed = true;
+  };
   dispatcher.on(op.ContainerOpen, (p) => {
-    manager.open(protocol.containers.parseOpen(p));
+    const event = protocol.containers.parseOpen(p), before = manager.get(event.containerId);
+    manager.open(event, changed && !!before && !isReplaced(before));
   });
   dispatcher.on(op.ContainerClose, (p) => {
     const id = protocol.containers.parseClose(p);
@@ -168,14 +179,17 @@ export function bindContainers(
   });
   dispatcher.on(op.ContainerAddItem, (p) => {
     const { containerId, item } = protocol.containers.parseAddItem(p);
+    change();
     manager.addItem(containerId, item);
   });
   dispatcher.on(op.ContainerUpdateItem, (p) => {
     const { containerId, slot, item } = protocol.containers.parseUpdateItem(p);
+    change();
     manager.updateItem(containerId, slot, item);
   });
   dispatcher.on(op.ContainerRemoveItem, (p) => {
     const { containerId, slot } = protocol.containers.parseRemoveItem(p);
+    change();
     manager.removeItem(containerId, slot);
   });
 

@@ -27,12 +27,16 @@ function numbers(seed: number): () => number {
  * Piles of the same gold, each of another size: the server knows a wrong one only by its size. It moves what lies in the place
  * that it is told, and says so in two packets, like a real one: first what left, then what came.
  */
-function start(random = () => 0, eats = false) {
+function start(random = () => 0, eats = false, again = false) {
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), onLost = vi.fn(), used: number[] = [];
   const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [];
   let packets = 0, bodyOpen = true;
   const later = (run: () => void) => { setTimeout(run, DELAY_MS); };
   const tell = (...bytes: number[]) => later(() => dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)));
+  /** Some servers (Canary) describe both windows once more after every move, in the same message. */
+  const windows = () => !again ? [] : [[1, BAG, 'Bag', pack], [0, BODY, 'Dead Rat', body]].flatMap(([id, item, name, piles]) => id === 0 && !bodyOpen ? [] : [
+    0x6e, id as number, item as number & 255, item as number >> 8, (name as string).length, 0, ...Buffer.from(name as string), 20, id ? 0 : 1, (piles as number[]).length,
+    ...(piles as number[]).flatMap(count => [GOLD & 255, GOLD >> 8, count])]);
   const client = {
     getProtocol: () => protocol, getDispatcher: () => dispatcher,
     send: (packet: OutputPacket) => {
@@ -52,8 +56,9 @@ function start(random = () => 0, eats = false) {
         const window = p[3] & 0x0f, slot = p[5], list = window ? pack : body, amount = p[14], there = list[slot];
         if (there !== amount) { wrong.push(`${amount} meant, ${there} in place ${slot} of window ${window}`); return; }
         list.splice(slot, 1);
-        tell(0x72, window, slot);
-        if (p[9] === 0xff) { pack.unshift(amount); tell(0x70, 1, GOLD & 255, GOLD >> 8, amount); } else floor.push(amount);
+        const inBag = p[9] === 0xff;
+        if (inBag) pack.unshift(amount); else floor.push(amount);
+        tell(0x72, window, slot, ...inBag ? [0x70, 1, GOLD & 255, GOLD >> 8, amount] : [], ...windows());
       });
     },
   } as unknown as GameClient;
@@ -84,8 +89,8 @@ function start(random = () => 0, eats = false) {
   return { noteUse, wrong, body, pack, floor, used, onLost, tap, press, choose, menu, manager, seen, packets: () => packets };
 }
 
-function play(seed: number) {
-  const random = numbers(seed), game = start(random), { tap } = game;
+function play(seed: number, again: boolean) {
+  const random = numbers(seed), game = start(random, false, again), { tap } = game;
   for (let i = 0; i < 40; i++) {
     if (random() < 0.7) tap(0);
     else {
@@ -98,9 +103,10 @@ function play(seed: number) {
   return { ...game, packets: game.packets() };
 }
 
-it('moves what was meant, once, with quick taps and 150 ms each way', () => {
+it.each([false, true])('moves what was meant, once, with quick taps and 150 ms each way (windows described again: %s)', again => {
   for (let seed = 1; seed <= 25; seed++) {
-    const { wrong, packets, body, pack, floor, seen } = play(seed);
+    const { wrong, packets, body, pack, floor, seen, onLost } = play(seed, again);
+    expect(onLost, `seed ${seed}`).not.toHaveBeenCalled();
     expect(wrong, `seed ${seed}`).toEqual([]);
     expect(packets).toBeGreaterThan(5);
     expect([...body, ...pack, ...floor].sort()).toEqual([40, 41, 42, 43, 44, 45, 50, 51, 52]);
@@ -172,8 +178,8 @@ it('a move waits in the same way after a rune or a tool was used on something', 
   expect(game.floor).toEqual([51]);
 });
 
-it('a menu stays open while something else moves, and does what it says to its own pile', () => {
-  const game = start();
+it.each([false, true])('a menu stays open while something else moves, and does what it says to its own pile (%s)', again => {
+  const game = start(undefined, false, again);
   game.choose(50, 'Drop');
   game.press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[1]); // 51, which moves up now.
   vi.advanceTimersByTime(1000);
@@ -184,11 +190,12 @@ it('a menu stays open while something else moves, and does what it says to its o
   expect([game.floor, game.wrong, game.seen(1)]).toEqual([[50, 51], [], [52]]);
 });
 
-it('a menu closes when its own pile changes or leaves, or when its bag closes', () => {
+it('a menu closes when its own pile changes or leaves, when its bag closes, or when another bag gets its name', () => {
   for (const change of [
     (game: ReturnType<typeof start>) => game.manager.updateItem(1, 1, { id: GOLD, count: 7 }),
     (game: ReturnType<typeof start>) => game.manager.removeItem(1, 1),
     (game: ReturnType<typeof start>) => game.manager.close(1),
+    (game: ReturnType<typeof start>) => game.manager.open({ containerId: 2, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: [] }),
   ]) {
     const game = start();
     game.press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[1]);
@@ -197,4 +204,16 @@ it('a menu closes when its own pile changes or leaves, or when its bag closes', 
     expect(game.menu()).toEqual([]);
     document.body.replaceChildren();
   }
+});
+
+it('a window has the same things only when it is described again after a change, and nothing in it is new', () => {
+  const { manager } = start(), window = { containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: [50, 51, 52].map(count => ({ id: GOLD, count })) };
+  const before = manager.get(1)!, first = before.items[0];
+  manager.open(window, true);
+  expect([manager.get(1) === before, manager.get(1)!.items[0] === first]).toEqual([true, true]);
+  manager.open(window); // Another bag that looks the same.
+  expect([manager.get(1) === before, manager.get(1)!.items[0] === first]).toEqual([false, false]);
+  const again = manager.get(1)!.items[1];
+  manager.open({ ...window, items: [{ id: GOLD, count: 50 }, { id: GOLD, count: 1 }, { id: GOLD, count: 52 }] }, true);
+  expect(manager.get(1)!.items[1]).not.toBe(again);
 });

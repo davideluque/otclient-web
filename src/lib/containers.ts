@@ -32,6 +32,12 @@ const PENDING_OPEN_TTL_MS = 5_000;
 /** The controller's requests keep their number longer, against a very late answer. Not forever: a refused one gets none. */
 export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
 
+function saysTheSame(window: OpenContainer, event: ContainerOpenEvent): boolean {
+  return window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
+    && window.hasParent === event.hasParent && window.items.length === event.items.length
+    && window.items.every(({ id, count }, slot) => id === event.items[slot].id && count === event.items[slot].count);
+}
+
 /**
  * Client-side mirror of the player's open containers. Bindings feed it
  * parsed 0x6E–0x72 events; the pane renders from it via subscribe().
@@ -131,14 +137,21 @@ export class ContainerManager {
    * 0x6E — open or re-describe. The same id arriving again REPLACES the
    * window in place: that's how the up-arrow (0x88) and opening a nested
    * container reuse the parent's window server-side.
+   * Canary also describes both windows once more after every move. When that (`again`) says nothing new, the window and its things
+   * stay the same ones, so that what waits for one of them still finds it. Another bag may look the same.
    */
-  open(event: ContainerOpenEvent): void {
+  open(event: ContainerOpenEvent, again = false): void {
     this.pendingOpenIds.delete(event.containerId);
     const asked = this.asked.get(event.containerId);
     // Answers come in order: a window described again before the close is answered still goes.
     if (asked) this.closingIds.delete(event.containerId);
     this.asked.delete(event.containerId);
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
+    const before = this.containers.get(event.containerId);
+    if (again && !asked && before && saysTheSame(before, event)) {
+      this.notify(event.containerId);
+      return;
+    }
     this.containers.set(event.containerId, {
       id: event.containerId,
       itemId: event.containerItemId,

@@ -893,6 +893,36 @@ describe('long-press pointer tracking', () => {
     click.handle.destroy();
   });
 
+  it('both buttons never fire a rune that waits for a target, whichever goes up first', () => {
+    for (const button of [0, 2]) {
+      const { canvas, handle, sent } = mount();
+      handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });
+      mouse(canvas, { also: true, button });
+      expect([handle.useWithArmed, sent.length]).toEqual([false, 0]);
+      handle.destroy();
+    }
+  });
+
+  it('a finger that moves elsewhere on the screen does not spoil a press of the mouse', () => {
+    const { canvas, handle, sent } = mount();
+    const at = { button: 0, clientX: 400, clientY: 300, shiftKey: true, bubbles: true };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse', pointerId: 1, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'touch', pointerId: 7, buttons: 1, clientX: 40, clientY: 500 }));
+    canvas.dispatchEvent(new MouseEvent('mouseup', at));
+    expect(sent.map(p => p[0])).toEqual([0x8c]);
+    handle.destroy();
+  });
+
+  it('a tap on a body far away ends a walk over the large map, for the server walks there itself', () => {
+    const onTapWalk = vi.fn(), onServerWalk = vi.fn();
+    const { handle, sent, touch } = mount(undefined, { useableIds: new Set([1987]), onTapWalk, onServerWalk });
+    touch('pointerdown', 1, 400 + 96, 300);
+    touch('pointerup', 1, 400 + 96, 300);
+    expect(sent.map(p => p[0])).toEqual([0x82]);
+    expect([onTapWalk.mock.calls.length, onServerWalk.mock.calls.length]).toEqual([1, 1]);
+    handle.destroy();
+  });
+
   describe('doors with the mouse (#1084)', () => {
     const CLOSED = 1949, OPEN = 1950;
     /** One door at x, y; everything else is ground. Its picture is two tiles wide and high, as doors are. */

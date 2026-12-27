@@ -14,6 +14,7 @@ export function onMousePress(
   let mouse = false, from: { x: number; y: number; thing: unknown } | null = null, both = false, taken = false;
   /** Dragged away, also when it comes back. */
   const dragged = (event: PointerEvent): void => {
+    if (from && event.pointerType !== 'mouse') return; // A finger on a laptop's screen.
     if (from && event.buttons && Math.hypot(event.clientX - from.x, event.clientY - from.y) < slack) return;
     from = null;
     window.removeEventListener('pointermove', dragged, true);

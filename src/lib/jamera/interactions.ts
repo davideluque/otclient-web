@@ -826,6 +826,7 @@ export function bindInteractions(
       const climbs = !!tile && climbStackPos(tile) >= 0;
       if (!climbs && tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
         || isWithinReach(pointed)) {
+        letServerWalk(pointed);
         if (useItemAtTile(pointed, isTapUseable)) showTapFeedback(clientX, clientY, 'use');
         return;
       }
@@ -1057,24 +1058,27 @@ export function bindInteractions(
     const target = directUseItem(position);
     if (!target || datIndex?.get(target.thingId)?.attrs.has(DatAttr.MultiUse) || !target.verb && !itemForcesUse(target.thingId)) return false;
     if (target.verb === 'Eat' && near) eatFood(target);
-    else useFromHere(target);
+    else {
+      letServerWalk(position);
+      sendUseItem(target);
+    }
     return true;
   }
 
-  function useFromHere(target: ThingRef): void {
-    if (!isWithinReach(target.position)) {
-      opts.onTapWalk?.();
-      opts.onManualRoute?.();
-      opts.onServerWalk?.();
-    }
-    sendUseItem(target);
+  /** Before a use from afar: the server walks there, so every route of our own ends. */
+  function letServerWalk(position: WirePosition): void {
+    if (isWithinReach(position)) return;
+    opts.onTapWalk?.();
+    opts.onManualRoute?.();
+    opts.onServerWalk?.();
   }
 
   const onMouse = (press: MousePress, e: MouseEvent): void => {
     const { clientX: x, clientY: y } = e, aimed = aiming();
     firstClick = null;
     if (aimed) {
-      if (e.button === 2) disarm(); else fireArmed(x, y);
+      // The right button is in it, also when both were pressed and it went up first.
+      if (e.button === 2 || press === 'look' && !e.shiftKey) disarm(); else fireArmed(x, y);
     } else if (inPlayArea(e)) {
       const id = creatureMeant(x, y), at = { by: 'mouse', x, y } as const;
       if (press === 'look') {
@@ -1100,7 +1104,7 @@ export function bindInteractions(
     if (first?.done) return;
     const tile = first?.tile ?? worldTileAtPointer(e.clientX, e.clientY);
     if (!tileHasItem(tile, isContainerItem)) return;
-    if (!isWithinReach(tile)) opts.onServerWalk?.();
+    letServerWalk(tile);
     useItemAtTile(tile);
   };
 

@@ -194,6 +194,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   let stopClear = (): void => {};
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', close);
     stopGuard();
     stopClear();
     backdrop.remove();
@@ -248,7 +249,10 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   backdrop.addEventListener('pointerdown', e => { if (e.button === 2 && e.target === backdrop) close(); });
 
   (opts.parent ?? document.body).appendChild(backdrop);
-  if (mouse) besideMouse(sheet, mouse);
+  if (mouse) {
+    besideMouse(sheet, mouse);
+    window.addEventListener('resize', close); // Its place is gone.
+  }
   if (opts.finger) stopClear = keepClear(sheet, opts.finger);
   return { el: backdrop, close };
 }

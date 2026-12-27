@@ -203,3 +203,17 @@ describe('an entry that takes holding', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+it('a menu of the mouse stands beside it, and goes when the window changes; a TV keeps its box', () => {
+  const show = () => showActionSheet({ actions: [{ label: 'Look', onSelect: () => {} }], mouse: { x: 40, y: 50 } });
+  const menu = show();
+  expect(menu.el.className).toBe('action-sheet-backdrop at-mouse');
+  expect(menu.el.querySelector<HTMLElement>('.action-sheet')!.style.left).toBe('40px');
+  window.dispatchEvent(new Event('resize'));
+  expect(menu.el.isConnected).toBe(false);
+  document.documentElement.classList.add('tv-layout');
+  const box = show();
+  expect(box.el.className).toBe('action-sheet-backdrop');
+  box.close();
+  document.documentElement.classList.remove('tv-layout');
+});

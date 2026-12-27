@@ -208,6 +208,23 @@ describe('the world of an upright phone', () => {
     expect(screen.height).toBeGreaterThan(290);
   });
 
+  it.each(['Send message', 'Default'])('%s keeps the keyboard of a phone open, and with a real keyboard gives the arrow keys back', name => {
+    chat();
+    world();
+    const button = [...document.querySelectorAll<HTMLElement>('.quick-chat button')].find(el => (el.getAttribute('aria-label') ?? el.textContent) === name)!;
+    const staysInField = () => !button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(staysInField()).toBe(false);
+    const keyboard = { width: 390, height: 500, offsetLeft: 0, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} };
+    vi.stubGlobal('visualViewport', keyboard);
+    expect(staysInField()).toBe(true);
+    turn('sideways');
+    keyboard.height = 200;
+    expect(staysInField()).toBe(true);
+    keyboard.height = 390;
+    window.dispatchEvent(new Event('jamera:phone-chat'));
+    expect(staysInField()).toBe(false);
+  });
+
   it('leaves the TV and a computer alone', () => {
     root.classList.add('tv-layout');
     const { screen } = world();

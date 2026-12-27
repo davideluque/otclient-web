@@ -13,10 +13,11 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Use a rune, a rope or another tool that lies on the floor | Hold a finger on it, then **Use with…** and tap the target | Right-click it, then click the target |
 | Open a body or a bag on the floor | Tap it | Right-click or double-click it |
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | **Ctrl + click** it (or Cmd) |
-| Look | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
+| Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or **Ctrl + click** it, then **Move** and click the place |
 | Take a thing from a dead body, the whole pile | Tap it | Click it |
-| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. In a dead body, hold a finger on it | Click it. In a dead body, hold the left button on it |
+| Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it, then **Open**, **Eat**, **Use with…** | Right-click it |
+| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. In a dead body or on your backpack, hold a finger on it | **Ctrl + click** it (or Cmd), or just click it. In a dead body or on your backpack, only with Ctrl, or hold the left button on it |
 | Move a thing to another open bag or the depot | Open its menu, then **Move to …** | The same |
 | Move only a part of a pile | Open its menu, then **Only a part…**, how many and where to | The same |
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
@@ -24,7 +25,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
 
-The mouse works as in Tibia: the left button only walks, the right one uses. A right click on something farther away walks there first; going elsewhere meanwhile calls it off. A right click on a player opens their menu and never attacks. The pointer of an LG TV has no right button, so a click there does what a tap does.
+The mouse works as in Tibia: the left button only walks, the right one uses. A right click on something farther away walks there first; going elsewhere meanwhile calls it off. When the game does not know what a thing in a bag is good for, a right click opens its menu. **Alt + click** is for monsters and does nothing to a thing in a bag. A right click on a player opens their menu and never attacks. The pointer of an LG TV has no right button, so a click there does what a tap does.
 
 Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
 

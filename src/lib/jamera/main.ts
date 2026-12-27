@@ -601,6 +601,9 @@ const login = mountLoginScreen(root, {
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
       offerItem: (from: ThingRef) => teardownInteractions?.offerItem(from) === true,
+      isAiming: () => teardownInteractions?.isArmed === true,
+      cancelAim: () => teardownInteractions?.cancelArmed(),
+      oneButton: tvMode,
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
@@ -629,7 +632,6 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       isQuiver: id => quiver?.isQuiver(id) === true,
-      isAiming: () => teardownInteractions?.isArmed === true,
       onLost: itemGone,
     });
     teardownInventory.subscribeItems(() => teardownContainers?.followMoves());

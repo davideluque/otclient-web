@@ -14,7 +14,7 @@ function setup(id: number, count = 1, over: Partial<CarriedItemOptions> = {}, pl
   const actions = { useOnItself, buildUseItem: log('use'), buildUseItemWith: log('with'), buildMoveThing: log('move'), buildLookAt: log('look'), buildRotateItem: log('rotate') };
   const client = { send: (packet: unknown) => sent.push(packet), getProtocol: () => ({ actions }) } as unknown as GameClient;
   const armUseWith = vi.fn(), useOnSelf = vi.fn();
-  const menu = carriedItemMenu(client, {
+  const { menu, use, look } = carriedItemMenu(client, {
     nameOf: item => names.get(item) ?? null, needsTarget: item => [POTION, RUNE, ROPE, UNNAMED].includes(item),
     isContainer: item => item === BAG, wornIn: item => item === SWORD ? 6 : item === BAG ? 3 : null, useVerb: item => item === FOOD ? 'Eat' : null,
     armUseWith, useOnSelf, armTrade: vi.fn(), ...over,
@@ -22,7 +22,7 @@ function setup(id: number, count = 1, over: Partial<CarriedItemOptions> = {}, pl
     toBackpack: 'Loot', windowId: () => 4, isWorn: () => false, playerPosition: () => ({ x: 1, y: 2, z: 7 }), ...place,
   });
   const labels = menu.actions.map(action => action.label);
-  return { title: menu.title, labels, sent, armUseWith, useOnSelf, choose: (label: string) => menu.actions.find(action => action.label === label)!.onSelect() };
+  return { title: menu.title, labels, sent, armUseWith, useOnSelf, use, look, choose: (label: string) => menu.actions.find(action => action.label === label)!.onSelect() };
 }
 
 it('names the item, and what it certainly is where there are no names', () => {

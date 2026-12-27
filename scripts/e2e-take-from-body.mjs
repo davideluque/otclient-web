@@ -15,7 +15,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
   test.use(use);
 
   test('take from a body, all, a part and quickly one after the other', async ({page}, info) => {
-    const touch = way === 'finger', moves = [];
+    const touch = way === 'finger', moves = [], uses = [];
     let server, delay = 0;
     await page.routeWebSocket(/\/game(\?|$)/, route => {
       server = route.connectToServer();
@@ -24,6 +24,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
       route.onMessage(message => {
         // Byte 2 of a frame is its opcode: the mock's 7.6 stream is not encrypted.
         if (Buffer.isBuffer(message) && message[2] === 0x78) moves.push([message.readUInt16LE(8), message[16]]);
+        if (Buffer.isBuffer(message) && message[2] === 0x82) uses.push([message.readUInt16LE(8), message[7]]);
         up(message);
       });
       server.onMessage(down);
@@ -77,6 +78,17 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     await expect(sheet.locator('output')).toHaveText('3');
     await shot('part');
     await press(sheet.getByRole('button',{name:'Loot',exact:true}));
+
+    if (way === 'mouse') {
+      // The right button right after a quick take, before any answer: the bag is opened where it lies by then, one place further up.
+      await at(spots[1]);
+      await page.mouse.click(spots[2].x, spots[2].y, {button:'right'});
+      expect(uses).toEqual([]);
+      await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+      expect(uses).toEqual([[BAG,1]]);
+      await page.getByRole('button',{name:'Up',exact:true}).click();
+      await expect(cells).toHaveCount(2);
+    }
 
     // Quick blind presses where they lay, most of them before any answer: nothing may go twice, or in the place of another.
     const [first, ...others] = spots;

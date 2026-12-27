@@ -76,6 +76,32 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     }
     if (touch) await choose('Cancel'); else await page.keyboard.press('Escape');
 
+    if (!touch) {
+      const looks = () => packets(0x8c).length, still = async () => { await expect(sheet).toHaveCount(0); await expect(page.locator('.use-with-hint')).toHaveCount(0); };
+      const potion = cells.nth(1), box = await potion.boundingBox();
+      await potion.click({modifiers:['Shift']});
+      await expect.poll(looks).toBe(1);
+      await potion.hover();
+      for (const button of ['left','right']) await page.mouse.down({button});
+      await page.waitForTimeout(700); // As long as a press that stays.
+      for (const button of ['left','right']) await page.mouse.up({button});
+      await expect.poll(looks).toBe(2);
+      await still();
+      await potion.click({modifiers:['Alt']});
+      await potion.click({modifiers:['Alt'],button:'right'});
+      await still();
+      // Right aims it, and right again calls that off, also on a thing.
+      await potion.click({button:'right'});
+      await expect(page.locator('.use-with-hint')).toBeVisible();
+      await potion.click({button:'right'});
+      await still();
+      await potion.click({modifiers:['Control'],position:{x:box.width / 2,y:box.height / 2}});
+      await offers('Item',['Use with…','Drop','Trade with…','Look']);
+      await page.keyboard.press('Escape');
+      expect(sent.filter(message => [0x78,0x83].includes(message[2]))).toEqual([]);
+      expect(looks()).toBe(2);
+    }
+
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
     await press(cells.nth(2));
@@ -94,6 +120,22 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Slot 6 of the wire, the left hand.
     await press(page.locator('.inventory-pane .slot').nth(5));
     await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
+    if (!touch) {
+      // In the lower right corner the menu still fits: it opens to the other side.
+      await page.keyboard.press('Escape');
+      const pane = await page.locator('.inventory-pane').boundingBox(), handle = await page.locator('.inventory-pane .drag-handle').boundingBox();
+      await page.mouse.move(handle.x + 30, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + 30 + 1280 - pane.x - pane.width, handle.y + handle.height / 2 + 720 - pane.y - pane.height, {steps:5});
+      await page.mouse.up();
+      await page.locator('.inventory-pane .slot').nth(5).click({modifiers:['Control']});
+      const box = await sheet.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(1280);
+      expect(box.y + box.height).toBeLessThanOrEqual(720);
+      const path = info.outputPath('corner.png');
+      await page.screenshot({path});
+      await info.attach('corner', {path, contentType:'image/png'});
+    }
     await choose('Unequip → backpack');
     await expect(worn).toHaveCount(1);
   });

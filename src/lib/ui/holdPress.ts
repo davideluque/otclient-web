@@ -5,6 +5,7 @@ const HOLD_MS = 500, SLACK_PX = 10;
 
 /**
  * A short press on `el`, and one that stays on it: with a finger, or with the left button, the only one that every pointer has.
+ * With a key or a second button down it means something else (mousePress.ts) and does not stay.
  * The click of a press that stayed does nothing, nor does one that began before `el` was drawn: that was meant for something else.
  * `tap` gets null for a key. Without `hold` every press is a short one.
  */
@@ -16,12 +17,13 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
     held = true;
     hold!(press);
   };
-  el.addEventListener('pointerdown', ({ pointerType, pointerId, clientX: x, clientY: y, isPrimary, button }) => {
+  el.addEventListener('pointerdown', ({ pointerType, pointerId, clientX: x, clientY: y, isPrimary, button, shiftKey, ctrlKey, metaKey, altKey }) => {
     clearTimeout(timer);
     held = false;
     press = pointerType === 'mouse' ? { by: 'mouse', x, y } : { by: 'finger', x, y, pointer: pointerId };
-    if (hold && isPrimary && button === 0) timer = setTimeout(stayed, HOLD_MS);
+    if (hold && isPrimary && button === 0 && !(shiftKey || ctrlKey || metaKey || altKey)) timer = setTimeout(stayed, HOLD_MS);
   });
+  el.addEventListener('mousedown', ({ buttons }) => { if (buttons & 2) clearTimeout(timer); });
   el.addEventListener('pointermove', ({ clientX, clientY }) => {
     if (press && Math.hypot(clientX - press.x, clientY - press.y) > SLACK_PX) clearTimeout(timer);
   });

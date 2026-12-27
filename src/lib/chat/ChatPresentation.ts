@@ -56,6 +56,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
 
   const applyVisibility = (): void => {
     const mode = chatManager.presentationMode;
+    document.documentElement.classList.toggle('chat-full', mode === 'full');
     glance.render();
     glance.el.style.display = mode === 'glance' ? '' : 'none';
     // On a phone the button stays where it is and hides the chat again.
@@ -202,6 +203,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('pad-input-changed', inputChanged);
       setPhoneChatOpen(false);
+      document.documentElement.classList.remove('chat-full');
       unsubMessages();
       unsubChannels();
       unsubState();

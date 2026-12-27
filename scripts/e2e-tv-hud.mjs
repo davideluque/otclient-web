@@ -235,6 +235,40 @@ test('mouse play has the arrangement of the TV, without its margins and with a m
   await expect(page.locator('.minimap .close-btn')).toBeVisible();
 });
 
+for (const size of ['medium','large']) test('the open chat leaves what is happening to the character in view, in ' + size, async ({page}, info) => {
+  await page.addInitScript(value => { localStorage.setItem('jamera.display.size', value); }, size);
+  await enter(page,1280,720,'tv=0');
+  await hear(page, 0xa2, 255); // Everything at once.
+  const chips = page.locator('.status-bar .chip.on'), quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
+  await expect(chips).toHaveCount(8);
+  /** No icon is behind the chat or over it. */
+  const apart = async chat => {
+    const at = await box(chat);
+    for (const chip of await chips.all()) {
+      const icon = await box(chip);
+      expect(overlap(icon,at)).toBe(false);
+      expect(icon.y + icon.height).toBeLessThanOrEqual(at.y);
+    }
+  };
+  for (const [width,height] of [[1280,720],[900,500],[1920,1080]]) {
+    await page.setViewportSize({width,height});
+    await page.locator('.chat-open-btn').click();
+    await expect(quick).toBeVisible();
+    await apart(quick);
+    await page.screenshot({path:info.outputPath('icons-small-chat-' + size + '-' + width + '.png')});
+    await quick.getByRole('button',{name:'Expand to full chat',exact:true}).click();
+    await expect(full).toBeVisible();
+    await apart(full);
+    const above = await page.evaluate(() => getComputedStyle(document.querySelector('.status-bar')).zIndex);
+    expect(Number(above)).toBeGreaterThan(60); // In front of the shade.
+    await page.screenshot({path:info.outputPath('icons-full-chat-' + size + '-' + width + '.png')});
+    await full.locator('.full-chat-close').click();
+    await expect(full).toBeHidden();
+    if (await quick.isVisible()) await quick.locator('.quick-chat-close').click();
+    await expect(quick).toBeHidden();
+  }
+});
+
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test('the chat stays in view, small and off the fight, and fades only when asked to at ' + width, async ({page}, info) => {
     await enter(page,width,height);

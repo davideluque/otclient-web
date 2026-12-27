@@ -54,6 +54,7 @@ describe('crosshair (use-with) mode', () => {
     const liveWorld = {
       playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1,
       getTile: () => tile,
+      canSee: () => true,
       getCreature: (id: number) => tile.creatures.find(c => c.id === id),
     } as unknown as GameWorld;
     const sent: number[][] = [];
@@ -70,7 +71,7 @@ describe('crosshair (use-with) mode', () => {
       touch('pointerdown', 1, clientX, clientY);
       touch('pointerup', 1, clientX, clientY);
     };
-    return { handle, canvas, sent, touch, tap };
+    return { handle, canvas, sent, touch, tap, world: liveWorld };
   }
 
   const hint = (): HTMLElement | null => document.querySelector('.use-with-hint');
@@ -161,6 +162,24 @@ describe('crosshair (use-with) mode', () => {
       0x40, 0x30, 0x20, 0x10,
     ]]);
     expect(hint()).toBeNull();
+    handle.destroy();
+  });
+
+  it('a trade can begin with the player: the next carried item goes to them, once', () => {
+    const playerId = 0x10203040, { handle, sent, tap, world } = mount();
+    vi.spyOn(world, 'getCreature').mockImplementation(id => id === playerId ? { id, z: 7, health: 100 } as never : undefined);
+    expect(handle.offerItem(ropeFrom)).toBe(false);
+    handle.armPartner(playerId, 'Alice');
+    expect(hint()?.textContent).toContain('Choose an item to trade with Alice');
+    expect(handle.offerItem(ropeFrom)).toBe(true);
+    expect(sent).toEqual([[0x7d, 0xff, 0xff, 0x42, 0x00, 0x01, 0xd7, 0x0b, 0x01, 0x40, 0x30, 0x20, 0x10]]);
+    expect(handle.offerItem(ropeFrom)).toBe(false);
+    // A tap on the map is "never mind", and does not walk.
+    handle.armPartner(playerId, 'Alice');
+    tap(400 + 64, 300);
+    expect(hint()).toBeNull();
+    expect(handle.offerItem(ropeFrom)).toBe(false);
+    expect(sent).toHaveLength(1);
     handle.destroy();
   });
 });

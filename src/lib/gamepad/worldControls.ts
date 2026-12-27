@@ -11,8 +11,9 @@ import type { PartyHost } from '../partyActions';
 import { tileEntries } from '../jamera/tileMenu';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
+import { TALK_RANGE } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
-import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
+import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
 export interface TalkTarget { id: number; name: string }

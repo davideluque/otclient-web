@@ -66,6 +66,15 @@ describe('bindTrade', () => {
     expect([...send.mock.calls[0][0].toUint8Array()]).toEqual([0x7f]);
   });
 
+  it('cancels with one Escape while the focus is on one of its buttons', () => {
+    const { client, protocol, dispatcher, send } = makeClient();
+    bindTrade(client);
+    dispatcher.dispatch(offerFrame(protocol.serverOpcodes.TradeRequest, 'Alice', [2853]));
+    const button = document.querySelector('.trade-actions button') as HTMLButtonElement;
+    for (const repeat of [false, true]) button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, repeat }));
+    expect(send.mock.calls.map(([packet]) => [...packet.toUint8Array()])).toEqual([[0x80]]);
+  });
+
   it('keeps the same pane and its dragged position when the counter-offer arrives', () => {
     const { client, protocol, dispatcher } = makeClient();
     bindTrade(client);

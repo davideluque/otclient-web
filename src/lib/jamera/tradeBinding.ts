@@ -134,6 +134,12 @@ export function bindTrade(
       pane.className = 'trade-pane gp-panel';
       pane.setAttribute('role', 'dialog');
       pane.setAttribute('aria-label', 'Trade');
+      pane.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) send(protocol.actions.buildCloseTrade());
+      });
     } else {
       stopDrag?.();
       stopDrag = null;

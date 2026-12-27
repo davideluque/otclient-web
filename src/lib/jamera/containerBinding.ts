@@ -10,7 +10,7 @@ import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import type { SecondPress } from '../ui/secondPress';
 
 /** So long the next thing tapped in a body waits for the answer to the one before. */
-const ANSWER_MS = 1500;
+const ANSWER_MS = 3000;
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
@@ -19,7 +19,7 @@ export interface ContainerBindingHandle {
   closeAll(): void;
   /** The bags in view that a thing can go to; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
-  /** The server refused something: a thing that was being taken stays, and the next one tapped goes. */
+  /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
   refused(): void;
   /** Windows that are drawn somewhere else, by number. */
   leaveOut(ids: ReadonlySet<number>): void;
@@ -80,10 +80,12 @@ export function bindContainers(
   };
   /** The window of the worn backpack itself, not of a bag in it. */
   const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent && !opts.isQuiver?.(window.itemId); };
+  /** Neither closed, on its way out, nor another bag under the same number. */
+  const isOpen = (window: OpenContainer): boolean => manager.get(window.id) === window && !manager.isClosing(window.id);
   const bags = (inside?: number) => {
     const names = windowNames(drawn());
     return manager.shown.filter(({ id, itemId }) => id === inside || !isBackpack(id) && opts.isBody?.(itemId) !== true)
-      .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => manager.get(window.id) === window }));
+      .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => isOpen(window) }));
   };
   const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
   const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
@@ -102,27 +104,31 @@ export function bindContainers(
    */
   let takes: { window: OpenContainer; item: MapTileItem }[] = [];
   let answer: ReturnType<typeof setTimeout> | undefined;
+  /** Refused, or no answer: then nobody knows what lies where, so the rest waits for a new tap. */
+  const stopTaking = (): void => {
+    clearTimeout(answer);
+    answer = undefined;
+    takes = [];
+  };
   const takeNext = (): void => {
     clearTimeout(answer);
     answer = undefined;
-    for (; takes.length; takes.shift()) {
-      const { window, item } = takes[0], slot = window.items.indexOf(item);
-      if (slot < 0 || manager.get(window.id) !== window) continue;
-      takeIntoBackpack(client, itemFrom(window.id, slot, item), piecesOf(opts, item.id, item.count));
-      answer = setTimeout(answered, ANSWER_MS);
-      return;
-    }
+    if (!takes.length) return;
+    const { window, item } = takes[0];
+    takeIntoBackpack(client, itemFrom(window.id, window.items.indexOf(item), item), piecesOf(opts, item.id, item.count));
+    answer = setTimeout(stopTaking, ANSWER_MS);
   };
-  /** The first one is done with, taken or not. */
-  function answered(): void {
-    takes.shift();
-    takeNext();
-  }
+  /** What is gone from its window was taken, by the player or somebody else. */
+  const followTakes = (): void => {
+    const first = takes[0];
+    takes = takes.filter(({ window, item }) => isOpen(window) && window.items.includes(item));
+    if (takes[0] !== first) takeNext();
+  };
   const take = (cid: number, item: MapTileItem): void => {
     const window = manager.get(cid);
     if (!window || takes.some(one => one.item === item)) return;
     takes.push({ window, item });
-    if (answer === undefined) takeNext();
+    if (takes.length === 1) takeNext();
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
@@ -147,8 +153,7 @@ export function bindContainers(
       // Container updates can prepend/remove items and shift stack positions.
       // Force the player to tap the freshly rendered slot before sending.
       closeSheet();
-      const first = takes[0];
-      if (first && (manager.get(first.window.id) !== first.window || !first.window.items.includes(first.item))) answered();
+      followTakes();
     });
   }
 
@@ -174,7 +179,7 @@ export function bindContainers(
 
   return {
     manager, bags,
-    refused() { if (answer !== undefined) answered(); },
+    refused: stopTaking,
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
@@ -186,8 +191,7 @@ export function bindContainers(
     },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
-      takes = [];
-      clearTimeout(answer);
+      stopTaking();
       leftovers?.stop();
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);

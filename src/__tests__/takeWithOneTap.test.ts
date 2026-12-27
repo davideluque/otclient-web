@@ -131,26 +131,31 @@ describe('several things tapped one after the other', () => {
     expect(sent).toHaveLength(3);
   });
 
-  it('go on when the server refuses one or says nothing', () => {
+  it('stop when the server refuses one or says nothing, and a new tap goes at once', () => {
     const binding = open([BODY], {}, [SWORD, SHIELD, SHIELD]);
-    for (const one of cells()) one.click();
+    const tapAll = () => { for (const one of cells()) one.click(); };
+    tapAll();
     binding.refused();
-    expect(moves()).toEqual([[SWORD, 0], [SHIELD, 1]]);
-    vi.advanceTimersByTime(1500);
-    expect(moves()).toEqual([[SWORD, 0], [SHIELD, 1], [SHIELD, 2]]);
-    vi.advanceTimersByTime(1500);
-    binding.refused();
-    expect(sent).toHaveLength(3);
-    // The refused one can be tried again.
+    vi.advanceTimersByTime(10_000);
+    expect(moves()).toEqual([[SWORD, 0]]);
+    cells()[2].click();
+    expect(moves()).toEqual([[SWORD, 0], [SHIELD, 2]]);
+    tapAll();
+    vi.advanceTimersByTime(10_000);
+    expect(sent).toHaveLength(2);
     cells()[0].click();
-    expect(moves()[3]).toEqual([SWORD, 0]);
+    expect(moves()[2]).toEqual([SWORD, 0]);
   });
 
-  it('are forgotten when the body is closed', () => {
+  it('are forgotten as soon as the body is closed, before the server answers', () => {
     const binding = open([BODY], {}, [SWORD, SHIELD]);
+    const [bag] = binding.bags(0);
     for (const one of cells()) one.click();
-    binding.manager.close(0);
-    vi.advanceTimersByTime(5000);
+    expect(bag.open()).toBe(true);
+    binding.manager.markClosing(0);
+    expect(bag.open()).toBe(false);
+    gone(0);
+    vi.advanceTimersByTime(10_000);
     expect(sent).toHaveLength(1);
   });
 });

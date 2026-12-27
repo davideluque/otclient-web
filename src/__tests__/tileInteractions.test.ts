@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
-import { bindInteractions } from '../lib/jamera/interactions';
+import { bindInteractions, type InteractionsHandle } from '../lib/jamera/interactions';
 import { DatAttr, type ThingType } from '../lib/dat';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
@@ -43,17 +43,21 @@ function setup(itemId: number, attr: number) {
     });
   return {api,sent,protocol,nextContainerId,tile};
 }
+const pickUp = (api: InteractionsHandle, at: typeof pos): boolean => {
+  const item = api.floorItem(at);
+  return !!item && api.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
+};
 describe('tile interaction entry points', () => {
   it.each([[1948, DatAttr.ForceUse, 'use'], [1987, DatAttr.Container, 'open']] as const)('describes and uses %i without walking', (id,attr,verb) => {
     const {api,sent,protocol,nextContainerId} = setup(id,attr);
     expect(api.describeTile(pos)).toMatchObject({use:verb, inReach:true, creatureId:creature.id, canPickUp:true});
     expect(api.describeTile(far)).toMatchObject({inReach:false, canPickUp:false});
     expect(api.useTile(far)).toBe(false);
-    expect(api.pickUpTile(far)).toBe(false);
+    expect(pickUp(api, far)).toBe(false);
     expect(api.useTile(pos)).toBe(true);
     expect(sent).toEqual([[...protocol.actions.buildUseItem(pos,id,0,verb === 'open' ? 3 : 0).toUint8Array()]]);
     expect(nextContainerId).toHaveBeenCalledTimes(verb === 'open' ? 1 : 0);
-    expect(api.pickUpTile(pos)).toBe(true);
+    expect(pickUp(api, pos)).toBe(true);
     expect(sent[1]).toEqual([...protocol.actions.buildMoveThing(pos,id,0,inventorySlotPosition(PLAYER_BACKPACK_SLOT),4).toUint8Array()]);
     api.destroy();
   });
@@ -116,7 +120,7 @@ describe('tile interaction entry points', () => {
     tile.items.unshift(block);
     tile.things.unshift({kind:'item',item:block});
     expect(api.describeTile(pos).canPickUp).toBe(false);
-    expect(api.pickUpTile(pos)).toBe(false);
+    expect(pickUp(api, pos)).toBe(false);
     expect(sent).toEqual([]);
     api.destroy();
   });
@@ -135,7 +139,7 @@ describe('tile interaction entry points', () => {
     expect(api.describeTile(empty)).toMatchObject({use:null,creatureId:null,canPickUp:false});
     expect(api.lookAtTile(empty)).toBe(false);
     expect(api.useTile(empty)).toBe(false);
-    expect(api.pickUpTile(empty)).toBe(false);
+    expect(pickUp(api, empty)).toBe(false);
     api.armUseWith(from);
     expect(api.useWithTile(empty)).toBe(false);
     expect(api.useWithTile(pos)).toBe(false);

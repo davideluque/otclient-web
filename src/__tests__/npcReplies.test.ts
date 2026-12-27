@@ -106,6 +106,25 @@ it('takes no talk between players near an NPC for a greeting, and is not kept go
   expect(t.words).toBeNull();
 });
 
+it('finds the NPC that answers the greeting behind one that calls out', () => {
+  const t = talk();
+  t.say('hi'); t.npc('Ann', 'Fresh {bread}!', true); t.npc('Tom', 'Hello, Bob.', true);
+  expect(t.manager.npcContext?.npcName).toBe('Tom');
+  t.npc('Ann', 'Bob, my {bread} is fresh!', true);
+  expect(t.manager.npcContext?.npcName).toBe('Tom');
+});
+
+it('keeps the last words until the NPC answers, however long it takes', () => {
+  const t = talk();
+  t.say('hi'); t.npc('Tom', 'Hello. I tell about the {town} and the {king}.');
+  const before = t.words;
+  t.say('town');
+  vi.advanceTimersByTime(5000);
+  expect(t.words).toEqual(before);
+  t.npc('Tom', 'It is old.');
+  expect(t.words).toEqual(['trade', 'bye']);
+});
+
 it('leaves nothing behind', () => {
   const t = talk();
   t.say('hi'); t.npc('Tom', 'Hello.');

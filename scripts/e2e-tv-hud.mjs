@@ -143,7 +143,9 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:171, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await page.waitForTimeout(1200);
     await expect(page.locator('.hud-danger')).toBeHidden();
-    // The bar drops at once; what was lost stays in view for a moment. That moment is held still here: a slow machine can miss it.
+    // The bar drops at once; what was lost stays in view for a moment. That moment is held still here. It also lasts longer:
+    // on a slow machine it can be over within one frame, and then there is nothing left to hold.
+    await page.addStyleTag({content:'.hud .hp .trail { transition-duration: 60s !important }'});
     await page.evaluate(() => {
       document.querySelector('.hud .hp .trail').addEventListener('transitionrun', event => {
         window.heldTrail = event.target.getAnimations()[0];
@@ -160,7 +162,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(page.locator('.hud-heart')).toBeVisible();
     await expect(page.locator('.hud-danger')).toBeVisible();
     await shot('status-low');
-    await page.evaluate(() => window.heldTrail.play());
+    await page.evaluate(() => { window.heldTrail.effect.updateTiming({duration:500}); window.heldTrail.play(); });
     await expect.poll(async () => Math.abs(await wide('.trail') - await wide('.fill'))).toBeLessThan(1);
     await expect(chip.locator('b').first()).toBeHidden({timeout:4000});
     await shot('status-icons');

@@ -101,7 +101,9 @@ for (const party of [false,true]) test('on a phone everything has its own place,
         if (!document.querySelector('.battle-list .leave-party').offsetHeight) problems.push('the button to leave the party is missing');
         if (!small && !document.querySelector('.battle-list .shared-exp').offsetHeight) problems.push('the button for shared experience is missing');
       } else if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (talk && innerHeight < 640 ? 1 : innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
-      if (!rest.offsetHeight || rest.textContent !== '+' + (list.querySelectorAll('.entry').length - rows)) problems.push('the line below ' + rows + ' rows of ' + list.querySelectorAll('.entry').length + ' says ' + rest.textContent);
+      // A creature that has just gone keeps its row for a moment, but nobody counts it any more.
+      const there = [...list.querySelectorAll('.entry')].map(entry => !entry.classList.contains('gone')), count = some => some.filter(Boolean).length;
+      if (!rest.offsetHeight || rest.textContent !== '+' + (count(there) - count(there.slice(0,rows)))) problems.push('the line below ' + rows + ' rows of ' + count(there) + ' says ' + rest.textContent);
       return problems;
     },[kept,talk,party]);
     expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);
@@ -110,8 +112,9 @@ for (const party of [false,true]) test('on a phone everything has its own place,
   // The list stops at whole rows, so the line below it counts right.
   await page.locator('.battle-list .entries').evaluate(list => { list.scrollTop = 60; });
   await expect.poll(() => page.evaluate(() => {
-    const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').offsetHeight, all = list.querySelectorAll('.entry').length;
-    return [list.scrollTop, document.querySelector('.battle-list .rest').textContent === '+' + (all - Math.round(list.clientHeight / row))];
+    const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').offsetHeight, there = [...list.querySelectorAll('.entry')].map(entry => !entry.classList.contains('gone')), count = some => some.filter(Boolean).length;
+    // One row is above the view now.
+    return [list.scrollTop, document.querySelector('.battle-list .rest').textContent === '+' + (count(there) - count(there.slice(1,1 + Math.round(list.clientHeight / row))))];
   })).toEqual([44,true]);
 });
 

@@ -97,8 +97,8 @@ export const LETTERS: readonly Letter[] = [
     id: 'loot', title: 'Take what they leave', picture: 'bag', needs: ['loot'], when: ({ body }) => body,
     text: {
       pad: ({ loot }) => `${loot} opens what you have killed. Press it again to take things. For the first 10 seconds nobody else can.`,
-      touch: () => 'Tap what you have killed to open it. For the first 10 seconds nobody else can.',
-      keys: () => 'Double-click what you have killed to open it. For the first 10 seconds nobody else can.',
+      touch: () => 'Tap what you have killed to open it, then tap a thing to take it. For the first 10 seconds nobody else can.',
+      keys: () => 'Double-click what you have killed to open it, then click a thing to take it. For the first 10 seconds nobody else can.',
     },
   },
   {

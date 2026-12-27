@@ -20,6 +20,7 @@ function setup() {
   let bodies: Fallen[] = [], known: Body[] = [], lastKill = -Infinity, danger = false, nextId = 0, heal = false;
   let full = false;
   const asked: Array<{ id: number; body: Fallen }> = [], moves: Array<{ id: number; item: MapTileItem }> = [];
+  const drops: Array<{ id: number; item: MapTileItem }> = [], uses: Array<{ id: number; index: number; item: MapTileItem }> = [];
   const closed: number[] = [], notices: string[] = [];
   let view: LootView = { windows: [], selected: null, taking: new Set() };
   const near = (p: WirePosition) => Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 1;
@@ -47,13 +48,16 @@ function setup() {
     },
     close: id => { closed.push(id); containers.markClosing(id); },
     take: (id, _index, item) => { moves.push({ id, item }); return true; },
+    drop: (id, _index, item) => { drops.push({ id, item }); return true; },
+    use: (id, index, item) => { uses.push({ id, index, item }); },
+    useOf: item => item.id === SWORD ? null : 'Eat',
     buttonHeals: () => heal,
     notice: text => { notices.push(text); },
     changed: next => { view = next; },
   });
   const frame = (ms = 16) => { now += ms; return looting.update(now, 'cross'); };
   const t = {
-    looting, containers, me, asked, moves, closed, notices, frame,
+    looting, containers, me, asked, moves, drops, uses, closed, notices, frame,
     get view() { return view; },
     get item() { return view.selected?.item.id ?? null; },
     kill(x: number, ...loot: Array<[number, number?]>) {
@@ -403,9 +407,31 @@ describe('what the server does with it', () => {
   });
 });
 
+it('uses and drops in the order of the presses, each at the place the item has by then', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 5], [GOLD, 3], [SWORD]);
+  t.frame(400);
+  t.looting.loot(now); t.answer();
+  t.looting.take(now);
+  t.looting.take(now, 'use'); // The second pile: it moves up as soon as the first is gone.
+  expect(t.uses).toEqual([]);
+  t.containers.removeItem(0, 0);
+  expect(t.uses.map(({ index, item }) => [index, item.count])).toEqual([[0, 3]]);
+  expect(t.item).toBe(GOLD); // Still there, for the next bite.
+  t.looting.take(now, 'drop');
+  expect([t.drops.map(({ item }) => item.count), t.item]).toEqual([[3], SWORD]);
+  t.looting.take(now, 'use'); // A sword has no use.
+  t.containers.removeItem(0, 0);
+  expect([t.uses.length, t.moves.length, t.drops.length]).toEqual([1, 1, 1]);
+});
+
 it('asks of the buttons what the table of all controls says, in a fight too', () => {
   const t = setup();
-  const says = (...now: string[]) => expect(t.frame(), now.join(' + ')).toEqual(lootPadIn(new Set(now)));
+  const says = (...now: string[]) => {
+    const { use, ...asks } = t.frame();
+    expect(asks, now.join(' + ')).toEqual(lootPadIn(new Set(now)));
+    expect(use !== null, now.join(' + ')).toBe(now.includes('items'));
+  };
   t.kill(101, [GOLD, 5], [SWORD]);
   t.frame(400);
   says('kill');

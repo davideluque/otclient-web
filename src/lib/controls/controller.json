@@ -27,6 +27,8 @@
     "stop": { "name": "Stop attacking, following and walking", "runs": "stop" },
     "loot": { "name": "Open your kills around you", "runs": "loot" },
     "take": { "name": "Take the selected item", "runs": "loot-take" },
+    "use-item": { "name": "Use the selected item where it lies, for example eat it", "runs": "loot-use" },
+    "drop-item": { "name": "Drop the selected item on the floor", "runs": "loot-drop" },
     "close-bodies": { "name": "Close the bodies", "runs": "loot-close" },
     "choose-item": { "name": "Choose the item, or bring the selection back", "runs": "lootMove" },
     "hotkey": { "name": "Its hotkey", "runs": "cast" },
@@ -88,7 +90,27 @@
       ]
     },
     {
-      "buttons": ["square", "triangle", "r1", "r2"], "with": [""],
+      "buttons": ["triangle"], "with": [""],
+      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "use-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "hold": "once",
+      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "history": [
+        { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Uses the selected item in a body" }
+      ]
+    },
+    {
+      "buttons": ["square"], "with": [""],
+      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "drop-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "hold": "once",
+      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "history": [
+        { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Drops the selected item of a body" }
+      ]
+    },
+    {
+      "buttons": ["r1", "r2"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
       "hold": "once",
       "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",

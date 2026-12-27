@@ -11,7 +11,8 @@ import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openInventoryScreen, type InventoryHost, type InventoryScreen, type StartAt } from './inventoryScreen';
 import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openMoveAim } from './moveAim';
-import type { FloorItem, OpenableThing } from '../jamera/interactions';
+import type { FloorItem, OpenableThing, ThingRef } from '../jamera/interactions';
+import { helpsYou, tapVerb } from '../items/itemVerb';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -678,6 +679,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
       else if (action === 'loot') looting?.loot(now);
       else if (action === 'loot-take') looting?.take(now);
+      else if (action === 'loot-use') looting?.take(now, 'use');
+      else if (action === 'loot-drop') looting?.take(now, 'drop');
       else if (action === 'loot-close') looting?.closeAll();
       else if (action === 'tile-options') { if (!ui) worldActions?.options(talk); }
       else if (action === 'next-preset') { if (!ui) nextPreset(now); }
@@ -828,6 +831,19 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const verb = inventoryHost?.useVerb(item.id);
     return inventoryHost?.isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
   }
+  /** What cross does with an item in the inventory, done with one that still lies in a body (#947). */
+  function useLoot(host: InventoryHost, from: ThingRef, item: MapTileItem, count: number) {
+    const { actions } = host.client.getProtocol(), { position, thingId, stackPos } = from;
+    if (host.isContainer(item.id)) {
+      const id = host.containers.nextFreeId();
+      if (id === null) return;
+      host.client.send(actions.buildUseItem(position, thingId, stackPos, id));
+      chest = { id, until: performance.now() + CHEST_MS };
+    } else if (actions.useOnItself?.(item.id, count)) host.client.send(actions.buildUseItemWith(position, thingId, stackPos, position, thingId, stackPos));
+    else if (!host.needsTarget(item.id)) host.client.send(actions.buildUseItem(position, thingId, stackPos, 0));
+    else if (helpsYou(host.nameOf(item.id))) host.useOnSelf(from);
+    else host.armUseWith(from, () => {});
+  }
   function bindLooting(host: InventoryHost, leaveOut: (ids: ReadonlySet<number>) => void) {
     looting?.destroy(); lootRow?.destroy();
     const { client, containers } = host, protocol = client.getProtocol();
@@ -852,6 +868,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       close: id => { send(protocol.containers.buildClose(id)); containers.markClosing(id); },
       take: (id, index, item) => send(protocol.actions.buildMoveThing(containerSlotPosition(id, index), item.id, index,
         inventorySlotPosition(PLAYER_BACKPACK_SLOT), amount(item))),
+      drop: (id, index, item) => send(protocol.actions.buildMoveThing(containerSlotPosition(id, index), item.id, index, host.player(), amount(item))),
+      use: (id, index, item) => useLoot(host, { position: containerSlotPosition(id, index), thingId: item.id, stackPos: index }, item, amount(item)),
+      useOf: item => {
+        const itself = protocol.actions.useOnItself?.(item.id, amount(item));
+        const verb = itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);
+        return verb && verb.split(' ')[0]; // "Use with…" is too long for a button.
+      },
       buttonHeals: () => parseHotkey((lootButton === 'r3' ? gestures.r3.press : words[slotButtons.indexOf(lootButton)]) || '').spell?.group === 'healing',
       notice: text => { worldHint = text; hintUntil = performance.now() + 2700; },
       changed: view => {

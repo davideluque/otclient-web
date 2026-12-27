@@ -25,8 +25,8 @@ afterEach(() => {
   document.body.replaceChildren(); resetButtonNames(); localStorage.clear();
 });
 
-const X = 0, CIRCLE = 1, SQUARE = 2, L1 = 4, R3 = 11, UP = 12, RIGHT = 15, TOUCHPAD = 17;
-const RAT = 0x40000001, BODY = 106, CHEST = 107, GOLD = 114, SWORD = 115;
+const X = 0, CIRCLE = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R1 = 5, R3 = 11, UP = 12, RIGHT = 15, TOUCHPAD = 17;
+const RAT = 0x40000001, BODY = 106, CHEST = 107, GOLD = 114, SWORD = 115, FOOD = 116, ROPE = 117;
 const CLOSE = 0x87, MOVE = 0x78;
 
 function setup() {
@@ -39,10 +39,10 @@ function setup() {
     buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
   vi.stubGlobal('navigator', { getGamepads: () => [pad] });
   const words = loadBindings();
-  Object.assign(words, { 0: 'exori', 1: 'exura', 2: 'exori gran', 6: 'exura vita' });
+  Object.assign(words, { 0: 'exori', 1: 'exura', 2: 'exori gran', 3: 'utani hur', 4: 'utevo lux', 6: 'exura vita' });
   saveBindings(words);
 
-  const manager = new ContainerManager();
+  const manager = new ContainerManager(), armUseWith = vi.fn();
   const sent: Uint8Array[] = [];
   const client = { getProtocol: () => new GameProtocol(), send: (packet: OutputPacket) => { sent.push(packet.toUint8Array()); return true; } } as unknown as GameClient;
   const control = controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
@@ -66,8 +66,8 @@ function setup() {
   control.enter(combat as unknown as CombatBindingHandle);
   control.bindInventory({ client, containers: manager, equipment: new Map(), subscribeEquipment: () => () => {},
     player: () => ({ x: world.playerX, y: world.playerY, z: 7 }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
-    isContainer: id => id === BODY || id === CHEST, isStackable: id => id === GOLD, wornIn: () => null, nameOf: id => id === SWORD ? 'sword' : null,
-    useVerb: () => null, needsTarget: () => false, useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: id => id === BODY, leaveOut: () => {} });
+    isContainer: id => id === BODY || id === CHEST, isStackable: id => id === GOLD, wornIn: id => id === SWORD ? 5 : null, nameOf: id => id === SWORD ? 'sword' : null,
+    useVerb: id => id === FOOD ? 'Eat' : null, needsTarget: id => id === ROPE, useOnSelf: vi.fn(), armUseWith }, { isBody: id => id === BODY, leaveOut: () => {} });
   control.bindWorld(new Container(), world, interactions, id => id >= RAT, combat as unknown as CombatBindingHandle,
     (id, itemId, thing) => control.expectContainer(id, itemId, thing));
 
@@ -99,7 +99,7 @@ function setup() {
   const selected = () => document.querySelector('.loot-row [aria-current=true]')?.getAttribute('aria-label') ?? null;
   const ops = () => sent.map(packet => packet[0]);
   tap(L1);
-  return { control, manager, combat, creatures, world, used, sent, ops, tick, button, press, release, tap, put, kill, reply, monster, says, selected, pad };
+  return { control, manager, armUseWith, combat, creatures, world, used, sent, ops, tick, button, press, release, tap, put, kill, reply, monster, says, on, selected, pad };
 }
 /** Two items in one open body, the first selected. */
 function looting() {
@@ -201,12 +201,69 @@ describe('a fight', () => {
   });
 });
 
+describe('using and dropping right there (#947)', () => {
+  /** The bytes of a slot in the open body, as the server reads them. */
+  const slotOf = (index: number) => [0xff, 0xff, 0x40, 0, index];
+  const bytes = (packet: Uint8Array) => [...packet];
+
+  function opened(...items: number[]) {
+    const t = setup();
+    t.kill(101); t.tick(400); t.tap(X); t.reply(...items);
+    return t;
+  }
+  it('triangle eats the food in the body, again and again, and never casts its hotkey', () => {
+    const t = opened(FOOD, SWORD);
+    expect([t.says('triangle'), t.says('square')]).toEqual(['Eat', 'Drop']);
+    t.tap(TRIANGLE); t.tap(TRIANGLE);
+    expect(t.sent.map(bytes)).toEqual([0, 1].map(() => [0x82, ...slotOf(0), FOOD, 0, 0, 0]));
+    t.tap(RIGHT);
+    expect([t.selected(), t.says('triangle'), t.on('triangle').dataset.useless]).toEqual(['Sword', 'Use', 'true']);
+    t.tap(TRIANGLE);
+    expect(t.sent).toHaveLength(2);
+    expect(t.combat.cast).not.toHaveBeenCalled();
+  });
+  it('square drops the whole pile on the tile of the player and goes on to the next item', () => {
+    const t = opened(GOLD, SWORD);
+    t.tap(SQUARE);
+    expect(t.sent.map(bytes)).toEqual([[MOVE, ...slotOf(0), GOLD, 0, 0, 100, 0, 100, 0, 7, 2]]);
+    expect(t.selected()).toBe('Sword');
+    expect(t.combat.cast).not.toHaveBeenCalled();
+  });
+  it('triangle asks where to use a rope, and opens a bag that lies in the body', () => {
+    const t = opened(ROPE);
+    t.tap(TRIANGLE);
+    expect(t.armUseWith.mock.calls[0][0]).toEqual({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: ROPE, stackPos: 0 });
+    const bag = opened(CHEST);
+    bag.tap(TRIANGLE);
+    expect(bag.sent.map(bytes)).toEqual([[0x82, ...slotOf(0), CHEST, 0, 0, 1]]);
+    bag.manager.open({ containerId: 1, containerItemId: CHEST, name: 'bag', capacity: 8, hasParent: true, items: [{ id: SWORD }] });
+    bag.tick();
+    expect(document.querySelector('.inventory-screen')).not.toBeNull();
+  });
+  it('both are hotkeys again in a fight and after the last item', () => {
+    const t = opened(FOOD);
+    t.monster(99);
+    expect([t.says('triangle'), t.says('square')]).toEqual(['hotkey', 'hotkey']);
+    t.tap(TRIANGLE); t.tap(SQUARE);
+    expect(t.combat.cast.mock.calls.map(call => call[0])).toEqual(['utani hur', 'exori gran']);
+    expect(t.sent).toHaveLength(0);
+  });
+  it('the loot button comes first: with triangle as the loot button, cross uses', () => {
+    saveLootButton('triangle');
+    const t = setup();
+    t.kill(101); t.tick(400); t.tap(TRIANGLE); t.reply(FOOD, SWORD);
+    expect([t.says('triangle'), t.says('cross'), t.says('square')]).toEqual(['Take', 'Eat', 'Drop']);
+    t.tap(X);
+    expect(t.ops()).toEqual([0x82]);
+  });
+});
+
 describe('every other button', () => {
   it('stays a hotkey while an item is selected, and so do both other sets', () => {
     const t = looting();
-    t.tap(SQUARE);
+    t.tap(R1);
     t.press(L1); t.tap(X); t.release(L1);
-    expect(t.combat.cast.mock.calls.map(call => call[0])).toEqual(['exori gran', 'exura vita']);
+    expect(t.combat.cast.mock.calls.map(call => call[0])).toEqual(['utevo lux', 'exura vita']);
     expect(t.ops()).toEqual([]);
   });
   it('walks with the left stick and chooses with the D-pad', () => {

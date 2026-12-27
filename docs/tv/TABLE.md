@@ -91,7 +91,33 @@ Circle goes back wherever there is something to go back from.
 - 2026-12-24, #789: Closes the bodies
 - 2026-12-24, #829: Closes Skills or Battle right after you opened them
 
-### □ △ R1 R2
+### △
+
+While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+
+| Situation | Press | Hold |
+|---|---|---|
+| A panel or menu is open | What the panel's own line says | – |
+| Bodies are open and an item is selected | Use the selected item where it lies, for example eat it | – |
+| Otherwise | Its hotkey | – |
+
+- 2026-11-28, #427: Six hotkeys on the pad
+- 2026-12-27, #1051: Uses the selected item in a body
+
+### □
+
+While an item in a body is selected it goes to the floor under you, the whole pile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+
+| Situation | Press | Hold |
+|---|---|---|
+| A panel or menu is open | What the panel's own line says | – |
+| Bodies are open and an item is selected | Drop the selected item on the floor | – |
+| Otherwise | Its hotkey | – |
+
+- 2026-11-28, #427: Six hotkeys on the pad
+- 2026-12-27, #1051: Drops the selected item of a body
+
+### R1 R2
 
 Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 

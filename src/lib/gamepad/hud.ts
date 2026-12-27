@@ -3,7 +3,7 @@ import { attackTip, emptySetHint, spellSetsTip } from '../controllerHints';
 import { hotkeyName, symbols } from './hotkeyArt';
 import { createHotkeySlots, flag, part, said, type HudState } from './hotkeySlots';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { lootCloseButton, type LootPad } from './mapping';
+import { lootCloseButton, lootDropButton, lootUseButton, type LootPad } from './mapping';
 
 const SLOTS = slotButtons.length;
 /** The names of what one spell set holds. */
@@ -113,16 +113,18 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     r3.hidden = !text;
   },
   /** The hotkeys that loot right now say so instead of showing their spell (#766); null for none. */
-  loot(pad: Pick<LootPad, 'button' | 'press'> | null) {
-    const press = pad?.press ?? 'none', shown = press === 'none' ? '' : pad!.button + press;
+  loot(pad: Pick<LootPad, 'button' | 'press' | 'use'> | null) {
+    const press = pad?.press ?? 'none', shown = press === 'none' ? '' : pad!.button + press + pad!.use;
     if (shown === lootShown) return;
     lootShown = shown;
     const does = new Map<string, string>();
     if (press === 'loot') does.set(pad!.button, 'Loot');
-    if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close');
+    if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close')
+      .set(lootUseButton(pad!.button), pad!.use ?? 'Use').set(lootDropButton(pad!.button), 'Drop');
     slots.sets[0].slots.forEach((slot, i) => {
       const text = does.get(slotButtons[i]) ?? '';
       flag(slot.el, 'loots', !!text);
+      flag(slot.el, 'useless', press === 'take' && !pad!.use && slotButtons[i] === lootUseButton(pad!.button));
       slot.el.querySelector('.pad-does')!.textContent = text;
     });
   },

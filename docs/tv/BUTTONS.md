@@ -34,11 +34,13 @@ Two things change while you play:
 | Button | Tap | Hold |
 |---|---|---|
 | ✕ (the button says **Take**) | Take the item, the whole pile | – |
+| △ (the button says **Use**, **Eat** or **Open**) | Use it right there | – |
+| □ (the button says **Drop**) | Drop it on the floor under you, the whole pile | – |
 | ○ (the button says **Close**) | Close the bodies | – |
 | D-pad | Choose the item | Keep going |
 | Touchpad | Inventory, on this item | – |
 
-Everything else works as always: walking with the left stick, turning, targeting, and every other hotkey. An attack makes ✕, ○ and the D-pad normal again at once; a press on the D-pad goes back to the items. ✕ can be another button: **Hotkeys → Loot button**.
+Everything else works as always: walking with the left stick, turning, targeting, and every other hotkey. An attack makes ✕, ○, △, □ and the D-pad normal again at once; a press on the D-pad goes back to the items. ✕ can be another button: **Hotkeys → Loot button**.
 
 ## Inventory
 

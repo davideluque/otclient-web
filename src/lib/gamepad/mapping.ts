@@ -26,11 +26,16 @@ export interface LootPad {
   press: 'none' | 'loot' | 'take';
   /** Bodies are open, so the D-pad moves over their items instead of walking. */
   dpad: boolean;
+  /** With an item selected: what using it right there does, or null when it has no use. */
+  use?: string | null;
 }
 /** Closes the bodies: circle, unless circle is the loot button itself. */
 export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot === 'circle' ? 'cross' : 'circle';
+/** Uses the selected item where it lies, and drops it on the floor (#947): the loot button itself comes first. */
+export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
+export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | { lootMove: Direction }
+  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | { lootMove: Direction }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -274,9 +279,12 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const lootPresses = new Set([...prev.lootPresses ?? []].filter(b => pressed.has(b)));
   const lootActions: Action[] = [];
   if (mode === 'game' && loot && loot.press !== 'none' && layer === 0 && !pressed.has('options')) {
-    const closes = lootCloseButton(loot.button);
-    if (edge(loot.button)) { lootPresses.add(loot.button); lootActions.push(loot.press === 'loot' ? 'loot' : 'loot-take'); }
-    else if (loot.press === 'take' && edge(closes)) { lootPresses.add(closes); lootActions.push('loot-close'); }
+    // One press at a time: the item under the next one may already be another.
+    const jobs: Array<[Button, Action]> = loot.press === 'loot' ? [[loot.button, 'loot']]
+      : [[loot.button, 'loot-take'], [lootCloseButton(loot.button), 'loot-close'], [lootUseButton(loot.button), 'loot-use'], [lootDropButton(loot.button), 'loot-drop']];
+    const pressedNow = jobs.filter(([b]) => edge(b));
+    for (const [b] of pressedNow) lootPresses.add(b);
+    if (pressedNow.length) lootActions.push(pressedNow[0][1]);
   }
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'), slowTap);

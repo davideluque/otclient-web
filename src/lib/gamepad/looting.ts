@@ -55,6 +55,12 @@ export interface LootingHost {
   close(id: number): void;
   /** Moves the whole pile to the backpack. */
   take(id: number, index: number, item: MapTileItem): boolean;
+  /** Moves the whole pile to the floor under the player. */
+  drop(id: number, index: number, item: MapTileItem): boolean;
+  /** Uses it where it lies. */
+  use(id: number, index: number, item: MapTileItem): void;
+  /** What `use` does with it, in a word for the button, or null for nothing. */
+  useOf(item: MapTileItem): string | null;
   /** The hotkey on the loot button heals the player. */
   buttonHeals(): boolean;
   notice(text: string): void;
@@ -68,8 +74,8 @@ const sameItems = (a: OpenContainer, b: OpenContainer) => a.items.length === b.i
 
 /**
  * Looting with a controller (#766): one row with a small window for each body.
- * While an item is selected, the loot button takes it, circle closes the row
- * and the D-pad moves on. A fight takes the selection away at once, so that
+ * While an item is selected, the loot button takes it, triangle uses it where
+ * it lies, square drops it (#947), circle closes the row and the D-pad moves on. A fight takes the selection away at once, so that
  * those buttons are hotkeys again; the bodies stay open.
  */
 export function createLooting(host: LootingHost) {
@@ -81,8 +87,8 @@ export function createLooting(host: LootingHost) {
   let inHand = false;
   let handUsed = 0;
   let openedAt = -Infinity;
-  /** Takes in the order of the presses; the first one is with the server. */
-  let takes: Array<{ window: LootWindow; item: MapTileItem }> = [];
+  /** In the order of the presses; the first one is with the server. A use waits its turn too: a take before it moves the items. */
+  let takes: Array<{ window: LootWindow; item: MapTileItem; does: 'take' | 'drop' | 'use' }> = [];
   let sentAt: number | null = null;
   let fighting = false;
   let calmSince = -Infinity;
@@ -92,7 +98,7 @@ export function createLooting(host: LootingHost) {
   /** Asked for, but no longer wanted: they go as soon as the server opens them. */
   let unwanted: Array<{ id: number; until: number }> = [];
 
-  const taking = (item: MapTileItem) => takes.some(take => take.item === item);
+  const taking = (item: MapTileItem) => takes.some(take => take.item === item && take.does !== 'use');
   const left = (window: LootWindow) => window.open?.items.filter(item => !taking(item)) ?? [];
   const waiting = () => toOpen.length > 0 || windows.some(window => !window.open);
 
@@ -170,9 +176,12 @@ export function createLooting(host: LootingHost) {
 
   function sendTake(now: number) {
     while (takes.length && sentAt === null) {
-      const { window, item } = takes[0];
+      const { window, item, does } = takes[0];
       const index = window.open?.items.indexOf(item) ?? -1;
-      if (index >= 0 && window.id !== null && host.take(window.id, index, item)) { sentAt = now; return; }
+      if (index >= 0 && window.id !== null) {
+        if (does === 'use') host.use(window.id, index, item);
+        else if (host[does](window.id, index, item)) { sentAt = now; return; }
+      }
       takes.shift();
       dirty = true;
     }
@@ -208,7 +217,7 @@ export function createLooting(host: LootingHost) {
       }
       // The server describes a window again when the body decays: the same things, as new objects.
       const renew = (item: MapTileItem) => sameItems(before, current) ? current.items[before.items.indexOf(item)] ?? item : item;
-      takes = takes.map(take => take.window === window ? { window, item: renew(take.item) } : take);
+      takes = takes.map(take => take.window === window ? { ...take, item: renew(take.item) } : take);
       if (cursor?.window === window) cursor = { window, item: renew(cursor.item) };
     }
     const first = takes[0];
@@ -235,7 +244,7 @@ export function createLooting(host: LootingHost) {
   function flush() {
     if (!dirty) return;
     dirty = false;
-    host.changed({ windows, selected: selected(), taking: new Set(takes.map(take => take.item)) });
+    host.changed({ windows, selected: selected(), taking: new Set(takes.filter(take => take.does !== 'use').map(take => take.item)) });
   }
 
   /** The item `direction` leads to from the selected one, straight on into the next body. */
@@ -299,7 +308,8 @@ export function createLooting(host: LootingHost) {
       // The last blow can fall long before the body does.
       const offers = calm && !inHand && !heals && now - bodies.lastKill >= SETTLE_MS
         && (windows.some(window => left(window).length) || ready.some(body => !windows.some(window => window.body === body)));
-      return { button, press: selected() || opening ? 'take' : offers ? 'loot' : 'none', dpad: windows.length > 0 };
+      return { button, press: selected() || opening ? 'take' : offers ? 'loot' : 'none', dpad: windows.length > 0,
+        use: selected() ? host.useOf(selected()!.item) : null };
     },
     /** Opens every own body within reach and gives the selection back. */
     loot(now: number) {
@@ -324,12 +334,13 @@ export function createLooting(host: LootingHost) {
       const next = neighbour(direction);
       if (next) { cursor = next; dirty = true; flush(); }
     },
-    take(now: number) {
+    /** The selected item goes to the backpack or to the floor, or is used where it lies. */
+    take(now: number, does: 'take' | 'drop' | 'use' = 'take') {
       const item = selected();
-      if (!item) return;
+      if (!item || does === 'use' && !host.useOf(item.item)) return;
       handUsed = now;
       lastIndex = item.window.open!.items.indexOf(item.item);
-      takes.push(item);
+      takes.push({ ...item, does });
       settle(lastIndex);
       dirty = true;
       sendTake(now);

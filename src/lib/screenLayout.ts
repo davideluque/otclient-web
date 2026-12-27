@@ -5,6 +5,7 @@
  * never changes it. This file holds the saved choice only, so the first load
  * stays small: tv/bigScreen.ts brings the styles.
  */
+import { onTv } from './playStyle';
 import type { Explained, SettingsChoice } from './settingsPane';
 
 export const INTERFACE_SIZES = ['small', 'medium', 'large'] as const;
@@ -14,8 +15,8 @@ const SIZE_KEY = 'jamera.display.size';
 /** From here on a window has room for the controller's own layout (the style sheets use the same numbers). */
 const roomy = window.matchMedia('(min-width:900px) and (min-height:500px)');
 const finger = window.matchMedia('(pointer:coarse)');
-/** Phones, tablets and very small windows have one view of their own, without a choice of size. */
-export const hasSizes = (): boolean => roomy.matches && !finger.matches;
+/** Phones, tablets and very small windows have one view of their own, without a choice of size. A phone that is shown on a TV has that of the TV. */
+export const hasSizes = (): boolean => roomy.matches && (onTv() || !finger.matches);
 export function onRoomChange(changed: () => void): void {
   for (const query of [roomy, finger]) query.addEventListener?.('change', changed);
 }

@@ -103,6 +103,7 @@ import { hudSkillSettings } from '../hudSkills';
 import {
   hasSizes, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
+import { bindPhoneOnTv, pixelRatio } from '../phoneOnTv';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
@@ -128,6 +129,7 @@ const padMode = tvMode || padFlag === '1';
 let controller: Controller | null = null;
 /** Settings and the login page change it; the input in use does not. A phone and a very small window have none. */
 let interfaceSize = loadInterfaceSize();
+if (!tvMode) bindPhoneOnTv();
 const sized = () => tvMode || hasSizes();
 function showInterfaceSize() {
   // A phone loads the styles of the large arrangement only when it is wanted.
@@ -220,6 +222,7 @@ function loadController(firstPad?: number) {
 }
 // Who chose the look with a controller gets it without touching one.
 onPlayStyle(() => {
+  showInterfaceSize();
   if (fixedPad() && padFlag !== '0') loadController();
   settingsPane?.refresh();
   login.refresh();
@@ -919,7 +922,7 @@ function ensurePixiApp(): Promise<Application> {
         // webOS 6 reports DPR 3 for its 1280×720 viewport, which made the
         // Mali-G31 fill a 3840×2160 buffer (22 fps in game vs 55 idle).
         // The TV compositor upscales a CSS-pixel buffer instead.
-        resolution: tvMode ? 1 : window.devicePixelRatio,
+        resolution: tvMode ? 1 : pixelRatio(),
         autoDensity: true,
         // Pixi documents WebGPU as experimental and recommends WebGL for
         // production. The iPhone trace also showed WebGPU render-target and
@@ -986,7 +989,7 @@ function attachPixiApp(app: Application): Application {
   document.body.appendChild(app.canvas);
   // Cover-zoom + debounced resize/orientation tracking; the app is a
   // page-lifetime singleton so the binding never needs tearing down.
-  bindViewportCover(app, tvMode ? undefined : () => window.devicePixelRatio);
+  bindViewportCover(app, tvMode ? undefined : pixelRatio);
   timePixiRender(app);
   app.start();
   return app;

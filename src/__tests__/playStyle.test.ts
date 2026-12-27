@@ -28,6 +28,7 @@ describe('How are you playing?', () => {
     ['keyboard', false, false, false],
     ['phone', false, true, true],
     ['phone-controller', true, true, true],
+    ['tv', true, false, false],
   ])('%s decides the controller look and the joystick', (style, pad, withMouse, withFinger) => {
     savePlayStyle(style);
     expect(fixedPad()).toBe(pad);
@@ -35,7 +36,7 @@ describe('How are you playing?', () => {
     finger = true; expect(showsJoystick()).toBe(withFinger);
   });
 
-  it.each<[PlayStyle, boolean]>([['controller', true], ['keyboard', false], ['phone', false], ['phone-controller', true]])(
+  it.each<[PlayStyle, boolean]>([['controller', true], ['keyboard', false], ['phone', false], ['phone-controller', true], ['tv', true]])(
     '%s stays when something else is touched, also without a controller', (style, pad) => {
       savePlayStyle(style);
       const target = new EventTarget() as Window, changes: boolean[] = [], used: boolean[] = [];
@@ -67,7 +68,7 @@ describe('How are you playing?', () => {
   it('is one setting for the game and the login page', () => {
     const setting = playStyleSetting();
     expect(setting.kind === 'choice' && setting.options.map(o => o.label)).toEqual(
-      ['Automatic', 'Controller', 'Keyboard and mouse', 'Phone', 'Phone with controller']);
+      ['Automatic', 'Controller', 'Keyboard and mouse', 'Phone', 'Phone with controller', 'On a TV']);
     setting.set(2);
     expect(loadPlayStyle()).toBe('keyboard');
     expect(setting.get()).toBe(2);

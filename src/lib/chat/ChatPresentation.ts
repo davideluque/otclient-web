@@ -71,6 +71,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
 
   const setMode = (mode: ChatPresentationMode): void => {
     if (chatManager.presentationMode === 'quick') quick.saveScroll();
+    // The focus would stay on the hidden close button, and the next Enter would press that instead of opening the chat.
+    if (mode === 'glance' && quick.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     chatManager.setPresentationMode(mode);
     applyVisibility();
   };

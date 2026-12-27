@@ -383,6 +383,7 @@ export function createFullChatView(
     }
     stopNaming();
     chatManager.saveScrollPosition('full', messagesEl.scrollTop);
+    if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); // Nothing hidden keeps the next Enter.
     el.classList.remove('open');
     document.removeEventListener('keydown', onKeyDown);
   };

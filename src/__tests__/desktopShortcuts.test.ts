@@ -6,6 +6,7 @@ import { createDrafts } from '../lib/chat/drafts';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
+import { paneSlot } from '../lib/openPanes';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
@@ -167,6 +168,52 @@ describe('Escape stop binding', () => {
     document.body.dispatchEvent(esc());
     expect(stop).toHaveBeenCalledTimes(1);
     vip.destroy();
+    off();
+  });
+
+  it('closes the small chat first, with one press also out of its field', () => {
+    const stop = vi.fn();
+    const protocol = new GameProtocol();
+    const chat = createChatPresentation({ chatManager: new ChatManager(), protocol, sendPacket: () => {}, drafts: createDrafts() });
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    chat.openQuick(true);
+    document.activeElement!.dispatchEvent(esc());
+    expect([chat.mode, document.activeElement, stop.mock.calls.length]).toEqual(['glance', document.body, 0]);
+    chat.openQuick();
+    document.body.dispatchEvent(esc());
+    expect([chat.mode, stop.mock.calls.length]).toEqual(['glance', 0]);
+    document.body.dispatchEvent(esc());
+    expect(stop).toHaveBeenCalledTimes(1);
+    chat.destroy();
+    off();
+  });
+
+  it('closes the pane that was opened last, wherever the focus is', () => {
+    const stop = vi.fn(), closed: string[] = [];
+    const chat = createChatPresentation({ chatManager: new ChatManager(), protocol: new GameProtocol(), sendPacket: () => {}, drafts: createDrafts() });
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    const trade = paneSlot(() => { closed.push('trade'); trade.set(false); });
+    chat.openQuick(true); // Somebody writes, and then a trade is offered.
+    trade.set(true);
+    document.activeElement!.dispatchEvent(esc());
+    expect([closed, chat.mode]).toEqual([['trade'], 'quick']);
+    (document.querySelector('.quick-chat-input-row button') as HTMLButtonElement).focus();
+    document.activeElement!.dispatchEvent(esc());
+    expect([chat.mode, stop.mock.calls.length]).toEqual(['glance', 0]);
+    chat.destroy();
+    off();
+  });
+
+  it('closes one thing of the big chat, however long it is held', () => {
+    const stop = vi.fn();
+    const chat = createChatPresentation({ chatManager: new ChatManager(), protocol: new GameProtocol(), sendPacket: () => {}, drafts: createDrafts() });
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop), bag = vi.fn(), slot = paneSlot(bag);
+    slot.set(true);
+    chat.openFull();
+    for (const repeat of [false, true, true]) document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true,repeat}));
+    expect([chat.mode, bag.mock.calls.length, stop.mock.calls.length]).toEqual(['glance', 0, 0]);
+    slot.set(false);
+    chat.destroy();
     off();
   });
 

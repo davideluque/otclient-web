@@ -4,6 +4,7 @@ import type { GameClient } from '../net/common/GameClient';
 import type { InputPacket } from '../net/common/InputPacket';
 import type { MapTileItem } from '../net/common/types';
 import { makeDraggable } from '../draggable';
+import { paneSlot } from '../openPanes';
 
 export interface TradeBindingOptions {
   renderThumb?: (itemId: number) => HTMLCanvasElement | null;
@@ -75,6 +76,7 @@ export function bindTrade(
     }
   };
 
+  const slot = paneSlot(() => send(protocol.actions.buildCloseTrade()));
   const parseOffer = (packet: InputPacket): TradeOffer => protocol.trade.parseOffer(packet);
 
   const closePane = (): void => {
@@ -83,6 +85,7 @@ export function bindTrade(
     stopDrag = null;
     pane?.remove();
     pane = null;
+    slot.set(false);
   };
 
   const renderOffer = (offer: TradeOffer | null, isCounter: boolean): HTMLElement => {
@@ -160,7 +163,7 @@ export function bindTrade(
     });
     actions.append(cancel, accept);
     pane.append(head, offers, actions);
-    if (isNew) parent.appendChild(pane);
+    if (isNew) { parent.appendChild(pane); slot.set(true); }
     stopDrag = makeDraggable(pane, head);
   };
 

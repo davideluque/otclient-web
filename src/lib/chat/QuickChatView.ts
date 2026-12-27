@@ -6,6 +6,8 @@ import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
 import { isUprightPhone } from '../ui/phoneScreen';
+import { isBigScreen } from '../screenLayout';
+import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import {
   bindVisualViewport,
   isLandscapeLayout,
@@ -43,7 +45,16 @@ export interface QuickChatViewHandle {
    */
   renderIncremental(): void;
   applyLayout(): void;
-  focusInput(): void;
+  /** With `caret`, what is marked in the field, or where the next letter goes. */
+  focusInput(caret?: Caret): void;
+  readonly caret: Caret;
+  /** The cursor is in the field. */
+  readonly writing: boolean;
+  /** Where the player reads; null at the newest line. */
+  readonly place: ReadingPlace | null;
+  goTo(place: ReadingPlace | null): void;
+  /** How far the messages are scrolled: the same as before when nobody has moved them. */
+  readonly scrolled: number;
   /** Keeps the reading position; call it before the chat is hidden. */
   saveScroll(): void;
   destroy(): void;
@@ -52,8 +63,6 @@ export interface QuickChatViewHandle {
 const STYLE_ID = 'quick-chat-style';
 /** Further from the newest message than this, the player reads the older ones. */
 const READING_PX = 24;
-/** The bars and the minimap end here. They lie over the chat. */
-const BELOW_HUD_PX = 208;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -71,8 +80,8 @@ function ensureStyles(): void {
     /* Upright it has its own part of the screen, between the world and the controls or the keyboard (ui/phoneScreen.ts). */
     .quick-chat.portrait { left: 0; right: 0; top: var(--world-bottom, 60vh); height: calc(var(--chat-bottom, 100vh) - var(--world-bottom, 60vh)); border-width: 2px 0; }
     .quick-chat.landscape {
-      top: 0; bottom: 0; border-width: 0 2px 0 0;
-      padding: var(--game-inset-top, env(safe-area-inset-top, 0px)) 0 var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)) var(--game-inset-left, env(safe-area-inset-left, 0px));
+      top: var(--under-bars); bottom: 0; left: 0; border-width: 2px 2px 0 0;
+      padding: 0 0 var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)) var(--game-inset-left, env(safe-area-inset-left, 0px));
       width: 38vw; max-width: calc(420*var(--px)); min-width: calc(240*var(--px));
     }
     .quick-chat-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--gp-divider); flex-shrink: 0; }
@@ -87,8 +96,8 @@ function ensureStyles(): void {
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
     .quick-chat-head-actions button { width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0; font-size: 1.1em; }
     .quick-chat-head-actions button:active { color: #fff; }
-    /* On a phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
-    html:not(.tv-layout):not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
+    /* On an upright phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
+    html.phone-upright:not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
     .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
     .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
@@ -336,7 +345,15 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     applyLayout();
   });
 
+  // The cursor stays in the field: whoever writes goes on in the other size.
+  expandBtn.addEventListener('mousedown', event => event.preventDefault());
   closeBtn.addEventListener('click', () => { saveScroll(); opts.onClose(); });
+  // Upright the chat stays on the screen: the key only leaves the field. Elsewhere it closes the chat (openPanes.ts).
+  inputEl.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || !isUprightPhone()) return;
+    event.preventDefault();
+    if (!event.repeat) inputEl.blur();
+  });
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
   const applyLayout = (): void => {
@@ -350,17 +367,16 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     const kb = keyboardOverlapHeight();
 
     if (landscape) {
-      // A phone on its side has no room to spare for the bars.
-      const above = vp.width >= 900 && vp.height >= 600 ? BELOW_HUD_PX : 0;
-      el.style.top = `${vp.offsetTop + above}px`;
-      el.style.left = `${vp.offsetLeft}px`;
-      el.style.height = `${vp.height - above}px`;
-      el.style.bottom = 'auto';
-      el.style.width = '';
-      if (kb > 0) {
+      // With its keyboard, a phone on its side has no room to spare for the bars.
+      el.style.cssText = ''; // The style sheet knows the places.
+      messagesEl.style.maxHeight = '';
+      if (kb > 0 && isBigScreen()) el.style.setProperty('--keyboard', `${kb}px`);
+      else if (kb > 0) {
+        el.style.top = `${vp.offsetTop}px`;
+        el.style.left = `${vp.offsetLeft}px`;
+        el.style.height = `${vp.height}px`;
+        el.style.bottom = 'auto';
         messagesEl.style.maxHeight = `${Math.max(80, vp.height * 0.35)}px`;
-      } else {
-        messagesEl.style.maxHeight = '';
       }
     } else {
       el.style.cssText = ''; // The style sheet knows the places.
@@ -393,7 +409,12 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     render,
     renderIncremental,
     applyLayout,
-    focusInput: () => inputEl.focus(),
+    focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
+    get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
+    get scrolled() { return messagesEl.scrollTop; },
+    get writing() { return document.activeElement === inputEl; },
+    get place() { return readingPlace(messagesEl, rows, READING_PX); },
+    goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     saveScroll,
     destroy: () => {
       unsubViewport();

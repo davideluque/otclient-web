@@ -1,5 +1,6 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
+import { closeLastPane } from '../openPanes';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -40,9 +41,10 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       if (!e.repeat) close();
       return;
     }
-    // From wherever the focus is: Safari on a Mac leaves it outside the window.
+    // First the large window on top, then always the pane that was opened last. From wherever the focus is: also from a
+    // field or a button of another pane, and Safari on a Mac leaves it outside the window.
     if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)
-      && !isSyntheticBack(e) && !covered() && closeLargeWindow()) { e.preventDefault(); return; }
+      && !isSyntheticBack(e) && !covered() && (closeLargeWindow() || closeLastPane())) { e.preventDefault(); return; }
     const el = e.target instanceof HTMLElement ? e.target : null;
     // Nor does a button of the game that still has the focus hear Space or Enter behind an open window.
     if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
@@ -73,7 +75,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

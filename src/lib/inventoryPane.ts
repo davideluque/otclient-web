@@ -10,6 +10,7 @@
  * slot semantics and wire plumbing don't have to wait for them.
  */
 import { makeDraggable } from './draggable';
+import { paneSlot } from './openPanes';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -113,6 +114,7 @@ export function createInventoryPane(
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close inventory');
   closeBtn.addEventListener('click', () => opts.onClose?.());
+  const slot = paneSlot(() => opts.onClose?.());
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 
@@ -166,8 +168,9 @@ export function createInventoryPane(
         s.count.textContent = count !== undefined && count > 1 ? String(count) : '';
       }
     },
-    setVisible: (visible) => { el.style.display = visible ? 'grid' : 'none'; },
+    setVisible: (visible) => { el.style.display = visible ? 'grid' : 'none'; slot.set(visible); },
     destroy: () => {
+      slot.set(false);
       stopDragging();
       el.remove();
     },

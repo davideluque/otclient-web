@@ -7,6 +7,7 @@
  */
 import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
+import { paneSlot } from './openPanes';
 
 export const SKILL_NAMES = [
   'Fist', 'Club', 'Sword', 'Axe', 'Distance', 'Shielding', 'Fishing',
@@ -164,6 +165,7 @@ export function createSkillPane(
   const stopFade = watchFade(el.querySelector('.skill-scroll') as HTMLElement);
   const stopDragging = makeDraggable(el, el.querySelector('.head') as HTMLElement);
   // The battle list makes room at the left meanwhile (tv.css).
+  const slot = paneSlot(() => opts.onClose?.());
   const mark = (open: boolean) => document.documentElement.classList.toggle('skills-open', open);
   mark(true);
 
@@ -188,8 +190,9 @@ export function createSkillPane(
     },
     // '' (not 'block') so the stylesheet's display:flex — which the
     // scroll clipping depends on — survives a hide/show round trip.
-    setVisible: (visible) => { el.style.display = visible ? '' : 'none'; mark(visible); },
+    setVisible: (visible) => { el.style.display = visible ? '' : 'none'; mark(visible); slot.set(visible); },
     destroy: () => {
+      slot.set(false);
       stopFade();
       stopDragging();
       mark(false);

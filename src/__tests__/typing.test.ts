@@ -1,0 +1,67 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
+import { createKeyboard } from '../lib/keyboard';
+import { takesKeys } from '../lib/typing';
+
+// Safari on a Mac gives a button no focus when it is clicked: every key then comes from the page itself.
+describe('keys while a window is open and the focus is outside it', () => {
+  const ends: (() => void)[] = [];
+  afterEach(() => { ends.splice(0).forEach(end => end()); document.body.replaceChildren(); });
+  function start() {
+    const did: string[] = [];
+    ends.push(bindDesktopShortcuts(number => did.push('hotkey ' + number), () => did.push('chat'), () => did.push('stop'),
+      () => did.push('set'), () => did.push('monster')));
+    const keyboard = createKeyboard({ blocked: takesKeys, onTurn: () => did.push('turn') });
+    ends.push(keyboard.destroy);
+    const send = (type: string, code: string, init: KeyboardEventInit = {}) =>
+      document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true, ...init }));
+    const add = (className: string) => { const el = document.body.appendChild(document.createElement('div')); el.className = className; return el; };
+    const keys = () => {
+      for (const code of ['Digit1', 'Space', 'Enter', 'KeyR']) { send('keydown', code); send('keyup', code); }
+      send('keydown', 'ArrowUp', { ctrlKey: true }); send('keyup', 'ArrowUp');
+      send('keydown', 'KeyW'); const walks = keyboard.heldDirection !== null; send('keyup', 'KeyW');
+      return [...did.splice(0), ...walks ? ['walk'] : [], ...keyboard.takeTaps().length ? ['tap'] : []];
+    };
+    return { did, keyboard, send, add, keys };
+  }
+  const all = ['hotkey 0', 'monster', 'chat', 'set', 'turn', 'walk', 'tap'];
+
+  it.each(['settings-pane open', 'shop-pane', 'trade-pane', 'text-window open', 'changelog-pane open', 'list-window open', 'map-screen', 'full-chat open'])(
+    'none reaches the game behind %s, and all do once it is closed', name => {
+      const { add, keys } = start(), pane = add(name);
+      expect(keys()).toEqual([]);
+      pane.remove();
+      expect(keys()).toEqual(all);
+    });
+
+  it('counts a window that is only hidden as closed', () => {
+    const { add, keys } = start();
+    add('settings-pane'); add('text-window'); add('changelog-pane'); add('shop-pane').hidden = true;
+    expect(keys()).toEqual(all);
+  });
+
+  it('leaves the hotkeys alone beside a bag, the battle list and the friends', () => {
+    const { add, keys } = start();
+    for (const name of ['container-pane', 'battle-list', 'inventory-pane open']) add(name);
+    expect(keys()).toEqual(all);
+    add('vip-list open'); // Nobody attacks from the list of friends, wherever the focus is.
+    expect(keys()).toEqual(all.filter(did => did !== 'monster'));
+  });
+
+  it('stands still when a window opens while a key is held, and forgets a tap made behind it', () => {
+    const { keyboard, send, add } = start();
+    send('keydown', 'KeyW'); expect(keyboard.heldDirection).not.toBeNull();
+    const pane = add('settings-pane open');
+    expect(keyboard.heldDirection).toBeNull();
+    send('keyup', 'KeyW'); expect(keyboard.takeTaps()).toEqual([]);
+    pane.remove();
+    expect([keyboard.heldDirection, keyboard.takeTaps()]).toEqual([null, []]);
+  });
+
+  it('leaves Escape to whoever closes the windows', () => {
+    const { did, send, add } = start();
+    add('trade-pane'); send('keydown', 'Escape');
+    expect(did).toEqual(['stop']);
+  });
+});

@@ -78,6 +78,7 @@ import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
 import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createKeyboard } from '../keyboard';
+import { takesKeys } from '../typing';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { LOGIN_SCENE } from './loginSceneFile';
@@ -1482,6 +1483,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   const stopPlayStyle = onPlayStyle(applyJoystickVisibility);
 
   const keyboard = createKeyboard({
+    blocked: takesKeys,
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),

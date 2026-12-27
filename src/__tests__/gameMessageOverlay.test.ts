@@ -50,6 +50,10 @@ describe('game message overlay', () => {
     const fits: number[] = [];
     for (const needs of [300, 500, 5000]) { size(needs); overlay.show('infoDescription', 'You see a book.\nYou read: ' + needs); fits.push(letters()); }
     expect(fits).toEqual([1, .72, .6]);
+    const rest = () => overlay.look.querySelector('.rest')?.textContent ?? null;
+    expect(rest()).toContain('Server Log'); // Still too long: it says where all of it is.
+    size(500); window.dispatchEvent(new Event('jamera:viewport')); // The phone was turned: now it fits.
+    expect([letters(), rest()]).toEqual([.72, null]);
     vi.restoreAllMocks(); overlay.destroy();
   });
 
@@ -135,10 +139,13 @@ describe('game message overlay', () => {
     // happy-dom lays the notice out as an empty box at the origin.
     chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -10, bottom: 10 }) as DOMRect;
     overlay.show('statusSmall', 'You are exhausted.');
-    expect(overlay.el.style.bottom).toBe(`${innerHeight + 18}px`);
+    expect(overlay.el.style.margin).toBe('-18px 0px 18px');
     chat.getBoundingClientRect = () => ({ left: 20, right: 30, top: -10, bottom: 10 }) as DOMRect;
     overlay.show('statusSmall', 'There is no way.');
-    expect(overlay.el.style.bottom).toBe('');
+    expect(overlay.el.style.margin).toBe('');
+    chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -30, bottom: 10 }) as DOMRect;
+    window.dispatchEvent(new Event('jamera:viewport')); // The chat grew over it.
+    expect(overlay.el.style.margin).toBe('-38px 0px 38px');
     overlay.destroy();
   });
 
@@ -155,12 +162,12 @@ describe('game message overlay', () => {
     const overlay = createGameMessageOverlay();
     const talk = document.body.appendChild(document.createElement('section'));
     talk.className = 'npc-talk';
-    talk.getBoundingClientRect = () => ({ top: innerHeight - 300, height: 280 }) as DOMRect;
+    talk.getBoundingClientRect = () => ({ top: -300, height: 280 }) as DOMRect;
     overlay.show('statusSmall', 'You are exhausted.');
-    expect(overlay.el.style.bottom).toBe('308px');
+    expect(overlay.el.style.margin).toBe('-308px 0px 308px');
     talk.remove();
     overlay.show('statusSmall', 'There is no way.');
-    expect(overlay.el.style.bottom).toBe('');
+    expect(overlay.el.style.margin).toBe('');
     overlay.destroy();
   });
 });

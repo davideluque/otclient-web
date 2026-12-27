@@ -78,7 +78,7 @@ function ensureStyles(): void {
     .full-chat-input-row input { padding-right: max(44*var(--px), 44*var(--gp-u)); }
     .full-chat-input-row .chat-earlier { margin-right: calc(8*var(--px)); margin-left: calc(-8*var(--px) - var(--earlier)); }
     /* The server's answer, for example that nobody has this name. */
-    .full-chat.open ~ .game-message-overlay, .full-chat.open ~ .look-text { z-index: 61; }
+    .full-chat.open ~ .game-message-overlay { z-index: 61; }
   `;
   document.head.appendChild(style);
 }

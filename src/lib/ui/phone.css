@@ -55,8 +55,8 @@ html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-b
 /* What the game has to say stands at the lower end of the world: above the lines, if they have to stand there too. */
 html.phone-upright .game-message-overlay { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translate(-50%,-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .game-message-overlay { top:calc(var(--world-bottom) - 104px) }
-html.phone-upright .look-text { top:calc(var(--world-bottom)/2) }
-html.phone-upright .look-text .message { --most:calc(var(--world-bottom) - 16px) }
+html.phone-upright .look-text { top:calc((var(--page-top) + var(--world-bottom))/2) }
+html.phone-upright .look-text .message { --most:calc(var(--world-bottom) - var(--page-top) - 40px) }
 html.phone-upright .controller-r3 { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
 /* The phone's keyboard has the place of the controls. */

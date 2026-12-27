@@ -2,6 +2,7 @@ import '../ui/gamePanel.css';
 import type { TextMessageKind } from '../net/common/types';
 import { IMPORTANT_MAX, isImportant, isLookText, NOTICE_MAX } from '../chat/serverTextRouting';
 import { radius, space, zIndex } from '../ui/tokens';
+import { VIEWPORT_EVENT } from './viewport';
 
 export interface GameMessageOverlayHandle {
   /** The line at the bottom. */
@@ -63,6 +64,7 @@ function ensureStyles(): void {
       padding: ${space.sm}px ${space.lg}px; background: rgba(0,0,0,.4); border-radius: ${radius.md}px; white-space: pre-wrap; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .look-text .message.long { background: rgba(0,0,0,.74); }
+    .look-text .rest { margin-top: 4px; padding: 2px ${space.lg}px; font-size: max(11px, calc(var(--size) * .8)); color: #fff; background: rgba(0,0,0,.74); border-radius: ${radius.md}px; }
     .game-message-overlay .warning { color: #ff6961; }
     .game-message-overlay .info { color: #7dff7d; }
     /* The game's own longer notes stand nowhere else, so they are shown in full. */
@@ -114,6 +116,14 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     if (next) draw(next.messageClass, next.text);
   }
 
+  // A phone was turned, or its chat opened.
+  function resized(): void {
+    const text = look.querySelector<HTMLElement>('.message');
+    if (text) fit(text);
+    if (el.firstElementChild) place(el.firstElementChild);
+  }
+  window.addEventListener(VIEWPORT_EVENT, resized);
+
   return {
     el,
     look,
@@ -135,6 +145,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     },
     destroy: () => {
       clearTimeout(timer); clearTimeout(lookTimer);
+      window.removeEventListener(VIEWPORT_EVENT, resized);
       el.remove(); look.remove();
     },
   };
@@ -144,12 +155,30 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     message.className = 'message' + (text.length > IMPORTANT_MAX ? ' long' : '');
     message.textContent = text;
     look.replaceChildren(message);
-    for (const letters of LETTERS) {
-      message.style.setProperty('--letters', String(letters));
-      if (message.scrollHeight <= message.clientHeight + 1) break;
-    }
+    fit(message);
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => { look.replaceChildren(); }, readingTime(text));
+  }
+
+  function fit(message: HTMLElement): void {
+    look.querySelector('.rest')?.remove();
+    const fits = LETTERS.some(letters => {
+      message.style.setProperty('--letters', String(letters));
+      return message.scrollHeight <= message.clientHeight + 1;
+    });
+    // Smaller letters nobody could read, so it says where the rest is.
+    if (!fits) look.append(Object.assign(document.createElement('div'), { className: 'rest', textContent: 'All of it is in the chat, under Server Log.' }));
+  }
+
+  /** Up from its usual place, over whatever it would cover there. Some screens hang it from the top, some from the bottom. */
+  function place(message: Element): void {
+    el.style.margin = '';
+    const talk = document.querySelector('.npc-talk:not([hidden]),.phrase-bar'), box = message.getBoundingClientRect();
+    // The chat, the bodies being looted and the lines of the controller.
+    const under = talk ? [talk] : [...document.querySelectorAll('.chat-glance-stack,.loot-row:not([hidden]),.controller-hud-notes > *,.controller-r3')]
+      .filter(other => getComputedStyle(other).visibility !== 'hidden' && overlap(box, other.getBoundingClientRect()));
+    const up = Math.round(box.bottom - Math.min(...under.map(other => other.getBoundingClientRect().top))) + 8;
+    if (under.length && up > 0) el.style.margin = `${-up}px 0 ${up}px`;
   }
 
   function draw(messageClass: TextMessageKind, text: string): void {
@@ -158,13 +187,8 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     const message = document.createElement('div');
     message.className = `message${classNameFor(messageClass)}${text.length > NOTICE_MAX || text.includes('\n') ? ' long' : ''}${important ? ' important' : ''}`;
     message.textContent = text;
-    el.style.bottom = '';
     el.replaceChildren(message);
-    const talk = document.querySelector('.npc-talk:not([hidden]),.phrase-bar');
-    // Above the chat, the bodies being looted and the lines of the controller, whichever it would cover.
-    const under = talk ? [talk] : [...document.querySelectorAll('.chat-glance-stack,.loot-row:not([hidden]),.controller-hud-notes > *,.controller-r3')]
-      .filter(other => getComputedStyle(other).visibility !== 'hidden' && overlap(message.getBoundingClientRect(), other.getBoundingClientRect()));
-    if (under.length) el.style.bottom = `${Math.round(window.innerHeight - Math.min(...under.map(other => other.getBoundingClientRect().top))) + 8}px`;
+    place(message);
     clearTimeout(timer);
     timer = setTimeout(clear, messageTtl(important, text));
   }

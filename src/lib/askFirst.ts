@@ -3,6 +3,8 @@ import { showPopup } from './ui/popup';
 
 export interface Question {
   title: string;
+  /** What the player should know before the answer. */
+  note?: string;
   yes: string;
   /** What it says when it worked, if `run` does not say so itself. False from `run`: it did not work. */
   run(): void | boolean | Promise<boolean>;
@@ -13,10 +15,10 @@ export interface Question {
 }
 
 /** Something that cannot be taken back, or that saves a file: it runs only after a yes, and then says that it is done (#962). */
-export function askFirst({ title, yes, run, done, failed = 'That did not work.', still }: Question): void {
+export function askFirst({ title, note, yes, run, done, failed = 'That did not work.', still }: Question): void {
   const asked = document.activeElement as HTMLElement | null;
   const sheet = showActionSheet({
-    title,
+    title, note,
     actions: [{ label: yes, onSelect: () => {
       if (still && !still()) { showPopup('Nothing was changed: another controller is in use now.'); return; }
       const say = (worked: void | boolean) => { if (worked === false) showPopup(failed); else if (done) showPopup(done); };

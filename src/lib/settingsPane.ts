@@ -195,8 +195,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     draw();
     if (focused && !shown.includes(focused)) {
       // The press that hid the row was meant for it, not for the one that is selected now.
-      replaced = true;
-      queueMicrotask(() => { replaced = false; });
+      if (focused.section === section) { replaced = true; queueMicrotask(() => { replaced = false; }); }
       select(current());
     }
     else if (focusedTab) nav.get(section)?.focus();

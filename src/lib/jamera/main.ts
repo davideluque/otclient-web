@@ -726,7 +726,7 @@ const login = mountLoginScreen(root, {
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Calibrate controller', visible: () => controller?.hasDevice ?? false,
         hint: 'When a button or a stick does the wrong thing: press each one once.',
-        run: button => askAboutPad({ title: 'Calibrate the controller? You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
+        run: button => askAboutPad({ title: 'Calibrate the controller?', note: 'You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
       },
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Restore standard controls', visible: () => controller?.hasDevice ?? false,
@@ -736,12 +736,12 @@ const login = mountLoginScreen(root, {
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Forget this controller', visible: () => controller?.hasDevice ?? false,
         hint: 'Its calibration is removed from this device. Your hotkeys stay.',
-        run: () => askAboutPad({ title: 'Forget this controller? Its next press starts the calibration.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
+        run: () => askAboutPad({ title: 'Forget this controller?', note: 'Its next press starts the calibration.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
       },
       {
         kind: 'action', section: 'Advanced', group: 'Map', label: 'Forget explored map',
         hint: 'Removes the map you explored in this world from this device.',
-        run: () => askFirst({ title: 'Forget the explored map of this world? You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
+        run: () => askFirst({ title: 'Forget the explored map of this world?', note: 'You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
       },
       {
         kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsShown === 'simple',
@@ -756,7 +756,7 @@ const login = mountLoginScreen(root, {
           const count = diagnosticsCount();
           return count + (count === 1 ? ' entry' : ' entries');
         },
-        run: () => askFirst({ title: 'Save a file with the last errors? It has their names and times. No password, no chat and no name of a character.',
+        run: () => askFirst({ title: 'Save a file with the last errors?', note: 'It has their names and times. No password, no chat and no name of a character.',
           yes: 'Save the file', run: saveDiagnostics, done: 'The file is with your downloads.' }),
       },
       ...(tvMode ? [] : [{

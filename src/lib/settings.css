@@ -86,6 +86,7 @@ html:not(.pad-input) .settings-panel .gp-hints { display:flex }
   .settings-fact { padding:calc(4*var(--px)) calc(8*var(--px)) }
   .settings-switch span { min-width:calc(56*var(--px)); min-height:calc(44*var(--px)) }
   .settings-row { height:auto; min-height:calc(52*var(--px)); padding:3px calc(8*var(--px)) }
+  .settings-group { padding-left:calc(10*var(--px)); padding-right:calc(10*var(--px)) }
   .settings-row.action > button { min-height:calc(46*var(--px)); padding:0 calc(8*var(--px)) }
   .settings-row .gp-label { white-space:normal }
   .settings-row.choice { flex-wrap:wrap }

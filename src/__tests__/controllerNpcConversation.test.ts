@@ -343,7 +343,7 @@ describe('the NPC conversation panel', () => {
       Object.defineProperty(log, 'clientHeight', {value:30});
       Object.defineProperty(log, 'scrollHeight', {get: () => log.childElementCount * 10});
       const to = (top: number) => { log.scrollTop = top; log.dispatchEvent(new Event('scroll')); };
-      return {log, to, hint: el.querySelector<HTMLElement>('.npc-talk-new')!};
+      return {log, to, hint: el.querySelector<HTMLElement>('.gp-new')!};
     }
 
     it('keeps them, and follows new ones only from the bottom', () => {

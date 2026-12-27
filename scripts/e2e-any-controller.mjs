@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, tap} from './controller-flow.mjs';
+import {fakeController, hotkeyFiles, tap} from './controller-flow.mjs';
 
 const xbox = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)';
 
@@ -23,7 +23,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   await expect(page.locator('.hud')).toBeVisible();
   // Nothing extra before a pad is used: one look while the page loads, no polling, no controller modules, and of the TV's only the arrangement.
   expect(await page.evaluate(() => window.padPolls)).toBe(1);
-  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) && !/\/tv\/(bigScreen\.ts|tv\.css)$/.test(p))).toEqual([]);
+  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) && !/\/tv\/(bigScreen\.ts|tv\.css)$/.test(p) && !hotkeyFiles.test(p))).toEqual([]);
   await expect(page.locator('.pad-active,.controller-hud')).toHaveCount(0);
 
   // The browser announces a pad on its first button press. Release it at once:

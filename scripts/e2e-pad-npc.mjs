@@ -222,7 +222,7 @@ test('the Talk panel scrolls back with the right stick and only ever grows (#774
   await walkEastTo(page, x + 1);
   await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
   await r3(page);
-  const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.npc-talk-new');
+  const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.gp-new');
   await expect.poll(() => focused(page)).toBe('bags');
   let size = await talk.boundingBox();
   expect(size.width).toBeLessThan(await page.evaluate(() => innerWidth * .6));

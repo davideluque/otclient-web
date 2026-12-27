@@ -115,6 +115,8 @@ export async function tap(page, index) {
   }), index);
 }
 export const tapStick = tap;
+/** The hotkeys themselves are the same for a finger, the mouse and the keys: these files belong to every player. */
+export const hotkeyFiles = /\/gamepad\/(characterHotkeys|hotkeySlots|hotkeyOwner|hotkeyArt|presets|bindings|actions|actionIcons|buttonNames|touchNames|gestures|mapping)\.ts$|\/gamepad\/hud\.css$/;
 /** Hotkeys in the game menu. */
 export async function openHotkeys(page) {
   await tap(page,9);
@@ -324,4 +326,14 @@ export async function verifyHatRoll(page) {
   try {
     await until(() => page.evaluate(n => (window.sentNorthEast || 0) > n, before), 'diagonal step from calibrated hat');
   } finally { await roll(1.29); }
+}
+
+/** Holds R3 for the menu of the tile. With somebody around the hold opens the Battle list, and triangle leads on to that menu. */
+export async function holdForTile(page) {
+  const list = page.locator('.battle-pick'), menu = page.locator('.action-sheet');
+  await press(page,11);
+  try { await list.or(menu).waitFor(); }
+  finally { await press(page,11,false); }
+  if (await list.count()) await tap(page,3);
+  await menu.waitFor();
 }

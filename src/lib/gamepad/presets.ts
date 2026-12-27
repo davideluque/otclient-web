@@ -28,11 +28,11 @@ function preset(value: Partial<Preset> | null): Preset | null {
  * version of the page reads them there.
  */
 export function createPresets(words: string[], repeat: boolean[]) {
-  let who: string | undefined, list: Preset[] = [], active = 0, settled = false;
+  let who: string | undefined, list: Preset[] = [], active = 0, settled = false, beginner = false;
   const now = () => ({ words: [...words], repeat: [...repeat] });
   function save(): void {
     list[active] = { ...list[active], ...now() };
-    try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list, settled })); } catch { /* They stay for this session. */ }
+    try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list, settled, ...beginner ? { beginner } : {} })); } catch { /* They stay for this session. */ }
     saveBindings(words, who);
     saveRepeatSlots(repeat, who);
   }
@@ -57,11 +57,12 @@ export function createPresets(words: string[], repeat: boolean[]) {
     repeat.splice(0, repeat.length, ...loadRepeatSlots(who));
     list = [];
     active = 0;
-    settled = false;
+    settled = beginner = false;
     try {
       // A character with hotkeys from before there were presets keeps those, whatever this device has for a new one.
-      const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown; settled?: unknown } | null;
+      const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown; settled?: unknown; beginner?: unknown } | null;
       settled = value?.settled === true;
+      beginner = value?.beginner === true;
       const all: unknown[] = Array.isArray(value?.list) ? value.list.slice(0, MAX_PRESETS) : [];
       all.forEach((one, i) => {
         // The one in use has a second copy, in `words` now. Another one that cannot be read is gone, but only that one.
@@ -113,7 +114,25 @@ export function createPresets(words: string[], repeat: boolean[]) {
     },
     dropFirst(): void { list[active].without = list[active].without?.slice(1); save(); },
     /** A new character: nothing of it ever had another button. */
-    begin(): void { settled = true; save(); },
+    begin(): void { settled = beginner = true; save(); },
+    /** It started here without a vocation, and has not got the first spells of one yet. */
+    get beginner() { return beginner; },
+    /**
+     * The first spells of a vocation: they take the places of the beginner's spells, which stop working, in every
+     * preset. In the one in use the rest goes to its place if that is empty. What the player chose or cleared stays.
+     * Returns the new ones in the preset in use.
+     */
+    learn(before: readonly string[], first: readonly string[]): string[] {
+      list[active] = { ...list[active], ...now() };
+      const next = new Map(before.flatMap((word, i): [string, string][] => word ? [[word, first[i]]] : []));
+      list = list.map(one => ({ ...one, words: one.words.map(word => next.get(word) ?? word) }));
+      const had = [...words], mine = list[active].words;
+      first.forEach((word, i) => { if (word && !before[i] && !mine[i] && !mine.includes(word)) mine[i] = word; });
+      fill(list[active]);
+      beginner = false;
+      save();
+      return [...new Set(words.filter((word, i) => word && word !== had[i]))];
+    },
     /**
      * Once for each character: `gone` had buttons that cannot have a hotkey any more. In every preset each goes to a
      * free button, or waits in `without`. `elsewhere`: it has another button that is the same in every preset.

@@ -18,7 +18,8 @@ async function enterGame(page, tv) {
 /** No scrollbar anywhere on the page, and nothing that scrolls sideways. */
 const bars = page => page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => {
   const style = getComputedStyle(el);
-  if (!el.getClientRects().length || el.matches('textarea,input')) return false;
+  // A finger moves the tabs of the small chat sideways, and they have no scrollbar.
+  if (!el.getClientRects().length || el.matches('textarea,input,.quick-chat-tabs')) return false;
   // Headless Chromium hides every scrollbar, so look at the rule that hides it. The TV knows only this one.
   return /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1
       && getComputedStyle(el, '::-webkit-scrollbar').display !== 'none'
@@ -128,9 +129,10 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await page.mouse.wheel(0,300);
     await expect.poll(() => page.locator('.changelog-list').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
-    await open('Touch spells');
-    await page.locator('.spell-customizer .slot').first().click();
-    await expect(page.locator('.spell-customizer .picker')).toHaveClass(/more-below/);
+    await open('Hotkeys');
+    await page.locator('.pad-hotkeys .pad-card').getByRole('button',{name:/^(Change|Choose)…$/}).click();
+    if (width === 1280) await page.locator('.pad-choices').evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
+    await expect(page.locator('.pad-choices')).toHaveClass(/more-below/);
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('hotkeys-'+width+'x'+height+'.png')});
   });

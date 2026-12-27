@@ -92,6 +92,18 @@ it('joins the two copies where neither may be lost, and gives the server both', 
   vi.advanceTimersByTime(10_000);
   expect(mine.a).toBe('x y');
   expect(server.puts).toEqual(['put a 1790000000000 x y']);
+  // The browser lost its copy, but not the number of the server's: the server's comes back and is not written over.
+  store.destroy();
+  mine.a = 'z';
+  const again = createCharacterStore({
+    protocol, id: 'two', inWorld: () => true, send: packet => server.hear(packet), onVocation() {}, notice() {}, onFood() {},
+    parts: [{ joins: true, read: () => ({ ...mine }), write({ a }) { mine.a = [...new Set([...a.split(' '), ...mine.a.split(' ')])].join(' '); } }],
+  });
+  open.push(again);
+  server.to = again;
+  vi.advanceTimersByTime(10_000);
+  expect(mine.a).toBe('x y z');
+  expect(server.puts.at(-1)).toMatch(/^put a \d+ x y z$/);
 });
 
 it('gives the server what only the browser has', () => {

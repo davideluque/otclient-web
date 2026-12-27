@@ -13,8 +13,8 @@ export interface KeptParts {
   write(texts: Record<string, string>): void;
   /** The part that is sent last. Without it the server has not got all of them, and the browser has nothing to send. */
   last?: string;
-  /** What to tell the player about a part that is too long for the server. */
-  tooLong: string;
+  /** What to tell the player about a part that is too long for the server, where that can happen. */
+  tooLong?: string;
 }
 
 /** What the server is known to have. `sent`: on its way, and perhaps it arrived although the answer did not. */
@@ -109,7 +109,7 @@ export function createCharacterStore({ protocol, send, inWorld, id, parts, onVoc
     const { number, text: theirs } = known[name];
     if (text === theirs || refused.get(name) === text || onItsWay.has(name)) return false;
     if (!resting && at - seen.get(name)!.since < REST_MS) return false;
-    if (text.length > protocol.maxText) { refused.set(name, text); notice(group.tooLong); return false; }
+    if (text.length > protocol.maxText) { refused.set(name, text); if (group.tooLong) notice(group.tooLong); return false; }
     known[name] = { number, text: theirs, sent: text };
     remember();
     onItsWay.set(name, at);

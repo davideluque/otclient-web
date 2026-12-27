@@ -537,14 +537,15 @@ const login = mountLoginScreen(root, {
     });
     bindMovementInput(client, world);
     teardownCombat?.destroy();
+    const characterId = character ? hotkeyOwnerId(server.selected, activeVersion.profileVersion, character) : undefined;
     teardownCombatModes = bindCombatModes(client, () => {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
-    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); });
+    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); }, characterId);
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
-    hotkeyOwner = character ? {
-      id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
+    hotkeyOwner = characterId ? {
+      id: characterId,
       level: () => teardownStats?.level ?? null,
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
@@ -557,6 +558,7 @@ const login = mountLoginScreen(root, {
       changed() { characterHotkeys.changed(); controller?.choicesChanged(); touchHotkeys?.closePage(); },
       vocation: tellLevel,
       food: seconds => teardownStatus?.food(seconds),
+      fight: teardownCombatModes.kept,
     });
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({

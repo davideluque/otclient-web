@@ -1,4 +1,4 @@
-import { createCharacterStore } from '../characterStore';
+import { createCharacterStore, type KeptParts } from '../characterStore';
 import type { GameWorld } from '../GameWorld';
 import { tellVocation, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { keptHotkeys } from '../gamepad/keptHotkeys';
@@ -15,6 +15,8 @@ export interface CharacterStoreHost {
   vocation(): void;
   /** How many seconds the food still lasts. */
   food(seconds: number): void;
+  /** The fighting style, which lives where it is used. */
+  fight?: KeptParts | null;
 }
 
 /** Null on a server that keeps nothing: there the browser's copy is all there is. */
@@ -26,7 +28,7 @@ export function bindCharacterStore(client: GameClient, world: Pick<GameWorld, 'p
     protocol, id: owner.id,
     send: packet => { if (client.getState() === 'in_game') client.send(packet, false); },
     inWorld: () => client.getState() === 'in_game' && world.playerCreatureId !== 0,
-    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id)],
+    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id), ...host.fight ? [host.fight] : []],
     onVocation: vocation => { tellVocation(owner, vocation); host.vocation(); },
     onFood: host.food,
     notice: text => showPopup(text, { ms: 8000 }),

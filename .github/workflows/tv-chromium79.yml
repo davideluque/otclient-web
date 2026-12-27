@@ -3,6 +3,7 @@ name: TV Chromium 79
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,27 +11,59 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request makes the older run worthless. On main every run counts.
+# Keep only the newest run for each pull request or branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   smoke:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
+    outputs:
+      tree: ${{ steps.files.outputs.tree }}
+      full: ${{ steps.plan.outputs.full }}
     steps:
       - uses: actions/checkout@v7
+      - id: files
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: before
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: tv-passed.txt
+          key: tv-passed-${{ steps.files.outputs.tree }}
+          lookup-only: true
+      - name: Decide whether to run both TV tests
+        id: plan
+        env:
+          PASSED: ${{ steps.before.outputs.cache-hit }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          if [[ "$PASSED" == true ]]; then
+            echo 'The same files passed both TV tests before.'
+          elif [[ "$DRAFT" == true ]]; then
+            echo '::error::A draft had only the quick checks. Mark it ready for the full run.'
+            exit 1
+          else
+            echo 'full=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v7
+        if: steps.plan.outputs.full == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: steps.plan.outputs.full == 'true'
       - run: npm run tv:build
+        if: steps.plan.outputs.full == 'true'
       - run: npm run check:public -- dist-tv
+        if: steps.plan.outputs.full == 'true'
       - name: Install legacy driver outside the checkout
+        if: steps.plan.outputs.full == 'true'
         run: npm install --prefix "$RUNNER_TEMP/legacy" puppeteer@2.0.0
       - name: Exercise both TV resolutions
+        if: steps.plan.outputs.full == 'true'
         env:
           WS_ALLOWED_ORIGINS: http://127.0.0.1:8180
         run: |
@@ -57,12 +90,15 @@ jobs:
             'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
         shell: bash
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.plan.outputs.full == 'true'
         with:
           name: chromium79-evidence
           path: test-results/chromium79/
 
   layout-catalogue:
+    needs: smoke
+    # Still collect layouts if the legacy browser failed.
+    if: ${{ !cancelled() && needs.smoke.outputs.full == 'true' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 12
     steps:
@@ -82,3 +118,11 @@ jobs:
         with:
           name: desktop-chromium-tv-layout
           path: test-results/*TV-layout*/*.png
+      - name: Remember that both TV tests passed
+        if: success() && needs.smoke.result == 'success'
+        run: echo "$GITHUB_RUN_ID" > tv-passed.txt
+      - uses: actions/cache/save@v6
+        if: success() && needs.smoke.result == 'success'
+        with:
+          path: tv-passed.txt
+          key: tv-passed-${{ needs.smoke.outputs.tree }}

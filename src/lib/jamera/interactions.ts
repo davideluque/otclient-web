@@ -8,27 +8,31 @@ import { DatAttr, type ThingType } from '../dat';
 import { isFurniture } from '../items/furniture';
 import { findWalkRoute } from './autowalk';
 import { TILE_SIZE } from '../../constants';
-import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
+import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer, pictureCovers } from './screenSpace';
 import { ensureDragStyles, ensureHintStyles, showTapFeedback } from './tapFeedback';
 import { loadTapToWalk } from './interactionPreferences';
 import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
+import type { MouseNote } from './mouseNotes';
+import { onMousePress, type MousePress } from '../ui/mousePress';
 
 /**
  * World-interaction input on the game canvas:
  *
- *  - MENU: right-click on desktop, long-press (~500ms without moving) on
+ * The mouse works as in Tibia (#1084): left only walks, right uses, attacks a
+ * monster and talks to an NPC (`onMouse`). Touch does with one tap what fits.
+ *
+ *  - MENU: Ctrl or Cmd + click with the mouse, long-press (~500ms without moving) on
  *    touch: everything the tile offers (tileMenu.ts), through `onMenu`.
- *  - LOOK (0x8C): Shift + click on desktop, else from the menu. The
+ *  - LOOK (0x8C): Shift + click or both buttons, else from the menu. The
  *    server's "You see ..." answer arrives as a 0xB4 text message, which
  *    the chat binding already routes into the default channel — signs read
  *    themselves.
- *  - USE (0x82): double-click / double-tap. Rope spots, sewer grates,
+ *  - USE (0x82): right click / tap. Rope spots, sewer grates,
  *    doors, levers. (Stairs and holes don't need this — walking onto
- *    them floor-changes server-side already.) Ladders and other .dat
- *    ForceUse items use on a SINGLE click/tap, like the original client.
+ *    them floor-changes server-side already.) A double-click opens a body or a bag.
  *
  * Targeting: look resolves the top thing of the tapped tile, while use
  * resolves the top item. The server resolves the thing by position+stackpos,
@@ -185,7 +189,17 @@ export interface InteractionsOptions {
   carried?: () => CarriedThing[];
   /** Opens the menu of a player or an NPC that was tapped or clicked. Without it such a tap walks there. */
   onPerson?: (creatureId: number, press: TileMenuPress) => ActionSheetHandle | null;
-  /** Opens the menu of a tile: a finger was held on it, or the right mouse button pressed. */
+  /** The right mouse button on an NPC. Without it their menu opens. */
+  onTalk?: (creatureId: number) => void;
+  /** The left mouse button was pressed on something that only the right one uses. */
+  onMouseNote?: (note: MouseNote) => boolean;
+  /** A left click leads nowhere. */
+  onNoWay?: () => void;
+  /** The server walks the player to something they used from afar: what is left of a route of their own is void. */
+  onServerWalk?: () => void;
+  /** The pointer of a TV has one button only: its click does what a finger's tap does. */
+  oneButton?: boolean;
+  /** Opens the menu of a tile: a finger was held on it, or Ctrl or Cmd held while clicking. */
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
@@ -508,6 +522,25 @@ export function bindInteractions(
       && position.z === world.playerZ;
   }
 
+  const isDoor = (itemId: number): boolean => opts.sceneryIds?.has(itemId) ?? false;
+
+  /** The tile of the thing one sees at this point: a door's picture reaches over the tiles above and to the left of its own. */
+  function useTileAtPointer(clientX: number, clientY: number): WirePosition {
+    const pointed = worldTileAtPointer(clientX, clientY);
+    if (directUseItem(pointed)?.verb) return pointed;
+    const at = toCanvasSpace(canvas, app.screen, clientX, clientY);
+    const point = screenToWorldPoint(app, world, at.x, at.y, opts.getSelfRenderPos?.());
+    // The one painted last comes first.
+    for (const [dx, dy] of [[1, 1], [0, 1], [1, 0]]) {
+      const x = pointed.x + dx, y = pointed.y + dy;
+      for (const { id } of world.getTile(x, y, pointed.z)?.items ?? []) {
+        const thing = isDoor(id) ? datIndex?.get(id) : undefined;
+        if (thing && pictureCovers(thing, x, y, point.x, point.y)) return { x, y, z: pointed.z };
+      }
+    }
+    return pointed;
+  }
+
   function topCreatureAtTile(position: WirePosition): number | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
@@ -731,8 +764,8 @@ export function bindInteractions(
   // manual moves. A tap that starts a double-tap still walks first
   // (one step toward a ladder before using it is what the original
   // client does too); a new tap simply replaces the route server-side.
-  function walkTo(clientX: number, clientY: number): void {
-    if (!datIndex) return;
+  function walkTo(clientX: number, clientY: number): boolean {
+    if (!datIndex) return false;
     const pos = floorChangeTileAtPointer(
       world,
       datIndex,
@@ -740,9 +773,11 @@ export function bindInteractions(
       opts.floorChangeIds,
     );
     const route = findWalkRoute(world, datIndex, pos.x, pos.y, opts.floorChangeIds);
-    if (!route || route.length === 0) return;
+    if (!route) return false;
+    if (!route.length) return true;
     opts.onTapWalk?.();
     walkRoute(route);
+    return true;
   }
   /** Hands a whole route to the server, which walks it. */
   function walkRoute(route: WalkDirection[]): void {
@@ -958,14 +993,13 @@ export function bindInteractions(
     });
   }
 
-  // Desktop: left-click attacks a monster and walks elsewhere, right-click opens the menu, double-click uses.
+  // Mouse, as in Tibia (#1084): left walks and nothing else, a double-click opens a body or a bag.
   // Touch taps walk via pointerup below; browsers also synthesize a
   // click after a tap, so non-mouse clicks are ignored here (browsers
   // old enough to omit pointerType on clicks just send a benign
   // duplicate route).
   // The first click of a double-click may start a walk that moves the view, so the
-  // rest keeps to what was under the mouse at the start. It may also have done the
-  // job already: a second Use would close the body or the door again.
+  // rest keeps to what was under the mouse at the start.
   let firstClick: { tile: WirePosition; done: boolean } | null = null;
   const onClick = (e: MouseEvent): void => { click(e); pressed = null; };
   const click = (e: MouseEvent): void => {
@@ -986,63 +1020,88 @@ export function bindInteractions(
       fireArmed(e.clientX, e.clientY);
       return;
     }
-    if (e.shiftKey) {
+    if (opts.oneButton) {
       if (firstClick) firstClick.done = true;
-      const id = again ? null : creatureMeant(e.clientX, e.clientY);
-      if (!again && (id === null || !lookAtCreature(id))) lookAtTile(tileMeant(e.clientX, e.clientY));
+      if (!again) smartTouchTap(e.clientX, e.clientY);
       return;
     }
-    // A second walk would lead past the body or the door that the double-click uses.
-    if (again && (again.done || tileHasItem(again.tile, id => isContainerItem(id) || isTapUseable(id)))) return;
-    // A monster that only came under the mouse as the view moved is not the one meant.
-    const monsterId = again ? null : monsterAtPointer(e.clientX, e.clientY);
-    if (monsterId !== null) {
-      if (firstClick) firstClick.done = true;
-      opts.onCreatureTap?.(monsterId);
+    if (again?.done) return; // The first one aimed something.
+    // A second walk would lead past the body that the double-click opens, or out of the doorway again.
+    if (again && tileHasItem(again.tile, id => isContainerItem(id) || isDoor(id))) {
+      if (tileHasItem(again.tile, isDoor)) opts.onMouseNote?.('door');
       return;
     }
-    if (!again && openPerson({ by: 'mouse', x: e.clientX, y: e.clientY })) {
-      if (firstClick) firstClick.done = true;
-      return;
-    }
-    // FIXED direct-use objects (ladders, levers, closed doors, harvest
-    // scenery) use on a single click when in reach — their tiles are
-    // unwalkable, so the click cannot mean "walk here". Containers and
-    // corpses lie on walkable tiles and keep classic desktop
-    // walk-then-double-click; on touch they stay single-tap (mobile has
-    // the joystick for stepping onto loot).
-    const isFixedDirectUse = (id: number): boolean => itemForcesUse(id) || itemLooksDirectUse(id);
-    const pointed = worldTileAtPointer(e.clientX, e.clientY);
-    const food = serverUsedFood(pointed);
-    if (food && isWithinReach(pointed)) {
-      eatFood(food);
-      return;
-    }
-    if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
-      if (firstClick) firstClick.done = true;
-      useItemAtTile(pointed, isFixedDirectUse);
-      return;
-    }
-    walkTo(e.clientX, e.clientY);
+    const note = noteAt(e.clientX, e.clientY);
+    const walks = walkTo(e.clientX, e.clientY);
+    if (!(note && opts.onMouseNote?.(note)) && !walks) opts.onNoWay?.();
   };
+
+  /** What the right button would do here, for somebody who tries it with the left one. */
+  function noteAt(clientX: number, clientY: number): MouseNote | null {
+    const id = creatureMeant(clientX, clientY);
+    if (id !== null) {
+      const { x, y, z } = world.getCreature(id) ?? { x: NaN, y: NaN, z: NaN };
+      if (!isWithinReach({ x, y, z })) return null;
+      return protocol.creature.isMonsterId(id) ? 'attack' : protocol.creature.isNpcId(id) ? 'talk' : null;
+    }
+    const tile = useTileAtPointer(clientX, clientY), verb = directUseItem(tile)?.verb;
+    if (!isWithinReach(tile)) return null;
+    if (tileHasItem(tile, isDoor)) return verb === 'Open' ? 'door' : null; // Through an open one a click just walks.
+    return verb === 'Climb' ? 'climb' : verb === 'Use' ? 'use' : null;
+  }
+
+  /** The right button on a thing. The server walks there first when it is farther away, and drops the use when the player goes elsewhere. */
+  function useWithMouse(position: WirePosition): boolean {
+    const near = isWithinReach(position);
+    if (near && (ropeWay(position) ? useTile(position) : armTileUseWith(position))) return true;
+    const target = directUseItem(position);
+    if (!target || datIndex?.get(target.thingId)?.attrs.has(DatAttr.MultiUse) || !target.verb && !itemForcesUse(target.thingId)) return false;
+    if (target.verb === 'Eat' && near) eatFood(target);
+    else useFromHere(target);
+    return true;
+  }
+
+  function useFromHere(target: ThingRef): void {
+    if (!isWithinReach(target.position)) {
+      opts.onTapWalk?.();
+      opts.onManualRoute?.();
+      opts.onServerWalk?.();
+    }
+    sendUseItem(target);
+  }
+
+  const onMouse = (press: MousePress, e: MouseEvent): void => {
+    const { clientX: x, clientY: y } = e, aimed = aiming();
+    firstClick = null;
+    if (aimed) {
+      if (e.button === 2) disarm(); else fireArmed(x, y);
+    } else if (inPlayArea(e)) {
+      const id = creatureMeant(x, y), at = { by: 'mouse', x, y } as const;
+      if (press === 'look') {
+        if (id === null || !lookAtCreature(id)) lookAtTile(tileMeant(x, y));
+      } else if (press === 'menu') openMenu(at);
+      else if (id !== null && protocol.creature.isMonsterId(id)) opts.onCreatureTap?.(id);
+      else if (press === 'attack') { /* Monsters only. */ }
+      else if (id !== null && opts.onTalk && protocol.creature.isNpcId(id)) opts.onTalk(id);
+      else if (!openPerson(at) && !useWithMouse(useTileAtPointer(x, y))) openMenu(at);
+    }
+    pressed = null;
+  };
+  // Before the listeners below: it keeps a click from them that has had its answer.
+  const mouse = opts.oneButton ? null : onMousePress(canvas, onMouse, undefined, MOVE_TOLERANCE_PX);
   const onContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
-    // Browsers send this for a held finger too: that one has its own timer.
-    if (activePointerId !== null || held !== null || (e as PointerEvent).pointerType === 'touch') return;
-    if (!inPlayArea(e)) return;
-    clearDrag(); // On a Mac it can be Ctrl and the left button, whose release goes to the menu.
-    if (armed) disarm();
-    else openMenu({ by: 'mouse', x: e.clientX, y: e.clientY });
+    if ((e as PointerEvent).pointerType !== 'touch' && e.ctrlKey) clearDrag(); // On a Mac it can be Ctrl and the left button.
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (!inPlayArea(e)) return;
+    if (!inPlayArea(e) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const first = firstClick;
     firstClick = null;
     if (first?.done) return;
-    const pointed = first?.tile ?? worldTileAtPointer(e.clientX, e.clientY);
-    const food = serverUsedFood(pointed);
-    if (food) eatFood(food);
-    else useItemAtTile(pointed);
+    const tile = first?.tile ?? worldTileAtPointer(e.clientX, e.clientY);
+    if (!tileHasItem(tile, isContainerItem)) return;
+    if (!isWithinReach(tile)) opts.onServerWalk?.();
+    useItemAtTile(tile);
   };
 
   // Touch: a press held LONG_PRESS_MS without wandering opens the menu. The press
@@ -1102,11 +1161,12 @@ export function bindInteractions(
   const onPointerDown = (e: PointerEvent): void => {
     if (e.isPrimary) held = null; // Whatever became of the last one, this is a new first finger.
     if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
-    if (e.button !== 0 || !inPlayArea(e)) return;
+    if (e.button !== 0 && !(e.button === 2 && e.pointerType === 'mouse') || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
       pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
     }
+    if (e.button !== 0) return;
     if (!armed && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {
@@ -1234,6 +1294,7 @@ export function bindInteractions(
       menu?.close();
       cancelPress();
       clearDrag();
+      mouse?.destroy();
       canvas.removeEventListener('click', onClick);
       canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('dblclick', onDblClick);

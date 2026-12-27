@@ -3,7 +3,7 @@ import type { Application } from 'pixi.js';
 import type { GameWorld } from '../GameWorld';
 import type { ThingType } from '../dat';
 import type { WirePosition } from '../net/common/types';
-import { spriteIndex } from '../tileRenderer';
+import { readPixelDisplacement, spriteIndex } from '../tileRenderer';
 import { TILE_SIZE } from '../../constants';
 
 /**
@@ -62,6 +62,18 @@ export function toCanvasSpace(
     x: (clientX - rect.left) * (screen.width / rect.width),
     y: (clientY - rect.top) * (screen.height / rect.height),
   };
+}
+
+/** Whether the picture of a thing on tile (x, y) has a piece at this world point. */
+export function pictureCovers(thing: ThingType, x: number, y: number, pointX: number, pointY: number): boolean {
+  const { frameGroup: frame } = thing, shift = readPixelDisplacement(thing);
+  if (!frame) return false;
+  // Pieces count from the tile itself to the left and up.
+  const left = Math.floor(x + 1 - shift.x / TILE_SIZE - pointX), up = Math.floor(y + 1 - shift.y / TILE_SIZE - pointY);
+  if (left < 0 || up < 0 || left >= frame.width || up >= frame.height) return false;
+  const patX = x % frame.numPatternX, patY = y % frame.numPatternY;
+  for (let layer = 0; layer < frame.layers; layer++) if (frame.spriteIds[spriteIndex(frame, 0, patX, patY, layer, up, left)]) return true;
+  return false;
 }
 
 /**

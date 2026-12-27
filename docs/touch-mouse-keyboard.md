@@ -5,17 +5,22 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | What you want | Touch | Mouse |
 |---|---|---|
 | Walk to a place | Tap it, or use the joystick | Click it |
-| Attack a monster | Tap it | Click it |
-| Follow, invite, trade with or write to a player, talk to an NPC | Tap them | Click them |
-| Use a door, a lever, a ladder | Tap it | Click it |
-| Open a body or a bag on the floor | Tap it | Double-click it |
-| See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
-| Look | Hold a finger on it, then **Look** | **Shift + click**, or right-click, then **Look** (the first entry) |
-| Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or right-click it, then **Move** and click the place |
+| Attack a monster | Tap it | Right-click it, or **Alt + click** |
+| Follow, invite, trade with or write to a player | Tap them | Right-click them |
+| Talk to an NPC | Tap them, then **Talk** | Right-click them |
+| Open a door, use a lever, climb a ladder | Tap it | Right-click it |
+| Close a door | Hold a finger on it, then **Close** | Right-click it |
+| Use a rune, a rope or another tool that lies on the floor | Hold a finger on it, then **Use with…** and tap the target | Right-click it, then click the target |
+| Open a body or a bag on the floor | Tap it | Right-click or double-click it |
+| See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | **Ctrl + click** it (or Cmd) |
+| Look | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
+| Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or **Ctrl + click** it, then **Move** and click the place |
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
+
+The mouse works as in Tibia: the left button only walks, the right one uses. A right click on something farther away walks there first; going elsewhere meanwhile calls it off. A right click on a player opens their menu and never attacks. The pointer of an LG TV has no right button, so a click there does what a tap does.
 
 To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The line above the field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**, on a 7.6 server everybody around you. `bye`, walking away or closing the tab ends the talk.
 

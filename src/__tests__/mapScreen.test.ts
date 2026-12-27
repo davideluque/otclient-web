@@ -86,6 +86,10 @@ it('zooms with two fingers, and the first one drags on when the second is gone',
   expect(near).toBeLessThan(before);
   finger('pointerdown', 1, 0); finger('pointerdown', 2, 150); finger('pointermove', 1, 60); finger('pointerup', 1, 60); finger('pointerup', 2, 150);
   expect(dragged()).toBe(before);
+  // The first finger lifts and comes back for another zoom, while the second one stays: nobody meant a place.
+  finger('pointerdown', 1, 0); finger('pointerdown', 2, 100); finger('pointerup', 1, 0);
+  finger('pointerdown', 1, 0); finger('pointerup', 1, 0); finger('pointerup', 2, 100);
+  expect(walkTo).not.toHaveBeenCalled();
 });
 
 it('goes one floor a press, however long the button is held', () => {

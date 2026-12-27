@@ -467,7 +467,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (toldVocation) return null;
     toldVocation = true;
-    return words.every((word, i) => word === starter[i])
+    // Whoever began before the zoom hotkeys has nothing in those two places (#956).
+    return words.every((word, i) => word === starter[i] || !word && starter[i].startsWith('action:'))
       ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
   }
   /**

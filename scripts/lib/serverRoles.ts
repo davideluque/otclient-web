@@ -88,6 +88,23 @@ function luaTable(text: string, name: string): string | null {
   return null;
 }
 
+/** The text between the innermost braces around `at`, or null. `code` has no strings. */
+function tableAround(code: string, at: number): string | null {
+  let depth = 0;
+  let from = at - 1;
+  for (; from >= 0; from--) {
+    if (code[from] === '}') depth++;
+    else if (code[from] === '{' && depth-- === 0) break;
+  }
+  if (from < 0) return null;
+  depth = 0;
+  for (let to = at; to < code.length; to++) {
+    if (code[to] === '{') depth++;
+    else if (code[to] === '}' && depth-- === 0) return code.slice(from + 1, to);
+  }
+  return null;
+}
+
 /** Table text with everything inside nested braces removed. */
 function topLevel(table: string): string {
   let depth = 0;
@@ -343,8 +360,12 @@ export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
       const only = !/\bonUse(?!Rope\b)[A-Z]\w*\(/.test(bodies.join('\n'));
       ids.forEach((id) => (only ? ropes : ropeTools).add(id));
     }
-    // A list of tools: { ids = { ... }, callback = onUseRope }.
-    for (const [, ids] of text.matchAll(/\bids\s*=\s*\{([^}]*)\}[^{}]*=\s*onUseRope\b/g)) numbers(ids).forEach((id) => ropes.add(id));
+    // A list of tools: { ids = { ... }, callback = onUseRope }, in either order.
+    for (const { index } of code.matchAll(/=\s*onUseRope\b(?!\s*\()/g)) {
+      const ids = numbers(/\bids\s*=\s*\{([^}]*)\}/.exec(tableAround(code, index) ?? '')?.[1] ?? '');
+      if (ids.length === 0) unresolved.push(`${path}: which items use onUseRope`);
+      ids.forEach((id) => ropes.add(id));
+    }
   }
 
   const ropeSpots = ropeSpotIds(library);

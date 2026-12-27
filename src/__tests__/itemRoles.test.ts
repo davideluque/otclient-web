@@ -189,6 +189,15 @@ describe('ropes and rope spots', () => {
     )).toEqual({ ropeSpots: [1130, 1131, 1133, 1134], ropes: [1132, 1136], unresolved: [] });
   });
 
+  it('reads a tool in the list whatever the order of its fields, and says so when it has no ids', () => {
+    const tools = (rows: string) => extract(['lib/tile.lua', 'function Tile:isRopeSpot() return table.contains({130}, id) end'],
+      ['scripts/tools.lua', `local tools = { { callback = onUsePick, ids = {137} }, ${rows}, { ids = {138}, callback = onUseShovel } }`]);
+    expect(tools('{ callback = onUseRope, ids = {136, 132} }')).toEqual({ ropeSpots: [1130], ropes: [1132, 1136], unresolved: [] });
+    expect(tools('{ ids = {136}, zones = {1, 2}, callback = onUseRope }').ropes).toEqual([1136]);
+    expect(tools('{ ids = {136}, callback = onUseRope }, { callback = onUseRope }')).toEqual(
+      { ropeSpots: [1130], ropes: [1136], unresolved: ['scripts/tools.lua: which items use onUseRope'] });
+  });
+
   it('reads named lists, and puts a tool that can do more last', () => {
     expect(extract(
       ['lib/tables.lua', 'ropeSpots = { 130, 131 }\nspecialRopeSpots = { 133 }\nholeId = { 137 }'],

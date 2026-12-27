@@ -20,12 +20,12 @@ describe('createSettingsPane', () => {
     let on = false;
     const pane = createSettingsPane([
       { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'One', get: () => on, set: (v: boolean) => { on = v; } },
-      { kind: 'toggle' as const, section:'Combat', defaultValue:false, label: 'Two', get: () => on, set: (v: boolean) => { on = v; } },
+      { kind: 'toggle' as const, section:'Gameplay', defaultValue:false, label: 'Two', get: () => on, set: (v: boolean) => { on = v; } },
     ], document.body, {buttonName: () => button => button.toUpperCase()});
     const keys = () => [...pane.el.querySelectorAll('.gp-key')].map(key => key.textContent);
     pane.open();
     press(pane.el, 'right'); // Not the default any more, so Reset is offered.
-    expect(keys()).toEqual(['L1','R1','TRIANGLE','CIRCLE','CROSS']);
+    expect(keys()).toEqual(['L1','R1','L2','R2','TRIANGLE','CIRCLE','CROSS']);
     press(pane.el, 'up');
     expect(document.activeElement?.getAttribute('role')).toBe('switch'); // With L1 and R1, up goes round.
     setMissingButtons(['l1','r1','l2','r2','triangle']);
@@ -121,6 +121,24 @@ it('runs a settings action from its labelled row and supplies the focus return b
     expect(invoked).toBe(button);
     expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Inspect the pad.');
   } finally { pane.destroy(); }
+});
+
+it('the press that hides the selected row does not change the row selected instead', async () => {
+  let mouse = true, style = 1;
+  const pane = createSettingsPane([
+    { kind: 'choice', section: 'Gameplay', label: 'Fighting style', defaultValue: 1, options: [{ value: 1, label: 'Offensive' }, { value: 2, label: 'Balanced' }], get: () => style, set: v => { style = v; } },
+    { kind: 'toggle', section: 'Gameplay', label: 'Tap to walk', defaultValue: true, visible: () => mouse, get: () => true, set: () => {} },
+  ]);
+  pane.open();
+  sw('Tap to walk').focus();
+  mouse = false; // The controller takes over with R2, and this same press goes on to the page.
+  pane.refresh();
+  press(pane.el, 'r2');
+  expect(style).toBe(1);
+  await Promise.resolve();
+  press(pane.el, 'r2');
+  expect(style).toBe(2);
+  pane.destroy();
 });
 
 it('keeps focus on a visible row when a device disconnects', () => {

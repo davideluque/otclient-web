@@ -7,7 +7,7 @@ import { keepInView, padInput, watchFade, wholeRows } from './ui/gamePanel';
 import { rowFits, rowsLost } from './ui/phoneScreen';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
-import { pointerKey, watchRelease } from './pressHold';
+import { pointerKey, watchPress, watchRelease } from './pressHold';
 
 export interface BattleEntry extends CreatureMarkers {
   id: number;
@@ -292,22 +292,19 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   });
 
   // A finger can stop anywhere. Once it is up and the list rests, whole rows are in view (on a phone only).
-  let resting: ReturnType<typeof setTimeout> | undefined, touched = false;
+  const press = watchPress(entriesEl);
+  let resting: ReturnType<typeof setTimeout> | undefined;
   const restSoon = (): void => {
     clearTimeout(resting);
     resting = setTimeout(() => {
+      if (press.held) { restSoon(); return; }
       const row = entriesEl.querySelector<HTMLElement>('.entry');
-      if (!row || touched) return;
+      if (!row) return;
       const top = wholeRows(entriesEl, entriesEl.scrollTop, row.offsetHeight);
       if (Math.abs(top - entriesEl.scrollTop) > 1) entriesEl.scrollTop = top;
     }, REST_MS);
   };
-  const onTouch = (e: TouchEvent): void => {
-    touched = e.targetTouches.length > 0;
-    if (!touched) restSoon();
-  };
   entriesEl.addEventListener('scroll', restSoon, { passive: true });
-  for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) entriesEl.addEventListener(type, onTouch, { passive: true });
 
   const outOfView = (row: HTMLElement): boolean => {
     const list = entriesEl.getBoundingClientRect(), at = row.getBoundingClientRect();
@@ -429,6 +426,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     destroy: () => {
       stopFade();
       clearTimeout(resting);
+      press.destroy();
       stopReleases();
       cancelLongPress();
       el.remove();

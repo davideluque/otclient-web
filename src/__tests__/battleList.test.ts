@@ -124,14 +124,14 @@ describe('createBattleList', () => {
       keepInView(entries, row);
       expect(entries.scrollTop).toBe(44);
 
-      const touch = (type: string, fingers: number) => entries.dispatchEvent(Object.assign(new Event(type), {targetTouches: Array(fingers)}));
-      touch('touchstart', 1);
+      const finger = [{identifier: 1}];
+      row.dispatchEvent(Object.assign(new Event('touchstart', {bubbles: true}), {changedTouches: finger, touches: finger}));
       entries.scrollTop = 100;
       entries.dispatchEvent(new Event('scroll'));
       vi.advanceTimersByTime(1000);
       expect(entries.scrollTop).toBe(100); // Never under a finger.
-      touch('touchend', 0);
-      vi.advanceTimersByTime(200);
+      row.dispatchEvent(Object.assign(new Event('touchend', {bubbles: true}), {changedTouches: finger, touches: []}));
+      vi.advanceTimersByTime(1000);
       expect(entries.scrollTop).toBe(88);
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); vi.useRealTimers(); }
   });

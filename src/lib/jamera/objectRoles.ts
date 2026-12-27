@@ -19,6 +19,10 @@ export interface ObjectRoles {
   readonly distRead: ReadonlySet<number>;
   /** OTB Readable: Use opens the text window (writable blackboards, books, letters). */
   readonly useRead: ReadonlySet<number>;
+  /** A rope used on a tile with one of these leads up. Absent in sets made before they were collected. */
+  readonly ropeSpots?: ReadonlySet<number>;
+  /** What works as a rope there, the best first. */
+  readonly ropes?: ReadonlySet<number>;
 }
 
 /** FOODS (data/actions/lib/actions.lua) that actions.xml routes to food.lua. */
@@ -35,6 +39,10 @@ export const FOOD_SERVER_IDS: readonly number[] = [
 export const SCRIPTED_SCENERY_SERVER_IDS: readonly number[] = [
   2785, 1479, 1480, 1786, 1787, 1788, 1789, 1790, 1791, 1792, 1793,
 ];
+
+/** The ground that rope.lua takes a rope on (a dirt floor and a stone tile), and the rope itself (actions.xml). */
+const ROPE_SPOT_SERVER_IDS: readonly number[] = [384, 418];
+const ROPE_SERVER_IDS: readonly number[] = [2120];
 
 /** OTB bit 20. The client's OTB table names it LookThrough (later OTB
  *  versions); the 7.6 server reads it as FLAG_ALLOWDISTREAD. */
@@ -65,6 +73,8 @@ export function objectRolesFromOtb(otb: OtbFile): ObjectRoles {
   return {
     food: mapIds(FOOD_SERVER_IDS),
     scripted: mapIds(SCRIPTED_SCENERY_SERVER_IDS),
+    ropeSpots: mapIds(ROPE_SPOT_SERVER_IDS),
+    ropes: mapIds(ROPE_SERVER_IDS),
     closedDoors, doors, distRead, useRead,
   };
 }

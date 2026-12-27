@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import type { GameWorld } from '../lib/GameWorld';
+import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
+import { creatureMenu, openCreatureMenu, openTileMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
+import type { PartyHost } from '../lib/partyActions';
+
+afterEach(() => document.body.replaceChildren());
+
+const at = { x: 101, y: 100, z: 7 };
+const RAT = 42, SAM = 43, FRIEND = 5;
+const LADDER = { id: 9 }, BODY = { id: 8 };
+const everything: Partial<TileActions> = { use: 'use', useVerb: 'Climb', useTarget: { thingId: 9, stackPos: 1 }, body: { thingId: 8, stackPos: 2 },
+  canPickUp: true, canUseWith: true, canRotate: true, canLook: true,
+  items: { use: LADDER, useWith: LADDER, rotate: LADDER, look: LADDER } };
+
+function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
+  const now: Partial<TileActions> = { inReach: true, creatureId: null, ...tile };
+  const item = { position: at, thingId: 8, stackPos: 2, count: 4, item: BODY };
+  const interactions = {
+    describeTile: () => now, containersOn: () => [item], floorItem: () => now.canPickUp ? item : null,
+    useTile: vi.fn(() => true), openThing: vi.fn(() => true), moveFloorItem: vi.fn(() => true), armMove: vi.fn(), tooLate: vi.fn(),
+  };
+  const creature = { id: tile.creatureId, name: 'cave rat', z: 7, health: 100 };
+  const world = { playerZ: 7, getCreature: () => creature, canSee: () => true } as unknown as GameWorld;
+  const combat = { targetId: 0, attackTarget: vi.fn(), followTarget: vi.fn(() => true) };
+  const party = { party: { buildInvite: (id: number) => ['invite', id] }, isPlayerId: (id: number) => id === FRIEND, selfShield: () => undefined, send: vi.fn() };
+  const host: TileMenuHost = { world, interactions: interactions as unknown as InteractionsHandle, combat, isMonster: id => id === RAT, party: party as unknown as PartyHost };
+  const sheet = openTileMenu(host, at, { by, x: 1, y: 1 }, id => id === 8 ? 'dead rat' : null);
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet .gp-list button')];
+  return { host, sheet, now, interactions, combat, party, creature, item, title: document.querySelector('.action-sheet .title')?.textContent,
+    labels: buttons.map(button => button.textContent), choose: (label: string) => buttons.find(button => button.textContent === label)!.click() };
+}
+
+it('puts what is done most first and Look last for a finger, and Look first for the mouse', () => {
+  const rest = ['Climb', 'Open', 'Pick up', 'Move', 'Use with…', 'Rotate'];
+  expect(setup(everything).labels).toEqual([...rest, 'Look']);
+  document.body.replaceChildren();
+  expect(setup(everything, 'mouse').labels).toEqual(['Look', ...rest]);
+});
+
+it('says what it is about', () => {
+  expect(setup({ canLook: true, canPickUp: true }).title).toBe('Dead rat');
+  document.body.replaceChildren();
+  expect(setup({ canLook: true, creatureId: RAT }).title).toBe('Cave rat');
+  document.body.replaceChildren();
+  expect(setup({ canLook: true }).title).toBe('Tile actions');
+});
+
+it('offers only what goes there, and no menu where nothing does', () => {
+  expect(setup({ ...everything, inReach: false, canPickUp: false, canUseWith: false, canRotate: false }).labels).toEqual(['Look']);
+  document.body.replaceChildren();
+  expect(setup({}).sheet).toBeNull();
+  expect(document.querySelector('.action-sheet')).toBeNull();
+});
+
+it('attacks only monsters; players get Follow and party', () => {
+  expect(setup({ creatureId: RAT, canLook: true }).labels).toEqual(['Attack', 'Follow', 'Look']);
+  document.body.replaceChildren();
+  expect(setup({ creatureId: SAM, canLook: true }).labels).toEqual(['Follow', 'Look']);
+  document.body.replaceChildren();
+  const friend = setup({ creatureId: FRIEND, canLook: true });
+  expect(friend.labels).toEqual(['Follow', 'Invite to party', 'Look']);
+  friend.choose('Invite to party');
+  expect(friend.party.send).toHaveBeenCalledWith(['invite', FRIEND]);
+  // An attack on a player is never offered here.
+  expect(friend.labels.join()).not.toContain('ttack');
+});
+
+it('gives a player and an NPC what goes with people, also from their tile', () => {
+  const { host, creature } = setup({ creatureId: FRIEND, canLook: true });
+  document.body.replaceChildren();
+  const people = { isNpc: (id: number) => id === SAM, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
+  const labels = (id: number) => creatureMenu({ ...host, people }, id)!.actions.map(action => action.label);
+  expect(labels(FRIEND)).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Look']);
+  expect(labels(SAM)).toEqual(['Talk', 'Follow', 'Look']);
+  expect(labels(RAT)).toEqual(['Attack', 'Follow', 'Look']);
+  // The tile has the same entries, with its own Look last.
+  const tile = openTileMenu({ ...host, people }, at, { by: 'finger', x: 1, y: 1 }, () => null)!;
+  expect([...tile.el.querySelectorAll('.gp-list button')].map(button => button.textContent)).toEqual(labels(FRIEND));
+  tile.close();
+
+  creature.name = 'Alice';
+  const choose = (id: number, label: string) => {
+    openCreatureMenu({ ...host, people }, id, { by: 'mouse', x: 1, y: 1 });
+    expect(document.querySelector('.action-sheet .title')?.textContent).toBe('Alice');
+    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(button => button.textContent === label)!.click();
+  };
+  choose(FRIEND, 'Trade…');
+  expect(people.trade).toHaveBeenCalledExactlyOnceWith(FRIEND, 'Alice');
+  choose(FRIEND, 'Message');
+  expect(people.message).toHaveBeenCalledExactlyOnceWith('Alice');
+  choose(SAM, 'Talk');
+  expect(people.talk).toHaveBeenCalledExactlyOnceWith({ id: SAM, name: 'Alice' });
+});
+
+it('means the creature it was opened on, also after a step, but not on another floor', () => {
+  const walked = setup({ creatureId: RAT });
+  walked.now.creatureId = null;
+  walked.choose('Attack');
+  expect(walked.combat.attackTarget).toHaveBeenCalledExactlyOnceWith(RAT);
+  document.body.replaceChildren();
+  const gone = setup({ creatureId: RAT });
+  gone.creature.z = 8;
+  gone.choose('Follow');
+  expect(gone.combat.followTarget).not.toHaveBeenCalled();
+});
+
+it('never stops an attack that began while the menu was open', () => {
+  const t = setup({ creatureId: RAT });
+  t.combat.targetId = RAT;
+  t.choose('Attack');
+  expect(t.combat.attackTarget).not.toHaveBeenCalled();
+});
+
+it('uses the very thing it named, and says when that is no longer possible', () => {
+  const t = setup(everything);
+  t.choose('Climb');
+  expect(t.interactions.useTile).toHaveBeenCalledExactlyOnceWith(at, undefined, LADDER);
+  expect(t.interactions.tooLate).not.toHaveBeenCalled();
+  document.body.replaceChildren();
+  const moved = setup(everything);
+  moved.interactions.useTile.mockReturnValue(false);
+  moved.choose('Climb');
+  expect(moved.interactions.tooLate).toHaveBeenCalledOnce();
+});
+
+it('picks up and moves the whole pile it was opened on', () => {
+  const t = setup(everything);
+  t.choose('Pick up');
+  expect(t.interactions.moveFloorItem).toHaveBeenCalledExactlyOnceWith(t.item, { x: 0xffff, y: 3, z: 0 });
+  document.body.replaceChildren();
+  const moving = setup(everything);
+  moving.choose('Move');
+  expect(moving.interactions.armMove).toHaveBeenCalledExactlyOnceWith(moving.item);
+});

@@ -4,8 +4,8 @@ import {
 } from './ui/gamePanel';
 import './settings.css';
 
-export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Controller' | 'Sound' | 'Advanced';
-const sections: SettingsSection[] = ['Gameplay', 'Combat', 'Display', 'Controller', 'Sound', 'Advanced'];
+export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Sound' | 'Advanced';
+const sections: SettingsSection[] = ['Gameplay', 'Combat', 'Display', 'Sound', 'Advanced'];
 interface Entry {
   section: SettingsSection;
   /** Neighbours with the same group stand under one heading. */

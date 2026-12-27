@@ -7,11 +7,13 @@ import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
 import type { CombatBindingHandle, NextMonster } from '../jamera/combatBinding';
-import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
+import type { PartyHost } from '../partyActions';
+import { tileEntries } from '../jamera/tileMenu';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
+import { TALK_RANGE } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
-import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
+import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
 export interface TalkTarget { id: number; name: string }
@@ -233,68 +235,24 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   function options(talk?: Talk) {
     armedKey = undefined; // a hold is not a tap
+    interactions.cancelArmed(); // What a finger or the mouse still had to aim.
     const target = aim();
     if (!target) return;
-    const {position,tile,monsterId} = target;
-    const entries: ActionSheetAction[] = [];
-    const useEntry = () => {
-      if (!tile.use || !tile.inReach) return;
-      const named = tile.useTarget;
-      entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), onSelect:() => {
-        // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
-        const now = interactions.describeTile(position).useTarget;
-        if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) {
-          useOrResume(position, tile);
-        }
-      }});
-    };
-    // The way up or down comes before the body that lies on it.
-    if (tile.body) {
-      useEntry();
-      const body = tile.inReach ? containerAt(position, tile.body.stackPos) : null;
-      if (body) entries.push({label:'Open',onSelect:() => {
-        if (!resume?.(body)) interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body));
-      }});
-    }
-    if (target.npcId !== null && tile.inReach && talk) {
-      const npcId = target.npcId;
-      entries.push({label:'Talk',onSelect:() => {
+    const {position,tile,npcId} = target;
+    let talkEntry: ActionSheetAction | null = null;
+    if (npcId !== null && tile.inReach && talk) {
+      talkEntry = {label:'Talk',onSelect:() => {
         if (interactions.describeTile(position).creatureId === npcId && canHear(npcId)) talk({id:npcId, name:npcName(target)});
-      }});
+      }};
     } else if (talk && nearby?.canHear && !fighting) {
       const npc = nearby;
-      entries.push({label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }});
+      talkEntry = {label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }};
     }
-    if (!tile.body) useEntry();
-    if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
-    if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
-    if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
-    if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
-    const thing = tile.canPickUp && mover ? interactions.floorItem(position) : null;
-    if (thing) entries.push({label:'Move',onSelect:() => mover?.(thing)});
-    if (monsterId !== null) {
-      const stop = combat.targetId === monsterId;
-      entries.push({label:stop ? 'Stop attack' : 'Attack',onSelect:() => {
-        // attackTarget toggles: read the attack state now, so Stop only stops and Attack only starts.
-        if (stop) { if (combat.targetId === monsterId) combat.attackTarget(monsterId); return; }
-        if (combat.targetId !== monsterId && interactions.describeTile(position).creatureId === monsterId &&
-          isMonster(monsterId)) combat.attackTarget(monsterId);
-      }});
-    }
-    if (party) {
-      const creature = tile.creatureId === null ? undefined : world.getCreature(tile.creatureId);
-      const selfShield = party.selfShield();
-      if (creature && creature.id !== world.playerCreatureId) {
-        entries.push(...partySheetActions(party, partyActionsFor(creature, selfShield, party.isPlayerId(creature.id))));
-      }
-      entries.push(...partySheetActions(party, selfPartyActions(party)));
-    }
-    if (tile.creatureId !== null) {
-      const creatureId = tile.creatureId;
-      entries.push({label:'Follow',onSelect:() => {
-        if (interactions.describeTile(position).creatureId === creatureId) combat.followTarget(creatureId);
-      }});
-    }
+    const entries = tileEntries({world, interactions, combat, isMonster, party}, position, tile, {
+      open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
+      move: mover ?? undefined,
+      talk: talkEntry,
+    });
     // The other tile's own tap action, so a door in front never hides the ladder underfoot.
     const other = target.other;
     if (other?.verb && (other.method !== 'talk' || talk)) {

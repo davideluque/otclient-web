@@ -1,0 +1,47 @@
+import { parseHotkey } from '../hotkey';
+import { spellIconUrl, spellSymbol } from '../spells';
+import { actionIconUrl } from './actionIcons';
+import { bindingLabel, namedAction } from './actions';
+import type { Button } from './mapping';
+import { turnBindings } from './gestures';
+
+const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
+const svg = (body: string) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+/** PlayStation's symbols, drawn: the font's own differ in size and weight. */
+export const symbols: Partial<Record<Button, string>> = {
+  cross: svg(`<path ${stroke} d="M6 6l12 12M18 6L6 18"/>`),
+  circle: svg(`<circle ${stroke} cx="12" cy="12" r="7"/>`),
+  square: svg(`<path ${stroke} d="M5.8 5.8h12.4v12.4H5.8z"/>`),
+  triangle: svg(`<path ${stroke} d="M12 4.6L20 18H4z"/>`),
+};
+
+/** "Heal Friend · Bob", "Inventory", or the words of a spell this server does not have. */
+export function hotkeyName(binding: string): string {
+  const { spell, tag } = parseHotkey(binding);
+  if (spell) return spell.name + (tag ? ' · ' + tag : '');
+  return turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
+}
+
+/** The picture of what a button does: a spell, an action, or a sign for the player's own words. */
+export function drawHotkey(art: HTMLElement, binding: string): void {
+  art.replaceChildren();
+  if (!binding) return;
+  const command = namedAction(binding), hotkey = command ? undefined : parseHotkey(binding);
+  const src = command ? actionIconUrl(command.id) : hotkey?.spell && spellIconUrl(hotkey.spell);
+  if (src) {
+    const image = art.appendChild(document.createElement('img'));
+    image.src = src;
+    image.alt = hotkeyName(binding);
+  } else {
+    const glyph = art.appendChild(document.createElement('span'));
+    glyph.className = 'glyph';
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.dataset.glyph = hotkey?.spell ? spellSymbol(hotkey.spell) : hotkey?.text !== undefined ? '💬' : '•';
+  }
+  // Who a spell is for, or the short name of the player's own words.
+  if (hotkey?.tag) {
+    const tag = art.appendChild(document.createElement('span'));
+    tag.className = 'pad-tag';
+    tag.textContent = hotkey.tag;
+  }
+}

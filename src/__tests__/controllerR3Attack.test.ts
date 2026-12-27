@@ -25,10 +25,10 @@ function play(places: Record<number, [x: number, y: number]>, tiles: Record<stri
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher();
   const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, getState: () => 'in_game', send: () => true } as unknown as GameClient;
   const combat = bindCombat(client, world, true);
-  const useTile = vi.fn(() => true);
+  const useTile = vi.fn<InteractionsHandle['useTile']>(() => true);
   const describeTile = (p: { x: number; y: number }) => ({ inReach: true, use: null, canPickUp: false, canUseWith: false, canLook: true,
     creatureId: creatures.find(c => c.x === p.x && c.y === p.y && c.health > 0)?.id ?? null, ...tiles[(p.x - 100) + ',' + (p.y - 100)] }) as TileActions;
-  const interactions = { describeTile, useTile, containersOn: () => [] } as unknown as InteractionsHandle;
+  const interactions = { describeTile, useTile, containersOn: () => [], cancelArmed() {} } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, protocol.creature.isMonsterId, combat,
     undefined, undefined, undefined, protocol.creature.isPlayerId);
   const prompt = (holds = false) => controls.update(true, binding => binding === 'action:interact' ? 'R3' : holds ? 'Hold R3' : '', false, performance.now());
@@ -44,8 +44,8 @@ function play(places: Record<number, [x: number, y: number]>, tiles: Record<stri
   };
 }
 const body: Partial<TileActions> = { use: 'open', useVerb: 'Open', useTarget: { thingId: 9, stackPos: 1 } };
-const climb: Partial<TileActions> = { use: 'use', useVerb: 'Climb', useTarget: { thingId: 9, stackPos: 1 } };
-const door: Partial<TileActions> = { use: 'use', useVerb: 'Open', useTarget: { thingId: 9, stackPos: 1 } };
+const climb: Partial<TileActions> = { use: 'use', useVerb: 'Climb', useTarget: { thingId: 9, stackPos: 1 }, items: { use: { id: 9 } } };
+const door: Partial<TileActions> = { use: 'use', useVerb: 'Open', useTarget: { thingId: 9, stackPos: 1 }, items: { use: { id: 9 } } };
 
 describe('R3 with monsters around', () => {
   it('attacks the nearest first and names it, wherever the player looks', () => {
@@ -268,7 +268,7 @@ describe('R3 with a monster and something to use', () => {
     const first = document.activeElement as HTMLElement;
     expect(first.textContent).toContain(verb);
     first.click();
-    expect(t.useTile).toHaveBeenCalledWith(expect.objectContaining({ x, y }), expect.anything());
+    expect(t.useTile.mock.calls.map(([position]) => position)).toEqual([expect.objectContaining({ x, y })]);
     expect(t.combat.targetId).toBe(A);
     t.end();
   });

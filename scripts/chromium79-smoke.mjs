@@ -57,7 +57,7 @@ try {
         await tapStick(page,3);
         await page.waitForFunction(() => document.activeElement.value === '100');
         await tapStick(page,5);
-        await page.waitForFunction(() => document.querySelector('.settings-tabs [aria-selected=true]').textContent === 'Controller');
+        await page.waitForFunction(() => document.querySelector('.settings-tabs [aria-selected=true]').textContent === 'Sound');
         await tap(page,9);
         await page.waitForFunction(() => !document.querySelector('.settings-pane.open'));
         await verifyHatRoll(page);

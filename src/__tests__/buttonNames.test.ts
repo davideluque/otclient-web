@@ -57,7 +57,7 @@ describe('button names by position', () => {
     expect(slotNames()).toEqual(['A', 'B', 'X', 'Y', 'RB', 'RT']);
     expect(layerNames()).toEqual(['Base', 'LB', 'LT', 'LB + LT']);
     expect(combo('options', 'circle')).toBe('Menu + B');
-    expect(gestureLabel('l1R3')).toBe('LB + RS');
+    expect(gestureLabel('l1Create')).toBe('LB + View');
     expect(gestureLabel('stickNorth')).toBe('Right stick ↑');
     expect(hasTouchpad()).toBe(false);
   });

@@ -64,8 +64,8 @@ it('has the quick phrases on a held Create, and round-trips a saved assignment',
   values[9] = 'action:quick-chat';
   saveBindings(values);
   expect(loadBindings()).toEqual(values);
-  const gestures = loadGestures(false);
+  const gestures = loadGestures();
   gestures.touchpad.press = 'action:quick-chat';
-  saveGestures(false, gestures);
-  expect(loadGestures(false).touchpad.press).toBe('action:quick-chat');
+  saveGestures(gestures);
+  expect(loadGestures().touchpad.press).toBe('action:quick-chat');
 });

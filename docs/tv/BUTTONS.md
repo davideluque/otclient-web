@@ -1,8 +1,8 @@
 # All buttons on one page
 
-PlayStation names; other controllers use the button in the same place. Details are in [CONTROLS.md](CONTROLS.md).
+PlayStation names; other controllers use the button in the same place. Details are in [CONTROLS.md](CONTROLS.md); what wins when several things are true, and since when, is in [the table of all controls](TABLE.md).
 
-**One rule.** A tap does the main thing. Holding does the bigger version of the same thing. A hold takes half a second (you can change that in Settings → Controller). A ring fills while you hold; let go before it is full and nothing happens. A button with one job acts at once.
+**One rule.** A tap does the main thing. Holding does the bigger version of the same thing. A hold takes half a second (you can change that in Hotkeys). A ring fills while you hold; let go before it is full and nothing happens. A button with one job acts at once.
 
 ## Playing
 
@@ -14,9 +14,9 @@ PlayStation names; other controllers use the button in the same place. Details a
 | L3 | Next target | Stop attacking |
 | R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Everything you can do on that tile. Next to a monster only this opens a closed door, and that comes first there |
 | Touchpad | Inventory | Large map |
-| L1 + L3 / L1 + R3 | Inventory / give a window the controls | – |
+| L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
 | Create | Chat | Quick phrases |
-| L1 + Create | List of controls | – |
+| L1 + Create | Inventory | – |
 | Options | Game menu | – |
 | Left stick or D-pad | Walk | Keep walking |
 | Right stick | Turn | – |

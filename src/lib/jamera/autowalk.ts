@@ -175,9 +175,6 @@ export function findWalkRoute(
   const sy = world.playerY;
   if (sx === goalX && sy === goalY) return [];
   if (!isWorldTileWalkable(world, datIndex, goalX, goalY, z, floorChangeIds)) return null;
-  // Whoever clicks the tile diagonally beside means that one step, never two around the corner.
-  const beside = DIRS.find(({ dx, dy }) => sx + dx === goalX && sy + dy === goalY);
-  if (beside) return [beside.dir];
 
   const cheapest = cheapestStep(world, datIndex);
   const openNodes = new Map<string, RouteNode>();

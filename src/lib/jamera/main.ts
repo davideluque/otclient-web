@@ -870,7 +870,7 @@ const login = mountLoginScreen(root, {
     };
     world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
-      { label: 'Inventory', group: 'character', icon: BAG, onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Inventory', group: 'character', icon: BAG, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
@@ -1528,7 +1528,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     () => teardownChat?.presentation.openQuick(true),
     () => teardownCombat?.stopAll(),
     () => touchHotkeys?.nextSet(),
-    () => teardownCombat?.attackNextMonster());
+    () => teardownCombat?.attackNextMonster(),
+    toggleInventory, openMap);
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the
@@ -1676,7 +1677,11 @@ function bindMapWalk(client: GameClient, world: GameWorld, memory: MapMemory): v
     closed: () => { mapScreen = null; mapWalk?.forgetSearch(); },
   });
 }
-/** The large map (#777): from the menu, or by holding the touchpad. */
+/** With a controller its own screen, otherwise the pane at the side. */
+function toggleInventory(): void {
+  if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle();
+}
+/** The large map (#777): from the menu, with M, or by holding the touchpad. */
 function openMap(): void {
   const memory = teardownMinimap?.memory;
   if (memory && !mapScreen) mapScreen = openMapFor?.(memory) ?? null;

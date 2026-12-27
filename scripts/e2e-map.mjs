@@ -174,3 +174,55 @@ test('a held cross marks a place for this character, also after the map closed',
   await expect(editor).toHaveCount(0);
   await expect.poll(saved).toEqual([['Trinity',[]]]);
 });
+
+test('I opens and closes the inventory, and M opens the map', async ({page}, info) => {
+  test.setTimeout(120_000);
+  await enter(page,false);
+  const map = page.getByRole('dialog',{name:'Map'}), editor = page.locator('.marker-editor'), inventory = page.locator('.inventory-pane');
+  const neither = async () => { await page.keyboard.press('i'); await page.keyboard.press('m'); await expect(inventory).toBeHidden(); await expect(map).toBeHidden(); };
+  await page.keyboard.press('i');
+  await expect(inventory).toBeVisible();
+  await page.keyboard.press('i');
+  await expect(inventory).toBeHidden();
+
+  // Held, it is still the M that opened the map. The buttons wait as soon as a marker is asked for.
+  await page.keyboard.down('m');
+  await expect(map).toBeVisible();
+  await page.keyboard.down('m');
+  await page.keyboard.down('m');
+  await page.keyboard.up('m');
+  await expect(map.getByRole('button',{name:'Center'})).toBeEnabled();
+  await page.keyboard.press('m');
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
+
+  await page.keyboard.press('Enter');
+  const field = page.getByRole('dialog',{name:'Quick chat'}).getByRole('textbox',{name:'Chat message'});
+  await expect(field).toBeFocused();
+  await neither();
+  await expect(field).toHaveValue('im');
+  await page.keyboard.press('Escape');
+
+  const menu = page.locator('.game-menu-pane');
+  await page.locator('.game-menu-btn').click();
+  await expect(menu).toBeVisible();
+  await neither();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // The list of all keys fits on the page.
+  await page.keyboard.press('F10');
+  const help = page.getByRole('dialog',{name:'Keyboard controls'});
+  await expect(help).toContainText('Open the large map');
+  for (const size of ['medium','large']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; },size);
+    await page.screenshot({path:info.outputPath('keys-' + size + '.png')});
+    const box = await help.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+    expect(await help.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  }
+});

@@ -130,7 +130,7 @@ describe('the keys of the keyboard', () => {
     expect(row('Shift + W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'turn ' + way));
     expect(row('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(row('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
-    expect(['R', 'Space', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'chat', 'stop', 'help']);
+    expect(['R', 'Space', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'inventory', 'map', 'chat', 'stop', 'help']);
   });
 
   it('all stand in the list behind F10', () => {

@@ -22,6 +22,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Move a thing between a bag, a dead body, your body and the floor | Open its menu, then **Wear**, **To backpack**, **Move to …** or **Drop** | Drag it there. On a bag that lies in a bag it goes into that one |
 | Move only a part of a pile | Open its menu, then **Only a part…**, how many and where to | Drag it, choose how many and press **Enter**. Let go with **Shift** for one, with **Ctrl** (or Cmd) for all |
 | Leave a thing where it is after all | Tap **Cancel** | Press **Esc** or the right button while you drag |
+| Open your inventory, and close it again | Tap the button with the bag, or **Inventory** in the menu | Click **Inventory** in the menu, or press **I** |
+| Open the large map | Tap **Map** in the menu | Click **Map** in the menu, or press **M**. In the map, **M** sets a marker in the middle |
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |

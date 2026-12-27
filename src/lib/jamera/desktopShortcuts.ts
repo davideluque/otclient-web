@@ -13,6 +13,8 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
     case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code.slice(-1)) - 1;
     case 'KeyR': return 'set';
     case 'Space': return 'target';
+    case 'KeyI': return 'inventory';
+    case 'KeyM': return 'map';
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -20,7 +22,8 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
   }
 }
 
-export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, nextMonster: () => void = () => {}) {
+export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, nextMonster: () => void = () => {},
+  inventory: () => void = () => {}, map: () => void = () => {}) {
   let help: HTMLDialogElement | null = null;
   /** The player went to a button with Tab, and not with the mouse: then Space presses it. */
   let tabbed = false, attacked = false;
@@ -60,9 +63,10 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && !left && el?.closest('button,a'))) return;
+    // Nobody attacks from the menu or the list of friends, or opens something beside them.
+    if ((action === 'target' || action === 'inventory' || action === 'map') && document.querySelector('.game-menu-pane.open,.vip-list.open')) return;
     if (action === 'target') {
-      // Nobody attacks from the menu or the list of friends.
-      if (tabbed && el?.closest('button,a,[tabindex]') || document.querySelector('.game-menu-pane.open,.vip-list.open')) return;
+      if (tabbed && el?.closest('button,a,[tabindex]')) return;
       attacked = true;
     }
     e.preventDefault();
@@ -70,18 +74,20 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
     else if (action === 'target') nextMonster();
+    else if (action === 'inventory') inventory();
+    else if (action === 'map') map();
     else if (action === 'chat') chat();
     else {
       help = document.createElement('dialog');
       help.setAttribute('aria-label','Keyboard controls');
       help.className = 'gp-panel';
-      help.style.cssText = 'z-index:75;margin:0;bottom:auto;right:auto;top:20%;left:50%;transform:translateX(-50%)';
+      help.style.cssText = 'z-index:75;margin:0;bottom:auto;right:auto;top:50%;left:50%;transform:translate(-50%,-50%)';
       const heading = document.createElement('strong');
       heading.className = 'gp-title';
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nClick   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nClick   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

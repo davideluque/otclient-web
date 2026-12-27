@@ -44,6 +44,18 @@
       "history": [{ "date": "2026-12-27", "pr": 1098, "what": "The next monster" }]
     },
     {
+      "name": "I", "does": "Open and close your inventory",
+      "keys": ["KeyI"],
+      "why": "The first letter, as in many other games. It lies away from the keys that walk, because nobody needs it in a hurry. It does nothing in the menu and the list of friends.",
+      "history": [{ "date": "2026-12-27", "pr": 1066, "what": "The inventory" }]
+    },
+    {
+      "name": "M", "does": "Open the large map",
+      "keys": ["KeyM"],
+      "why": "The first letter, as in many other games. In the map the same key sets a marker, but only when it is pressed again: held, it is still the press that opened the map. Esc closes the map. It does nothing in the menu and the list of friends.",
+      "history": [{ "date": "2026-12-27", "pr": 1066, "what": "The large map" }]
+    },
+    {
       "name": "Enter", "does": "Open chat",
       "keys": ["Enter"],
       "why": "As in the original game and nearly every other one. With the focus on a button it presses that button. Only the menu button leaves it to the chat once the menu is closed, unless one went there with Tab.",

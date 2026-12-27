@@ -34,6 +34,67 @@ describe('desktop shortcuts', () => {
   });
 });
 
+describe('Space', () => {
+  function start() {
+    const next = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, next);
+    const send = (type: string, el: HTMLElement, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, cancelable: true, ...init });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const add = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '') => {
+      const el = document.body.appendChild(document.createElement(tag));
+      el.className = className;
+      return el;
+    };
+    return { next, send, add, off: () => { off(); document.body.replaceChildren(); } };
+  }
+
+  it('attacks the next monster once for each press, without scrolling', () => {
+    const { next, send, off } = start();
+    expect(send('keydown', document.body)).toBe(true);
+    expect(send('keydown', document.body, { repeat: true })).toBe(true);
+    expect(send('keyup', document.body)).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+    send('keydown', document.body);
+    expect(next).toHaveBeenCalledTimes(2);
+    for (const keys of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) send('keydown', document.body, keys);
+    expect(next).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it('is only a space while somebody types', () => {
+    const { next, send, add, off } = start(), field = add('input');
+    expect(send('keydown', field)).toBe(false);
+    expect(send('keydown', field, { repeat: true })).toBe(false);
+    expect(send('keyup', field)).toBe(false);
+    expect(next).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('never presses a button that a click left in focus, but one the player went to with Tab', () => {
+    const { next, send, add, off } = start(), button = add('button');
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect([send('keydown', button), send('keyup', button)]).toEqual([true, true]);
+    expect(next).toHaveBeenCalledTimes(1);
+    button.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', bubbles: true }));
+    expect([send('keydown', button), send('keyup', button)]).toEqual([false, false]);
+    expect(next).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('belongs to a window, a question or the menu while one is open', () => {
+    const { next, send, add, off } = start();
+    for (const name of ['action-sheet-backdrop', 'death-dialog', 'full-chat open', 'game-menu-pane open']) {
+      const open = add('div', name), button = open.appendChild(document.createElement('button'));
+      expect(send('keydown', button), name).toBe(false);
+      open.remove();
+    }
+    expect(next).not.toHaveBeenCalled();
+    off();
+  });
+});
+
 describe('the number keys', () => {
   it('press the hotkeys by their place on the keyboard, and are only numbers while somebody types', () => {
     const hotkey = vi.fn();

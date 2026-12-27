@@ -1,6 +1,6 @@
 # All buttons on one page
 
-PlayStation names; other controllers use the button in the same place. Details are in [CONTROLS.md](CONTROLS.md).
+PlayStation names; other controllers use the button in the same place. Details are in [CONTROLS.md](CONTROLS.md); what wins when several things are true, and since when, is in [the table of all controls](TABLE.md).
 
 **One rule.** A tap does the main thing. Holding does the bigger version of the same thing. A hold takes half a second (you can change that in Hotkeys). A ring fills while you hold; let go before it is full and nothing happens. A button with one job acts at once.
 

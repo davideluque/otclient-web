@@ -62,6 +62,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
+import { openTileMenu } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -1166,6 +1167,11 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
+        onMenu: (position, press) => teardownInteractions && teardownCombat && openTileMenu({
+          world, interactions: teardownInteractions, combat: teardownCombat,
+          isMonster: client.getProtocol().creature.isMonsterId, party: makePartyHost(client, world),
+        }, position, press, itemKinds.nameOf),
+        onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
@@ -1177,7 +1183,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
         onTapWalk: () => mapWalk?.stop(),
-        onManualRoute: () => { if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
+        onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -1226,6 +1232,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         };
         bindPadWorld();
       } : undefined,
+      () => teardownCombat?.followId ?? 0,
     );
     const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
     teardownRenderer = () => {
@@ -1444,7 +1451,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
-      if (dir !== null) mapWalk?.stop();
+      if (dir !== null) { mapWalk?.stop(); teardownCombat?.stopFollowing(); }
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -1455,6 +1462,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       if (settingsPane?.el.classList.contains('open')) return [];
       const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
         mapWalk?.stop();
+        teardownCombat?.stopFollowing();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };

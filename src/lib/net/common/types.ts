@@ -678,6 +678,8 @@ export interface PlayerSkills {
 
 /** Server text message (status line / event feedback). */
 export interface TextMessageEvent {
+  /** Time explicitly given by a server restart warning. */
+  restartSeconds?: number;
   messageClass: TextMessageKind;
   text: string;
 }

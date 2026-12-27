@@ -1,3 +1,4 @@
+import { restartSeconds } from './restart';
 import { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
 import { ClientOp } from './opcodes';
@@ -318,7 +319,8 @@ export function buildYellPacket(text: string): OutputPacket {
 export function parseTextMessage(packet: InputPacket): TextMessageEvent {
   const messageClass = textMessageKind(packet.getU8());
   const text = packet.getString();
-  return { messageClass, text };
+  const restart = messageClass === 'warning' ? restartSeconds(text) : undefined;
+  return restart === undefined ? { messageClass, text } : { messageClass, text, restartSeconds: restart };
 }
 
 /**

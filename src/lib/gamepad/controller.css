@@ -233,9 +233,6 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
    the status above it (#775). The squares shrink when more bags are open than fit. --inv-columns: inventoryScreen.ts. */
 .inventory-open .container-pane, .inventory-open .body-row, .inventory-open .inventory-pane { display:none !important }
 .inventory-open .game-message-overlay, .inventory-open .look-text { z-index:61 }
-/* Low, over the line of the buttons: the items stay in view. */
-html.inventory-open .look-text.look-text { top:auto; bottom:calc(max(var(--game-inset-bottom,0px),12*var(--gp-u))); transform:translateX(-50%) }
-html.inventory-open .look-text.look-text .message { --most:34vh; background:rgba(0,0,0,.88) }
 .inventory-screen { z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); max-width:min(calc(1152*var(--gp-u)),96vw); max-height:90vh }
 .inv-body { display:flex; min-height:0; margin-top:calc(10*var(--gp-u)); outline:none }
 .inv-own { display:flex; flex:none }

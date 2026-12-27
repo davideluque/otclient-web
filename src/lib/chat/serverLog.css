@@ -1,0 +1,9 @@
+/* The whole text stays on the button, including line breaks in a book. */
+button.msg.system {
+  display:flex; align-items:baseline; width:100%; padding:0; border:0; background:none;
+  color:#fff; font:inherit; font-weight:700; text-align:left; cursor:pointer;
+}
+button.msg.system .timestamp { flex:none }
+button.msg.system .text { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+button.msg.system[aria-expanded=true] .text { white-space:pre-wrap; overflow-wrap:break-word; overflow-wrap:anywhere }
+button.msg.system:focus { outline:1px solid var(--gp-gold); outline-offset:-1px }

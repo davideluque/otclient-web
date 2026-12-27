@@ -343,8 +343,14 @@ export function createFullChatView(
     const newest = channel.messages[channel.messages.length - 1];
     if (!reading) news.el.hidden = true;
     else if (newest !== rows[rows.length - 1] && !newest?.own) news.el.hidden = false;
+    // Keep an expanded Server Log line and the controller's focus through incoming hits.
+    const gone = rows.indexOf(channel.messages[0]);
+    const kept = gone < 0 ? 0 : rows.length - gone;
+    if (kept && rows[rows.length - 1] === channel.messages[kept - 1]) {
+      for (let i = 0; i < gone; i++) messagesEl.firstElementChild?.remove();
+      messagesEl.append(...channel.messages.slice(kept).map(msg => buildMessageRow(msg)));
+    } else messagesEl.replaceChildren(...channel.messages.map(msg => buildMessageRow(msg)));
     rows = [...channel.messages];
-    messagesEl.replaceChildren(...rows.map(msg => buildMessageRow(msg)));
     const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
     messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
   };

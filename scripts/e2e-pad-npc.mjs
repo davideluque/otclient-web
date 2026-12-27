@@ -268,9 +268,8 @@ test('the Talk panel scrolls back with the right stick and only ever grows (#774
     const text = 'You are exhausted.';
     window.gameSocket.dispatchEvent(new MessageEvent('message',
       {data:new Uint8Array([text.length + 4, 0, 0xb4, 0x17, text.length, 0, ...Array.from(text, c => c.charCodeAt(0))]).buffer}));
-    return document.querySelector('.game-message-overlay .message').getBoundingClientRect().bottom;
+    return document.querySelector('.game-message-overlay .answer').getBoundingClientRect().bottom;
   });
-  await page.waitForTimeout(500); // it fades in
   await page.screenshot({path:info.outputPath('talk-notice.png')});
   expect(above).toBeLessThanOrEqual(size.y);
   await stick(1);

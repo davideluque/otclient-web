@@ -180,8 +180,14 @@ describe('the world of an upright phone', () => {
     expect(root.style.getPropertyValue('--world-bottom')).toBe(open + 'px');
     const area = getPlayArea(app);
     expect(area.y + area.height / 2).toBeCloseTo(open / 2);
+    const playerY = () => parseFloat(root.style.getPropertyValue('--player-y'));
+    expect(playerY()).toBeCloseTo(open / 2);
+    expect(parseFloat(root.style.getPropertyValue('--world-tile'))).toBeCloseTo(app.stage.scale.x * 32);
     presentation.setMode('glance');
     expect(screen.height).toBeGreaterThan(open);
+    const closed = getPlayArea(app);
+    expect(playerY()).toBeCloseTo(closed.y + closed.height / 2);
+    expect(playerY()).toBeLessThan(screen.height / 2); // The camera is limited by the rows above the player.
     expect(root.classList.contains('phone-strip')).toBe(true);
   });
 

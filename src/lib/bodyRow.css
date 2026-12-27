@@ -38,6 +38,3 @@ html.body-open:not(.tv-layout) .chat-glance-stack.chat-glance-stack { visibility
 html.body-open.phone-chat:not(.phone-typing) .quick-chat.portrait { top:calc(var(--world-bottom) + 92px); height:calc(var(--chat-bottom) - var(--world-bottom) - 92px) }
 @media (max-height:719px) { html.body-open.phone-chat:not(.phone-typing) .quick-chat-head { display:none } }
 html.phone-typing .body-row { visibility:hidden }
-/* Short news stands above the row. */
-html.body-open.phone-strip .game-message-overlay { top:calc(min(var(--world-bottom),var(--row-top)) - 8px) }
-@media (orientation:landscape) { html.body-open:not(.tv-layout) .game-message-overlay { bottom:calc(var(--game-inset-bottom) + 98px) } }

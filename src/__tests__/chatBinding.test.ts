@@ -284,8 +284,8 @@ describe('bindChat', () => {
     ['StatusWarning', TextMessageClass.StatusWarning, 'notice'],
     ['EventAdvance', TextMessageClass.EventAdvance, 'notice'],
     ['EventDefault', TextMessageClass.EventDefault, 'left'],
-    ['StatusDefault', TextMessageClass.StatusDefault, 'left'],
-    ['InfoDescription', TextMessageClass.InfoDescription, 'left'],
+    ['StatusDefault', TextMessageClass.StatusDefault, 'notice'],
+    ['InfoDescription', TextMessageClass.InfoDescription, 'notice'],
     ['StatusSmall', TextMessageClass.StatusSmall, 'notice'],
     ['StatusConsoleYellow', TextMessageClass.StatusConsoleYellow, 'left'],
     ['StatusConsoleLightBlue', TextMessageClass.StatusConsoleLightBlue, 'left'],
@@ -339,15 +339,15 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
-  it('shows a long line in the chat only, but important news and a sign where they can be read', () => {
+  it('shows long answers, ordinary warnings and signs without duplicating them in the preview', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
     const long = 'The server will be saved in five minutes, please find a safe place to stand.';
     textMessage(dispatcher, TextMessageClass.StatusDefault, long);
-    expect(noticeText()).toBe('');
-    expect(glanceText()).toContain(long);
+    expect(document.querySelector('.game-message-overlay .answer')!.textContent).toBe(long);
+    expect(glanceText()).not.toContain(long);
     textMessage(dispatcher, TextMessageClass.StatusWarning, long + ' Now.');
-    expect(noticeText()).toBe(long + ' Now.');
+    expect(document.querySelector('.warning.important')!.textContent).toBe(long + ' Now.');
     expect(glanceText()).not.toContain('Now.');
     textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.\nYou read: North to the harbour.');
     expect(document.querySelector('.look-text')!.textContent).toContain('North to the harbour.');
@@ -368,8 +368,55 @@ describe('bindChat', () => {
     textMessage(dispatcher, TextMessageClass.StatusWarning, 'Server is saving.');
 
     expect(glanceText()).toContain('Hello, traveller.');
-    expect(glanceText()).toContain('Loot 4');
-    expect(document.querySelectorAll('.chat-glance-msg')).toHaveLength(2);
+    expect(glanceText()).not.toContain('Loot');
+    expect(document.querySelector('.game-message-overlay .loot')!.textContent).toBe('Loot 4');
+    expect(document.querySelectorAll('.chat-glance-msg')).toHaveLength(1);
+    binding.destroy();
+  });
+
+  it.each([
+    ['760', 0x16, 0x12], ['761', 0x16, 0x12], ['860', 25, 21], ['860-canary', 25, 21],
+  ] as const)('keeps loot and restart packets in the log, never the ticks (%s)', (profile, info, warning) => {
+    vi.useFakeTimers();
+    const protocol = resolveProtocolProfile(profile).createGameProtocol();
+    const { client, dispatcher } = makeClient();
+    client.getProtocol = () => protocol;
+    const binding = bindChat(client);
+    try {
+      const loot = 'Loot of a rat: 3 gold coins.', first = 'Server restart in five minutes';
+      const last = 'The server restarts in 42 seconds. Log out now!';
+      textMessage(dispatcher, info, loot);
+      expect(document.querySelector('.game-message-overlay .loot')!.textContent).toBe(loot);
+      expect(glanceText()).not.toContain(loot);
+      textMessage(dispatcher, info, loot);
+      textMessage(dispatcher, warning, first);
+      const clock = document.querySelector('.restart')!;
+      expect(clock.textContent).toContain('5 minutes');
+      textMessage(dispatcher, warning, last);
+      vi.advanceTimersByTime(2000);
+      expect(document.querySelector('.restart')).toBe(clock);
+      expect(clock.textContent).toContain('40 seconds');
+      expect(binding.manager.getChannel(SERVER_LOG_CHANNEL_ID)!.messages.map(m => m.text)).toEqual([loot, loot, first, last]);
+      expect(binding.manager.unreadCount).toBe(0);
+    } finally { binding.destroy(); vi.useRealTimers(); }
+  });
+
+  it.each(['Server restart soon.', 'The server restarts in 0 minutes.', 'Server restart in 1.5 minutes.',
+    'Server restart in 5 minutes cancelled.', 'The server will be saved in five minutes, please find a safe place to stand.',
+    'The server restarts in 1 minute and 30 seconds.'])('leaves an unmatched warning alone: %s', text => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client);
+    textMessage(dispatcher, TextMessageClass.StatusWarning, text);
+    expect(document.querySelector('.warning.important')!.textContent).toBe(text);
+    expect(document.querySelector('.restart')).toBeNull();
+    binding.destroy();
+  });
+
+  it('keeps a restart mentioned in a description out of the clock', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client);
+    textMessage(dispatcher, TextMessageClass.InfoDescription, 'The server restarts in 5 minutes.');
+    expect(document.querySelector('.restart')).toBeNull();
     binding.destroy();
   });
 

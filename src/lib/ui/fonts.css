@@ -33,3 +33,10 @@
   font-display: swap;
   src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-700-normal.woff2') format('woff2');
 }
+@font-face {
+  font-family: 'Game Messages'; /* DejaVu Sans Bold. Its own name, or the names in the world, measured before it is loaded, would be cut. */
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/dejavu-sans-bold-latin.woff2') format('woff2');
+}

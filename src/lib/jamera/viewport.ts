@@ -146,6 +146,12 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     const ratio = pixelRatio?.() ?? app.renderer.resolution, ratioChanged = ratio !== app.renderer.resolution;
     if (!sizeChanged && !positionChanged && !areaChanged && !ratioChanged && zoom === app.stage.scale.x) return;
     playAreas.set(app, area);
+    // Fixed text follows the same tile as the camera, including the phone's reduced world and keyboard offset.
+    const style = document.documentElement.style;
+    style.setProperty('--player-x', (left + area.x + area.width / 2) + 'px');
+    style.setProperty('--player-y', (top + area.y + area.height / 2) + 'px');
+    style.setProperty('--world-tile', (zoom * TILE_SIZE) + 'px');
+    style.setProperty('--play-bottom', (top + area.y + area.height) + 'px');
     if (ratioChanged) {
       app.renderer.resize(w, h, ratio);
       // From 1920x1080 at 2 to 3840x2160 at 1 the canvas has as many pixels as before, and Pixi keeps the old size.
@@ -222,6 +228,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   return () => {
     playAreas.delete(app);
+    for (const name of ['--player-x', '--player-y', '--world-tile', '--play-bottom']) document.documentElement.style.removeProperty(name);
     if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
     for (const t of settleTimers) clearTimeout(t);
     window.removeEventListener('pointerdown', onFirstTouch);

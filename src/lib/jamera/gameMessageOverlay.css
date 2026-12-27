@@ -1,0 +1,26 @@
+/* The camera publishes the centre of the player's tile in viewport.ts. */
+.game-message-overlay, .look-text {
+  --size-px:calc(14*var(--px)); --x:var(--player-x,50vw); --y:var(--player-y,50vh);
+  --tile:var(--world-tile,6.667vw); --edge-y:var(--world-bottom,var(--play-bottom,100vh));
+  position:fixed; z-index:60; pointer-events:none; text-align:center;
+  font:700 var(--size-px)/1.35 'Game Messages','DejaVu Sans',sans-serif; color:white;
+  text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000,-1px -1px #000,1px -1px #000,-1px 1px #000;
+  white-space:pre-wrap; overflow-wrap:break-word; overflow-wrap:anywhere;
+}
+.tv-layout .game-message-overlay, .tv-layout .look-text { --size-px:calc(22*var(--px)) }
+.computer .game-message-overlay, .computer .look-text { --size-px:calc(15*var(--px)) }
+.game-message-overlay { top:0; left:0; width:100%; height:var(--edge-y); --news-top:calc(var(--y) + 1.5*var(--tile) + .35em) }
+.game-message-overlay .message { position:absolute; width:max-content; max-width:min(32em,100vw - 20px); left:var(--x); transform:translateX(-50%) }
+.game-message-overlay .answer { bottom:8px }
+.game-message-overlay .news { top:var(--news-top) }
+.game-message-overlay .warning { color:#ff6056; top:calc(var(--news-top) + 1.9em) }
+.game-message-overlay .loot { color:#7dff7d; top:calc(var(--y) - .31*(var(--edge-y) - var(--page-top,0px))); transform:translate(-50%,-50%); max-width:min(24em,92vw) }
+.phone-upright .game-message-overlay .loot { top:calc(var(--y) - .23*(var(--edge-y) - var(--page-top,0px))) }
+.phone-upright .game-message-overlay .answer { left:calc(50% + 48px); max-width:calc(100vw - 124px) }
+.game-message-overlay .important, .game-message-overlay .restart { pointer-events:auto; cursor:pointer }
+.look-text { top:var(--y); left:var(--x); transform:translate(-50%,-50%); width:min(42em,92vw); color:#7dff7d }
+.look-text .message {
+  font-size:max(11px,calc(var(--size-px)*var(--letters,1))); padding:0 2px;
+  max-height:min(62vh,2*(var(--edge-y) - var(--y) - 30px),var(--room,100vh)); overflow:hidden;
+}
+.look-text .rest { position:absolute; top:100%; width:100%; font-size:max(11px,calc(var(--size-px)*.8)); color:white }

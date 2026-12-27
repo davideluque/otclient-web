@@ -8,7 +8,7 @@ import type { NpcChatContext } from '../chat/npcContext';
 import { NpcTalk, opensOrEnds } from '../chat/npcTalk';
 import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
-import { routeServerText } from '../chat/serverTextRouting';
+import { isLookText, routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { spellByWords } from '../spells';
@@ -17,12 +17,10 @@ import type { PanelButtonName } from '../ui/gamePanel';
 /**
  * Wires the chat stack to a live game session: server speak packets
  * (0xAA) land in the ChatManager, server text messages (0xB4 — status
- * lines, console text) go to the default channel's history as "Server" and,
- * by kind (chat/serverTextRouting.ts), to the left preview or the notice
- * near the bottom, channel
- * open/close packets keep tabs in sync, and the input box sends through
- * the client. Registered after registerWireSkips so these handlers
- * override the discard consumers per opcode.
+ * lines, console text) go to the Server Log and, by kind, to the preview
+ * or over the world. Channel open/close packets keep tabs in sync,
+ * and the input box sends through the client. Registered after
+ * registerWireSkips so these handlers override the discard consumers per opcode.
  *
  * Gameplay uses a three-mode presentation: glance (default overlay),
  * quick (bottom sheet / side panel), and full (menu → Chat). All modes
@@ -244,10 +242,11 @@ export function bindChat(
 
   let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {
-    const { messageClass, text } = protocol.chat.parseTextMessage(p);
+    const { messageClass, text, restartSeconds } = protocol.chat.parseTextMessage(p);
     lastTextKind = messageClass;
     const route = routeServerText(messageClass, text);
-    if (route.notice) gameMessages.show(messageClass, text, true);
+    if (restartSeconds !== undefined) gameMessages.restart(restartSeconds);
+    else if (route.notice) gameMessages.show(messageClass, text, true);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
     const attacker = protocol.chat.damageAttacker(messageClass, text);
     if (attacker) opts.onHitBy?.(attacker);
@@ -259,7 +258,8 @@ export function bindChat(
       }
     }
     if (!route.history) return;
-    if (route.notice) {
+    // Two monsters can drop exactly the same things. Keep both records even when the overlay combines them.
+    if (route.notice && (messageClass !== 'infoDescription' || isLookText(messageClass, text))) {
       const lines = manager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages ?? [];
       const last = lines[lines.length - 1];
       if (last?.system && last.text === text && Date.now() - last.timestamp < REPEATED_NOTICE_MS) return;

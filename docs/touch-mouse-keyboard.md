@@ -27,6 +27,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Open your inventory, and close it again | Tap the button with the bag, or **Inventory** in the menu | Click **Inventory** in the menu, or press **I** |
 | Open the large map | Tap **Map** in the menu | Click **Map** in the menu, or press **M**. In the map, **M** sets a marker in the middle |
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
+| Read a long message or book again | In **Server Log**, tap the line with its time | In **Server Log**, click the line with its time |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |

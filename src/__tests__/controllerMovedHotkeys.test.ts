@@ -151,7 +151,7 @@ it('leaves a new character with its two starting hotkeys and says nothing', asyn
   };
   for (const level of [1, 40]) {
     expect(enter(level)).toBeNull();
-    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur']);
+    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur', 'action:minimap-in', 'action:minimap-out']);
   }
   vi.unstubAllEnvs();
 });

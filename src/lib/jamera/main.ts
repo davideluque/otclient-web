@@ -64,6 +64,8 @@ import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBin
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
+import { pressHotkeyItem } from './pressHotkeyItem';
+import { setHotkeyItems } from '../items/hotkeyItems';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
@@ -1249,6 +1251,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
+    if (client) bindHotkeyItems(client, world);
     const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
@@ -1351,6 +1354,28 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
     },
   };
+}
+
+/** What items on hotkeys (#465) need from the game. */
+function bindHotkeyItems(client: GameClient, world: GameWorld): void {
+  setHotkeyItems({
+    kinds: itemKinds,
+    picture: (id, subType) => {
+      const { atlas } = assetPipeline;
+      if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
+      return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
+    },
+    holdsFluid: id => itemAttr(id, DatAttr.FluidContainer) === true,
+    special: (id, count) => !!client.getProtocol().actions.useOnItself?.(id, count),
+    carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+    use: item => {
+      const interactions = teardownInteractions;
+      if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
+        actions: client.getProtocol().actions, send: packet => { client.send(packet); }, interactions,
+        selfId: world.playerCreatureId, targetId: teardownCombat?.targetId ?? 0, notice: showPopup,
+      });
+    },
+  });
 }
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {

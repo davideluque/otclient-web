@@ -1,4 +1,5 @@
 import { oncePerPress, parseHotkey } from '../hotkey';
+import { hotkeyItemUse } from '../items/hotkeyItems';
 import { keyBadge, type Hint, type PadInputDetail } from '../ui/gamePanel';
 import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
@@ -162,8 +163,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       const repeats = repeatSlots?.[at] && repeatable(binding);
       const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
         () => { chosen.slot = slot; chosen.gesture = null; }, () => options.pick());
-      const { spell, text } = parseHotkey(binding);
-      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
+      const { spell, text, item } = parseHotkey(binding);
+      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : item ? hotkeyItemUse(item) : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
       label.classList.toggle('empty', !binding);
       label.classList.toggle('low', !!wrong);
       label.setAttribute('aria-label', nameOf(slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
@@ -286,10 +287,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
   function about(binding: string): string {
     if (!binding) return 'Nothing on this button yet.';
-    const { spell, text, tag } = parseHotkey(binding), wrong = problem(binding);
+    const { spell, text, tag, item } = parseHotkey(binding), wrong = problem(binding);
     const tooLow = !!spell?.level && wrong === 'Level ' + spell.level;
     const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? (tooLow ? 'needs level ' : 'level ') + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
-      : [text !== undefined ? 'You say: ' + text : ''];
+      : [item ? hotkeyItemUse(item) : text !== undefined ? 'You say: ' + text : ''];
     return [...facts, wrong && !tooLow ? wrong + '.' : ''].filter(Boolean).join(' · ');
   }
 

@@ -1,4 +1,5 @@
 import { parseHotkey } from '../hotkey';
+import { drawHotkeyItem, hotkeyItemName } from '../items/hotkeyItems';
 import { spellIconUrl } from '../spells';
 import { actionIconUrl } from './actionIcons';
 import { bindingLabel, namedAction } from './actions';
@@ -18,7 +19,8 @@ export const symbols: Partial<Record<Button, string>> = {
 
 /** "Heal Friend · Bob", "Inventory", or the words of a spell this server does not have. */
 export function hotkeyName(binding: string): string {
-  const { spell, tag } = parseHotkey(binding);
+  const { spell, tag, item } = parseHotkey(binding);
+  if (item) return hotkeyItemName(item) + (tag ? ' · ' + tag : '');
   if (spell) return spell.name + (tag ? ' · ' + tag : '');
   return turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
 }
@@ -29,7 +31,8 @@ export function drawHotkey(art: HTMLElement, binding: string): void {
   if (!binding) return;
   const command = namedAction(binding), hotkey = command ? undefined : parseHotkey(binding);
   const src = command ? actionIconUrl(command.id) : hotkey?.spell ? spellIconUrl(hotkey.spell) ?? paintedSpellUrl(hotkey.spell) : hotkey?.text !== undefined && ownWordsUrl();
-  if (src) {
+  if (hotkey?.item) drawHotkeyItem(art, hotkey.item);
+  else if (src) {
     const image = art.appendChild(document.createElement('img'));
     image.src = src;
     image.alt = hotkeyName(binding);

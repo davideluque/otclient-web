@@ -16,7 +16,8 @@ export type { Vocation };
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
 
 /** The words of the spells a new character has on its hotkeys. */
-export interface FirstSpells { healing: string; attack: string; light?: string }
+/** `drink`: a hotkey for the first potion of the vocation. */
+export interface FirstSpells { healing: string; attack: string; light?: string; drink?: string }
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */

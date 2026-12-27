@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { parseHotkey } from '../lib/hotkey';
 import { firstSpellsOf, spellsOf } from '../lib/net/createProtocol';
 import type { Vocation } from '../lib/spells';
 
@@ -27,6 +28,7 @@ it('has first spells that exist, can be cast then and belong to the vocation', (
     const first = firstSpellsOf(version)!;
     for (const [vocation, spells] of Object.entries(first) as unknown as [Vocation, Record<string, string>][]) {
       for (const [kind, words] of Object.entries(spells)) {
+        if (kind === 'drink') { expect(parseHotkey(words).item).toMatchObject({ how: 'self' }); continue; }
         const spell = spellsOf(version).find(one => one.words === words);
         expect(spell, version + ' ' + words).toBeDefined();
         expect(spell!.vocations).toContain(vocation);
@@ -52,7 +54,7 @@ it('leaves the places of the zoom empty for who began without them or cleared th
   keys.words[10] = keys.words[11] = '';
   keys.presets.save();
   reach(8);
-  expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, Lesser Front Sweep and Light.');
+  expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, a potion, Lesser Front Sweep and Light.');
   expect(keys.words.slice(6)).toEqual(Array(18).fill(''));
 });
 
@@ -61,8 +63,8 @@ it('gives the spells of the vocation at level 8 and says which', async () => {
   reach();
   expect(reach(8)).toBeNull(); // Nobody is asked.
   expect(set()[0]).toBe('exura dis'); // Without a vocation it still works.
-  expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, Lesser Front Sweep and Light.');
-  expect(set()).toEqual(['exura ico', '', 'exori infir min', 'utevo lux', '', '']);
+  expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, a potion, Lesser Front Sweep and Light.');
+  expect(set()).toEqual(['exura ico', 'item:self:266', 'exori infir min', 'utevo lux', '', '']);
   expect(choose('druid')).toBeNull(); // Once only.
 });
 
@@ -74,8 +76,8 @@ it('keeps what the player chose or cleared, and follows a spell to another butto
   keys.words[3] = 'exiva "Bob"';
   keys.presets.save();
   reach(8);
-  expect(choose('paladin')).toBe('New hotkeys: Lesser Ethereal Spear.');
-  expect(set()).toEqual(['', '', 'hello', 'exiva "Bob"', 'exori infir con', '']);
+  expect(choose('paladin')).toBe('New hotkeys: a potion and Lesser Ethereal Spear.');
+  expect(set()).toEqual(['', 'item:self:266', 'hello', 'exiva "Bob"', 'exori infir con', '']);
 });
 
 it('takes the spells that stop working out of every preset', async () => {
@@ -94,18 +96,18 @@ it('waits for the vocation also after the next login', async () => {
   const later = await play(9);
   expect(later.reach()).toBeNull();
   expect(later.set()[0]).toBe('exura dis');
-  expect(later.choose('sorcerer')).toBe('New hotkeys: Magic Patch, Apprentice\'s Strike and Light.');
+  expect(later.choose('sorcerer')).toBe('New hotkeys: Magic Patch, a potion, Apprentice\'s Strike and Light.');
   vi.resetModules();
   const last = await play(11);
   expect(last.reach()).toBeNull();
-  expect(last.set()).toEqual(['exura infir', '', 'exori min flam', 'utevo lux', '', '']);
+  expect(last.set()).toEqual(['exura infir', 'item:self:268', 'exori min flam', 'utevo lux', '', '']);
 });
 
 it('gives them at level 8 when the vocation is known before', async () => {
   const { reach, choose, set } = await play(1);
   reach();
   expect(choose('paladin')).toBeNull();
-  expect(reach(8)).toBe('New hotkeys: Magic Patch, Lesser Ethereal Spear and Light.');
+  expect(reach(8)).toBe('New hotkeys: Magic Patch, a potion, Lesser Ethereal Spear and Light.');
   expect(set()[0]).toBe('exura infir');
 });
 
@@ -121,7 +123,7 @@ it('gives them to a character of level 8 or more that never had any', async () =
   const { reach, choose, set } = await play(12);
   expect(reach()).toBeNull();
   choose('druid');
-  expect(set()).toEqual(['exura infir', '', 'exori min flam', 'utevo lux', '', '']);
+  expect(set()).toEqual(['exura infir', 'item:self:268', 'exori min flam', 'utevo lux', '', '']);
 });
 
 it('changes nothing on a server without such spells', async () => {
@@ -139,7 +141,7 @@ it('takes what another tab saved, and does nothing when that one was first', asy
   other.list[0].words[4] = 'hello';
   localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));
   expect(choose('knight')).toMatch(/^New hotkeys/);
-  expect(set()).toEqual(['exura ico', '', 'exori infir min', 'utevo lux', 'hello', '']);
+  expect(set()).toEqual(['exura ico', 'item:self:266', 'exori infir min', 'utevo lux', 'hello', '']);
   keys.enter(keys.owner);
   other.beginner = false;
   localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));

@@ -45,6 +45,7 @@ import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
+import { useHotkeyItem } from '../items/hotkeyItems';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -677,7 +678,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (turnSent && (now > turnSent.until || next.walk !== null || worldActions?.settledFacing(now) === turnSent.direction)) turnSent = null;
     // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
     const castFacing = (binding: string, facing?: Direction) => {
-      const { text, ask, spell } = parseHotkey(binding);
+      const { text, ask, spell, item } = parseHotkey(binding);
+      if (item) return useHotkeyItem(item);
       if (text !== undefined && !spell) return say(text);
       if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
       else if (facing === undefined) combat?.cast(text ?? binding); else combat?.cast(text ?? binding, facing);

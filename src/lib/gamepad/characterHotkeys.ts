@@ -1,3 +1,4 @@
+import { parseHotkey } from '../hotkey';
 import { FIRST_SPELLS } from '../spells';
 import { firstBindings, hasOwnBindings, hasPresets, VOCATION_LEVEL } from './bindings';
 import { hotkeyName } from './hotkeyArt';
@@ -25,7 +26,9 @@ function createCharacterHotkeys() {
     const before = firstBindings(FIRST_SPELLS.none);
     // One that never had hotkeys gets them as if it had begun here.
     if (!presets.beginner) words.splice(0, words.length, ...before);
-    const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation])).map(hotkeyName);
+    const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation]))
+      // The names of items may still be loading.
+      .map(word => parseHotkey(word).item ? 'a potion' : hotkeyName(word));
     return names.length ? 'New hotkeys: ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : null;
   }
   return {

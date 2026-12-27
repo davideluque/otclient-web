@@ -1,22 +1,24 @@
 import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
+import { drawHotkeyItem, hotkeyItemUse, itemHotkeys } from '../items/hotkeyItems';
 import { SPELLS, spellIconUrl, type SpellDef, type SpellGroup } from '../spells';
 import { padUsed, type PadInputDetail } from '../ui/gamePanel';
 import { showPopup } from '../ui/popup';
 import { namedActions } from './actions';
 import { characterHotkeys } from './characterHotkeys';
 import { focusStart, type dialog } from './focus';
+import { hotkeyName } from './hotkeyArt';
 import { turnBindings } from './gestures';
 import { canLearn, loadVocation, saveVocation, vocationName, vocations, vocationTold, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { savedPhrases } from './quickWords';
 import { paintedSpellUrl } from './spellPictures';
 
-type Group = SpellGroup | 'actions' | 'custom';
+type Group = SpellGroup | 'items' | 'actions' | 'custom';
 const groups: readonly { id: Group; label: string }[] = [
   { id: 'attack', label: 'Attack' }, { id: 'healing', label: 'Healing' }, { id: 'support', label: 'Support' },
-  { id: 'conjure', label: 'Conjure' }, { id: 'actions', label: 'Actions' }, { id: 'custom', label: 'Custom' },
+  { id: 'conjure', label: 'Conjure' }, { id: 'items', label: 'Items' }, { id: 'actions', label: 'Actions' }, { id: 'custom', label: 'Custom' },
 ];
-const isSpells = (group: Group): group is SpellGroup => group !== 'actions' && group !== 'custom';
+const isSpells = (group: Group): group is SpellGroup => group !== 'items' && group !== 'actions' && group !== 'custom';
 
 const groupKey = 'jamera.hotkeyGroup';
 function lastGroup(): Group {
@@ -86,6 +88,13 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     if (parseHotkey(current).spell === spell) button.dataset.current = '';
   }
 
+  function itemChoice(binding: string): void {
+    const item = parseHotkey(binding).item!, icon = document.createElement('span');
+    icon.className = 'pad-choice-icon';
+    drawHotkeyItem(icon, item);
+    choice(hotkeyName(binding), hotkeyItemUse(item), binding, undefined, icon);
+  }
+
   function askVocation(): void {
     list.appendChild(document.createElement('p')).textContent = 'What is your vocation? The game shows only spells you can learn. You can change it here later.';
     for (const vocation of vocations) choice(vocationName(vocation), '', '', () => {
@@ -131,6 +140,11 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
       if (!spells.length) list.appendChild(document.createElement('p')).textContent = 'There are no spells like this for your vocation.';
       spells.forEach(spellChoice);
       if (vocation && !vocationTold(owner)) choice('Vocation: ' + vocationName(vocation), 'Change it', '', () => { list.replaceChildren(); askVocation(); list.querySelector('button')?.focus(); });
+    } else if (group === 'items') {
+      const items = itemHotkeys(current);
+      list.appendChild(document.createElement('p')).textContent = items.length ? 'From your open bags. The game takes the next one by itself, also out of a closed bag.'
+        : 'Nothing in your open bags can go on a hotkey. Open the bag with your potions or runes first.';
+      items.forEach(itemChoice);
     } else if (group === 'actions') {
       if (turns) for (const turn of turnBindings) choice(turn.label, '', turn.id);
       for (const entry of namedActions) choice(entry.label, '', entry.id);
@@ -138,7 +152,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     if (focusTab) tabButtons[groups.findIndex(({ id }) => id === group)].focus();
     // The controller starts at a text field without giving it the focus, which would open the TV's own keyboard.
     else if (group === 'custom') { if (padUsed()) focusStart(el); }
-    else (list.querySelector<HTMLElement>('[data-current]') ?? list.querySelector('button'))?.focus();
+    else (list.querySelector<HTMLElement>('[data-current]') ?? list.querySelector('button') ?? tabButtons[groups.findIndex(({ id }) => id === group)]).focus();
   }
   function show(next: Group, focusTab = false): void {
     group = next;

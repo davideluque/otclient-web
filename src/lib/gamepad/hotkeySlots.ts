@@ -1,7 +1,7 @@
 import './hud.css';
 import { createIcon } from '../ui/icon';
 import { parseHotkey } from '../hotkey';
-import { drawHotkey } from './hotkeyArt';
+import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { namedAction } from './actions';
 import { slotButtons } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
@@ -84,7 +84,7 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
     flag(slot.el, 'cooling', false);
     flag(slot.el, 'fresh', false);
     drawKey(slot, layer, index);
-    slot.label.textContent = ' ' + (command?.label || hotkey?.label || '—');
+    slot.label.textContent = ' ' + (hotkey?.item ? hotkeyName(words) : command?.label || hotkey?.label || '—');
     drawHotkey(slot.art, words);
     flag(slot.el, 'tagged', !!hotkey?.tag);
   }

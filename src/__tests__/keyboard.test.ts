@@ -161,6 +161,78 @@ describe('createKeyboard', () => {
     expect(toggles).toEqual(['night']);
   });
 
+  describe('with Cmd, because macOS does not tell of a key that is let go while it is down (#1077)', () => {
+    const send = (type: 'keydown' | 'keyup', code: string, more: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent(type, { code, cancelable: true, ...more });
+      window.dispatchEvent(event);
+      return event;
+    };
+    const cmd = { metaKey: true };
+
+    it('starts no walk, and does not leave the page', () => {
+      kb = createKeyboard();
+      send('keydown', 'MetaLeft', { key: 'Meta', ...cmd });
+      for (const code of ['KeyA', 'ArrowLeft', 'Numpad7']) {
+        expect(send('keydown', code, cmd).defaultPrevented, code).toBe(true);
+        expect(send('keydown', code, { repeat: true, ...cmd }).defaultPrevented, code).toBe(true);
+        expect(kb.heldDirection, code).toBeNull();
+      }
+      send('keyup', 'MetaLeft', { key: 'Meta' });
+      expect(kb.heldDirection).toBeNull();
+      expect(kb.takeTaps()).toEqual([]);
+    });
+
+    it('ends a walk as soon as it goes down, whatever the browser calls it and wherever the focus is', () => {
+      kb = createKeyboard();
+      const input = document.body.appendChild(document.createElement('input'));
+      for (const names of [{ code: 'MetaLeft', key: 'Meta' }, { code: 'MetaRight', key: 'Meta' }, { code: 'OSLeft', key: 'OS' }, { code: '', key: 'Meta' }]) {
+        press('KeyW');
+        press('KeyD');
+        expect(kb.heldDirection).toBe(Direction.East);
+        input.dispatchEvent(new KeyboardEvent('keydown', { ...names, ...cmd, bubbles: true }));
+        expect(kb.heldDirection, names.code).toBeNull();
+        // The repeats of a key that is still down change nothing, and neither does its end or that of Cmd, if they come.
+        send('keydown', 'KeyD', { repeat: true, ...cmd });
+        release('KeyD');
+        expect(kb.heldDirection, names.code).toBeNull();
+      }
+      input.remove();
+    });
+
+    it('ends a walk also when nobody told of Cmd itself', () => {
+      kb = createKeyboard();
+      press('KeyW');
+      send('keydown', 'KeyS', cmd);
+      expect(kb.heldDirection).toBeNull();
+      press('KeyW');
+      send('keyup', 'MetaLeft', { key: 'Meta' });
+      expect(kb.heldDirection).toBeNull();
+    });
+
+    it('keeps the steps tapped before, and walks again after it', () => {
+      kb = createKeyboard();
+      press('ArrowRight');
+      release('ArrowRight');
+      send('keydown', 'MetaLeft', { key: 'Meta', ...cmd });
+      send('keyup', 'MetaLeft', { key: 'Meta' });
+      expect(kb.takeTaps()).toEqual([Direction.East]);
+      press('KeyW');
+      expect(kb.heldDirection).toBe(Direction.North);
+    });
+  });
+
+  it('walks with Ctrl, Alt or Shift held as without, and changes the way with them', () => {
+    kb = createKeyboard({ onTurn: () => {} });
+    for (const held of ['ctrlKey', 'altKey', 'shiftKey']) {
+      press('KeyW');
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', [held]: true }));
+      expect(kb.heldDirection, held).toBe(Direction.East);
+      release('KeyD');
+      release('KeyW');
+      expect(kb.heldDirection, held).toBeNull();
+    }
+  });
+
   it('clears direction on blur', () => {
     kb = createKeyboard();
     press('KeyW');

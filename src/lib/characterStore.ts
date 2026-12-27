@@ -13,6 +13,8 @@ export interface KeptParts {
   write(texts: Record<string, string>): void;
   /** The part that is sent last. Without it the server has not got all of them, and the browser has nothing to send. */
   last?: string;
+  /** Neither copy is thrown away: `write` adds the server's to the browser's, and the two together go back. */
+  joins?: boolean;
   /** What to tell the player about a part that is too long for the server, where that can happen. */
   tooLong?: string;
 }
@@ -86,7 +88,7 @@ export function createCharacterStore({ protocol, send, inWorld, id, parts, onVoc
         group.write(theirs);
         const now = group.read();
         // It could not be saved or read here. Sending the browser's copy now would destroy the server's.
-        if (names.some(name => theirs[name] !== mine[name] && now[name] === mine[name])) { state = 'off'; return; }
+        if (!group.joins && names.some(name => theirs[name] !== mine[name] && now[name] === mine[name])) { state = 'off'; return; }
       }
       for (const name of names) known[name] = { number: told.get(name)?.number ?? 0, text: theirs[name] };
     }

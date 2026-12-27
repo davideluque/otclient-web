@@ -16,7 +16,7 @@
 /* Everything inside counts in the button cluster's own unit. */
 .hotkey-slots > * { --gp-u:var(--pad-u) }
 /* But the words beside it keep their size, and make room when the buttons are large (Settings). */
-.controller-hud > .controller-hud-notes, .controller-hud > .controller-r3 { --gp-u:var(--note-u) }
+.controller-hud > .controller-hud-notes, .controller-hud > .controller-corner { --gp-u:var(--note-u) }
 /* On a phone the controller's buttons have the corner; the touch buttons are gone while it is in use (controller.css). */
 /* They fit under the map, and upright beside the chat lines. */
 @media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --pad-u:min(.8px,(100vh - 172px) / 282,100vw / 640); --note-u:var(--pad-u); right:max(var(--game-inset-right,0px),8px); bottom:calc(12px + var(--game-inset-bottom,0px)) } }
@@ -101,7 +101,10 @@
   font-size:calc(24*var(--gp-u)); line-height:calc(86*var(--gp-u)); text-align:center }
 [data-key=circle] .pad-does { padding-right:calc(13*var(--gp-u)) }
 [data-key=square] .pad-does { padding-left:calc(13*var(--gp-u)) }
+/* Also on a place without a hotkey, which is faint otherwise. */
+.hotkey-slots li[data-loots=true] { opacity:1 }
 .hotkey-slots li[data-loots=true] .pad-does { display:block }
+.hotkey-slots li[data-useless=true] .pad-does { opacity:.45 }
 .hotkey-slots li[data-loots=true] .pad-ring { border-color:var(--gp-gold) !important }
 .hotkey-slots li[data-loots=true] .pad-seconds, .hotkey-slots li[data-loots=true] .pad-drop { display:none }
 
@@ -132,8 +135,8 @@
 .controller-hud-set[data-set="1"] { top:calc(244*var(--gp-u)) }
 .controller-hud-set[data-held=true] { background:var(--gp-selected); border-color:#fff; color:#0b1420; transform:translateY(calc(2*var(--gp-u))) }
 
-/* One place for what the pad has to say, between the chat and the buttons. */
-.controller-hud-notes { position:fixed; right:calc(var(--game-inset-right,0px) + 20*var(--gp-u) + 286*var(--pad-u)); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
+/* One place for what the pad has to say, between the chat and the buttons, and above the line of R3, which has all the room below. */
+.controller-hud-notes { position:fixed; right:calc(var(--game-inset-right,0px) + 20*var(--gp-u) + 286*var(--pad-u)); bottom:calc(max(var(--game-inset-bottom,0px),20*var(--gp-u)) + 40*var(--gp-u));
   width:calc(400*var(--gp-u) - max(0px,286*(var(--pad-u) - var(--gp-u)))); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:calc(19*var(--gp-u)) }
 /* No room beside the buttons: above them, as wide as the page. */
 @media (max-width:700px) { .tv-layout .controller-hud-notes { right:max(var(--game-inset-right,0px),8*var(--px)); bottom:calc(max(var(--game-inset-bottom,0px),8px) + 290*var(--pad-u)); width:min(400*var(--px),100vw - 2*max(var(--game-inset-right,0px),8*var(--px))); align-items:flex-end } }
@@ -145,16 +148,31 @@
 .controller-hud-hold .gp-key, .controller-r3 .gp-key { margin-right:calc(8*var(--gp-u)) }
 /* A hold on its way (#832): a ring goes around the button and is full when the hold counts. */
 [data-hold] { position:relative }
-.hold-ring { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none }
+.hold-ring { position:absolute; overflow:visible; pointer-events:none } /* Its place and size: holdRing.ts. */
 .hold-ring path { fill:none; stroke:var(--gp-selected); stroke-linecap:round; stroke-dasharray:1 1; stroke-dashoffset:1; animation:hold-ring linear both }
 @keyframes hold-ring { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
-/* What R3 does: one line that never moves. The chat ends above it (GlanceChatOverlay). */
-.controller-r3 { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u)));
-  display:flex; align-items:center; box-sizing:border-box; max-width:calc(410*var(--gp-u)); height:calc(34*var(--gp-u)); min-height:calc(26*var(--px)); margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));
+/* The corner under the chat, which ends above it (GlanceChatOverlay): what R3 does, and after it every held button that has no
+   picture on the screen (#950). The line of R3 never moves. Both have the room up to the hotkeys. Beside the loot row
+   the corner is only as wide as the chat; when that is too little, the words of R3 are cut off, never those of the held button. */
+.controller-corner { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u))); display:flex;
+  max-width:calc(100vw - max(var(--game-inset-left,0px),20*var(--gp-u)) - max(var(--game-inset-right,0px),12*var(--gp-u)) - 286*var(--pad-u) - 12*var(--gp-u)) }
+.loot-row:not([hidden]) ~ .controller-hud .controller-corner, .looting .controller-corner { max-width:calc(410*var(--gp-u)) }
+.controller-r3, .controller-hud-hold { display:flex; flex:0 1 auto; min-width:0; align-items:center; box-sizing:border-box; height:calc(34*var(--gp-u)); min-height:calc(26*var(--px)); margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u)); overflow:hidden;
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font-weight:700; font-size:calc(19*var(--gp-u)); white-space:nowrap }
-.controller-r3[hidden] { display:none }
-.controller-r3 .action { overflow:hidden; text-overflow:ellipsis }
+/* The smallest part of a pixel less would already cut off a letter. */
+.controller-hud-hold { flex:none; max-width:100% }
+.controller-hud-hold .gp-key { flex:none }
+.controller-r3:not([hidden]) ~ .controller-hud-hold, .controller-hud-hold ~ .controller-hud-hold { margin-left:calc(8*var(--gp-u)) }
+.controller-corner .action { overflow:hidden; text-overflow:ellipsis }
 .controller-r3 .action + .action { flex:none; margin-left:calc(16*var(--gp-u)); color:var(--gp-soft) }
 /* On a phone the joystick has that corner: above the chat lines. */
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-r3 { left:var(--glance-left); bottom:calc(var(--glance-bottom) + 1.3*var(--glance-font)*var(--glance-lines) + 38px); max-width:min(60vw,340px); font-size:max(13px,19*var(--gp-u)) } }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-corner { --corner-bottom:calc(var(--glance-bottom) + 1.3*var(--glance-font)*var(--glance-lines) + 38px); left:var(--glance-left); bottom:var(--corner-bottom); max-width:min(340px,100vw - var(--glance-left) - max(var(--game-inset-right,0px),8px) - 286*var(--pad-u) - 8px) !important; font-size:max(13px,19*var(--gp-u)) }
+  .pad-active:not(.tv-layout) .controller-corner > * { font-size:inherit } }
+/* Sideways the bodies lie over this corner, up to 213px high with three rows of items (lootRow.css): a held button is named above them. */
+@media (orientation:landscape) and (max-width:899px), (orientation:landscape) and (max-height:499px) { .looting.pad-active:not(.tv-layout) .controller-hud-hold { position:relative; bottom:calc(221px + var(--game-inset-bottom,0px) - var(--corner-bottom)) } }
+/* Upright there is no room side by side: the held button stands above the line of R3. */
+@media (orientation:portrait) and (max-width:599px) { .pad-active:not(.tv-layout) .controller-corner { flex-direction:column-reverse; align-items:flex-start; max-width:var(--glance-width) !important }
+  .pad-active:not(.tv-layout) .controller-corner > * { flex:none; max-width:100% }
+  .pad-active:not(.tv-layout) .controller-corner > .controller-r3:not([hidden]) ~ .controller-hud-hold,
+  .pad-active:not(.tv-layout) .controller-corner > .controller-hud-hold ~ .controller-hud-hold { margin:0 0 2px } }
 @media (prefers-reduced-motion:reduce) { .hotkey-slots ul, .controller-hud strong { transition:none } }

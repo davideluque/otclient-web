@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+// The letters in the game (#1043): what they see in the world, and the mailbox.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createLetters, type LettersGame } from '../lib/letters/binding';
+import type { Buttons, Way } from '../lib/letters/letters';
+import type { PadInput } from '../lib/ui/gamePanel';
+
+const RAT = 1, SAM = 2;
+const buttons: Buttons = { heal: '1', strike: '2', attack: '', loot: '', spells: 'Fire Wave' };
+let letters: ReturnType<typeof createLetters>;
+const at = (x: number, y: number) => ({ x, y, z: 7 });
+
+function play() {
+  const creatures = [] as { id: number; name: string; x: number; y: number; z: number; health: number }[];
+  const things = { verb: {} as Record<string, string>, on: {} as Record<string, number[]> };
+  const state = { target: 0, free: true, way: 'keys' as Way, level: 1, mine: null as boolean | null };
+  const world = { selfSteps: 5, playerX: 100, playerY: 100, playerZ: 7, canSee: () => true, mayLootAt: () => state.mine,
+    getAllCreatures: () => creatures, getCreature: (id: number) => creatures.find(one => one.id === id) };
+  const key = ({ x, y }: { x: number; y: number }) => x + ',' + y;
+  letters = createLetters({ way: () => state.way, buttons: () => buttons, buttonName: () => null, free: () => state.free });
+  letters.enter({ world, targetId: () => state.target, isMonster: (id: number) => id === RAT, isNpc: (id: number) => id === SAM,
+    isBody: (id: number) => id === 50, itemName: (id: number) => id === 60 ? 'locker' : null, level: () => state.level,
+    interactions: () => ({ describeTile: (p: { x: number; y: number }) => ({ useVerb: things.verb[key(p)] ?? null }),
+      containersOn: (p: { x: number; y: number }) => (things.on[key(p)] ?? []).map(thingId => ({ thingId })) }) } as unknown as LettersGame);
+  return { creatures, things, state, world };
+}
+const title = () => document.querySelector('.gp-letter strong')?.textContent ?? null;
+const ok = () => document.querySelector<HTMLButtonElement>('.gp-letter button')!.click();
+/** Reads the one that is there, and waits for the next. */
+function next(): string | null { vi.advanceTimersByTime(1000); if (title()) ok(); vi.advanceTimersByTime(123_000); return title(); }
+const rows = () => [...document.querySelectorAll('.list-window .gp-row')].map(row => row.textContent);
+const press = (input: PadInput) => document.querySelector('.list-window')!.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance', 'Date'] }); });
+afterEach(() => { letters.destroy(); vi.useRealTimers(); document.body.replaceChildren(); localStorage.clear(); });
+
+it('sees a ladder, somebody to talk to, an own kill and a depot beside the player', () => {
+  const { creatures, things, state, world } = play();
+  vi.advanceTimersByTime(3000);
+  expect(title()).toBe('Welcome to Ardora!');
+  things.verb['101,100'] = 'Climb';
+  expect(next()).toBe('Up and down');
+  things.verb = {};
+  creatures.push({ id: SAM, name: 'Sam', ...at(102, 100), health: 100 });
+  expect(next()).toBe('Somebody to talk to');
+  things.on['99,100'] = [50]; // Somebody else's kill.
+  expect(next()).toBeNull();
+  const fight = (health: number, mine: boolean | null) => {
+    creatures.push({ id: RAT, name: 'Rat', ...at(99, 100), health: 100 });
+    state.target = RAT; state.mine = mine;
+    vi.advanceTimersByTime(1000);
+    creatures.pop()!.health = health; state.target = 0;
+    vi.advanceTimersByTime(3000);
+    return title();
+  };
+  expect(fight(100, null)).toBeNull(); // It ran away.
+  expect(fight(0, false)).toBeNull(); // The server gave it to somebody else.
+  expect(fight(0, null)).toBe('Take what they leave');
+  things.on = { '100,101': [60] };
+  expect(next()).toBeNull(); // Among the beginners nobody knows of one.
+  state.level = 8;
+  vi.advanceTimersByTime(3000);
+  expect(title()).toBe('Your depot');
+  world.selfSteps += 10;
+  expect(next()).toBe('You have two spells');
+});
+
+it('comes after the fight that cost half of the health, not in it', () => {
+  play();
+  letters.health(100, 100);
+  letters.health(40, 100);
+  vi.advanceTimersByTime(3000);
+  expect(title()).toBeNull();
+  vi.advanceTimersByTime(5000);
+  expect(title()).toBe('Welcome to Ardora!');
+  expect(next()).toBe('Stay alive');
+  letters.health(39, 100);
+  vi.advanceTimersByTime(250);
+  expect(title()).toBeNull();
+  expect(letters.mark().count).toBe(1);
+});
+
+it('takes a press for OK only while a letter is there for a second, else it opens the menu', () => {
+  play();
+  expect([letters.ready(), letters.ok()]).toEqual([false, false]);
+  vi.advanceTimersByTime(2250);
+  expect(title()).not.toBeNull();
+  expect([letters.ready(), letters.ok()]).toEqual([false, false]);
+  vi.advanceTimersByTime(1000);
+  expect(letters.ready()).toBe(true);
+  expect(letters.ok()).toBe(true);
+  expect([title(), letters.ok()]).toEqual([null, false]);
+});
+
+it('opens every letter again in the mailbox, sealed ones as new', () => {
+  const { state } = play();
+  letters.open();
+  expect(document.querySelector('.list-window .text')!.textContent).toBe('No letters yet. They come while you play.');
+  press('back');
+  vi.advanceTimersByTime(3000);
+  state.free = false; // The menu.
+  vi.advanceTimersByTime(250);
+  expect(title()).toBeNull();
+  letters.open();
+  expect(rows()).toEqual(['Welcome to Ardora!New']);
+  press('activate');
+  expect(document.querySelector('.list-window .gp-title')!.textContent).toBe('Welcome to Ardora!');
+  expect(document.querySelector('.list-window .text')!.textContent).toContain('arrow keys');
+  press('back');
+  expect(rows()).toEqual(['Welcome to Ardora!']);
+  expect(letters.mark().count).toBe(0);
+  letters.again();
+  expect(letters.mark().count).toBe(1);
+});

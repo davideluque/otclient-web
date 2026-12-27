@@ -261,7 +261,8 @@ describe('bindChat', () => {
     expect(noticeText()).toBe(long + ' Now.');
     expect(glanceText()).not.toContain('Now.');
     textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.\nYou read: North to the harbour.');
-    expect(noticeText()).toContain('North to the harbour.');
+    expect(document.querySelector('.look-text')!.textContent).toContain('North to the harbour.');
+    expect(binding.manager.getChannel(SERVER_LOG_CHANNEL_ID)!.messages.map(m => m.text)).toContain('You see a sign.\nYou read: North to the harbour.');
     expect(glanceText()).not.toContain('North to the harbour.');
     binding.destroy();
   });

@@ -39,7 +39,7 @@ After an unexpected connection loss the game goes back to the same character by 
 - After the last attempt, after a login block, or when you had not played for 10 minutes, it waits for you to choose **Reconnect**.
 - A wrong password, a ban or a similar refusal stops at the login form with the server's text. While the server is off, the login keeps trying by itself in the same way. Logging out and dying never reconnect.
 
-**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Hotkeys → Hold duration**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment. From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
+**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Hotkeys → Hold duration**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment, at the bottom left beside the line of R3 (above it on an upright phone). From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
 
 | During play | What happens |
 |---|---|
@@ -117,11 +117,12 @@ Loot never switches the controller to another mode. You go on walking, turning, 
 
 1. After a kill, **Loot** appears on the ✕ button at the bottom right. ✕ opens your kills on the tiles around you, side by side at the bottom centre: from west to east, and on one tile the newest first.
 2. The first item is selected. ✕ takes it, the whole pile, and the next one is selected. The **D-pad** moves the selection, also from one body to the next. The left stick walks.
-3. ○ closes all of them. An empty body closes by itself, and so does everything you walk away from.
+3. △ uses the selected item right there, for example eats the food; a bag opens in the inventory, and a rope asks where. □ drops it on the floor under you, the whole pile.
+4. ○ closes all of them. An empty body closes by itself, and so does everything you walk away from.
 
 You choose every item; there is no "take all". If something does not fit, it stays and the server's reason shows at the top.
 
-- **A fight always comes first.** With a living target, a monster beside you or an attack in the last three seconds, ✕ and ○ are your hotkeys. An attack takes the selection away at once; the bodies stay in view, dimmed. A press on the D-pad brings the selection back, without a step.
+- **A fight always comes first.** With a living target, a monster beside you or an attack in the last three seconds, ✕, ○, △ and □ are your hotkeys. An attack takes the selection away at once; the bodies stay in view, dimmed. A press on the D-pad brings the selection back, without a step.
 - In a fight the selection goes again 2.5 seconds after you last used it, or at once at a hard hit (a tenth of your health).
 - **Healing never waits.** If the loot button holds a healing spell or potion and you miss health, it heals for three seconds after a fight and after each heal, before it loots.
 - A press keeps the job it had when the button went down. Poison and fire do not count as an attack.

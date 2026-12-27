@@ -41,6 +41,9 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
   /* Whatever is in it, it ends above the hotkeys: their upper two begin 265 units over their lower end, which is 12px over that of the screen. */
   html:not(.tv-layout) .battle-list { --battle-top:var(--hud-top); top:var(--battle-top); max-height:calc(100vh - var(--battle-top) - var(--game-inset-bottom) - 12px - 267*var(--touch-u)); right:calc(var(--corner-right) + 3*var(--step)); background:rgba(28,20,14,.83); text-shadow:0 0 2px #000,0 1px 2px #000 }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
+  /* What the player looks at stands under the bars and between the thumbs. */
+  html:not(.tv-layout) .look-text { top:calc((var(--under-bars) + 100vh - 8px)/2); left:calc((100vw + var(--glance-left) - var(--corner-right) - 200px)/2); width:max(300px,min(640*var(--px),100vw - var(--glance-left) - var(--corner-right) - 216px)) }
+  html:not(.tv-layout) .look-text .message { --most:calc(100vh - var(--under-bars) - 24px) }
 }
 /* So narrow that it would lie on the numbers of the bars: below them and the buttons, beside the map. */
 @media (orientation:landscape) and (max-width:583px) { html:not(.tv-layout) .battle-list { --battle-top:calc(var(--hud-top) + var(--button)); right:calc(var(--corner-right) + var(--map) + 8px) } }
@@ -68,8 +71,13 @@ html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-b
 /* What the game has to say stands at the lower end of the world: above the lines, if they have to stand there too. */
 html.phone-upright .game-message-overlay { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translate(-50%,-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .game-message-overlay { top:calc(var(--world-bottom) - 104px) }
-html.phone-upright .controller-r3 { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
+/* A long text leaves the bars free, and upright the line for short news below it. */
+html.phone-upright .look-text { top:calc((var(--under-bars) + var(--world-bottom) - 40px)/2) }
+html.phone-upright .look-text .message { --most:calc(var(--world-bottom) - var(--under-bars) - 48px) }
+html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
+html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-corner { top:calc(var(--world-bottom) - 104px) }
+html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-hud-notes { top:calc(var(--world-bottom) - 144px) !important }
 /* The phone's keyboard has the place of the controls. */
 html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing .controller-hud > ul, html.phone-typing .game-menu-btn, html.phone-typing .menu-quick-btn, html.phone-typing .chat-open-btn { visibility:hidden !important }
 /* The narrowest phones: the hotkeys leave room for the three buttons. */

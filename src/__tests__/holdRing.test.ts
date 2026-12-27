@@ -62,6 +62,27 @@ it('makes a hint when the button has none, once, and takes it back', () => {
   expect(document.body.childElementCount).toBe(0);
 });
 
+// The size of a button at 1280 by 720 with Small, Medium and Large (gamePanel.css): never a whole pixel.
+it.each([[.811, .9], [.901, 1], [1.127, 1.25]])('lies exactly on the frame of its button, at %s pixels per unit (#950)', (unit, px) => {
+  for (const [round, wide] of [[true, 28], [false, 41.3]] as const) {
+    const el = badge('R3'), w = wide * unit, h = 28 * unit, border = 1.5 * unit;
+    Object.assign(el.style, { boxSizing: 'border-box', width: w + 'px', height: h + 'px', border: border + 'px solid red', borderRadius: round ? '50%' : 4 * px + 'px' });
+    const ring = createHoldRing(none);
+    ring.update([hold()], 500, 200);
+    const svg = el.querySelector<SVGElement>('.hold-ring')!, path = svg.querySelector('path')!;
+    // Its place counts from inside the border, so it starts that much before.
+    expect([svg.style.left, svg.style.top, svg.style.width, svg.style.height].map(parseFloat)).toEqual([-border, -border, w, h].map(n => expect.closeTo(n, 3)));
+    expect(svg.getAttribute('viewBox')!.split(' ').map(Number)).toEqual([0, 0, w, h].map(n => expect.closeTo(n, 3)));
+    // Its outer edge is the outer edge of the frame, in the corners too.
+    const [, top, right, arc] = /^M\S+ (\S+)H(\S+?)A(\S+) /.exec(path.getAttribute('d')!)!.map(Number), half = Number(path.getAttribute('stroke-width')) / 2;
+    expect(top - half).toBeCloseTo(0, 3);
+    expect(arc + half).toBeCloseTo(round ? h / 2 : 4 * px, 3);
+    expect(right + arc + half).toBeCloseTo(w, 3);
+    ring.stop();
+    el.remove();
+  }
+});
+
 it('keeps the chosen time and ignores one that is not a choice', () => {
   expect(loadHoldMs()).toBe(DEFAULT_HOLD_MS);
   saveHoldMs(300);

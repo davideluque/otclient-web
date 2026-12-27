@@ -61,8 +61,10 @@ html.phone-upright:not(.phone-strip):not(.phone-chat) .game-message-overlay { to
 /* A long text leaves the bars free, and upright the line for short news below it. */
 html.phone-upright .look-text { top:calc((var(--under-bars) + var(--world-bottom) - 40px)/2) }
 html.phone-upright .look-text .message { --most:calc(var(--world-bottom) - var(--under-bars) - 48px) }
-html.phone-upright .controller-r3 { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
+html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
+html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-corner { top:calc(var(--world-bottom) - 104px) }
+html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-hud-notes { top:calc(var(--world-bottom) - 144px) !important }
 /* The phone's keyboard has the place of the controls. */
 html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing .controller-hud > ul, html.phone-typing .game-menu-btn, html.phone-typing .menu-quick-btn, html.phone-typing .chat-open-btn { visibility:hidden !important }
 /* The narrowest phones: the hotkeys leave room for the three buttons. */

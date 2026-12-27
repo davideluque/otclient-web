@@ -150,13 +150,47 @@ it('drops what waits when the body closes, and goes on after one that cannot go 
   expect(binding.move(sword, late)).toBe(false);
 });
 
-it('goes on after a move inside its own bag, which the server may not answer', () => {
-  const binding = open([BAG], {}, [SWORD, SHIELD]), [sword, shield] = binding.manager.get(0)!.items, then = vi.fn(() => true);
-  binding.move(sword, () => true, true);
-  binding.move(shield, then);
+it('moves nothing out of or into a window that is about to show another bag', () => {
+  const binding = open([BAG], { isContainer: id => id === BAG }, [BAG, SWORD]);
+  const sword = binding.manager.get(0)!.items[1], send = vi.fn(() => true), place = binding.hold({ x: 0xffff, y: 0x40, z: 5 });
+  mouse(cell(0), 2); // Opens the bag inside, in the same window.
+  expect(binding.move(sword, send)).toBe(false);
+  expect(place()).toBeNull();
+  binding.refused(); // It stays what it was.
+  expect(place()).not.toBeNull();
+  expect(binding.move(sword, send)).toBe(true);
+});
+
+it('moves with the menu in turn with everything else', () => {
+  const binding = open([BAG], {}, [SWORD, SHIELD]), [sword] = binding.manager.get(0)!.items, first = vi.fn(() => true);
+  binding.move(sword, first);
+  mouse(cells()[1], 0, { ctrlKey: true });
+  [...document.querySelectorAll('button')].find(button => button.textContent === 'To backpack')!.click();
+  expect(sent).toEqual([]);
+  gone(0);
+  expect(sent).toEqual([[0x78, 0xff, 0xff, 0x40, 0, 0, SHIELD & 255, SHIELD >> 8, 0, 0xff, 0xff, 3, 0, 0, 1]]);
+});
+
+it('moves what is worn in turn too, and not twice', () => {
+  const ring = { id: SWORD }, worn = new Map([[9, ring]]), binding = open([BAG], { worn: () => worn }, [SHIELD]), send = vi.fn(() => true), then = vi.fn(() => true);
+  binding.move(ring, send);
+  binding.move(ring, send);
+  binding.move(binding.manager.get(0)!.items[0], then);
+  expect(send.mock.calls).toEqual([[{ position: { x: 0xffff, y: 9, z: 0 }, thingId: SWORD, stackPos: 9 }]]);
   expect(then).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1000);
+  worn.clear();
+  binding.followMoves();
   expect(then).toHaveBeenCalledOnce();
+});
+
+it('goes on when a packet did not leave, and never twice with the same thing', () => {
+  const binding = open([BAG], {}, [SWORD, SHIELD]), [sword, shield] = binding.manager.get(0)!.items;
+  const lost = vi.fn(() => { throw new Error('closed'); }), then = vi.fn(() => true);
+  expect(binding.move(sword, lost)).toBe(true);
+  expect(binding.move(shield, then)).toBe(true);
+  expect(binding.move(shield, then)).toBe(true);
+  expect(then).toHaveBeenCalledOnce();
+  expect(binding.move({ id: SWORD }, then)).toBe(false); // Lies nowhere.
 });
 
 it('holds a place for a dropped thing: the same bag, and what lay there', () => {

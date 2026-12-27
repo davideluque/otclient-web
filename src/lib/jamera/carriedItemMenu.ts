@@ -5,6 +5,7 @@ import type { GameClient } from '../net/common/GameClient';
 import type { WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { ThingRef } from './interactions';
+import type { SendMove } from './itemMoves';
 
 /** What the menu needs from the game. What is absent (tests) is not offered; without the kinds an item is just an item. */
 export interface CarriedItemOptions extends Partial<ItemKinds> {
@@ -23,6 +24,8 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
 
 /** Where the item lies, which decides what else can be done with it. */
 export interface CarriedPlace {
+  /** Sends a move when its turn comes, from where the thing lies then. Without it the move goes at once. */
+  move?(send: SendMove): void;
   /** The label of the move into the worn backpack, or null where it already is. */
   toBackpack: string | null;
   /** The number of the window a bag opens in, asked for only when the player opens it. */
@@ -43,14 +46,15 @@ export const piecesOf = ({ isStackable }: Pick<CarriedItemOptions, 'isStackable'
   isStackable?.(id) === false ? 1 : Math.max(1, count ?? 1);
 
 /** Puts it into the worn backpack: a move to its slot goes inside. */
-export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): void {
-  sendOf(client)(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count));
+export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): boolean {
+  return sendOf(client)(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count));
 }
 
-function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0]) => void {
+function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0]) => boolean {
   return packet => {
-    try { client.send(packet); } catch (e) {
+    try { return client.send(packet) !== false; } catch (e) {
       debugConsole?.warn('[jamera] carried item send failed:', e instanceof Error ? e.message : e);
+      return false;
     }
   };
 }
@@ -87,7 +91,13 @@ export function carriedItemMenu(
   };
   const send = sendOf(client);
   const pieces = piecesOf(opts, id, count);
-  const moveTo = (to: WirePosition, amount = pieces) => send(actions.buildMoveThing(position, id, stackPos, to, amount));
+  const move = place.move ?? (sendNow => { sendNow(from); });
+  /** `to` is asked when the move goes out; null: that place is gone. */
+  const moveTo = (to: () => WirePosition | null, amount = pieces) => move(now => {
+    const there = to();
+    return there !== null && send(actions.buildMoveThing(now.position, now.thingId, now.stackPos, there, amount));
+  });
+  const intoBag = (bag: { id: number; open(): boolean }) => () => bag.open() ? containerSlotPosition(bag.id, ANY_SLOT) : null;
 
   const run = {
     use: () => openCarried(client, from, kinds.isContainer(id) ? place.windowId : () => 0),
@@ -106,16 +116,18 @@ export function carriedItemMenu(
   // Asked again when chosen: a quiver taken off meanwhile takes no arrows.
   const wornNow = () => isWorn ? wearSlot(kinds, id, isWorn) : null;
   if (wornNow() !== null) list.push({ label: 'Wear', onSelect: () => {
-    const slot = wornNow();
-    if (slot !== null) moveTo(inventorySlotPosition(slot));
+    moveTo(() => {
+      const slot = wornNow();
+      return slot === null ? null : inventorySlotPosition(slot);
+    });
   } });
   const bags = place.bags?.() ?? [];
   const toBags = (amount: () => number): ActionSheetAction[] => bags.filter(bag => !bag.here).map(bag =>
-    ({ label: 'Move to ' + bag.name, onSelect: () => { if (bag.open()) moveTo(containerSlotPosition(bag.id, ANY_SLOT), amount()); } }));
+    ({ label: 'Move to ' + bag.name, onSelect: () => moveTo(intoBag(bag), amount()) }));
   const toBackpack = (amount: () => number): ActionSheetAction[] =>
-    place.toBackpack === null ? [] : [{ label: place.toBackpack, onSelect: () => takeIntoBackpack(client, from, amount()) }];
+    place.toBackpack === null ? [] : [{ label: place.toBackpack, onSelect: () => moveTo(() => inventorySlotPosition(PLAYER_BACKPACK_SLOT), amount()) }];
   list.push(...toBackpack(() => pieces), ...toBags(() => pieces), ...rare);
-  if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition()) });
+  if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition) });
   const { show } = place;
   if (show && count > 1 && opts.isStackable?.(id)) list.push({ label: 'Only a part…', onSelect: () => {
     let amount = Math.floor(count / 2);
@@ -124,8 +136,8 @@ export function carriedItemMenu(
       title: itemTitle(kinds, id), amount: { value: amount, max: count - 1, changed: value => { amount = value; } },
       actions: [
         ...toBackpack(() => amount), ...toBags(() => amount),
-        ...here ? [{ label: 'A pile of its own, here', onSelect: () => { if (here.open()) moveTo(containerSlotPosition(here.id, ANY_SLOT), amount); } }] : [],
-        ...playerPosition ? [{ label: 'Drop', onSelect: () => moveTo(playerPosition(), amount) }] : [],
+        ...here ? [{ label: 'A pile of its own, here', onSelect: () => moveTo(intoBag(here), amount) }] : [],
+        ...playerPosition ? [{ label: 'Drop', onSelect: () => moveTo(playerPosition, amount) }] : [],
       ],
     });
   } });

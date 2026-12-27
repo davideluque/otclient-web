@@ -101,7 +101,7 @@ import { padInput, padUsed } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
-import { containerSlotOf, inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
+import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
@@ -607,6 +607,7 @@ const login = mountLoginScreen(root, {
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
       bags: () => teardownContainers?.bags() ?? [],
+      move: (item, send) => teardownContainers?.move(item, send) ?? false,
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -626,31 +627,28 @@ const login = mountLoginScreen(root, {
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
+      worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       isQuiver: id => quiver?.isQuiver(id) === true,
     });
+    teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
     teardownContainers.closeLeftovers();
     stopItemDrag?.();
     stopItemDrag = bindItemDrag({
       carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
       tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
-      move: ({ item, from }, to, event) => {
+      move: ({ item }, to, event) => {
         const bags = teardownContainers;
         if (!bags) return;
         const place = bags.hold(to), pieces = piecesOf(itemMenu, item.id, item.count);
-        const source = containerSlotOf(from.position), target = containerSlotOf(to);
-        const sameBag = source !== null && source.id === target?.id;
         askHowMany(pieces, event, count => {
           /** The question can stand there for a while: the thing goes from where it is now, or nothing goes at all. */
-          const send = ({ position, thingId, stackPos }: ThingRef): boolean => {
-            const there = place();
-            if (!there || client.getState() !== 'in_game' || piecesOf(itemMenu, item.id, item.count) < count) { itemGone(); return false; }
-            client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, there, count));
-            return true;
-          };
-          if (bags.move(item, send, sameBag)) return;
-          const worn = source ? undefined : carriedThings(bags.manager, teardownInventory?.items ?? new Map()).find(one => one.item === item && !containerSlotOf(one.from.position));
-          if (worn) send(worn.from); else itemGone();
+          const there = bags.move(item, ({ position, thingId, stackPos }) => {
+            const target = place();
+            if (!target || client.getState() !== 'in_game' || piecesOf(itemMenu, item.id, item.count) < count) { itemGone(); return false; }
+            return client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, target, count)) !== false;
+          });
+          if (!there) itemGone();
         });
       },
       refused: refusedDrop,

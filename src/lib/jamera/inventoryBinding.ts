@@ -3,6 +3,7 @@ import { createInventoryPane, slotName, type InventoryPaneHandle, type Inventory
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import type { ItemMoves } from './itemMoves';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 
 /**
@@ -30,6 +31,8 @@ export interface InventoryBindingOptions extends InventoryPaneOptions, CarriedIt
    * Null when there is nothing to ask the server for.
    */
   nextContainerId?: (wornBackpack: boolean, itemId: number) => number | null;
+  /** Moves a worn thing when its turn comes. */
+  move?: ItemMoves['move'];
   /** The open bags a worn thing can go to. */
   bags?: CarriedPlace['bags'];
 }
@@ -66,7 +69,9 @@ export function bindInventory(
   const windowId = (wireSlot: number, itemId: number) => () => nextContainerId(wireSlot === PLAYER_BACKPACK_SLOT, itemId);
   const openMenu = (wireSlot: number, itemId: number, count: number | undefined): void => {
     selectedSlot = wireSlot;
+    const item = items.get(wireSlot), { move } = opts;
     sheet = showActionSheet({ ...carriedItemMenu(client, opts, worn(wireSlot, itemId), count ?? 1, {
+      ...move && item ? { move: send => { move(item, send); } } : {},
       toBackpack: 'Unequip → backpack', windowId: windowId(wireSlot, itemId), bags: opts.bags, show: next => { sheet = showActionSheet({ ...next, parent }); },
     }), parent });
   };

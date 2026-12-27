@@ -22,6 +22,8 @@ export interface HudState {
   usable?(words: string): boolean;
   /** Buttons down now. */
   pressed: ReadonlySet<Button>;
+  /** Buttons that something else has now: their hotkeys are dim. */
+  taken?: ReadonlySet<Button>;
 }
 
 export interface Slot {
@@ -132,6 +134,7 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
         cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
         flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
         flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
+        flag(slot.el, 'taken', !!state?.taken?.has(slotButtons[i]));
         flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
       });
     },

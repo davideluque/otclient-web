@@ -15,35 +15,40 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 |---|---|---|
 | 1 | A panel or menu is open | Nothing you press in a panel may reach the game behind it. |
 | 2 | You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds | Only the very next press can close it again; after that every button is itself. |
-| 3 | A free ladder or sewer grate in front of you or under you | Leaving may save a life. With a creature on it you could not get there, so that one comes first. |
-| 4 | Bodies are open and an item is selected | A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds. |
-| 5 | Bodies are open and nothing is selected | Only the D-pad has a job here: it brings the selection back. |
-| 6 | A fight: you have a target, something attacks you, or a monster stands right beside you | In a fight every hotkey is a hotkey. |
-| 7 | Your kill lies beside you | It comes after a fight, so it never takes a hotkey away in one. |
-| 8 | Another monster than your target within three tiles | The fight comes before doors, bodies and talking. |
-| 9 | Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | What you look at comes before a monster far away. |
-| 10 | A monster further away | Better than doing nothing. |
-| 11 | None of these | What the button always does. |
+| 3 | The Battle list has the D-pad, after holding R3 | Who opened it wants to choose somebody. Walking with the stick, the shoulder buttons and every set with L1 or L2 go on. |
+| 4 | A free ladder or sewer grate in front of you or under you | Leaving may save a life. With a creature on it you could not get there, so that one comes first. |
+| 5 | Bodies are open and an item is selected | A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds. |
+| 6 | Bodies are open and nothing is selected | Only the D-pad has a job here: it brings the selection back. |
+| 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | In a fight every hotkey is a hotkey. |
+| 8 | Your kill lies beside you | It comes after a fight, so it never takes a hotkey away in one. |
+| 9 | Another monster than your target within three tiles | The fight comes before doors, bodies and talking. |
+| 10 | Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | What you look at comes before a monster far away. |
+| 11 | A monster further away | Better than doing nothing. |
+| 12 | Anybody the Battle list shows: a monster, a player or an NPC | The list needs somebody to choose. |
+| 13 | None of these | What the button always does. |
 
 ## Every control
 
 ### R3 (the same with L1 or L2 held)
 
-One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press.
+One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile. While the list is open R3 attacks nobody: two buttons that attack different ones would hit the wrong one.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
-| A free ladder or sewer grate in front of you or under you | Climb | Everything you can do on that tile |
-| Another monster than your target within three tiles | Attack the nearest one, with every further press the next one | Everything you can do on that tile |
-| Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | Use, open, read, eat or talk | Everything you can do on that tile |
-| A monster further away | Attack the nearest one, with every further press the next one | Everything you can do on that tile |
+| The Battle list has the D-pad, after holding R3 | Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one | Close the list, or give the D-pad back |
+| A free ladder or sewer grate in front of you or under you | Climb |  |
+| Another monster than your target within three tiles | Attack the nearest one, with every further press the next one |  |
+| Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | Use, open, read, eat or talk |  |
+| A monster further away | Attack the nearest one, with every further press the next one |  |
+| Anybody the Battle list shows: a monster, a player or an NPC |  | Battle list: choose somebody with the D-pad |
 | Otherwise | Look at the tile, or show for a moment which one it tried | Everything you can do on that tile |
 
 - 2026-12-23, #713: One rule for climbing, reading, eating and talking
 - 2026-12-26, #990: Attacks the nearest monster first, then each other one in turn
 - 2026-12-26, #1026: Climbs first at a ladder, also in a fight
 - 2026-12-26, #1013: The same in every set
+- 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
 
 ### L3 (the same with L1 or L2 held)
 
@@ -68,6 +73,7 @@ The loot button. Another one can be chosen in Hotkeys. Right after a fight it he
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
+| The Battle list has the D-pad, after holding R3 | Attack the chosen one. A player who did nothing to you takes holding it for a second | – |
 | Bodies are open and an item is selected | Take the selected item | – |
 | A fight: you have a target, something attacks you, or a monster stands right beside you | Its hotkey | – |
 | Your kill lies beside you | Open your kills around you | – |
@@ -75,6 +81,7 @@ The loot button. Another one can be chosen in Hotkeys. Right after a fight it he
 
 - 2026-12-24, #789: Loots kills with a hotkey button
 - 2026-12-25, #920: Opens every kill around you, and never costs a hotkey in a fight
+- 2026-12-27, #1038: Attacks who is chosen in the Battle list
 
 ### ○
 
@@ -84,38 +91,44 @@ Circle goes back wherever there is something to go back from.
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
 | You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds | Close it again | – |
+| The Battle list has the D-pad, after holding R3 | Back to the game | – |
 | Bodies are open and an item is selected | Close the bodies | – |
 | A fight: you have a target, something attacks you, or a monster stands right beside you | Its hotkey | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-12-24, #789: Closes the bodies
 - 2026-12-24, #829: Closes Skills or Battle right after you opened them
-
-### △
-
-While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
-
-| Situation | Press | Hold |
-|---|---|---|
-| A panel or menu is open | What the panel's own line says | – |
-| Bodies are open and an item is selected | Use the selected item where it lies, for example eat it | – |
-| Otherwise | Its hotkey | – |
-
-- 2026-11-28, #427: Six hotkeys on the pad
-- 2026-12-27, #1051: Uses the selected item in a body
+- 2026-12-27, #1038: Leaves the Battle list
 
 ### □
 
-While an item in a body is selected it goes to the floor under you, the whole pile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
+| The Battle list has the D-pad, after holding R3 | Everything else you can do with the chosen one | – |
 | Bodies are open and an item is selected | Drop the selected item on the floor | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Six hotkeys on the pad
+- 2026-12-27, #1038: Opens the menu of who is chosen in the Battle list
 - 2026-12-27, #1051: Drops the selected item of a body
+
+### △
+
+While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+
+| Situation | Press | Hold |
+|---|---|---|
+| A panel or menu is open | What the panel's own line says | – |
+| The Battle list has the D-pad, after holding R3 | Everything you can do on the tile in front of you or under you | – |
+| Bodies are open and an item is selected | Use the selected item where it lies, for example eat it | – |
+| Otherwise | Its hotkey | – |
+
+- 2026-11-28, #427: Six hotkeys on the pad
+- 2026-12-27, #1038: Leads from the Battle list to the menu of the tile
+- 2026-12-27, #1051: Uses the selected item in a body
 
 ### R1 R2
 
@@ -154,17 +167,19 @@ They only choose the set. A press alone does nothing.
 
 ### D-pad (the same with L1 or L2 held)
 
-Two directions together walk diagonally. While items are selected the left stick still walks.
+Two directions together walk diagonally. While it chooses items or names the left stick still walks.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | Goes on while held |
+| The Battle list has the D-pad, after holding R3 | Choose the name above or below | Goes on while held |
 | Bodies are open and an item is selected | Choose the item, or bring the selection back | Goes on while held |
 | Bodies are open and nothing is selected | Choose the item, or bring the selection back | Goes on while held |
 | Otherwise | Walk | Goes on while held |
 
 - 2026-12-23, #745: Walks diagonally with two directions
 - 2026-12-25, #920: Moves over the items of open bodies
+- 2026-12-27, #1038: Chooses a name in the Battle list
 
 ### Left stick (the same with L1 or L2 held)
 

@@ -18,7 +18,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A step that moves onto the new main after the one before it was merged often has exactly the files that
+  # passed already. Then the lint, build, unit and browser tests are not repeated. On main they always run.
+  same:
+    runs-on: ubuntu-latest
+    outputs:
+      tree: ${{ steps.files.outputs.tree }}
+      passed: ${{ steps.before.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: files
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: before
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: passed.txt
+          key: passed-${{ steps.files.outputs.tree }}
+          lookup-only: true
+
   quality:
+    needs: same
+    if: needs.same.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +59,8 @@ jobs:
   # parallel ones, or the long controller walkthroughs, which need the software renderer to themselves.
   browser:
     name: browser (${{ matrix.part }})
+    needs: same
+    if: needs.same.outputs.passed != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -93,13 +116,30 @@ jobs:
 
   # Branch protection requires this single status for every PR.
   check:
-    needs: [quality, browser, security]
+    needs: [same, quality, browser, security]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify quality and dependency audit results
         env:
+          SAME: ${{ needs.same.result }}
+          PASSED: ${{ needs.same.outputs.passed }}
           QUALITY: ${{ needs.quality.result }}
           BROWSER: ${{ needs.browser.result }}
           SECURITY: ${{ needs.security.result }}
-        run: test "$QUALITY" = success && test "$BROWSER" = success && test "$SECURITY" = success
+        run: |
+          test "$SAME" = success && test "$SECURITY" = success
+          if [[ "$PASSED" == true ]]; then
+            test "$QUALITY" = skipped && test "$BROWSER" = skipped
+            echo 'The same files passed these tests before.'
+          else
+            test "$QUALITY" = success && test "$BROWSER" = success
+          fi
+      - name: Remember that these files passed
+        if: needs.same.outputs.passed != 'true'
+        run: echo "$GITHUB_RUN_ID" > passed.txt
+      - if: needs.same.outputs.passed != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: passed.txt
+          key: passed-${{ needs.same.outputs.tree }}

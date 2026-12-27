@@ -13,14 +13,14 @@
  * bundle's .dat parses (long before a human finishes typing credentials).
  */
 
-import type { DatFile } from '../../dat';
+import type { ThingType } from '../../dat';
 import { DatAttr } from '../../dat';
 import { ParseError } from '../../parseError';
 
 let countedIds: Set<number> | null = null;
 let stackableIds: ReadonlySet<number> = new Set();
 
-export function setItemWireFlags(dat: DatFile): void {
+export function setItemWireFlags(dat: { items: readonly Pick<ThingType, 'id' | 'attrs'>[] }): void {
   const ids = new Set<number>();
   for (const thing of dat.items) {
     if (

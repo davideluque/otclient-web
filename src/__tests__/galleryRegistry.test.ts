@@ -43,4 +43,18 @@ describe('gallery registry', () => {
       expect(document.body.childElementCount).toBe(before);
     },
   );
+
+  it('shows how many arrows and coins there are', () => {
+    const numbers = () => [...document.querySelectorAll('.count')].map(count => count.textContent).filter(Boolean);
+    const mount = (name: string) => {
+      const ctx = makeCtx(), teardown = ENTRIES.find(entry => entry.name === name)!.mount(ctx);
+      return { press: (label: string) => vi.mocked(ctx.knobs.button).mock.calls.find(([name]) => name === label)![1](), teardown };
+    };
+    const inventory = mount('Inventory');
+    inventory.press('Equip a kit');
+    expect(numbers()).toEqual(['38']);
+    inventory.teardown();
+    mount('Containers');
+    expect(numbers()).toEqual(['12', '3']);
+  });
 });

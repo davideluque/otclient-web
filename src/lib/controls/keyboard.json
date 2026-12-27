@@ -1,5 +1,5 @@
 {
-  "rule": "While somebody types, or a window is open, every key belongs to that. The numbers and letters count by their place on the keyboard, so they are the same keys on a French or a German one. Ctrl, Cmd and Alt belong to the browser, except Ctrl with an arrow.",
+  "rule": "These are the keys of the game itself. A window has some of its own while it is open, like the arrows, Space and Tab. While somebody types, every key is only text. A window that covers the game takes the hotkeys as well; walking goes on, except with a key that the window uses. The numbers and letters count by their place on the keyboard, so they are the same keys on a French or a German one. Ctrl, Cmd and Alt belong to the browser, except Ctrl with an arrow.",
   "keys": [
     {
       "name": "Arrows or WASD", "keys": ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "KeyW", "KeyD", "KeyS", "KeyA"], "does": "Walk",
@@ -7,8 +7,8 @@
       "history": [{ "date": "2026-05-14", "pr": 77, "what": "Walk" }]
     },
     {
-      "name": "Numpad 7 9 1 3", "keys": ["Numpad7", "Numpad9", "Numpad1", "Numpad3", "Numpad8", "Numpad6", "Numpad2", "Numpad4"], "does": "Walk diagonally",
-      "why": "The corners of the number block walk diagonally as in the original game, and 8, 6, 2 and 4 straight. Its numbers are no hotkeys.",
+      "name": "Numpad", "keys": ["Numpad7", "Numpad9", "Numpad1", "Numpad3", "Numpad8", "Numpad6", "Numpad2", "Numpad4"], "does": "Walk, with 7 9 1 3 diagonally",
+      "why": "As in the original game: the corners of the number block walk diagonally, and 8, 6, 2 and 4 straight. Its numbers are no hotkeys.",
       "history": [{ "date": "2026-12-11", "pr": 654, "what": "Walk diagonally" }]
     },
     {
@@ -19,17 +19,17 @@
     {
       "name": "1–6", "keys": ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "F1", "F2", "F3", "F4", "F5", "F6"],
       "does": "Your hotkeys, as on the round buttons (F1–F6 too)",
-      "why": "The numbers lie beside WASD, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen.",
-      "history": [{ "date": "2026-11-28", "pr": 430, "what": "F1 to F6 cast the hotkeys" }, { "date": "2026-12-27", "pr": 1045, "what": "1 to 6 as well, in the order of the round buttons: healing, attack, light" }]
+      "why": "The numbers lie beside WASD, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. A key without a hotkey opens the page where one chooses it.",
+      "history": [{ "date": "2026-11-28", "pr": 430, "what": "F1 to F3 cast the hotkeys" }, { "date": "2026-12-27", "pr": 1045, "what": "F1 to F6, and 1 to 6 as well, in the order of the round buttons: healing, attack, light" }]
     },
     {
       "name": "Shift + 1–6", "with": "shift", "keys": ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"], "does": "The hotkeys of the second set",
-      "why": "Six more without turning to another set. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number.",
+      "why": "Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number.",
       "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The second set" }]
     },
     {
       "name": "Q", "keys": ["KeyQ"], "does": "Next set of hotkeys",
-      "why": "Beside W, and in no other use. Pressed by accident it changes nothing for somebody with only one filled set. Everybody else sees at once which set is on.",
+      "why": "Beside W, and in no other use. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on.",
       "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The next set" }]
     },
     {
@@ -49,17 +49,17 @@
     },
     {
       "name": "Enter", "keys": ["Enter"], "does": "Open chat",
-      "why": "As in the original game and nearly every other one.",
+      "why": "As in the original game and nearly every other one. With the focus on a button it presses that button.",
       "history": [{ "date": "2026-11-28", "pr": 430, "what": "Opens the chat" }]
     },
     {
       "name": "Esc", "keys": ["Escape"], "does": "Stop attacking, following and walking",
-      "why": "It closes an open window first, and only without one it stops everything.",
+      "why": "It closes an open window first, and only without one it stops everything. A walking key that is still held goes on.",
       "history": [{ "date": "2026-12-10", "pr": 643, "what": "Stops everything" }, { "date": "2026-12-13", "pr": 663, "what": "Closing a window with it no longer stops the attack" }]
     },
     {
       "name": "F10", "keys": ["F10"], "does": "Show controls",
-      "why": "F11 and F12 belong to the browser, F1 to F6 are hotkeys.",
+      "why": "F11 and F12 belong to the browser, F1 to F6 are hotkeys. Pressed again it closes the list.",
       "history": [{ "date": "2026-11-28", "pr": 430, "what": "Shows all keys" }]
     }
   ]

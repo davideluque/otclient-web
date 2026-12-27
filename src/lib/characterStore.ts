@@ -74,7 +74,8 @@ export function createCharacterStore({ protocol, send, inWorld, id, parts, onVoc
     for (const group of parts) {
       const mine = group.read(), names = Object.keys(mine);
       const theirs = Object.fromEntries(names.map(name => [name, told.get(name)?.text ?? '']));
-      const newer = (!group.last || !!theirs[group.last]) && names.some(name => {
+      // Joining loses nothing, so it needs no news: the browser can have lost its copy and still know the number.
+      const newer = group.joins ? names.some(name => !!theirs[name]) : (!group.last || !!theirs[group.last]) && names.some(name => {
         const before = known[name], { number, text } = told.get(name) ?? { number: 0, text: '' };
         return before
           // A server that came back from an older copy has a lower number: it gets the browser's text again. And what

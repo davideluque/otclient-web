@@ -123,6 +123,24 @@ it('runs a settings action from its labelled row and supplies the focus return b
   } finally { pane.destroy(); }
 });
 
+it('the press that hides the selected row does not change the row selected instead', async () => {
+  let mouse = true, style = 1;
+  const pane = createSettingsPane([
+    { kind: 'choice', section: 'Gameplay', label: 'Fighting style', defaultValue: 1, options: [{ value: 1, label: 'Offensive' }, { value: 2, label: 'Balanced' }], get: () => style, set: v => { style = v; } },
+    { kind: 'toggle', section: 'Gameplay', label: 'Tap to walk', defaultValue: true, visible: () => mouse, get: () => true, set: () => {} },
+  ]);
+  pane.open();
+  sw('Tap to walk').focus();
+  mouse = false; // The controller takes over with R2, and this same press goes on to the page.
+  pane.refresh();
+  press(pane.el, 'r2');
+  expect(style).toBe(1);
+  await Promise.resolve();
+  press(pane.el, 'r2');
+  expect(style).toBe(2);
+  pane.destroy();
+});
+
 it('keeps focus on a visible row when a device disconnects', () => {
   let connected = true;
   const pane = createSettingsPane([

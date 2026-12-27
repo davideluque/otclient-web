@@ -193,10 +193,16 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
     draw();
-    if (focused && !shown.includes(focused)) select(current());
+    if (focused && !shown.includes(focused)) {
+      // The press that hid the row was meant for it, not for the one that is selected now.
+      replaced = true;
+      queueMicrotask(() => { replaced = false; });
+      select(current());
+    }
     else if (focusedTab) nav.get(section)?.focus();
     updateFade(list);
   }
+  let replaced = false;
   function select(entry: SettingsEntry | undefined) {
     if (!entry) { closeButton.focus(); return; }
     const control = controls.get(entry);
@@ -362,6 +368,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   /** One command from the controller, the TV remote or a keyboard. False when it means nothing here. */
   function navigate(input: PadInput, repeat: boolean, keys: boolean): boolean {
+    if (replaced && input !== 'back') return true;
     const onTab = tabs.contains(document.activeElement);
     const entry = current();
     const stepSection = (by: number) => {

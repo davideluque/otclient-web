@@ -62,7 +62,8 @@ export interface ControllerOptions {
   /** The pad whose press loaded controller support: it is connected at once. */
   firstPad?: number;
   /** The controller became, or stopped being, the input in use. */
-  inputChanged?: (pad: boolean) => void;
+  /** The controller took over or left, or the look changed. */
+  inputChanged?: () => void;
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
@@ -107,8 +108,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     markPlaying();
     // Open panels follow now: this same press may already move or select in them.
     document.dispatchEvent(new Event('pad-input-changed'));
-    options.inputChanged?.(pad);
-  }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
+    options.inputChanged?.();
+  }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); options.inputChanged?.(); } });
   const otherTab = (event: StorageEvent) => {
     presets.savedElsewhere(event.key);
     if (gesturesSavedElsewhere(event.key)) Object.assign(gestures, loadGestures());
@@ -381,7 +382,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (id !== null) saveProfile(id, learned);
       useProfile(learned);
       stopWizard();
-      if (returnTo?.isConnected) returnTo.focus();
+      if (returnTo?.isConnected) { returnTo.focus(); showPopup('The controller is calibrated.'); }
       else showTester();
     }, () => {
       controllerPaused = !profile; retryOnPress = !tv && !profile; stopWizard();
@@ -404,7 +405,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function forgetCurrent() {
     if (id) forgetProfile(id);
     useProfile(null);
-    controllerPaused = true;
+    controllerPaused = retryOnPress = true; // Its next press starts the calibration.
     reset();
   }
   function showRescue() {
@@ -958,6 +959,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     },
     mana(value: number | null) { hudState.mana = value; },
     get hasDevice() { return id !== null; },
+    /** Which controller is in use, or null. */
+    get device() { return id; },
     buttonName,
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },

@@ -2,7 +2,7 @@ import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
-import { askFirst } from '../askFirst';
+import { askFirst, type Question } from '../askFirst';
 import { deviceSetting, saveDeviceSetting } from '../deviceSettings';
 import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from '../gamepad/buttonNames';
 import type { Controller } from '../gamepad/runtime';
@@ -92,7 +92,7 @@ import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
-import { padInput } from '../ui/gamePanel';
+import { padInput, padUsed } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
@@ -672,6 +672,11 @@ const login = mountLoginScreen(root, {
     // through the teardownCombat reference keeps them pointing at the
     // current session even across re-logins.
     settingsPane?.destroy();
+    /** The question is about the controller in use now: a second one may be picked up before the answer. */
+    const askAboutPad = (question: Question) => {
+      const about = controller?.device;
+      askFirst({ ...question, still: () => controller?.device === about });
+    };
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
       ...[
@@ -721,25 +726,25 @@ const login = mountLoginScreen(root, {
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Calibrate controller', visible: () => controller?.hasDevice ?? false,
         hint: 'When a button or a stick does the wrong thing: press each one once.',
-        run: button => askFirst({ title: 'Calibrate the controller? You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
+        run: button => askAboutPad({ title: 'Calibrate the controller? You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
       },
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Restore standard controls', visible: () => controller?.hasDevice ?? false,
         hint: 'Undoes a calibration. Your hotkeys stay.',
-        run: () => askFirst({ title: 'Use the standard controls again?', yes: 'Restore', run: () => controller?.useStandard(), done: 'The standard controls are back.' }),
+        run: () => askAboutPad({ title: 'Use the standard controls again?', yes: 'Restore', run: () => controller?.useStandard(), done: 'The standard controls are back.' }),
       },
       {
         kind: 'action', section: 'Advanced', group: 'Controller', label: 'Forget this controller', visible: () => controller?.hasDevice ?? false,
         hint: 'Its calibration is removed from this device. Your hotkeys stay.',
-        run: () => askFirst({ title: 'Forget this controller? It stops working until you press one of its buttons.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
+        run: () => askAboutPad({ title: 'Forget this controller? Its next press starts the calibration.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
       },
       {
         kind: 'action', section: 'Advanced', group: 'Map', label: 'Forget explored map',
         hint: 'Removes the map you explored in this world from this device.',
-        run: () => askFirst({ title: 'Forget the explored map of this world? You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The map is empty again.' }),
+        run: () => askFirst({ title: 'Forget the explored map of this world? You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
       },
       {
-        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsOverlay !== null,
+        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsShown === 'simple',
         hint: 'How long this device keeps the game waiting.',
         get: () => deviceSetting('showBusy'),
         set: on => saveDeviceSetting('showBusy', on),
@@ -756,7 +761,7 @@ const login = mountLoginScreen(root, {
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
-        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk', visible: () => !padInput(),
+        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk', visible: () => !padUsed(),
         hint: 'Off: walk with the joystick. A tap still opens and uses things.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),

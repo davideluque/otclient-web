@@ -1,5 +1,6 @@
 import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
+import { paneSlot } from './openPanes';
 
 export interface TextWindowContent {
   title: string;
@@ -56,7 +57,8 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
   let stopFade = watchFade(content);
   let currentSave: ((text: string) => void) | undefined;
 
-  const close = (): void => el.classList.remove('open');
+  const close = (): void => { el.classList.remove('open'); slot.set(false); };
+  const slot = paneSlot(close);
   (head.querySelector('button') as HTMLButtonElement).addEventListener('click', close);
   cancel.addEventListener('click', close);
   save.addEventListener('click', () => {
@@ -91,10 +93,12 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
       save.disabled = false;
       el.classList.toggle('editable', Boolean(next.onSave));
       el.classList.add('open');
+      slot.set(true);
       if (replacement instanceof HTMLTextAreaElement) replacement.focus();
     },
     close,
     destroy: () => {
+      slot.set(false);
       stopFade();
       stopDragging();
       el.remove();

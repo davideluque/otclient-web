@@ -117,7 +117,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await menu('Battle'); await menu('Character','Skills');
     const panes = [
       ['menu','.game-menu-pane',() => openMenu(page)],
-      ['chat','.full-chat-card',() => menu('Chat')],
+      ['chat','.full-chat-card',async () => { await menu('Chat'); await page.locator('.quick-chat-expand').click(); }],
       ['quick-chat','.quick-chat',() => page.locator('.chat-open-btn').click()],
       ['settings','.settings-panel',() => menu('Settings')],
       ['map','.map-screen',() => menu('Map')],

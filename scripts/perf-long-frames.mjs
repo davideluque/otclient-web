@@ -17,6 +17,7 @@ const SECONDS = Number(process.env.SECONDS || 60);
 async function say(page, text) {
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');

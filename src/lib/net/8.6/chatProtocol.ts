@@ -204,6 +204,13 @@ export function buildSayToNpcPacket(text: string): OutputPacket {
   return out;
 }
 
+/** The player closed the talk with the NPCs (ClientCloseNpcChannel). */
+export function buildCloseNpcTalkPacket(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(0x9e);
+  return out;
+}
+
 export function buildWhisperPacket(text: string): OutputPacket {
   return say('whisper', (out) => out.addString(text));
 }

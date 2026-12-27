@@ -104,8 +104,27 @@ it('pauses map controls and drops a pending tap while editing a marker', async (
   await panel();
   button('Cancel').click();
   expect(middle()).toEqual({ x: 100, y: 100, z: 7 });
-  map.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  map.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
   expect(middle().x).toBe(108);
+});
+
+it('moves with every key that walks, and the character behind it stays', () => {
+  const toTheGame = vi.fn();
+  window.addEventListener('keydown', toTheGame);
+  const send = (code: string, more: KeyboardEventInit = {}) => map.el.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...more }));
+  send('KeyD');
+  const east = middle();
+  expect(east.x).toBeGreaterThan(105);
+  expect(east.y).toBe(100);
+  send('KeyE');
+  expect(middle().x).toBeGreaterThan(east.x + 5);
+  expect(middle().y).toBeLessThan(95);
+  send('Numpad1');
+  expect(middle()).toEqual(east);
+  expect(toTheGame).not.toHaveBeenCalled();
+  send('KeyC', { ctrlKey: true }); // The browser copies.
+  expect(middle()).toEqual(east);
+  window.removeEventListener('keydown', toTheGame);
 });
 
 it('keeps the editor open when an earlier walk succeeds', async () => {

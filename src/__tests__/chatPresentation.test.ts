@@ -34,7 +34,7 @@ describe('createChatPresentation', () => {
     presentation.destroy();
   });
 
-  it('transitions glance → quick → full → back to quick', () => {
+  it('opens small, goes to the big size and back, and closes from both', () => {
     const { presentation } = mountPresentation();
     presentation.openQuick();
     expect(presentation.mode).toBe('quick');
@@ -43,10 +43,93 @@ describe('createChatPresentation', () => {
     presentation.openFull();
     expect(document.querySelector('.full-chat.open')).not.toBeNull();
 
-    (document.querySelector('.full-chat-close') as HTMLButtonElement).click();
+    (document.querySelector('.full-chat-smaller') as HTMLButtonElement).click();
     expect(presentation.mode).toBe('quick');
     expect(document.querySelector('.quick-chat.open')).not.toBeNull();
+    expect(document.querySelector('.full-chat.open')).toBeNull();
+
+    (document.querySelector('.quick-chat-expand') as HTMLButtonElement).click();
+    expect(presentation.mode).toBe('full');
+    (document.querySelector('.full-chat-close') as HTMLButtonElement).click();
+    expect(presentation.mode).toBe('glance');
+    expect(document.querySelector('.quick-chat.open')).toBeNull();
     presentation.destroy();
+  });
+
+  it('gives the focus back when its own close button is clicked, in both sizes', () => {
+    const { presentation } = mountPresentation();
+    for (const [open, name] of [[() => presentation.openQuick(), '.quick-chat-close'], [() => presentation.openFull(), '.full-chat-close']] as const) {
+      open();
+      const close = document.querySelector(name) as HTMLButtonElement;
+      close.focus(); close.click();
+      expect(presentation.mode).toBe('glance');
+      expect(document.activeElement, name).toBe(document.body);
+    }
+    presentation.destroy();
+  });
+
+  it('keeps the half-written line, the tab and the cursor when its size changes', () => {
+    const { presentation, manager } = mountPresentation();
+    manager.setActiveChannel(5);
+    presentation.openQuick(true);
+    const small = document.querySelector('.quick-chat-input-row input') as HTMLInputElement;
+    const big = document.querySelector('.full-chat-input-row input') as HTMLInputElement;
+    small.value = 'half'; small.dispatchEvent(new Event('input'));
+    (document.querySelector('.quick-chat-expand') as HTMLButtonElement).click();
+    expect([big.value, document.activeElement, manager.activeChannelId]).toEqual(['half', big, 5]);
+    big.value = 'half a line'; big.dispatchEvent(new Event('input')); big.setSelectionRange(5, 6);
+    (document.querySelector('.full-chat-smaller') as HTMLButtonElement).click();
+    expect([small.value, document.activeElement, manager.activeChannelId]).toEqual(['half a line', small, 5]);
+    expect([small.selectionStart, small.selectionEnd]).toEqual([5, 6]);
+    presentation.destroy();
+  });
+
+  describe('where somebody reads', () => {
+    // Lines of 20 px; the small list shows 5 of them and the big one 20.
+    const shown = (el: Element) => el.closest('.full-chat') ? 400 : 100, all = (el: Element) => el.children.length * 20;
+    const stubs: Record<string, PropertyDescriptor> = {
+      offsetHeight: { get: () => 20 },
+      offsetTop: { get(this: HTMLElement) { return this.parentElement ? [...this.parentElement.children].indexOf(this) * 20 : 0; } },
+      offsetParent: { get(this: HTMLElement) { return this.parentElement; } },
+      clientHeight: { get(this: HTMLElement) { return shown(this); } },
+      scrollHeight: { get(this: HTMLElement) { return all(this); } },
+      scrollTop: {
+        get(this: HTMLElement) { return Math.max(0, Math.min(at.get(this) ?? 0, all(this) - shown(this))); },
+        set(this: HTMLElement, to: number) { at.set(this, Math.max(0, Math.min(to, all(this) - shown(this)))); },
+      },
+    };
+    const at = new WeakMap<Element, number>(), before = new Map<string, PropertyDescriptor | undefined>();
+    beforeEach(() => { for (const [name, stub] of Object.entries(stubs)) { before.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)); Object.defineProperty(HTMLElement.prototype, name, { configurable: true, ...stub }); } });
+    afterEach(() => { for (const [name, old] of before) if (old) Object.defineProperty(HTMLElement.prototype, name, old); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
+    const click = (name: string) => (document.querySelector(name) as HTMLButtonElement).click();
+    function thirtyLines() {
+      const mounted = mountPresentation();
+      for (let i = 0; i < 30; i++) mounted.manager.handleMessage({ senderName: 'Trinity', messageType: 'say', text: 'line ' + i, timestamp: i });
+      mounted.presentation.openQuick();
+      return { ...mounted, small: document.querySelector('.quick-chat-messages') as HTMLElement, big: document.querySelector('.full-chat-messages') as HTMLElement };
+    }
+
+    it('is kept in the small size when the big one showed everything below it', () => {
+      const { presentation, small, big } = thirtyLines();
+      small.scrollTop = 440; // Line 22, three lines above the newest five.
+      click('.quick-chat-expand');
+      expect(big.scrollTop).toBe(200); // Its end.
+      click('.full-chat-smaller');
+      expect(small.scrollTop).toBe(440);
+      click('.quick-chat-expand');
+      big.scrollTop = 60; // Somebody reads on, further up.
+      click('.full-chat-smaller');
+      expect(small.scrollTop).toBe(60);
+      presentation.destroy();
+    });
+
+    it('follows the newest line in both sizes for whoever is there', () => {
+      const { presentation, small } = thirtyLines();
+      small.scrollTop = 500;
+      click('.quick-chat-expand'); click('.full-chat-smaller');
+      expect(small.scrollTop).toBe(500);
+      presentation.destroy();
+    });
   });
 
   it('closing full from glance returns to glance', () => {

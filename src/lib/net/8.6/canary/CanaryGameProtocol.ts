@@ -4,7 +4,7 @@ import type {
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
-import { buildSayToNpcPacket, isMoveRefusal } from '../chatProtocol';
+import { buildCloseNpcTalkPacket, buildSayToNpcPacket, isMoveRefusal } from '../chatProtocol';
 import { createMapReaders } from '../mapParser';
 import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
 import { useCoins } from './coins';
@@ -77,6 +77,8 @@ export class CanaryGameProtocol extends GameProtocol {
     this.chat = {
       ...this.chat,
       buildSayToNpc: buildSayToNpcPacket,
+      buildCloseNpcTalk: buildCloseNpcTalkPacket,
+      npcHears: { surely: 4, atMost: 4 }, // npc_handler.lua, talkRange.
       isMoveRefusal: (kind, text) => isMoveRefusal(kind, text) || kind === 'statusSmall' && OWN_MOVE_REFUSALS.has(text),
     };
   }

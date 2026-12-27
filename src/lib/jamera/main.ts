@@ -41,8 +41,8 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
-import { sayAloud } from '../chat/ChatUI';
-import { npcsInEarshot, TALK_RANGE } from '../npcEarshot';
+import { speak, tellNpc } from '../chat/ChatUI';
+import { hearingOf, npcsInEarshot } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
@@ -78,6 +78,7 @@ import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
 import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createKeyboard } from '../keyboard';
+import { takesKeys } from '../typing';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { LOGIN_SCENE } from './loginSceneFile';
@@ -103,13 +104,14 @@ import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
-  hasSizes, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
+  hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
 import { BAG } from '../gameMenu';
+import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
 
 let settingsPane: SettingsPaneHandle | null = null;
@@ -192,7 +194,7 @@ function sayPhrase(text: string): void {
   // A phrase can carry a typed /pt verdict; keep it local.
   if (teardownChat?.manager.handleLocalCommand(text)) return;
   const { client } = login, protocol = client.getProtocol();
-  if (teardownChat) sayAloud(teardownChat.manager, protocol, packet => client.send(packet), text);
+  if (teardownChat) speak(teardownChat.manager, protocol, packet => client.send(packet), text);
   else client.send(protocol.chat.buildSay(text));
 }
 let controllerLoading = false;
@@ -210,10 +212,9 @@ function loadController(firstPad?: number) {
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
     () => settingsPane?.refresh(), {sayToNpc: text => {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
-      const { chat } = login.client.getProtocol();
-      const toNpc = chat.buildSayToNpc?.(text);
-      login.client.send(toNpc ?? chat.buildSay(text));
-      if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
+      const { client } = login, protocol = client.getProtocol();
+      if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
+      else client.send(protocol.chat.buildSay(text));
     }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
@@ -559,8 +560,9 @@ const login = mountLoginScreen(root, {
       },
     });
     teardownChat?.destroy();
+    world.npcHears = client.getProtocol().chat.npcHears;
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-      world.getAllCreatures(), client.getProtocol().creature.isNpcId);
+      world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
@@ -573,7 +575,8 @@ const login = mountLoginScreen(root, {
         return named.length > 0 && named.every(c => client.getProtocol().creature.isMonsterId(c.id));
       },
       channelLists,
-      npcNear: () => npcsAround().length > 0,
+      npcsNear: npcsAround,
+      npcInView: () => world.getAllCreatures().some(c => c.z === world.playerZ && client.getProtocol().creature.isNpcId(c.id)),
       buttonName: () => controller?.buttonName ?? null,
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
@@ -853,7 +856,7 @@ const login = mountLoginScreen(root, {
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
-      { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
+      { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFromMenu() },
       { label: 'VIP', group: 'people', onSelect: () => teardownVip?.list.open() },
       // With a controller the page shows its buttons, otherwise the round ones on the screen.
       { label: 'Hotkeys', group: 'setup', onSelect: () => { if (controller?.padUsed) controller.showEditor(); else void touchHotkeys?.edit(); } },
@@ -1248,7 +1251,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
-            names => teardownChat?.manager.setQuietSpeakers(names));
+            names => teardownChat?.manager.setQuietSpeakers(names),
+            name => teardownChat?.lastAnswer(name) ?? null);
           if (teardownInventory) {
             const interactions = teardownInteractions;
             controller.bindInventory({
@@ -1324,13 +1328,13 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       isNpc: isNpcId, isPlayer: isPlayerId,
       talk: ({ id, name }) => {
         const npc = world.getCreature(id);
-        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > TALK_RANGE) {
+        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > hearingOf(world).surely) {
           chat.showGameMessage('statusSmall', 'Move closer to talk to ' + name + '.');
           return;
         }
         chat.manager.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
         chat.presentation.openQuick();
-        sayAloud(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
+        tellNpc(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
       },
       // Open at once, without asking the server: what is typed next must go nowhere else.
       message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },
@@ -1475,19 +1479,24 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   const joystickQuery = window.matchMedia('(pointer: coarse)');
   const applyJoystickVisibility = (): void => {
     document.documentElement.classList.toggle('own-joystick', !tvMode && ownJoystick());
-    joystick.setVisible(showsJoystick());
+    // On a phone held sideways the chat has that corner while it is open.
+    joystick.setVisible(showsJoystick() && !(phoneChatOpen() && !isUprightPhone() && !isBigScreen()));
   };
   applyJoystickVisibility();
   joystickQuery.addEventListener('change', applyJoystickVisibility);
   const stopPlayStyle = onPlayStyle(applyJoystickVisibility);
+  const joystickEvents = [PHONE_CHAT_EVENT, 'resize', LAYOUT_EVENT];
+  for (const name of joystickEvents) window.addEventListener(name, applyJoystickVisibility);
 
   const keyboard = createKeyboard({
+    blocked: takesKeys,
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
     () => teardownChat?.presentation.openQuick(true),
     () => teardownCombat?.stopAll(),
-    () => touchHotkeys?.nextSet());
+    () => touchHotkeys?.nextSet(),
+    () => teardownCombat?.attackNextMonster());
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the
@@ -1575,6 +1584,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     walker.destroy();
     joystickQuery.removeEventListener('change', applyJoystickVisibility);
     stopPlayStyle();
+    for (const name of joystickEvents) window.removeEventListener(name, applyJoystickVisibility);
     joystick.destroy();
     keyboard.destroy();
     stopShortcuts();

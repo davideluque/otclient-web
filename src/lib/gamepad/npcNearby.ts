@@ -1,8 +1,9 @@
 import type { WirePosition } from '../net/common/types';
 import { TALK_RANGE } from '../npcEarshot';
 
-/** The prompt appears from this far; beyond TALK_RANGE it asks to move closer. */
+/** The prompt appears from this far; beyond what every NPC hears it asks to move closer. */
 export const PROMPT_RANGE = 3;
+export const promptRange = (hears: number): number => Math.max(PROMPT_RANGE, hears);
 /** A change of the nearby NPC must hold this long before the prompt follows it. */
 export const NPC_PROMPT_SETTLE_MS = 400;
 /** Damage this recent keeps the combat HUD. */
@@ -32,13 +33,13 @@ function steps(a: {x: number; y: number}, b: {x: number; y: number}): number {
  * choice never flips between two NPCs standing still.
  */
 export function nearestNpc(self: WirePosition, faced: WirePosition | null, creatures: Iterable<Spot>,
-  isNpc: (id: number) => boolean, range = PROMPT_RANGE): NearbyNpc | null {
+  isNpc: (id: number) => boolean, hears = TALK_RANGE): NearbyNpc | null {
   let best: Spot | null = null;
   let bestCost = Infinity;
   for (const creature of creatures) {
     if (creature.z !== self.z || !creature.name || !isNpc(creature.id)) continue;
     const distance = steps(self, creature);
-    if (distance > range) continue;
+    if (distance > promptRange(hears)) continue;
     const isFaced = faced !== null && creature.x === faced.x && creature.y === faced.y;
     const cost = isFaced ? -1 : distance * 1000 + Math.abs(self.x - creature.x) + Math.abs(self.y - creature.y);
     if (cost < bestCost || cost === bestCost && best !== null && creature.id < best.id) {
@@ -47,7 +48,7 @@ export function nearestNpc(self: WirePosition, faced: WirePosition | null, creat
   }
   if (!best) return null;
   const distance = steps(self, best);
-  return { id:best.id, name:best.name, position:{x:best.x, y:best.y, z:best.z}, distance, canHear:distance <= TALK_RANGE };
+  return { id:best.id, name:best.name, position:{x:best.x, y:best.y, z:best.z}, distance, canHear:distance <= hears };
 }
 
 /** A target, a monster close by or recent damage: the combat HUD stays. */

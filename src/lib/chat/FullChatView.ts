@@ -3,9 +3,11 @@ import { buildMessageRow, makeSpan } from './chatDom';
 import { isLocalChannel, NPC_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import { newMessageNote } from '../ui/newMessage';
+import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
-import { submitChatInput, type SendPacketFn } from './ChatUI';
+import { createAudienceLine } from './audience';
+import { submitChatInput, tooFarToTell, type SendPacketFn } from './ChatUI';
 
 /**
  * Full-screen chat interface — the second consumer of the ChatManager
@@ -19,7 +21,11 @@ export interface FullChatViewOptions {
   /** Text not sent yet; without it the view keeps its own. */
   drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
+  /** Before it is hidden: only then can its place still be read. */
+  beforeClose?: () => void;
   onClose?: () => void;
+  /** Leads to the small chat. Without it there is no button for that. */
+  onSmaller?: () => void;
   /** Server channel actions; without them there is no channel list, private chat or tab closing. */
   channelActions?: ChatChannelActions;
   /** Names a button of the controller in use; null without one. */
@@ -32,6 +38,18 @@ export interface FullChatViewHandle {
   /** Open the view on the channel list (needs `channelActions`). */
   openChannels(): void;
   close(): void;
+  /** Without a word to the host, which changes to the small chat itself. */
+  hide(): void;
+  /** With `caret`, what is marked in the field, or where the next letter goes. */
+  focusInput(caret?: Caret): void;
+  readonly caret: Caret;
+  /** The cursor is in the field. */
+  readonly writing: boolean;
+  /** Where the player reads; null at the newest line. */
+  readonly place: ReadingPlace | null;
+  goTo(place: ReadingPlace | null): void;
+  /** How far the messages are scrolled: the same as before when nobody has moved them. */
+  readonly scrolled: number;
   destroy(): void;
 }
 
@@ -54,6 +72,8 @@ function ensureStyles(): void {
     .full-chat .gp-tabs button:focus { outline: none !important; color: #fff; }
     .full-chat .gp-tabs button:not([aria-pressed=true]):focus { background: var(--gp-selected-fill); }
     .full-chat .gp-tabs > button { flex: none; min-width: calc(44*var(--gp-u)); font-size: 1.2em; }
+    /* A controller has its own ways into the chat, and upright the small chat has a place of its own. */
+    .pad-input .full-chat-smaller, .phone-upright .full-chat-smaller { display: none; }
     .full-chat .gp-tabs > .gp-key { flex: none; margin-bottom: var(--tab-gap); }
     .full-chat .gp-tabs > .gp-key:first-child { margin-right: calc(16*var(--gp-u)); }
     .full-chat .gp-tabs > button + .gp-key { margin-left: calc(10*var(--gp-u)); }
@@ -67,11 +87,13 @@ function ensureStyles(): void {
       background: var(--gp-gold); border-radius: .75em; color: var(--gp-outline); font-size: .8em; line-height: 1.5; text-align: center; }
     .full-chat-tabs button.full-chat-tab-close { padding: 0 calc(10*var(--gp-u)); }
     .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
-    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row { display: none; }
+    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row, .full-chat-card.naming .chat-audience { display: none; }
+    .full-chat .chat-audience { flex: none; padding: calc(6*var(--gp-u)) 0 0; color: var(--gp-soft); font-size: .85em; }
     .full-chat-messages { flex-grow: 1; padding: calc(6*var(--gp-u)) 0; }
     .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
-    .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); }
+    .full-chat .chat-audience, .full-chat-private { border-top: 1px solid var(--gp-divider); }
     .full-chat-input-row > * { min-height: max(44*var(--px), 44*var(--gp-u)); }
     .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: calc(8*var(--px)); }
@@ -100,6 +122,7 @@ export function createFullChatView(
         <div class="full-chat-tabs"></div>
         <button class="full-chat-new" type="button" aria-label="New private chat" title="New private chat">+</button>
         <button class="full-chat-channels" type="button" aria-label="Channels" title="Channels">#</button>
+        <button class="full-chat-smaller" type="button" aria-label="Make the chat small" title="Make the chat small">⛶</button>
         <button class="full-chat-close gp-close" type="button" aria-label="Close chat">✕</button>
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
@@ -134,8 +157,12 @@ export function createFullChatView(
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
   const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
+  const reads = createAudienceLine(chatManager, protocol.chat);
+  (el.querySelector('.full-chat-input-row') as HTMLElement).before(reads.el);
   const actions = viewOpts.channelActions;
+  const smallerBtn = el.querySelector('.full-chat-smaller') as HTMLButtonElement;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
+  if (!viewOpts.onSmaller) smallerBtn.remove();
   let picker: ChannelPickerHandle | null = null;
   const isOpen = (): boolean => el.classList.contains('open');
   const naming = (): boolean => card.classList.contains('naming');
@@ -237,6 +264,7 @@ export function createFullChatView(
 
   const renderTabs = (): void => {
     draft.show();
+    reads.draw();
     const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
@@ -319,6 +347,7 @@ export function createFullChatView(
   };
 
   const handleSend = (): void => {
+    if (tooFarToTell(chatManager, protocol, inputEl.value)) return;
     const text = draft.take();
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
     draw();
@@ -345,7 +374,7 @@ export function createFullChatView(
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
-    goBack();
+    if (!e.repeat) goBack(); // Held, it closes one thing.
   };
   const open = (): void => {
     draft.show(true);
@@ -359,7 +388,7 @@ export function createFullChatView(
     if (!isOpen()) open();
     showPicker();
   };
-  const close = (): void => {
+  const hide = (): void => {
     if (picker) {
       picker.destroy();
       picker = null;
@@ -367,10 +396,18 @@ export function createFullChatView(
     }
     stopNaming();
     chatManager.saveScrollPosition('full', messagesEl.scrollTop);
+    if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); // Nothing hidden keeps the next Enter.
     el.classList.remove('open');
     document.removeEventListener('keydown', onKeyDown);
+  };
+  const close = (): void => {
+    viewOpts.beforeClose?.();
+    hide();
     viewOpts.onClose?.();
   };
+  // The cursor stays in the field: whoever writes goes on in the other size.
+  smallerBtn.addEventListener('mousedown', event => event.preventDefault());
+  smallerBtn.addEventListener('click', () => viewOpts.onSmaller?.());
   closeBtn.addEventListener('click', close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
@@ -381,8 +418,16 @@ export function createFullChatView(
     open,
     openChannels,
     close,
+    hide,
+    focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
+    get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
+    get scrolled() { return messagesEl.scrollTop; },
+    get writing() { return document.activeElement === inputEl; },
+    get place() { return readingPlace(messagesEl, rows, READING_PX); },
+    goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     destroy: () => {
       picker?.destroy();
+      reads.destroy();
       unsubscribe();
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);

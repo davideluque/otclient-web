@@ -1,3 +1,4 @@
+import { walkingStep } from '../keyboard';
 import './mapScreen.css';
 import { chunkKey } from '../exploredMap';
 import { minimapIndexToRgb } from '../minimap';
@@ -298,11 +299,10 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   el.addEventListener('keydown', event => {
     if (editor) return;
     const step = KEY_STEP * pagePixel(), onButton = event.target instanceof HTMLButtonElement;
-    switch (event.key) {
-      case 'ArrowUp': move(0, -step); break;
-      case 'ArrowDown': move(0, step); break;
-      case 'ArrowLeft': move(-step, 0); break;
-      case 'ArrowRight': move(step, 0); break;
+    // The keys that walk move the map: the character stays while one looks at it.
+    const way = event.ctrlKey || event.metaKey || event.altKey ? null : walkingStep(event.code || event.key); // A TV's remote sends no code.
+    if (way) move(way.x * step, way.y * step);
+    else switch (event.key) {
       case '+': case '=': changeZoom(1); break;
       case '-': changeZoom(-1); break;
       case 'PageUp': changeFloor(-1); break;

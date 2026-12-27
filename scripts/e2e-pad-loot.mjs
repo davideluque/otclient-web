@@ -13,6 +13,7 @@ async function neutral(page) {
 async function openChat(page) {
   await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
 }
 async function ackCount(page,text,count) {
   await openChat(page);

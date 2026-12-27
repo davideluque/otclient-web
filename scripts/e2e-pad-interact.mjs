@@ -17,6 +17,7 @@ async function enter(page,width,height,fixture,checkpoint) {
   checkpoint?.('Open chat and await the world fixture');
   await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');

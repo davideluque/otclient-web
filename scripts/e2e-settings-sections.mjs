@@ -169,6 +169,37 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
   });
 }
 
+for (const pad of [false, true]) {
+  test('Esc on a computer goes one step back on the Hotkeys page, and then closes it' + (pad ? ', also with a controller' : ''), async ({page}) => {
+    await page.setViewportSize({width:1280,height:720});
+    if (pad) await page.addInitScript(fakeController);
+    await enterGame(page,false);
+    const hotkeys = page.getByRole('dialog',{name:'Hotkeys',exact:true}), panel = page.locator('.pad-editor');
+    if (pad) {
+      await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+      await tap(page,13); // The first press only wakes the controller.
+      await expect(page.locator('.controller-hud')).toBeVisible();
+      await openHotkeys(page);
+    } else {
+      await page.locator('.game-menu-btn').click();
+      await page.locator('.game-menu-pane').getByRole('button',{name:'Hotkeys',exact:true}).click();
+    }
+    await expect(hotkeys).toBeVisible();
+    await page.locator('.pad-spot').nth(2).click();
+    await page.getByRole('button',{name:'Change…'}).click();
+    await expect(page.getByRole('tab',{name:'Actions'})).toBeVisible();
+    // Held: the keyboard repeats it, and it is still one step.
+    for (let i=0;i<3;i++) await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(page.getByRole('tab',{name:'Actions'})).toHaveCount(0);
+    await expect(hotkeys).toBeVisible();
+    // Also when the focus is outside, as a Mac's Safari leaves it after a click.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  });
+}
+
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('the controller alone uses every screen behind Hotkeys at ' + width, async ({page}, info) => {
     test.setTimeout(360_000); // software rendering at 1920 takes over three minutes

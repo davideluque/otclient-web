@@ -108,7 +108,19 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     heldDirection = null;
   }
 
+  /** No key counts as held any more. Taps that are complete stay. */
+  function letGo() {
+    heldKeys.clear();
+    unseen.clear();
+    moveStack.length = 0;
+    heldDirection = null;
+  }
+
+  // macOS does not tell of a key that is let go while Cmd is down: it would count as held for ever.
+  const isCmd = (e: KeyboardEvent): boolean => e.key === 'Meta' || /^(Meta|OS)/.test(e.code);
+
   function onKeyDown(e: KeyboardEvent) {
+    if (isCmd(e)) { letGo(); return; }
     // Ignore keys when an input/textarea is focused (e.g. chat).
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
@@ -123,8 +135,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
       return;
     }
     if (action.type === 'move') {
-      // The browser's own keys walk nowhere. They do not leave the page either: Alt or Cmd with an arrow would.
-      if (e.ctrlKey || e.altKey || e.metaKey) { e.preventDefault(); return; }
+      // Nor does a key start a walk while Cmd is down. The page stays: Cmd with an arrow would leave it.
+      if (e.metaKey) { letGo(); e.preventDefault(); return; }
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
         unseen.add(e.code);
@@ -140,8 +152,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   }
 
   function onKeyUp(e: KeyboardEvent) {
-    // macOS does not tell of a key that is let go while Cmd is down, so after Cmd none counts as held.
-    if (e.key === 'Meta') { onBlur(); return; }
+    if (isCmd(e)) letGo();
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
     const idx = moveStack.indexOf(e.code);
@@ -157,13 +168,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   }
 
   // Clear all held keys when the window loses focus — prevents stuck
-  // directions when alt-tabbing or switching apps. After Cmd too.
+  // directions when alt-tabbing or switching apps.
   function onBlur() {
-    heldKeys.clear();
-    unseen.clear();
+    letGo();
     taps = [];
-    moveStack.length = 0;
-    heldDirection = null;
   }
 
   window.addEventListener('keydown', onKeyDown);

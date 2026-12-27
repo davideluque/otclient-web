@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTROLS_PX, SMALLEST_STRIP_PX, sharePhoneScreen } from '../lib/ui/phoneScreen';
+import { CONTROLS_PX, SMALLEST_STRIP_PX, battleRows, sharePhoneScreen } from '../lib/ui/phoneScreen';
 
 const PHONES: [string, number, number, number, number][] = [
   ['small Android', 360, 640, 0, 0],
@@ -51,6 +51,25 @@ describe('an upright phone', () => {
       });
     });
   }
+  it('has room for four in the battle list, and for three on a small phone or beside the open chat', () => {
+    const rows = ([, w, h, top, bottom]: typeof PHONES[number], open: boolean) => battleRows(share(w, h, top, bottom, open).worldBottom, top, open);
+    expect(PHONES.map(phone => [phone[0], rows(phone, false), rows(phone, true)])).toEqual([
+      ['small Android', 3, 2],
+      ['Android with a browser bar', 3, 2],
+      ['tall Android', 4, 3],
+      ['iPhone', 4, 3],
+      ['iPhone in Safari', 3, 2],
+      ['large iPhone', 4, 3],
+      ['smallest iPhone', 3, 1],
+      ['tablet', 4, 3],
+    ]);
+  });
+  it('ends the battle list, with the line for the others, above the lower end of the world', () => {
+    for (const [, w, h, top, bottom] of PHONES) for (const open of [false, true]) {
+      const { worldBottom } = share(w, h, top, bottom, open), rows = battleRows(worldBottom, top, open);
+      if (rows > 1) expect(top + 8 + 88 + 12 + rows * 44 + 16).toBeLessThanOrEqual(worldBottom - 8);
+    }
+  });
   it('takes the address bar of a browser for no keyboard', () => {
     expect(share(390, 844, 0, 0, true, 790).keyboard).toBe(false);
   });

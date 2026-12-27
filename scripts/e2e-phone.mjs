@@ -25,7 +25,13 @@ test('on a phone everything has its own place, and every button is big enough fo
     await page.locator('.game-menu-btn').tap();
     await page.getByRole('button',{name:'Battle',exact:true}).tap();
   }
-  await expect(page.locator('.battle-list .entry').first()).toBeVisible();
+  // More monsters than any phone has rows for.
+  await page.evaluate(() => {
+    const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
+    for (let i = 0; i < 8; i++) w.creatures.set(0x40000100 + i,{...me,id:0x40000100 + i,name:'Orc Warrior',x:w.playerX + 1 + i % 4,y:w.playerY - 2 + i % 3,health:80,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
+    w.creatureRevision++;
+  });
+  await expect.poll(() => page.locator('.battle-list .entry').count()).toBeGreaterThanOrEqual(8);
   // Left, right, top, bottom: what an iPhone, and an Android phone with a camera in the screen, keep free.
   const none = [0,0,0,0], iPhone = [47,47,0,21], upright = [0,0,47,34];
   const looks = [[844,390,none],[667,375,none],[640,360,none],[640,360,[0,0,0,21]],[844,390,[0,0,0,21]],[390,844,none],[360,640,none],
@@ -74,6 +80,10 @@ test('on a phone everything has its own place, and every button is big enough fo
       }
       const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').getBoundingClientRect().height;
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
+      if (row < 44) problems.push('a row of the battle list is too low for a finger');
+      const rows = Math.round(list.clientHeight / row), rest = document.querySelector('.battle-list .rest');
+      if (innerWidth > innerHeight ? rows !== 3 : rows < (innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
+      if (!rest.offsetHeight || rest.textContent !== '+' + (list.querySelectorAll('.entry').length - rows)) problems.push('the line below ' + rows + ' rows says ' + rest.textContent);
       return problems;
     },[kept,talk]);
     expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);

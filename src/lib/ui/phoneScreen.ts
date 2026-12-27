@@ -80,9 +80,17 @@ export function setPhoneChatOpen(open: boolean): void {
 /** A phone or a small window held upright. A TV and a computer with room have an arrangement of their own. */
 export const isUprightPhone = (): boolean => !document.documentElement.classList.contains('tv-layout') && !isLandscapeLayout();
 
-/** Whole rows of the battle list between the map and the lower end of the world. */
 const ABOVE_BATTLE_PX = 8 + 88 + 12;
-const battleRows = (worldBottom: number, insetTop: number): number => clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - 8) / 44), 1, 5);
+/** Its frame, and the line that says how many others there are (.rest in ui/phone.css). */
+const REST_PX = 16;
+/** A world lower than this is on a small phone. */
+const SMALL_WORLD_PX = 470;
+/**
+ * Whole rows of the battle list between the map and the lower end of the world. Four at most, so that the
+ * world stays in view, and three where it is small. A row has 44 px for a finger.
+ */
+export const battleRows = (worldBottom: number, insetTop: number, chatOpen: boolean): number =>
+  clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - REST_PX - 8) / 44), 1, chatOpen || worldBottom < SMALL_WORLD_PX ? 3 : 4);
 
 let published = '';
 /** Tells the style sheets (ui/phone.css) where the parts begin and end. `top`: a phone can move the page up for its keyboard. */
@@ -99,5 +107,5 @@ export function publishPhoneScreen(screen: PhoneScreen | null, top: number, inse
   set('--page-top', screen && `${top}px`);
   set('--world-bottom', screen && `${top + screen.worldBottom}px`);
   set('--chat-bottom', screen && `${top + screen.chatBottom}px`);
-  set('--rows', screen && String(battleRows(screen.worldBottom, insetTop)));
+  set('--rows', screen && String(battleRows(screen.worldBottom, insetTop, chatOpen)));
 }

@@ -82,7 +82,7 @@ function ensureStyles(): void {
     .pad-input .battle-list .entry { padding: calc(1*var(--gp-u)) calc(6*var(--gp-u)) calc(2*var(--gp-u)); line-height: 1.15; }
     .pad-input .battle-list .drag-handle { padding-bottom: calc(3*var(--gp-u)); }
     .pad-input .battle-list .drag-handle .spacer { display: none; }
-    .battle-list .more[hidden] { display: none; }
+    .battle-list .more[hidden], .battle-list .rest { display: none; }
     .battle-list .empty { color: var(--gp-soft); text-align: center; padding: calc(4*var(--px)) 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
@@ -141,8 +141,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   dragHandle.append(spacer, title, closeBtn);
   const entriesEl = document.createElement('div');
   entriesEl.className = 'entries gp-list';
-  const stopFade = watchFade(entriesEl);
+  const stopFade = watchFade(entriesEl, () => countMore());
   let targetedId: number | null = null;
+  /** All creatures around, also those beyond the longest list. */
+  let total = 0;
   const leaveBtn = document.createElement('button');
   leaveBtn.type = 'button';
   leaveBtn.className = 'leave-party';
@@ -158,7 +160,11 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   moreEl.className = 'more';
   moreEl.hidden = true;
   dragHandle.append(moreEl);
-  el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
+  // A phone has no room for the title. There the number stands below the rows (ui/phone.css).
+  const restEl = document.createElement('div');
+  restEl.className = 'rest';
+  restEl.hidden = true;
+  el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl, restEl);
   parent.appendChild(el);
 
   let visible = true;
@@ -295,8 +301,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
         rows.delete(id);
       }
     }
+    total = all;
     if (!entries.length) {
-      moreEl.hidden = true;
+      moreEl.hidden = restEl.hidden = true;
       if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
@@ -334,18 +341,19 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
     }
     if (!still) targetedId = target;
-    countMore(all);
+    countMore();
   };
 
-  /** A controller cannot scroll the list: say how many creatures are not in it. */
-  function countMore(all: number): void {
+  /** Says how many creatures are not in view: beside the title for a controller, which cannot scroll the list, and below the rows on a phone. */
+  function countMore(): void {
     const { scrollTop, clientHeight } = entriesEl;
     // Half a row is no row.
     const seen = [...rows.values()].filter(({ button }) => !button.classList.contains('gone') && button.offsetTop >= scrollTop - 1
       && button.offsetTop + button.offsetHeight <= scrollTop + clientHeight + 1).length;
-    moreEl.hidden = !padInput() || seen >= all;
-    const line = '+' + (all - seen);
-    if (moreEl.textContent !== line) moreEl.textContent = line;
+    restEl.hidden = seen >= total;
+    moreEl.hidden = !padInput() || restEl.hidden;
+    const line = '+' + (total - seen);
+    for (const el of [moreEl, restEl]) if (el.textContent !== line) el.textContent = line;
   }
 
   setEntries([]);

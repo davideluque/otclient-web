@@ -46,6 +46,31 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('has a line under the rows with the number of the others, for a finger as well', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const entries = list.el.querySelector<HTMLElement>('.entries')!, rest = list.el.querySelector<HTMLElement>('.rest')!;
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return [...entries.children].indexOf(this) * 44; });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44);
+    const room = (rows: number) => Object.defineProperty(entries, 'clientHeight', {value: rows * 44, configurable: true});
+    const rats = (n: number) => Array.from({length: n}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false}));
+    try {
+      expect(rest.hidden).toBe(true);
+      room(4);
+      list.setEntries(rats(8));
+      expect([rest.hidden, rest.textContent, list.el.lastElementChild === rest]).toEqual([false, '+4', true]);
+      list.setEntries(rats(4));
+      expect(rest.hidden).toBe(true);
+      list.setEntries(rats(5));
+      expect(rest.textContent).toBe('+1');
+      // The chat opens and leaves room for three: the number follows without waiting for the next refresh.
+      room(3);
+      entries.dispatchEvent(new Event('scroll'));
+      expect(rest.textContent).toBe('+2');
+      list.setEntries([]);
+      expect(rest.hidden).toBe(true);
+    } finally { vi.restoreAllMocks(); list.destroy(); }
+  });
+
   it('brings the target back into view for a controller when the creatures change places', () => {
     const list = createBattleList({onSelect: vi.fn()});
     const entriesEl = list.el.querySelector<HTMLElement>('.entries')!;

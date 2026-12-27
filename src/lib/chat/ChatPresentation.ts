@@ -4,10 +4,11 @@ import type { NpcChatContext } from './npcContext';
 import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
+import type { ReadingPlace } from './readingPlace';
 import type { SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
-import type { PanelButtonName } from '../ui/gamePanel';
+import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 import { paneSlot } from '../openPanes';
@@ -99,21 +100,35 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     if (focusInput) quick.focusInput();
   };
 
+  type Sized = Pick<FullChatViewHandle, 'place' | 'goTo' | 'scrolled'>;
+  /**
+   * Where somebody read before the size changed. All that follows may fit in the big one, which then stands at its
+   * end: whoever has not moved it since reads on in the small one where they were.
+   */
+  let carried: { view: Sized; place: ReadingPlace | null; scrolled: number; tab: number } | null = null, leaving: ReadingPlace | null = null;
+  const placeIn = (view: Sized): ReadingPlace | null =>
+    carried?.view === view && carried.scrolled === view.scrolled && carried.tab === chatManager.activeChannelId ? carried.place : view.place;
+  const carryTo = (view: Sized, place: ReadingPlace | null): void => {
+    view.goTo(place);
+    carried = { view, place, scrolled: view.scrolled, tab: chatManager.activeChannelId };
+  };
+
   const openFull = (): void => {
     quickWasOpen = chatManager.presentationMode === 'quick';
-    const place = quickWasOpen ? quick.place : null, writing = quickWasOpen && quick.writing;
+    const place = quickWasOpen ? placeIn(quick) : null, caret = quickWasOpen && quick.writing ? quick.caret : null;
     heldBeforeFull = held();
     chatManager.setPresentationMode('full');
     applyVisibility();
     fullView.open();
-    if (place) fullView.goTo(place);
-    if (writing) fullView.focusInput();
+    if (place) carryTo(fullView, place);
+    if (caret) fullView.focusInput(caret);
   };
   const makeSmall = (): void => {
-    const { place, writing } = fullView;
+    const place = placeIn(fullView), caret = fullView.writing ? fullView.caret : null;
     fullView.hide();
-    openQuick(writing);
-    quick.goTo(place);
+    openQuick();
+    if (caret) quick.focusInput(caret);
+    carryTo(quick, place);
   };
 
   const openChannels = (): void => {
@@ -145,11 +160,13 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,
     onSmaller: makeSmall,
+    beforeClose: () => { leaving = placeIn(fullView); },
     onClose: () => {
       // Closing closes both sizes. Only upright the small chat has a place of its own and goes on.
       const restore = quickWasOpen && isUprightPhone() ? 'quick' : 'glance';
       chatManager.setPresentationMode(restore);
       applyVisibility();
+      if (restore === 'quick') carryTo(quick, leaving);
       if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
   });
@@ -209,7 +226,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     openFromMenu: () => {
       const computer = document.documentElement.classList.contains('computer');
       // Upright the small one is on the screen already.
-      if (padInUse() || isUprightPhone() || isBigScreen() && !computer) openFull(); else openQuick(computer);
+      if (padUsed() || isUprightPhone() || isBigScreen() && !computer) openFull(); else openQuick(computer);
     },
     openFull,
     openChannels,

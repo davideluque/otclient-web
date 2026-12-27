@@ -143,11 +143,15 @@ describe('container item tap → action sheet', () => {
 
     containerCells()[1].click();
     sheetButton('Drop')!.click();
+    expect(sent).toHaveLength(1); // Its place is only certain after the answer to the first one.
+    const gone = new OutputPacket();
+    gone.addU8(0x72); gone.addU8(0); gone.addU8(0);
+    dispatcher.dispatch(new InputPacket(gone.toArrayBuffer()));
     expect(sent[1]).toEqual([
       0x78,
-      0xff, 0xff, 0x40, 0x00, 0x01, // from: container 0, slot 1
+      0xff, 0xff, 0x40, 0x00, 0x00, // from: container 0, where it moved up to slot 0
       0x25, 0x0b,
-      0x01,
+      0x00,
       0x64, 0x00, 0xc8, 0x00, 0x07, // to: the tile under the player
       0x01,
     ]);

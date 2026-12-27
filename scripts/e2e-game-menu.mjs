@@ -15,7 +15,7 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
-const withPad = ['Inventory','Map','Character','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+const withPad = ['Inventory','Map','Character','Letters','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
@@ -85,7 +85,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
     await expect(menu.locator('button:visible')).toHaveText(
-      ['Inventory','Map','Character','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out']);
+      ['Inventory','Map','Character','Letters','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate((pane, low) => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < low).length, width === 1280 ? 34 : 44)).toBe(0); // A finger needs more than a mouse.

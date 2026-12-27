@@ -28,6 +28,10 @@ export interface ItemKnowledgeJson {
   /** A tap uses these: containers, closed doors, ladders, levers. */
   useable: IdRanges;
   moveable: IdRanges;
+  /** A rope used on a tile with one of these leads up. Sets made before 27 December 2026 have neither this nor `ropes`. */
+  ropeSpots?: IdRanges;
+  /** What works as a rope there, the best first. */
+  ropes?: IdRanges;
   /** Names of items that can be carried or opened. */
   names: Record<string, string>;
 }
@@ -77,6 +81,7 @@ export function parseItemKnowledge(text: string): WireData {
     objectRoles: {
       food: ids.food, scripted: ids.scripted, closedDoors: ids.closedDoors, doors: ids.doors,
       distRead: ids.distRead, useRead: ids.useRead,
+      ropeSpots: readIds(json.ropeSpots ?? [], 'ropeSpots'), ropes: readIds(json.ropes ?? [], 'ropes'),
     },
     itemNames: new Map(Object.entries(json.names as Record<string, string>).map(([id, name]) => [Number(id), name])),
   };

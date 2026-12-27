@@ -116,7 +116,7 @@ export async function tap(page, index) {
 }
 export const tapStick = tap;
 /** The hotkeys themselves are the same for a finger, the mouse and the keys: these files belong to every player. */
-export const hotkeyFiles = /\/gamepad\/(characterHotkeys|hotkeySlots|hotkeyOwner|hotkeyArt|presets|bindings|actions|actionIcons|buttonNames|touchNames|gestures|mapping)\.ts$|\/gamepad\/hud\.css$/;
+export const hotkeyFiles = /\/gamepad\/(characterHotkeys|keptHotkeys|gesturePreferences|hotkeySlots|hotkeyOwner|hotkeyArt|presets|bindings|actions|actionIcons|buttonNames|touchNames|gestures|mapping)\.ts$|\/gamepad\/hud\.css$/;
 /** Hotkeys in the game menu. */
 export async function openHotkeys(page) {
   await tap(page,9);

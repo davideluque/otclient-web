@@ -2,6 +2,8 @@ import { createCharacterStore } from '../characterStore';
 import type { GameWorld } from '../GameWorld';
 import { tellVocation, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { keptHotkeys } from '../gamepad/keptHotkeys';
+import { keptPhrases } from '../gamepad/quickWords';
+import { keptMarkers } from '../map/markers';
 import type { GameClient } from '../net/common/GameClient';
 
 export interface CharacterStoreBinding { flush(): void; destroy(): void }
@@ -15,7 +17,7 @@ export function bindCharacterStore(client: GameClient, world: Pick<GameWorld, 'p
     protocol, id: owner.id,
     send: packet => { if (client.getState() === 'in_game') client.send(packet, false); },
     inWorld: () => client.getState() === 'in_game' && world.playerCreatureId !== 0,
-    parts: [keptHotkeys(owner.id, changed)],
+    parts: [keptHotkeys(owner.id, changed), keptPhrases(owner.id), keptMarkers(owner.id)],
     onVocation: vocation => { tellVocation(owner, vocation); changed(); },
   });
   dispatcher.on(op, packet => { const event = protocol.parse(packet); if (event) store.receive(event); });

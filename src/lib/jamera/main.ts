@@ -51,6 +51,7 @@ import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
+import { usePhrasesOf } from '../gamepad/quickWords';
 import { hotkeyOwnerId } from '../hotkeyStorage';
 import { bindCharacterStore, type CharacterStoreBinding } from './characterStoreBinding';
 import { playersFor } from '../playersFor';
@@ -540,6 +541,7 @@ const login = mountLoginScreen(root, {
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
     controller?.enter(teardownCombat, hotkeyOwner);
+    usePhrasesOf(hotkeyOwner?.id);
     characterStore?.destroy();
     characterStore = hotkeyOwner && bindCharacterStore(client, world, hotkeyOwner, () => controller?.choicesChanged());
     teardownChat?.destroy();

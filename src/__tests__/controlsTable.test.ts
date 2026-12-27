@@ -112,10 +112,10 @@ describe('the keys of the keyboard', () => {
       for (const held of ['', 'shift']) expect(walked(code, held) !== null && shortcut(code, held) !== null, held + ' ' + code).toBe(false);
       expect(said.includes(code), code).toBe(walked(code) !== null || shortcut(code, '') !== null);
       expect(said.includes('shift' + code), 'Shift + ' + code).toBe(shortcut(code, 'shift') !== null);
-      expect(walked(code, 'shift'), 'Shift + ' + code).toBe(walked(code)); // Who walks can use the second set.
+      for (const held of ['shift', 'alt']) expect(walked(code, held), held + ' + ' + code).toBe(walked(code)); // Who walks can use the second set.
       expect(shortcut(code, 'ctrl'), 'Ctrl + ' + code).toBeNull();
-      expect(said.includes('ctrl' + code), 'Ctrl + ' + code).toBe(walked(code, 'ctrl') !== null);
-      for (const held of ['cmd', 'alt']) expect(walked(code, held), held + ' + ' + code).toBeNull();
+      expect(said.includes('ctrl' + code), 'Ctrl + ' + code).toBe(walked(code, 'ctrl') !== walked(code));
+      expect(walked(code, 'cmd'), 'Cmd + ' + code).toBeNull();
     }
     expect(keyTable.keys.filter(row => !row.keys.length || !row.why || !row.history.length)).toEqual([]);
   });

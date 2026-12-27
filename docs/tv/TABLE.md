@@ -286,7 +286,7 @@ Always the way to the menu and back to the game. A letter with a tip over the ga
 
 ## The keyboard
 
-These are the keys of the game itself. A window has some of its own while it is open, like the arrows, Space and Tab. While somebody types, every key is only text. A window that covers the game takes the hotkeys as well; walking goes on, except with a key that the window uses. The numbers and letters count by their place on the keyboard, so they are the same keys on a French or a German one. Ctrl, Cmd and Alt belong to the browser, except Ctrl with an arrow.
+These are the keys of the game itself. A window has some of its own while it is open, like the arrows, Space and Tab. While somebody types, every key is only text. A window that covers the game takes the hotkeys as well; walking goes on, except with a key that the window uses. The numbers and letters count by their place on the keyboard, so they are the same keys on a French or a German one. Shift, Ctrl and Alt change nothing about walking, except Ctrl with an arrow. Cmd ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl, Cmd or Alt no key is a hotkey: those belong to the browser.
 
 | Key | What it does | Why | Since |
 |---|---|---|---|

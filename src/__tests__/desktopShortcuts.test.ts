@@ -42,6 +42,13 @@ it('E, I and M attack the next monster and open the inventory and the map, but n
   expect(calls()).toEqual([0, 0, 0]);
   for (const code of ['KeyE', 'KeyI', 'KeyM']) press(document.body, code);
   expect(calls()).toEqual([1, 1, 1]);
+  // The menu opened with the mouse: the focus is still on the game.
+  const menu = document.body.appendChild(document.createElement('div'));
+  menu.className = 'game-menu-pane open';
+  menu.getClientRects = () => [{}] as unknown as DOMRectList;
+  for (const code of ['KeyE', 'KeyI', 'KeyM']) press(document.body, code);
+  expect(calls()).toEqual([1, 1, 1]);
+  menu.remove();
   field.remove();
   off();
 });

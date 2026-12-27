@@ -1,5 +1,6 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { takesKeys } from '../typing';
+import { topSurface } from '../ui/openWindows';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -38,6 +39,8 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
+    // Nobody attacks from the menu or the list of friends. Beside a shop one can be attacked, so there E still helps.
+    if ((action === 'target' || action === 'inventory' || action === 'map') && topSurface()?.matches('.game-menu-pane,.vip-list')) return;
     e.preventDefault();
     if (typeof action === 'number') hotkey(action);
     else if (action === 'set') nextSet();

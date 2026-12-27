@@ -2,7 +2,9 @@ import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
-import { showActionSheet } from '../actionSheet';
+import { askFirst, type Question } from '../askFirst';
+import { deviceSetting, saveDeviceSetting } from '../deviceSettings';
+import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from '../gamepad/buttonNames';
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
 import { inUse } from '../firstTouch';
@@ -92,7 +94,7 @@ import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
-import { padInput } from '../ui/gamePanel';
+import { padInput, padUsed } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
@@ -677,31 +679,36 @@ const login = mountLoginScreen(root, {
     // through the teardownCombat reference keeps them pointing at the
     // current session even across re-logins.
     settingsPane?.destroy();
+    /** The question is about the controller in use now: a second one may be picked up before the answer. */
+    const askAboutPad = (question: Question) => {
+      const about = controller?.device;
+      askFirst({ ...question, still: () => controller?.device === about });
+    };
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style',
+        { kind: 'choice' as const, section:'Gameplay' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style',
           hint: 'Offensive hits harder, Defensive blocks more.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent',
+        { kind: 'toggle' as const, section: 'Gameplay' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent',
           hint: 'You walk after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
       ],
-      {kind:'toggle', section:'Combat', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
+      {kind:'toggle', section:'Gameplay', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
         hint:'Choose a target again to chase it.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
-        section: 'Combat', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
+        section: 'Gameplay', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
         hint: 'When a monster dies, you attack the nearest one.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
-        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode',
+        kind: 'toggle', section: 'Gameplay', group: 'Safety', defaultValue: true, label: 'Secure mode',
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),
@@ -711,23 +718,57 @@ const login = mountLoginScreen(root, {
       ...soundSettings.entries,
       {
         kind: 'toggle',
-        section: 'Advanced' as const, group: 'Performance', defaultValue:false, label: 'Show FPS and ping',
-        hint: 'Ping: to the server and back. Busy: how long this device keeps you waiting. The second number is the recent worst.',
+        section: 'Display' as const, group: 'Screen', defaultValue:false, label: 'Show FPS and ping',
+        hint: 'FPS: pictures per second. Ping: the time to the server and back. The second number is the recent worst.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
       {
-        kind:'action', section:'Advanced', group:'Diagnostics', label:'Save diagnostics',
-        hint:'A report to send when something goes wrong.',
+        kind: 'choice', section: 'Display', group: 'Screen', label: 'Button names', defaultValue: 0, visible: () => controller?.hasDevice ?? false,
+        hint: 'Automatic uses the names on your controller.',
+        options: familyChoices.map((id, value) => ({ label: familyChoiceLabels[id], value })),
+        get: () => familyChoices.indexOf(familyChoice()),
+        set: value => setFamilyChoice(familyChoices[value] ?? 'auto'),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Calibrate controller', visible: () => controller?.hasDevice ?? false,
+        hint: 'When a button or a stick does the wrong thing: press each one once.',
+        run: button => askAboutPad({ title: 'Calibrate the controller?', note: 'You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Restore standard controls', visible: () => controller?.hasDevice ?? false,
+        hint: 'Undoes a calibration. Your hotkeys stay.',
+        run: () => askAboutPad({ title: 'Use the standard controls again?', yes: 'Restore', run: () => controller?.useStandard(), done: 'The standard controls are back.' }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Forget this controller', visible: () => controller?.hasDevice ?? false,
+        hint: 'Its calibration is removed from this device. Your hotkeys stay.',
+        run: () => askAboutPad({ title: 'Forget this controller?', note: 'Its next press starts the calibration.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Map', label: 'Forget explored map',
+        hint: 'Removes the map you explored in this world from this device.',
+        run: () => askFirst({ title: 'Forget the explored map of this world?', note: 'You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
+      },
+      {
+        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsShown === 'simple',
+        hint: 'How long this device keeps the game waiting.',
+        get: () => deviceSetting('showBusy'),
+        set: on => saveDeviceSetting('showBusy', on),
+      },
+      {
+        kind:'action', section:'Advanced', group:'For testers', label:'Save diagnostics',
+        hint:'A small file about errors on this device, to send when something goes wrong. It asks first.',
         getValue:() => {
           const count = diagnosticsCount();
           return count + (count === 1 ? ' entry' : ' entries');
         },
-        run:saveDiagnostics,
+        run: () => askFirst({ title: 'Save a file with the last errors?', note: 'It has their names and times. No password, no chat and no name of a character.',
+          yes: 'Save the file', run: saveDiagnostics, done: 'The file is with your downloads.' }),
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
-        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk',
+        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk', visible: () => !padUsed(),
         hint: 'Off: walk with the joystick. A tap still opens and uses things.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
@@ -746,17 +787,18 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'slider',
-        section: 'Display' as const, group: 'Lighting', defaultValue:100, label: 'Night darkness',
-        getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
-        getHint: () => loadLightMode() === 'follow' ? 'Also in caves. Lower it to see monsters better.'
+        section: 'Display' as const, group: 'Lighting', get defaultValue() { return loadLightMode() === 'follow' ? 0 : 100; }, label: 'Brightness at night',
+        getLabel: () => loadLightMode() === 'follow' ? 'Brightness at night' : 'Brightness',
+        getHint: () => loadLightMode() === 'follow' ? 'Also in caves. 0% is as dark as the game wants it.'
           : '',
         min: 0,
         max: 100,
         step: 5,
         unit: '%',
-        get: () => loadBrightness(),
+        // What is saved is how dark a night may get, so a choice from before looks the same (#963).
+        get: () => loadLightMode() === 'follow' ? 100 - loadBrightness() : loadBrightness(),
         set: (pct) => {
-          saveBrightness(pct);
+          saveBrightness(loadLightMode() === 'follow' ? 100 - pct : pct);
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
@@ -781,18 +823,7 @@ const login = mountLoginScreen(root, {
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
-      // Last in Display: a rare, destructive action stays out of the way of everyday choices.
       battleSideSetting(),
-      {
-        kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Clear explored map',
-        hint: 'Removes the map you explored in this world from this device.',
-        run: () => {
-          const sheet = showActionSheet({title:'Clear the explored map of this world?',actions:[
-            {label:'Clear map',onSelect:() => teardownMinimap?.forget()},
-          ]});
-          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
-        },
-      },
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {
       buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, ...buildFact()],

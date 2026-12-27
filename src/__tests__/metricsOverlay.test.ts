@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { saveDeviceSetting } from '../lib/deviceSettings';
 import { createMetricsOverlay, createSimpleMetrics } from '../lib/jamera/metricsOverlay';
 import { reportMetric, setMetricsSink } from '../lib/jamera/metrics';
 
@@ -61,9 +62,9 @@ describe('createSimpleMetrics (#816, #890)', () => {
       return overlay.el.textContent!.replace(/^6\d FPS · /, '');
     } };
   }
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { vi.useRealTimers(); saveDeviceSetting('showBusy', false); });
 
-  it('shows the frame rate, the whole way as the ping, and how busy the device is', () => {
+  it('shows the frame rate and the whole way as the ping, and for testers how busy the device is', () => {
     const { el, after } = readout('TV');
     expect(el.textContent).toBe('— FPS · Ping —');
     reportMetric('repaint', 6);
@@ -72,6 +73,8 @@ describe('createSimpleMetrics (#816, #890)', () => {
     reportMetric('serverTurn', 30);
     reportMetric('busyWorst', 9);
     reportMetric('busy', 3);
+    expect(after(1)).toBe('Ping 38 ms');
+    saveDeviceSetting('showBusy', true);
     expect(after(1)).toBe('Ping 38 ms · TV busy 3 ms');
   });
 
@@ -84,6 +87,7 @@ describe('createSimpleMetrics (#816, #890)', () => {
   });
 
   it('a busy page moves only its own number', () => {
+    saveDeviceSetting('showBusy', true);
     const { after } = readout();
     reportMetric('serverTurn', 30);
     for (let i = 0; i < 5; i++) {

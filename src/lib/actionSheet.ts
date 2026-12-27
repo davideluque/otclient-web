@@ -12,6 +12,8 @@ import { zIndex } from './ui/tokens';
 export interface ActionSheetAction {
   label: string;
   onSelect(): void;
+  /** It takes holding the entry this long, while it fills. A short press does nothing but show `text`. */
+  hold?: { ms: number; text(): string };
 }
 
 export interface ActionSheetOptions {
@@ -57,6 +59,10 @@ function ensureStyles(): void {
     .action-sheet .gp-title { flex: none; margin-bottom: calc(8*var(--px)); white-space: normal; }
     .action-sheet .note { flex: none; margin: 0 0 calc(12*var(--px)); line-height: 1.35; }
     .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 calc(6*var(--px)); }
+    .action-sheet button.hold { position: relative; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+    .action-sheet button.hold i { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(255,59,48,0.45); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+    .action-sheet button.holding i { animation: action-hold linear both; }
+    @keyframes action-hold { from { transform: scaleX(0) } to { transform: scaleX(1) } }
     .action-sheet .cancel { margin: 0; color: var(--gp-soft); }
   `;
   document.head.appendChild(style);
@@ -83,6 +89,48 @@ function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): () =
   return () => window.removeEventListener('resize', turned);
 }
 
+/**
+ * A finger, the mouse or a key has to stay down on the button for `ms`. Only the one that started it counts.
+ * `guarded`: the finger that opened the sheet is still down, so no finger on it is meant yet.
+ */
+function holdToSelect(button: HTMLButtonElement, { ms, text }: { ms: number; text(): string }, select: () => void, guarded: () => boolean): void {
+  const label = document.createElement('span'), fill = document.createElement('i');
+  label.textContent = button.textContent;
+  fill.style.animationDuration = `${ms}ms`;
+  button.classList.add('hold');
+  button.replaceChildren(fill, label);
+  let timer: ReturnType<typeof setTimeout> | undefined, by: number | string | undefined;
+  /** `who`: the number of a pointer, or the name of a key. */
+  const start = (who: number | string): void => {
+    if (timer !== undefined) return;
+    by = who;
+    button.classList.add('holding');
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (button.isConnected) select();
+    }, ms);
+  };
+  const stop = (): void => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    button.classList.remove('holding');
+    label.textContent = text();
+  };
+  button.addEventListener('pointerdown', e => { if (e.button === 0 && !guarded()) start(e.pointerId); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) button.addEventListener(type, e => { if (e.pointerId === by) stop(); });
+  button.addEventListener('blur', stop);
+  button.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault(); // No click for each repeat.
+    if (!e.repeat) start(e.key);
+  });
+  button.addEventListener('keyup', e => { if (e.key === by) stop(); });
+  button.addEventListener('contextmenu', e => e.preventDefault()); // A long touch asks for one.
+  // A press that never was a hold, such as a remote's OK.
+  button.addEventListener('click', () => { if (timer === undefined) label.textContent = text(); });
+}
+
 export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   ensureStyles();
 
@@ -99,13 +147,14 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     e.stopImmediatePropagation();
   };
   const pointerEvents = ['pointerdown', 'pointerup', 'pointercancel'] as const;
-  let down = opts.finger?.pointer;
+  let down = opts.finger?.pointer, guarded = !!opts.finger;
   const onPointer = (e: PointerEvent): void => {
     if (e.type !== 'pointerdown') { if (e.pointerId === down) down = undefined; return; }
     // Another finger, while the one that opened the sheet is still down, changes nothing. A first finger means that all were up.
     if (down === undefined || e.pointerType === 'touch' && e.isPrimary) stopGuard();
   };
   const stopGuard = (): void => {
+    guarded = false;
     backdrop.removeEventListener('click', lift, true);
     for (const type of pointerEvents) window.removeEventListener(type, onPointer, true);
   };
@@ -156,10 +205,11 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     button.type = 'button';
     button.className = 'gp-button';
     button.textContent = action.label;
-    button.addEventListener('click', () => {
+    const select = (): void => {
       close();
       action.onSelect();
-    });
+    };
+    if (action.hold) holdToSelect(button, action.hold, select, () => guarded); else button.addEventListener('click', select);
     list.appendChild(button);
   }
   const cancel = document.createElement('button');

@@ -12,7 +12,7 @@ PlayStation names; other controllers use the button in the same place. Details a
 | L1, L2, or both + one of these | Hotkey of that set, at once | – |
 | L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
-| R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Everything you can do on that tile. Next to a monster only this opens a closed door, and that comes first there |
+| R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Battle list: choose with the D-pad, ✕ attacks, △ opens everything you can do on that tile. With nobody around that menu opens at once. Next to a monster only this menu opens a closed door, and that comes first there |
 | Touchpad | Inventory | Large map |
 | L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
 | Create | Chat | Quick phrases |
@@ -22,11 +22,12 @@ PlayStation names; other controllers use the button in the same place. Details a
 | Right stick | Turn | – |
 | L2 + right stick | One diagonal step | Walk diagonally |
 
-Two things change while you play:
+Three things change while you play:
 
 | When | Button | Tap | Hold |
 |---|---|---|---|
 | Your kill lies next to you and no fight goes on (the button says **Loot**) | ✕ | Open your kills around you | – |
+| R3 was held and the battle list has the D-pad | ✕ □ △ ○ | Attack, more, this tile, back. Their hotkeys are dim, and R3 attacks nobody | ✕: attack a player who did nothing to you |
 | You have just opened Skills or Battle | ○ | Close it again | – |
 
 ## Bodies are open and an item is selected (gold border)
@@ -77,7 +78,7 @@ Everything else works as always: walking with the left stick, turning, targeting
 | Talking to an NPC | ✕ say it, △ type, ○ says bye |
 | Quick phrases | ✕ say it, △ removes a phrase of your own |
 | Chat | L1 / R1 previous / next tab, then + and # (✕ opens them), R2 send, □ private chat, △ on a tab closes it, right stick scrolls |
-| Large map | Both sticks and the D-pad move it, ✕ walk there, hold ✕ to set or edit a marker, □ center on you, L1 / R1 change the floor, L2 / R2 zoom |
+| Large map | Both sticks and the D-pad move it, ✕ walk there, hold ✕ to set or edit a marker, □ center on you, L1 / L2 one floor up / down, R1 / R2 zoom in / out |
 | Marker on the map | ✕ select, △ delete, ○ cancel |
 | Keyboard | ✕ types, □ delete (hold 1 second: delete all), L1 capitals and L2 symbols while held (✕ on **Shift** or **Symbols** keeps them on), R1 space, R2 show the password (hold), △ and Options done, ○ cancel. In the chat ○ keeps the text and R2 sends it. In the login △ goes to the next field, then logs in |
 

@@ -30,6 +30,8 @@ export function saveInterfaceSize(size: InterfaceSize): void {
   try { localStorage.setItem(SIZE_KEY, size); } catch { /* Session only. */ }
 }
 
+/** On window: the page has changed between the view of a TV or computer and that of a phone. It comes after `resize`. */
+export const LAYOUT_EVENT = 'jamera:layout';
 export const isBigScreen = (): boolean => document.documentElement.classList.contains('tv-layout');
 /** A controller in use hides the touch and combat bars, except in a small window (controller.css, tv.css). */
 export const hidesTouchControls = (): boolean => document.documentElement.classList.contains('pad-input')

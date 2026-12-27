@@ -13,6 +13,8 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
   useOnSelf?: (from: ThingRef) => void;
   /** Arms a trade offer; the next world creature tap chooses the partner. */
   armTrade?: (from: ThingRef) => void;
+  /** Takes the tapped item for a player who was chosen for a trade before; false when nobody was: then its menu opens. */
+  offerItem?: (from: ThingRef) => boolean;
   /** Whether the .dat marks an item id Rotatable. */
   isRotatable?: (itemId: number) => boolean;
 }

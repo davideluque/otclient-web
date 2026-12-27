@@ -176,6 +176,7 @@ export function drawCreatures(
   facingOf: (creature: WorldCreature) => number = (c) => c.direction,
   drawnAt: (creature: WorldCreature) => { x: number; y: number } = (c) => c,
   followId = 0,
+  markedId = 0,
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -232,7 +233,7 @@ export function drawCreatures(
       const { x, y } = drawnAt(c), order = creatureDrawOrder(y, x);
       const sprite = updateCreatureNode(
         slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
-        showsMarker(world, c, targetId) ? ATTACK_MARKER_COLOR : showsMarker(world, c, followId) ? FOLLOW_MARKER_COLOR : null,
+        showsMarker(world, c, markedId) ? PICK_MARKER_COLOR : showsMarker(world, c, targetId) ? ATTACK_MARKER_COLOR : showsMarker(world, c, followId) ? FOLLOW_MARKER_COLOR : null,
         c.id === world.playerCreatureId, z === world.playerZ, topLayer,
       );
       if (sprite) {
@@ -344,11 +345,12 @@ function floorCovers(world: GameWorld, atlas: SpriteAtlas, z: number, shift: num
   return false;
 }
 
-const ATTACK_MARKER_COLOR = 0xff5144, FOLLOW_MARKER_COLOR = 0x3ddc4a;
+const ATTACK_MARKER_COLOR = 0xff5144, FOLLOW_MARKER_COLOR = 0x3ddc4a, PICK_MARKER_COLOR = 0xffffff;
 
 /**
  * The classic client outlines the player's own attack target in red for as
  * long as it is attacked, and the creature the player follows in green.
+ * The one that a controller marks in the Battle list has it in white.
  * Servers only send 0x86 squares briefly, so this
  * marker comes from client combat state. A dead target or one that left the
  * player's floor or view loses it before combat polling retargets.
@@ -361,7 +363,7 @@ export function showsMarker(world: GameWorld, c: WorldCreature, id: number): boo
 /** Inset so a server 0x86 square on the same creature stays visible around it. */
 function creatureMarker(c: WorldCreature, color: number, { x, y }: PixelDisplacement): Graphics {
   const marker = tileCorners(color, { x: c.x * TILE_SIZE - x, y: c.y * TILE_SIZE - y, inset: 3.5, width: 1.25, alpha: 1 });
-  marker.label = color === ATTACK_MARKER_COLOR ? 'attack-target' : 'followed';
+  marker.label = color === ATTACK_MARKER_COLOR ? 'attack-target' : color === PICK_MARKER_COLOR ? 'marked' : 'followed';
   return marker;
 }
 

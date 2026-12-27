@@ -16,6 +16,9 @@ import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 export interface InventoryBindingHandle {
   readonly items: ReadonlyMap<number, Readonly<MapTileItem>>;
   subscribeItems(listener: () => void): () => void;
+  show(): void;
+  /** On screen, and not hidden while a controller plays. */
+  readonly visible: boolean;
   /** Toggle pane visibility (wired to a game-menu entry). */
   toggle(): void;
   destroy(): void;
@@ -75,6 +78,7 @@ export function bindInventory(
             openCarried(client, from, windowId);
             return;
           }
+          if (opts.offerItem?.(from)) return;
           selectedSlot = wireSlot;
           sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, { toBackpack: 'Unequip → backpack', windowId }), parent });
         },
@@ -98,6 +102,11 @@ export function bindInventory(
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
+    show: () => {
+      open = true;
+      ensurePane().setVisible(open);
+    },
+    get visible() { return open && (pane?.el.getClientRects().length ?? 0) > 0; },
     toggle: () => {
       open = !open;
       ensurePane().setVisible(open);

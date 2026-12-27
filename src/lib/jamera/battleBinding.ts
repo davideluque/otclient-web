@@ -1,8 +1,8 @@
-import { createBattleList, type BattleEntry, type BattleListHandle } from '../battleList';
+import { createBattleList, type BattleEntry, type BattleListHandle, type RowPress } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
-import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
-import { buildPartyPacket, inParty, partyActionsFor, partySheetActions, sharedExpAction, type PartyHost } from '../partyActions';
+import type { ActionSheetHandle } from '../actionSheet';
+import { buildPartyPacket, inParty, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
 import { watchPress } from '../pressHold';
 
@@ -10,7 +10,7 @@ import { watchPress } from '../pressHold';
  * Live battle list: visible creatures on the player's floor in one order
  * on every screen (see battleOrder), refreshed on a timer (the renderer
  * owns world.onChange).
- * Tapping an entry routes through the combat binding's attackTarget —
+ * Tapping a monster routes through the combat binding's attackTarget —
  * the ⚔ circle, the sticky retarget logic, and the highlight all stay
  * in sync because the combat binding owns the single source of truth.
  */
@@ -20,6 +20,8 @@ export interface BattleBindingHandle {
   readonly visible: boolean;
   /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. Hiding the list ends it. */
   holdOrder(hold: boolean): void;
+  /** Now, instead of with the next turn of the timer. */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -51,18 +53,17 @@ export function bindBattleList(
   interactions: () => Pick<InteractionsHandle, 'useWithArmed' | 'useWithBattleTarget'> | null = () => null,
   parent: HTMLElement = document.body,
   party?: PartyHost,
+  /** The menu of a creature: the same as on the map (#946). */
+  openMenu?: (id: number, press: RowPress, lookFirst: boolean) => ActionSheetHandle | null,
 ): BattleBindingHandle {
   let sheet: ActionSheetHandle | null = null;
+  const menu = (id: number, press: RowPress, lookFirst: boolean): boolean => {
+    sheet?.close();
+    sheet = openMenu?.(id, press, lookFirst) ?? null;
+    return !!sheet;
+  };
   const list = createBattleList({
-    onContext: party ? (id) => {
-      const creature = world.getCreature(id);
-      if (!creature) return false;
-      const actions = partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)));
-      if (!actions.length) return false;
-      sheet?.close();
-      sheet = showActionSheet({ title: creature.name || 'Player', actions });
-      return true;
-    } : undefined,
+    onContext: (id, press) => menu(id, press, press.by === 'mouse'),
     onLeaveParty: party ? () => {
       party.send(party.party.buildLeave());
     } : undefined,
@@ -71,10 +72,11 @@ export function bindBattleList(
       if (toggle) party.send(buildPartyPacket(party.party, toggle));
     } : undefined,
     // With a rune/use-with item armed, the row is the target, not an attack.
-    onSelect: (id) => {
+    onSelect: (id, press) => {
       const use = interactions();
       if (use?.useWithArmed) use.useWithBattleTarget(id);
-      else combat()?.attackTarget(id);
+      else if (world.creatureKind(id) === 'monster') combat()?.attackTarget(id);
+      else menu(id, press, false);
     },
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
     onClose: () => setVisible(false),
@@ -133,6 +135,7 @@ export function bindBattleList(
     list,
     get visible() { return list.visible; },
     setVisible,
+    refresh,
     holdOrder: (hold) => {
       marked = hold;
       if (!hold && list.visible) refresh();

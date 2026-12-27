@@ -54,7 +54,7 @@ test('on a phone everything has its own place, and every button is big enough fo
       const problems = [];
       if (innerHeight > innerWidth) {
         // From top to bottom without a black strip: the world, the chat or its last lines, the controls.
-        const world = document.querySelector('canvas').getBoundingClientRect(), lines = document.querySelector('.chat-glance-stack'), strip = document.documentElement.classList.contains('phone-strip');
+        const world = window.jameraPixi.canvas.getBoundingClientRect(), lines = document.querySelector('.chat-glance-stack'), strip = document.documentElement.classList.contains('phone-strip');
         const controls = innerHeight - bottom - 212, next = talk ? document.querySelector('.quick-chat').getBoundingClientRect().top : strip ? controls - lines.offsetHeight : controls;
         if (world.top !== 0 || Math.abs(world.bottom - next) > 3) problems.push('between the world (' + world.bottom + ') and what follows (' + next + ') is a gap');
         if (window.jameraPixi.stage.scale.x * 32 * 11 < innerWidth - 1) problems.push('the world is too small');

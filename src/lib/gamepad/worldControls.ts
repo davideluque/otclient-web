@@ -8,11 +8,13 @@ import type { GameWorld } from '../GameWorld';
 import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
 import type { CombatBindingHandle, NextMonster } from '../jamera/combatBinding';
 import type { PartyHost } from '../partyActions';
-import { tileEntries } from '../jamera/tileMenu';
+import { buttonName } from './buttonNames';
+import { creatureMenu, tileEntries, type TileMenuHost } from '../jamera/tileMenu';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
+import { TALK_RANGE } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
-import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
+import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
 export interface TalkTarget { id: number; name: string }
@@ -53,6 +55,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let armedKey: string | null | undefined;
   /** Goes on with a body that is open already: a second Use would close it. */
   let resume: ((thing: OpenableThing) => boolean) | null = null;
+  /** Somebody is in the Battle list, so holding R3 opens that one (#946). */
+  let anybody: () => boolean = () => false;
   /** Asks where a thing on the floor goes (#807). */
   let mover: ((item: FloorItem) => void) | null = null;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
@@ -273,6 +277,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet.el.dataset.padR3 = '';
     sheet.el.querySelector('button')?.focus();
   }
+  /** Everything but the attack on a player, which is made with cross in the Battle list. */
+  const personMenu = (id: number, people: Pick<NonNullable<TileMenuHost['people']>, 'talk' | 'message' | 'trade'>) => creatureMenu({ world, interactions, combat, isMonster, party,
+    people: { ...people, isNpc, isPlayer: other => !!isPlayer?.(other), attackInList: true } }, id);
   function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
@@ -289,7 +296,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const target = playing && still ? decide() : null; // Nothing is said while walking.
     shownKey = null;
     if (still && target?.hint) {
-      const press = bindingLabel('action:interact'), hold = bindingLabel('action:tile-options');
+      const press = bindingLabel('action:interact'), list = bindingLabel('action:battle'), hold = list || bindingLabel('action:tile-options');
       const lines: string[] = [];
       if (target.verb && target.hint.binding === 'action:interact' && press) {
         shownKey = target.key;
@@ -298,9 +305,12 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       }
       if (hold) {
         const here = target.method === 'attack' ? aim() : null;
-        const what = !target.verb ? target.hint.label : here && atDoor(here) ? 'Open' : 'more';
+        const inMenu = !target.verb ? target.hint.label : here && atDoor(here) ? 'Open' : null;
+        const first = !!list && anybody();
+        // What the player may be here for is one press further on, behind the list.
+        const then = first && inMenu ? 'then ' + buttonName('triangle') + ': ' : '', what = then + (inMenu ?? (first ? 'Battle list' : 'more'));
         // Short only below the press, which names the button.
-        lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
+        lines.push(lines.length && hold === 'Hold ' + press ? 'Hold' + (then ? ', ' : ': ') + what : hold + ' · ' + what);
       }
       return lines.join('\n');
     }
@@ -350,7 +360,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
   /** What a press does now is an attack on a new target. */
   const offersAttack = () => { const next = decide(); return next?.method === 'attack' && next.monsterId !== combat.targetId; };
+  /** A press attacks somebody now, or goes on with it. */
+  const attacks = () => decide()?.method === 'attack';
   /** A press leads up or down now: nothing else may take it. */
   const climbs = () => decide()?.verb === 'Climb';
-  return {monsterInView,offersAttack,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },monsterInView,offersAttack,attacks,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

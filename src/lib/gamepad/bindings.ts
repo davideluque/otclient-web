@@ -24,19 +24,21 @@ export function validBinding(value: unknown): string {
   // A spell this server does not know stays, marked: another server may.
   return hotkey.text !== undefined || !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
 }
+/** What a new player finds on L1 + R1 and L1 + R2 (#956). */
+const minimapZoom = (i: number): string => i === slots.length + slots.indexOf('r1') ? 'action:minimap-in' : i === slots.length + slots.indexOf('r2') ? 'action:minimap-out' : '';
 export function loadBindings(who?: string): string[] {
   try {
     const value = saved(key, who);
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
   } catch { /* Then the ones everybody starts with. */ }
-  return ['exura', 'exura vita', 'utevo lux', 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(validBinding);
+  return ['exura', 'exura vita', 'utevo lux', 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map((words, i) => validBinding(words || minimapZoom(i)));
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
-/** The first hotkeys: ✕ heals, □ attacks, △ makes light. For every vocation the same kind of spell on the same button (#909, #965). */
+/** The first hotkeys: ✕ heals, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
 export function firstBindings({ healing, attack, light = '' }: FirstSpells): string[] {
   const words: Partial<Record<Button, string>> = { cross: healing, square: attack, triangle: light };
-  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => words[slots[i]] ?? '');
+  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => words[slots[i]] ?? minimapZoom(i));
 }
 export function hasPresets(who: string): boolean {
   try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }

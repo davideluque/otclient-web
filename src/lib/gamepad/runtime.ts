@@ -11,6 +11,7 @@ import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openInventoryScreen, type InventoryHost, type InventoryScreen, type StartAt } from './inventoryScreen';
 import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openMoveAim } from './moveAim';
+import { openBattlePick, type BattlePick, type BattlePickHost } from './battlePick';
 import type { FloorItem, OpenableThing } from '../jamera/interactions';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
@@ -27,7 +28,7 @@ export interface NpcShopHost {
 }
 import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
+import { buttons, idle, mapFrame, pickButtons, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
@@ -52,6 +53,7 @@ import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
 import { createAttackTip } from './attackTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
+import { battleCandidates } from '../jamera/battleBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
 
@@ -67,6 +69,8 @@ export interface ControllerOptions {
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
+  /** The small map one step nearer or further. */
+  zoomMinimap?: (by: 1 | -1) => void;
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -186,11 +190,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return (['touchpad', 'create', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
       && gestures[gestureKey(button, l1, now.has('l2'))].press === 'action:inventory');
   }
-  function showInventory(start?: StartAt) {
+  function showInventory(start?: StartAt, offer?: InventoryHost['offer']) {
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     const host = inventoryHost;
-    inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; },
+    inventory = openInventoryScreen({ ...host, offer, closed: () => { inventory = null; },
       armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } }, start);
   }
   /**
@@ -224,6 +228,37 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let isBody: (itemId: number) => boolean | null = () => null;
   /** A chest or bag that R3 opened: the inventory comes up with it. */
   let chest: { id: number; until: number } | null = null;
+  /** The Battle list, and the mark in it while the D-pad has it (#946). */
+  let battle: { list: BattlePickHost['battle']; openPrivate: (name: string) => void } | null = null;
+  let pick: BattlePick | null = null;
+  const pickPad: LootPad = { button: 'cross', press: 'pick', dpad: true };
+  /** Whether a hold opens the list: the same people that would be in it. */
+  const somebodyThere = (): boolean => !!battle && !!aimAt && battleCandidates(aimAt.world).length > 0;
+  /** With the list open only it attacks: ✕ takes the chosen one. R3 still climbs, opens and talks. */
+  const listOnly = (): boolean => !!pick && !!worldActions?.attacks();
+  function showBattle() {
+    if (pick) { pick.close(); return; }
+    const world = aimAt?.world, actions = worldActions;
+    if (!actions) return;
+    actions.release(); // A hold is not a tap.
+    if (battle && world && combat) pick = openBattlePick({
+      battle: battle.list, world, combat, tile: () => actions.options(talk), closed: () => { pick = null; },
+      menu: id => actions.personMenu(id, {
+        talk: npc => {
+          if (actions.canHear(npc.id)) talk(npc);
+          else { worldHint = 'Move closer to talk to ' + npc.name; hintUntil = performance.now() + 2500; }
+        },
+        message: name => { battle?.openPrivate(name); fullChat(); },
+        trade: tradeWith,
+      }),
+    });
+    if (!pick) actions.options(talk);
+  }
+  function tradeWith(id: number, name: string) {
+    const interactions = aimAt?.interactions;
+    inventory?.close();
+    if (interactions) showInventory(undefined, { name, give: item => { interactions.armPartner(id, name); interactions.offerItem(item); } });
+  }
   let hintUntil = 0;
   let worldHint = '';
   /** R3 on an NPC: the conversation panel greets it and keeps the replies one press away (#694). */
@@ -266,19 +301,21 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
+    if (binding === 'action:battle' && !pick && !somebodyThere()) binding = 'action:tile-options';
     const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : gestureBinding(binding));
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
-    usable: binding => whyNot(binding, loadVocation(owner), owner?.level() ?? null) === null, pressed: new Set()};
+    usable: binding => whyNot(binding, loadVocation(owner), owner?.level() ?? null) === null, pressed: new Set(), taken: new Set()};
+  const listButtons: ReadonlySet<Button> = new Set(pickButtons), noButtons: ReadonlySet<Button> = new Set();
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
-    else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
+    else if (closeNewPane && sayClose && !ui) hud?.prompt(buttonName('circle') + ' Close');
     else hud?.prompt('');
   }
   /** Closes the pane that was just opened from the menu, until the player does anything else (#813). */
-  let closeNewPane: (() => void) | null = null;
+  let closeNewPane: (() => void) | null = null, sayClose = true;
   /** The menu it was opened from, which takes a moment to go. */
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
@@ -494,10 +531,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const device = createDevice((pad, now, switching, pads) => {
     // Some browsers do not say that the focus came back, for example after going to full screen.
     if (suspended && document.hasFocus()) suspended = false;
-    if (document.hidden || suspended) { if (state.connected) reset(); wizard?.pause(); return; }
+    if (document.hidden || suspended) { pick?.close(); if (state.connected) reset(); wizard?.pause(); return; }
     padNews(pads, pad);
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
+      pick?.close(); // Its mark holds the order of the list.
       id = pad?.id ?? null;
       setDetectedPad(id);
       if (pad) settleHotkeys();
@@ -521,6 +559,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (retryOnPress && down.some(button => !wasDown.includes(button))) startCalibration();
     wasDown = down;
     if (down.length) padDownAt = performance.now();
+    if (pick) dirty = true; // Its menu comes and goes with a press; the next one must meet the right window.
     const ui = currentScope();
     const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
     const snapshot = seen && owed ? {...seen, pressed: new Set([...seen.pressed, owed])} : seen;
@@ -549,7 +588,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const bodies = worldActions?.bodies;
     bodies?.update(now);
     // What happened in the fight counts before the buttons of this frame (#766).
-    lootPad = looting?.update(now, lootButton) ?? null;
+    const loot = looting?.update(now, lootButton) ?? null;
+    if (pick && (ui?.isConnected && !pick.inMenu || !battle?.list.visible)) pick.close(); // Something else has the buttons now.
+    lootPad = pick ? pickPad : loot;
     // At a ladder R3 leaves, also for who loots with it.
     const climbs = !ui && gestures.r3.press === 'action:interact' && !!worldActions?.climbs();
     if (climbs && lootPad?.button === 'r3') lootPad = { ...lootPad, press: 'none' };
@@ -664,7 +705,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (typeof action === 'object') {
         if ('cast' in action) castFacing(action.cast, turnSent?.direction ?? pendingFace?.direction);
         else if ('turn' in action) { turn(action.turn); turnSent = { direction: action.turn, until: now + TURN_KNOWN_MS }; }
-        else if ('lootMove' in action) { if (!recentRemote(arrowKeys[action.lootMove])) looting?.move(action.lootMove, now); }
+        else if ('lootMove' in action) { if (!recentRemote(arrowKeys[action.lootMove])) { if (pick) pick.move(action.lootMove, now, action.repeat); else looting?.move(action.lootMove, now); } }
+        else if ('pick' in action) pick?.press(action.pick, now);
         else if (ui?.dataset.padStick !== undefined) continue;
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
@@ -675,35 +717,41 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (combat) closeSurfaces();
       }
       else if (action === 'interact' && worldActions) {
-        if (!ui) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
+        if (!ui && !listOnly()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
       }
       else if (action === 'loot') looting?.loot(now);
       else if (action === 'loot-take') looting?.take(now);
       else if (action === 'loot-close') looting?.closeAll();
       else if (action === 'tile-options') { if (!ui) worldActions?.options(talk); }
       else if (action === 'next-preset') { if (!ui) nextPreset(now); }
+      else if (action === 'battle') { if (!ui) showBattle(); }
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }
+      else if (action === 'minimap-in' || action === 'minimap-out') { if (!ui) options.zoomMinimap?.(action === 'minimap-in' ? 1 : -1); }
       else if (action === 'full-chat') { if (!ui) fullChat(); }
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
+    // After what was pressed in this frame: going back or choosing somebody else counts before a hold that is complete just now.
+    pick?.update(now, next.mode === 'game' && !!next.lootPresses?.has('cross'));
     if (combat && hud) {
       if (!next.pressed.has('r3')) worldActions?.release();
-      const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding), next.held !== null, now);
+      const does = worldActions?.update(!!snapshot && !ui, binding => pick && binding === 'action:battle' ? '' : interactionLabel(next.layer, binding), next.held !== null, now);
+      const prompt = listOnly() ? '' : does;
       showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
-      if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
-      const loots = snapshot && !ui ? lootPad : null;
+      if (pick) lootPad = pickPad; else if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
+      const loots = snapshot && !ui && !pick ? lootPad : null;
       hud.loot(loots);
       hud.r3(next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '');
+      hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
-      const calm = input.pad && !!snapshot && !ui && !looting?.open;
+      const calm = input.pad && !!snapshot && !ui && !looting?.open && !pick;
       // L1 and L2 change what the button does: no advice while one is held.
       const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!(gestures.r3.press === 'action:interact' ? worldActions?.offersAttack() : worldActions?.monsterInView()), target: !!combat.targetId, now});
       const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
@@ -787,10 +835,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         && e.target instanceof HTMLInputElement && ['text','password','search','number'].includes(e.target.type)) return;
       const rangeOK = e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'range';
       const surface = direction >= 0 || rangeOK ? currentScope() : null;
-      if (direction >= 0 && !surface && looting?.open) {
+      if (direction >= 0 && !surface && (pick || looting?.open)) {
         // The TV's own arrow for the D-pad can come before the pad reports it.
         e.preventDefault(); e.stopImmediatePropagation();
-        if (!e.repeat) looting.move(direction as 0|1|2|3, performance.now());
+        if (!e.repeat) (pick ?? looting)?.move(direction as 0|1|2|3, performance.now());
         return;
       }
       if (surface) {
@@ -864,6 +912,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     });
   }
   function leave(notice: boolean) {
+    pick?.close(); battle = null;
     looting?.destroy(); looting = null; lootRow?.destroy(); lootRow = null; lootPad = null; chest = null;
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
@@ -885,7 +934,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : 'game';
       return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures,
-        lootPad && { ...lootPad, dpad: !!looting?.open }, holdMs).held === dir;
+        lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs).held === dir;
     },
     /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
     takeTaps() {
@@ -905,6 +954,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
+      pick?.close();
       owner = who;
       levelKnown = false;
       if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
@@ -922,10 +972,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      */
     bindChat(world: GameWorld, isNpc: (id: number) => boolean, listen?: (listener: (line: HeardLine) => void) => () => void,
       shop?: NpcShopHost, quiet?: (names: string[] | null) => void) { chatWorld = {world,isNpc,listen,shop,quiet}; },
+    /** `openPrivate`: makes a channel with this player the one that is written to. */
+    bindBattle(list: BattlePickHost['battle'], openPrivate: (name: string) => void) { pick?.close(); battle = { list, openPrivate }; },
+    /** Who the mark in the Battle list is on, or 0. */
+    get markedId() { return pick?.markedId ?? 0; },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
+      pick?.close();
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
       worldActions.moveWith(startMove);
+      worldActions.listWith(somebodyThere);
       worldActions.resumeWith(thing => looting?.resume(thing, performance.now()) ?? false);
       aim?.close(); moving?.close();
       aimAt = { root: args[0], world: args[1], interactions: args[2], reach: () => inventoryHost?.visibleTiles?.() ?? { left: 7, right: 7, top: 5, bottom: 5 } };
@@ -965,7 +1021,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
-    paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
+    /** `says`: write beside the hotkeys that circle closes it. */
+    paneToggled(close: (() => void) | null, says = true) { sayClose = says; closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);

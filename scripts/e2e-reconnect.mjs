@@ -15,6 +15,7 @@ async function enter(page, account = '1', tv = false, gamepad = false) {
 async function drop(page, reason = 'fixture drop session') {
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill(reason);
   await page.locator('.full-chat-input-row button').click();
   await expect(page.locator('.jamera-login')).toBeVisible();
@@ -96,6 +97,7 @@ test('a drop returns to the second character originally selected without a press
   const dropped = page.waitForEvent('websocket', ws => new URL(ws.url()).pathname === '/game');
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill('fixture drop session');
   await page.locator('.full-chat-input-row button').click();
   await dropped;
@@ -146,6 +148,7 @@ test('earlier chat messages survive a reconnect, and are gone when the player gi
   const openChat = async () => {
     await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   };
   const message = page.locator('.full-chat-input-row input'), earlier = page.locator('.full-chat .chat-earlier');
   await openChat();

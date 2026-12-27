@@ -57,6 +57,7 @@ test('road taps held past 300 ms still walk one tile each (#449)', async ({page}
   await page.getByRole('button', {name:/Trinity/}).click();
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill('fixture record steps');
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');

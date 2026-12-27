@@ -853,7 +853,7 @@ const login = mountLoginScreen(root, {
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
-      { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
+      { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFromMenu() },
       { label: 'VIP', group: 'people', onSelect: () => teardownVip?.list.open() },
       // With a controller the page shows its buttons, otherwise the round ones on the screen.
       { label: 'Hotkeys', group: 'setup', onSelect: () => { if (controller?.padUsed) controller.showEditor(); else void touchHotkeys?.edit(); } },

@@ -48,6 +48,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
 
   await page.locator('.game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   // Default stays selected (#536); the checklist lives in its own tab.
   await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Default');
   await page.locator('.full-chat-tabs').getByRole('button', { name: 'Playtest' }).click();

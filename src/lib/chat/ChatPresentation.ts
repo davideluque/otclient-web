@@ -38,6 +38,8 @@ export interface ChatPresentationHandle {
   readonly mode: ChatPresentationMode;
   setMode(mode: ChatPresentationMode): void;
   openQuick(focusInput?: boolean): void;
+  /** Small, so that the character stays in view. A controller and the TV's remote only find their way in the big one. */
+  openFromMenu(): void;
   openFull(): void;
   /** Open full chat on the channel list. */
   openChannels(): void;
@@ -199,6 +201,10 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     get mode() { return chatManager.presentationMode; },
     setMode,
     openQuick,
+    openFromMenu: () => {
+      const computer = document.documentElement.classList.contains('computer');
+      if (padInUse() || isBigScreen() && !computer) openFull(); else openQuick(computer);
+    },
     openFull,
     openChannels,
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),

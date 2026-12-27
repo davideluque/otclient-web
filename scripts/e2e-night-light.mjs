@@ -13,6 +13,7 @@ test('the live map at night shows blue moonlight away from a warm lamp', async (
   await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
   await page.locator('.game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', {name:'Chat', exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill('fixture night');
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');

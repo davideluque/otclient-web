@@ -45,6 +45,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     // Only this connection exercises automatic retargeting after death and refusal.
     await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
@@ -298,6 +299,7 @@ for (const edit of ['tile edit', 'tile and roof edit']) {
     expect(grass[1]).toBeGreaterThan(grass[0]);
     await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
+    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
     await page.locator('.full-chat-input-row input').fill('fixture idle ' + edit);
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');

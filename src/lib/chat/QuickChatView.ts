@@ -96,8 +96,8 @@ function ensureStyles(): void {
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
     .quick-chat-head-actions button { width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0; font-size: 1.1em; }
     .quick-chat-head-actions button:active { color: #fff; }
-    /* On a phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
-    html:not(.tv-layout):not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
+    /* On an upright phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
+    html.phone-upright:not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
     .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
     .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }

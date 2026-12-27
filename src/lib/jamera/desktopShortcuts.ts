@@ -86,8 +86,14 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.className = 'gp-title';
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
-      keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nClick   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
+      keys.style.whiteSpace = 'pre-wrap';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nClick   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
+      lines.split('\n').forEach((line, i) => {
+        const [key, does] = line.split('   '), name = document.createElement('b');
+        name.style.cssText = 'color:var(--gp-gold);margin-right:.5em';
+        name.textContent = key;
+        keys.append(i ? '\n' : '', name, '   ' + does);
+      });
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

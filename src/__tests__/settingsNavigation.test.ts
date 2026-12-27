@@ -9,23 +9,23 @@ const PS = (button: Parameters<typeof buttonName>[0]) => buttonName(button, 'pla
 const root = document.documentElement;
 afterEach(() => { document.body.replaceChildren(); root.classList.remove('pad-input'); });
 
-// Settings as a TV player sees it: Combat first, then Display with every kind of row.
+// Settings as a TV player sees it: Gameplay first, then Display with every kind of row.
 function setup() {
   root.classList.add('pad-input');
   const state = {chase:false, secure:true, stance:2, minimap:true, size:2, darkness:10, opened:0};
   const entries: SettingsEntry[] = [
-    {kind:'toggle',section:'Combat',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
-    {kind:'toggle',section:'Combat',label:'Secure mode',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
-    {kind:'choice',section:'Combat',label:'Fighting style',defaultValue:2,
+    {kind:'toggle',section:'Gameplay',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
+    {kind:'toggle',section:'Gameplay',label:'Secure mode',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
+    {kind:'choice',section:'Gameplay',label:'Fighting style',defaultValue:2,
       options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
       get:()=>state.stance,set:v=>{state.stance=v;}},
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>state.minimap,set:v=>{state.minimap=v;}},
     {kind:'choice',section:'Display',label:'Text size',defaultValue:2,
       options:[{value:1,label:'Small'},{value:2,label:'Medium'},{value:3,label:'Large'}],
       get:()=>state.size,set:v=>{state.size=v;}},
-    {kind:'slider',section:'Display',label:'Night darkness',defaultValue:100,min:0,max:100,step:5,
+    {kind:'slider',section:'Display',label:'Brightness at night',defaultValue:100,min:0,max:100,step:5,
       get:()=>state.darkness,set:v=>{state.darkness=v;}},
-    {kind:'action',section:'Display',label:'Clear explored map',run:()=>{state.opened++;}},
+    {kind:'action',section:'Display',label:'Forget explored map',run:()=>{state.opened++;}},
     {kind:'toggle',section:'Advanced',label:'Show metrics',defaultValue:false,get:()=>false,set:()=>{}},
   ];
   const pane = createSettingsPane(entries, document.body, {buttonName: () => PS});
@@ -60,7 +60,7 @@ describe('Settings with a controller', () => {
   it('opens with the first setting selected and its explanation at the bottom', () => {
     const {pane, tab, selected, focusedRow} = setup();
     pane.open();
-    expect(tab()).toBe('Combat');
+    expect(tab()).toBe('Gameplay');
     expect(selected()).toEqual(['Chase opponent']);
     expect(focusedRow()).toBe('Chase opponent');
     expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Walks after the monster.');
@@ -72,11 +72,13 @@ describe('Settings with a controller', () => {
     const tabs = pane.el.querySelector('.settings-tabs')!;
     expect(tabs.firstElementChild?.textContent).toBe('L1');
     expect(tabs.lastElementChild?.textContent).toBe('R1');
-    pad('down');
+    expect(pane.el.querySelector('.settings-step')).toBeNull(); // On and off both stand there.
+    expect(hints()).toBe('L2R2Change○Back✕Turn on');
+    pad('down'); pad('down');
     const steps = () => Array.from(pane.el.querySelectorAll('.settings-step'));
     expect(steps().map(step => step.textContent)).toEqual(['‹', '›']);
     expect(steps().every(step => step.closest('.settings-row.selected'))).toBe(true);
-    expect(hints()).toBe('○Back✕Turn off');
+    expect(hints()).toBe('L2R2Change○Back');
   });
 
   it('moves between settings with up and down, going round on a new press only', () => {
@@ -92,14 +94,16 @@ describe('Settings with a controller', () => {
     expect(selected()).toEqual(['Fighting style']);
   });
 
-  it('turns a switch off with left, on with right, and over with ✕', () => {
+  it('turns a switch off with left or L2, on with right or R2, and over with ✕', () => {
     const {pane, pad, state} = setup();
     pane.open();
     pad('right');
     expect(state.chase).toBe(true);
-    pad('l2');
-    expect(state.chase).toBe(true);
     pad('right');
+    expect(state.chase).toBe(true);
+    pad('l2');
+    expect(state.chase).toBe(false);
+    pad('r2');
     expect(state.chase).toBe(true);
     pad('left');
     expect(state.chase).toBe(false);
@@ -109,7 +113,7 @@ describe('Settings with a controller', () => {
     expect(state.chase).toBe(true);
   });
 
-  it('steps through a choice with left and right only, going round on a new press', () => {
+  it('steps through a choice with left and right or L2 and R2, going round on a new press', () => {
     const {pane, pad, state} = setup();
     pane.open();
     pad('down'); pad('down');
@@ -122,7 +126,11 @@ describe('Settings with a controller', () => {
     expect(state.stance).toBe(1);
     pad('left');
     expect(state.stance).toBe(3);
-    for (const other of ['activate','l2','r2'] as const) pad(other);
+    pad('activate');
+    expect(state.stance).toBe(3);
+    pad('l2');
+    expect(state.stance).toBe(2);
+    pad('r2');
     expect(state.stance).toBe(3);
   });
 
@@ -130,12 +138,16 @@ describe('Settings with a controller', () => {
     const {pane, pad, state, focusedRow} = setup();
     pane.open();
     pad('r1'); pad('up'); pad('up');
-    expect(focusedRow()).toBe('Night darkness');
+    expect(focusedRow()).toBe('Brightness at night');
     pad('left'); pad('left',true); pad('left',true); pad('left');
     expect(state.darkness).toBe(0);
     pad('right');
     expect(state.darkness).toBe(5);
-    expect(focusedRow()).toBe('Night darkness');
+    pad('r2');
+    expect(state.darkness).toBe(10);
+    pad('l2');
+    expect(state.darkness).toBe(5);
+    expect(focusedRow()).toBe('Brightness at night');
   });
 
   it('runs an action with ✕ only', () => {
@@ -143,7 +155,7 @@ describe('Settings with a controller', () => {
     pane.open();
     pad('r1'); pad('up');
     expect(hints()).toBe('○Back✕Open');
-    pad('left'); pad('right');
+    pad('left'); pad('right'); pad('l2'); pad('r2');
     expect(state.opened).toBe(0);
     pad('activate');
     expect(state.opened).toBe(1);
@@ -153,10 +165,10 @@ describe('Settings with a controller', () => {
     const {pane, pad, state, hints} = setup();
     pane.open();
     pad('right');
-    expect(hints()).toBe('△Reset○Back✕Turn off');
+    expect(hints()).toBe('L2R2Change△Reset○Back✕Turn off');
     pad('triangle');
     expect(state.chase).toBe(false);
-    expect(hints()).toBe('○Back✕Turn on');
+    expect(hints()).toBe('L2R2Change○Back✕Turn on');
   });
 
   it('changes the tab with L1 and R1 and remembers the row during one visit', () => {
@@ -172,7 +184,7 @@ describe('Settings with a controller', () => {
     expect(tab()).toBe('Advanced');
     pad('back');
     pane.open();
-    expect(tab()).toBe('Combat');
+    expect(tab()).toBe('Gameplay');
     expect(selected()).toEqual(['Chase opponent']);
   });
 
@@ -230,6 +242,22 @@ describe('Settings with a mouse', () => {
     expect(selected()).toEqual(['Secure mode']);
   });
 
+  it('sets what the pointer is on, and stays when that is already so', () => {
+    const {pane, state} = setup();
+    root.classList.remove('pad-input');
+    pane.open();
+    const secure = pane.el.querySelectorAll<HTMLElement>('.settings-row [role=switch]')[1];
+    const press = (part: string) => secure.querySelector<HTMLElement>(part)!.click();
+    press('.on');
+    expect(state.secure).toBe(true);
+    press('.off');
+    expect(state.secure).toBe(false);
+    press('.off');
+    expect(state.secure).toBe(false);
+    press('.on');
+    expect(state.secure).toBe(true);
+  });
+
   it('steps on when a pointer on a TV presses the value or its buttons', () => {
     const {pane, pad, state} = setup();
     pane.open();
@@ -272,9 +300,9 @@ describe('Settings explanations', () => {
   it('requires every option the game shows to explain itself or be marked obvious', () => {
     const explained: ExplainedSettingsEntry[] = [
       {kind:'toggle',section:'Display',label:'Minimap',obvious:true,defaultValue:true,get:()=>true,set:()=>{}},
-      {kind:'toggle',section:'Combat',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>false,set:()=>{}},
+      {kind:'toggle',section:'Gameplay',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>false,set:()=>{}},
       // @ts-expect-error an option with no hint and no obvious mark is refused by tsc
-      {kind:'toggle',section:'Combat',label:'Mystery',defaultValue:false,get:()=>false,set:()=>{}},
+      {kind:'toggle',section:'Gameplay',label:'Mystery',defaultValue:false,get:()=>false,set:()=>{}},
     ];
     expect(explained).toHaveLength(3);
   });

@@ -40,7 +40,7 @@ export const hidesTouchControls = (): boolean => document.documentElement.classL
 /** Settings → Display → Interface size. The login page offers the same choice. */
 export function interfaceSizeSetting(get: () => InterfaceSize, set: (size: InterfaceSize) => void, visible = hasSizes): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'UI size', label: 'Interface size', defaultValue: INTERFACE_SIZES.indexOf(DEFAULT_INTERFACE_SIZE),
+    kind: 'choice', section: 'Display', group: 'Size', label: 'Interface size', defaultValue: INTERFACE_SIZES.indexOf(DEFAULT_INTERFACE_SIZE),
     hint: 'Everything on the screen together.',
     visible,
     options: ['Small', 'Medium', 'Large'].map((label, value) => ({ label, value })),

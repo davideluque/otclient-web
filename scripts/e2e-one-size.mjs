@@ -152,6 +152,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await enterGame(page);
     await tap(page,CIRCLE);
     await expect(page.locator('html.pad-input')).toHaveCount(1);
+    // The line of R3 comes a moment after the monster; in the middle of the comparison it would be missing at one size.
+    await expect(page.locator('.controller-r3')).toBeVisible();
     await compare(page,'game',shot);
     const menu = async name => {
       await tap(page,OPTIONS);

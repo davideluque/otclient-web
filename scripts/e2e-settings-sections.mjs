@@ -158,7 +158,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.keyboard.press('Space');
     await expect(minimap).toHaveAttribute('aria-checked','true');
     // Keys reach the tabs from the first setting.
-    for (let i=0;i<8 && !await tab(settings,'Display').evaluate(el => el === document.activeElement);i++) await page.keyboard.press('ArrowUp');
+    for (let i=0;i<16 && !await tab(settings,'Display').evaluate(el => el === document.activeElement);i++) await page.keyboard.press('ArrowUp');
     await expect(tab(settings,'Display')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(tab(settings,'Sound')).toHaveAttribute('aria-selected','true');

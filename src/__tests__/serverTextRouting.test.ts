@@ -16,7 +16,9 @@ describe('where a server message appears (#773)', () => {
     expect(place(textMessageKind(TextMessageClass.StatusSmall), 'There is no way.')).toBe('notice');
     expect(place(textMessageKind(TextMessageClass.EventAdvance), 'You advanced from level 8 to level 9.')).toBe('notice');
     expect(place(textMessageKind(TextMessageClass.StatusWarning), 'Server is saving.')).toBe('notice');
-    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a rat.')).toBe('chat');
+    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a rat.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a book.\nYou read: ' + 'x'.repeat(2000))).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'Loot of a rat: 3 gold coins.')).toBe('chat');
     expect(place(textMessageKind(TextMessageClass.StatusDefault), 'You are poisoned.')).toBe('chat');
     expect(place(textMessageKind(TextMessageClass.EventDefault), 'You lose 3 hitpoints.')).toBe('history');
   });

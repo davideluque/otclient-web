@@ -10,18 +10,6 @@ export const TEXT_RISE_PX = 22;
 /** Fraction of the life after which the fade-out runs. */
 const FADE_START = 0.75;
 
-/**
- * Deterministic per-text x-jitter in [-6, +6] px so simultaneous hits
- * don't stack into one unreadable column. Derived from the start stamp
- * instead of Math.random so every repaint of the same frame lands the
- * text in the same place — and GameWorld stays free of cosmetic state.
- */
-export function textJitterPx(startedAt: number): number {
-  // floor before shifting: performance.now() is fractional, and the
-  // raw modulo would leak up to +6.99 past the intended +6 edge.
-  return Math.floor(startedAt % 13) - 6;
-}
-
 interface Rect { x: number; y: number; width: number; height: number }
 
 /** Sideways distance from the middle of the tile: beside the body, not over it. */
@@ -33,24 +21,44 @@ const overlap = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
   * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
-/** Jitter only outwards, away from the body. */
-const sidePx = (startedAt: number): number => SIDE_PX + (textJitterPx(startedAt) + 6) / 2;
+/** More lines than this below its creature a number would say nothing any more. */
+const MAX_LINES = 4;
+/** World pixels that the picture shows. */
+export interface View { left: number; right: number; bottom: number }
+
+/** The side of its tile, 1 (right) or -1 (left), and how much lower than usual a number starts. */
+interface Place { side: 1 | -1; drop: number }
 
 /**
- * The side of its tile, 1 (right) or -1 (left), for a number that keeps `gap`
- * from the middle of the tile: first where more of it stays in `view` (world
- * pixels), then where it covers less of the names around it on its way up.
+ * Where a new number goes: first where more of it stays in `view`, then not more than two lines lower than usual, then where it covers less of the names around it on its way up, then as high as it can.
+ * Where both sides are full it covers the numbers there, as the newest one. `others` are the numbers there now. All rise equally fast, so what is apart now stays apart.
  */
-export function textSide(centerX: number, tileY: number, gap: number, width: number, height: number,
-  names: readonly Rect[], view: { left: number; right: number } = { left: -Infinity, right: Infinity }): 1 | -1 {
-  const way = (side: number): Rect => ({
-    x: centerX + (side > 0 ? gap : -gap - width), y: tileY + START_PX - TEXT_RISE_PX - height, width, height: height + TEXT_RISE_PX,
-  });
-  const outside = ({ x }: Rect): number => Math.max(0, view.left - x) + Math.max(0, x + width - view.right);
-  const covered = (rect: Rect): number => names.reduce((sum, name) => sum + overlap(rect, name), 0);
-  const right = way(1), left = way(-1);
-  const further = outside(left) - outside(right);
-  return further < 0 || further === 0 && covered(left) < covered(right) ? -1 : 1;
+export function textPlace(centerX: number, tileY: number, width: number, height: number, names: readonly Rect[],
+  others: readonly Rect[] = [], risen = 0, view: View = { left: -Infinity, right: Infinity, bottom: Infinity }): Place {
+  const look = (side: 1 | -1) => {
+    const x = centerX + (side > 0 ? SIDE_PX : -SIDE_PX - width), top = tileY + START_PX - height;
+    let drop = 0, full = false;
+    for (;;) {
+      const y = top - risen + drop;
+      // The least that is shared counts as nothing: these are fractions of a pixel.
+      const under = others.filter(other => overlap({ x, y, width, height }, other) > .01).map(other => other.y + other.height);
+      if (!under.length) break;
+      drop += Math.min(...under) - y;
+      if (drop > MAX_LINES * height + .01 || top + drop + height > view.bottom) { drop = 0; full = true; break; }
+    }
+    const way = { x, y: top + drop - TEXT_RISE_PX, width, height: height + TEXT_RISE_PX };
+    return { side, drop, order: [
+      Math.max(0, view.left - x) + Math.max(0, x + width - view.right),
+      Number(full),
+      Number(drop > 2 * height + .01),
+      names.reduce((sum, name) => sum + overlap(way, name), 0),
+      drop,
+    ] };
+  };
+  const right = look(1), left = look(-1);
+  const first = right.order.findIndex((value, i) => value !== left.order[i]);
+  const { side, drop } = first >= 0 && left.order[first] < right.order[first] ? left : right;
+  return { side, drop };
 }
 
 /** Rise/alpha of a text at `now`: climbs linearly, fades near the end. */
@@ -78,8 +86,8 @@ export class CombatTextRenderer {
   // style dirties its layout even for an identical object, so entries
   // reuse these by reference and only reassign on an actual change.
   private styles = new Map<number, TextStyle>();
-  // Decided once per number, so that it never jumps to the other side.
-  private sides = new WeakMap<object, 1 | -1>();
+  // Decided once per number, so that it never jumps.
+  private places = new WeakMap<object, Place & { width: number; height: number }>();
 
   getContainer(): Container {
     return this.container;
@@ -106,7 +114,7 @@ export class CombatTextRenderer {
    * name plates of this floor, which must stand where this frame shows them.
    */
   update(world: GameWorld, now: number, plates: Iterable<{ readonly container: Container }> = [],
-    view?: { left: number; right: number }): void {
+    view?: View): void {
     const texts = world.animatedTexts.filter((t) => t.z === world.playerZ);
 
     while (this.sprites.length > texts.length) {
@@ -122,6 +130,10 @@ export class CombatTextRenderer {
 
     // Measured only when a number starts, once for all that start together.
     let names: Rect[] | undefined;
+    const spot = (entry: typeof texts[number], { side, drop }: Place) => ({
+      x: (entry.x + 0.5) * TILE_SIZE + side * SIDE_PX,
+      y: entry.y * TILE_SIZE + START_PX + drop - textMotionAt(now, entry.startedAt).rise,
+    });
     for (let i = 0; i < texts.length; i++) {
       const entry = texts[i];
       const sprite = this.sprites[i];
@@ -129,16 +141,22 @@ export class CombatTextRenderer {
       const style = this.styleFor(entry.color);
       if (sprite.style !== style) sprite.style = style;
       const { rise, alpha } = textMotionAt(now, entry.startedAt);
-      const centerX = (entry.x + 0.5) * TILE_SIZE;
-      let side = this.sides.get(entry);
-      if (!side) {
+      let place = this.places.get(entry);
+      if (!place) {
         names ??= Array.from(plates, plateRect);
-        side = textSide(centerX, entry.y * TILE_SIZE, sidePx(entry.startedAt), sprite.width, sprite.height, names, view);
-        this.sides.set(entry, side);
+        const { width, height } = sprite;
+        const others = texts.flatMap(other => {
+          const theirs = this.places.get(other);
+          if (!theirs) return [];
+          const { x, y } = spot(other, theirs);
+          return [{ x: theirs.side > 0 ? x : x - theirs.width, y: y - theirs.height, width: theirs.width, height: theirs.height }];
+        });
+        place = { ...textPlace((entry.x + 0.5) * TILE_SIZE, entry.y * TILE_SIZE, width, height, names, others, rise, view), width, height };
+        this.places.set(entry, place);
       }
-      sprite.anchor.set(side > 0 ? 0 : 1, 1);
-      sprite.x = centerX + side * sidePx(entry.startedAt);
-      sprite.y = entry.y * TILE_SIZE + START_PX - rise;
+      sprite.anchor.set(place.side > 0 ? 0 : 1, 1);
+      const { x, y } = spot(entry, place);
+      sprite.position.set(x, y);
       sprite.alpha = alpha;
     }
   }

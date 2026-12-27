@@ -164,7 +164,7 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   });
 
   parent.append(el);
-  const stops = [...card.querySelectorAll<HTMLElement>('.gp-list')].map(watchFade);
+  const stops = [...card.querySelectorAll<HTMLElement>('.gp-list')].map(list => watchFade(list));
   stops.push(onPadChange(drawHints));
   select(selected);
   mark(marked);

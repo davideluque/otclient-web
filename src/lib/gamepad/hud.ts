@@ -1,55 +1,15 @@
-import './hud.css';
 import { keyBadge } from '../ui/gamePanel';
-import { createIcon } from '../ui/icon';
-import { parseHotkey } from '../hotkey';
 import { attackTip, spellSetsTip } from '../controllerHints';
-import { drawHotkey, hotkeyName, symbols } from './hotkeyArt';
-import { namedAction } from './actions';
+import { hotkeyName, symbols } from './hotkeyArt';
+import { createHotkeySlots, flag, part, said, type HudState } from './hotkeySlots';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { LAYER_COUNT } from './bindings';
-import { lootCloseButton, type Button, type LootPad } from './mapping';
+import { lootCloseButton, type LootPad } from './mapping';
 
 const SLOTS = slotButtons.length;
-/** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
-const FRESH_MS = 300;
-
-const DROP = [{ d: 'M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z' }];
-
 /** The names of what one spell set holds. */
 export function setLabels(bindings: readonly string[], layer: number): string[] {
   return bindings.slice(layer * SLOTS, (layer + 1) * SLOTS).filter(words => words)
     .map(hotkeyName);
-}
-
-/** What decides whether a slot can be used now. The caller may reuse one object. */
-export interface HudState {
-  /** Mana the player has; null before the server says. */
-  mana: number | null;
-  manaCost(words: string): number;
-  /** The character can use this spell at all; false dims it. */
-  usable?(words: string): boolean;
-  /** Buttons down now. */
-  pressed: ReadonlySet<Button>;
-  /** Buttons that something else has now: their hotkeys are dim. */
-  taken: ReadonlySet<Button>;
-}
-
-interface Slot {
-  el: HTMLElement; art: HTMLElement; held: HTMLElement; key: HTMLElement; label: HTMLElement; seconds: HTMLElement;
-  sweep: HTMLElement; words: string | null; spell: boolean; until: number;
-}
-
-function part(parent: HTMLElement, className: string, tag = 'span'): HTMLElement {
-  const el = parent.appendChild(document.createElement(tag));
-  el.className = className;
-  return el;
-}
-/** Text for screen readers; the picture says it to everyone else. */
-const said = (parent: HTMLElement) => part(parent, 'said');
-/** Writes only what changed: this runs every frame. */
-function flag(el: HTMLElement, name: string, on: boolean) {
-  const value = String(on);
-  if (el.dataset[name] !== value) el.dataset[name] = value;
 }
 
 /** Which one-time tip shows: the spell sets (#695) or the first fight. */
@@ -59,24 +19,12 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
-  const sets = Array.from({length: LAYER_COUNT}, (_, layer) => {
-    const list = el.appendChild(document.createElement('ul'));
-    list.dataset.set = String(layer);
-    const slots = slotButtons.map((button): Slot => {
-      const item = list.appendChild(document.createElement('li'));
-      item.dataset.key = button;
-      part(item, 'pad-ring', 'i');
-      const art = part(item, 'pad-art'), sweep = part(item, 'pad-sweep');
-      part(item, 'pad-shade', 'i');
-      sweep.append(...['span', 'span', 'b'].map(tag => document.createElement(tag)));
-      const seconds = part(item, 'pad-seconds');
-      part(item, 'pad-drop').append(createIcon(DROP));
-      part(item, 'pad-glow', 'i');
-      part(item, 'pad-does');
-      const held = said(item), key = part(item, 'pad-key'), label = said(item);
-      return {el: item, art, held, key, label, seconds, sweep, words: null, spell: false, until: 0};
-    });
-    return {list, slots};
+  let family = activeFamily();
+  const slots = createHotkeySlots(el, ({ held, key }, layer, index) => {
+    const name = slotNames()[index], combo = slotCombo(layer, index);
+    held.textContent = combo.slice(0, combo.length - name.length);
+    const symbol = family === 'playstation' ? symbols[slotButtons[index]] : undefined;
+    if (symbol) { key.innerHTML = symbol; said(key).textContent = name; } else key.textContent = name;
   });
   // The set in use; tests read it as the first <strong>.
   const layerName = el.appendChild(document.createElement('strong'));
@@ -94,7 +42,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   tip.hidden = prompt.hidden = r3.hidden = true;
   parent.appendChild(el);
 
-  let family = activeFamily();
   let drawnLayer = -1;
   let drawnSets = '';
   let tipShown: Tip = false;
@@ -102,28 +49,8 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   let lootShown = '';
   let r3Text = '';
 
-  function drawSlot(slot: Slot, layer: number, index: number, words: string) {
-    const command = namedAction(words);
-    const hotkey = command ? undefined : parseHotkey(words);
-    const spell = hotkey?.spell;
-    const name = slotNames()[index], combo = slotCombo(layer, index);
-    slot.words = words;
-    slot.spell = !!spell;
-    slot.until = 0;
-    slot.el.dataset.words = words;
-    flag(slot.el, 'empty', !words);
-    flag(slot.el, 'cooling', false);
-    flag(slot.el, 'fresh', false);
-    slot.held.textContent = combo.slice(0, combo.length - name.length);
-    const symbol = family === 'playstation' ? symbols[slotButtons[index]] : undefined;
-    if (symbol) { slot.key.innerHTML = symbol; said(slot.key).textContent = name; } else slot.key.textContent = name;
-    slot.label.textContent = ' ' + (command?.label || hotkey?.label || '—');
-    drawHotkey(slot.art, words);
-    flag(slot.el, 'tagged', !!hotkey?.tag);
-  }
-
   function drawSets(bindings: readonly string[]) {
-    sets.forEach(({slots}, layer) => slots.forEach((slot, i) => drawSlot(slot, layer, i, bindings[layer * SLOTS + i] || '')));
+    slots.draw(bindings);
     const names = layerNames();
     for (const {tag, set} of tags) {
       tag.textContent = names[set];
@@ -133,11 +60,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
 
   function drawLayer(layer: number) {
     el.dataset.layer = String(layer);
-    sets.forEach(({list}, i) => {
-      list.classList.toggle('on', i === layer);
-      // The others are only transparent, for the change between the sets.
-      list.setAttribute('aria-hidden', String(i !== layer));
-    });
+    slots.show(layer);
     for (const {tag, set} of tags) flag(tag, 'held', (layer & set) !== 0);
     layerName.replaceChildren();
     // "L1 + L2", with the plus only spoken: the names stand on two lines.
@@ -147,31 +70,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       if (i) said(layerName).textContent = ' + ';
       layerName.appendChild(document.createElement('span')).textContent = buttonName(button);
     });
-  }
-
-  /** `watched`: the slot was already on screen the last time. */
-  function cool(slot: Slot, until: number, now: number, watched: boolean) {
-    const cooling = until > now;
-    const full = cooling ? parseHotkey(slot.words!).spell?.cooldownMs ?? until - now : 0;
-    // A cast made this frame is stamped a little later than the frame itself.
-    const left = Math.min(until - now, full);
-    if (cooling && until !== slot.until) {
-      // The compositor turns the sweep; it only needs to know how far the wait is.
-      for (const part of slot.sweep.children) {
-        // A new element starts its animation from the beginning, also on a recast mid-sweep.
-        const moving = document.createElement('i');
-        moving.style.animationDuration = full + 'ms';
-        moving.style.animationDelay = left - full + 'ms';
-        part.replaceChildren(moving);
-      }
-      slot.until = until;
-    }
-    if (cooling) {
-      const seconds = String(Math.ceil(left / 1000));
-      if (slot.seconds.dataset.seconds !== seconds) slot.seconds.dataset.seconds = seconds;
-      flag(slot.el, 'fresh', false);
-    } else if (slot.el.dataset.cooling === 'true') flag(slot.el, 'fresh', watched && now - until < FRESH_MS);
-    flag(slot.el, 'cooling', cooling);
   }
 
   function showTip(show: Tip) {
@@ -220,7 +118,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     const does = new Map<string, string>();
     if (press === 'loot') does.set(pad!.button, 'Loot');
     if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close');
-    sets[0].slots.forEach((slot, i) => {
+    slots.sets[0].slots.forEach((slot, i) => {
       const text = does.get(slotButtons[i]) ?? '';
       flag(slot.el, 'loots', !!text);
       slot.el.querySelector('.pad-does')!.textContent = text;
@@ -241,17 +139,9 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     family = activeFamily();
     // The editor changes bindings in place: compare their content, not the array.
     const setKey = family + '|' + bindings.join('|');
-    const redrawn = setKey !== drawnSets;
-    if (redrawn) { drawnSets = setKey; drawSets(bindings); }
-    const watched = layer === drawnLayer;
+    if (setKey !== drawnSets) { drawnSets = setKey; drawSets(bindings); }
     if (layer !== drawnLayer || renamed) { drawnLayer = layer; drawLayer(layer); }
-    sets[layer].slots.forEach((slot, i) => {
-      cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
-      flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
-      flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
-      flag(slot.el, 'taken', !!state && state.taken.has(slotButtons[i]));
-      flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
-    });
+    slots.update(layer, cooldown, now, state);
     if (tipShown && tip.dataset.family !== family) showTip(tipShown);
   }, destroy: () => el.remove() };
 }

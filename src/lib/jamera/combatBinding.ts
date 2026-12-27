@@ -1,7 +1,5 @@
 import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
-import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
-import { loadSpellSlots, spellByWords, spellIconUrl, spellSymbol } from '../spells';
 import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import { attackNeeds, SECURE_OFF_TEXT, toldAboutSkull, type AttackNeeds } from '../combat/playerAttack';
@@ -12,13 +10,12 @@ import { Direction } from '../player';
 import type { ChannelListRequests } from '../chat/channelListRequests';
 
 /**
- * Combat controls: the gallery's spell-circle bar (bottom-right) wired
- * to real casting, plus a toggleable auto-attack.
+ * Casting and the toggleable auto-attack. What the player presses is elsewhere: touchHotkeysBinding.ts, gamepad/runtime.ts.
  *
- * - Spells in 7.6 are cast by SAYING the words — onCast routes through
+ * - Spells in 7.6 are cast by SAYING the words: a cast goes out as
  *   the regular Say packet, so casts also appear in chat/bubbles like
  *   the original client.
- * - Auto-attack (⚔ toggle circle): acquire the nearest living monster
+ * - Auto-attack: acquire the nearest living monster
  *   on the player's floor and send 0xA1; the server keeps swinging at a
  *   set target on its own. The target is sticky — every 500ms it is
  *   only re-checked for validity (alive, same floor), and a new nearest
@@ -28,8 +25,6 @@ import type { ChannelListRequests } from '../chat/channelListRequests';
 export interface NextMonster { id: number; name: string; x: number; y: number; distance: number }
 
 export interface CombatBindingHandle {
-  /** Re-read the configured spell slots (the customizer's apply hook). */
-  reloadSpells(): void;
   confirmStop(): void;
   /**
    * Casts a spell from a slot or hotkey. `facing` is a turn sent just before, which the world does
@@ -39,7 +34,6 @@ export interface CombatBindingHandle {
   cooldownUntil(words: string): number;
   /** Mana the spell costs, 0 when it is not known. */
   manaCost(words: string): number;
-  castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
@@ -95,20 +89,6 @@ const CANCEL_RETRY_MS = 5000;
 const UNCONFIRMED_MS = 4000;
 /** A channel list not back by then is treated as lost, so auto-attack can't stall on it. */
 const STOP_BARRIER_TIMEOUT_MS = 5000;
-
-/** The configured right-side slots, resolved through the registry. */
-function slotSpells(): BarSpell[] {
-  return loadSpellSlots().map((words) => {
-    const def = spellByWords(words);
-    return {
-      id: words,
-      label: def ? `${spellSymbol(def)} ${def.name.split(' ')[0]}` : words,
-      disabledReason: def?.parameter ? `Requires ${def.parameter}. Cast from chat.` : undefined,
-      iconUrl: def ? spellIconUrl(def) : null,
-      cooldownMs: def?.cooldownMs ?? 2000,
-    };
-  });
-}
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
   chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void;
@@ -183,7 +163,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const wait = Math.min(spell.cooldownMs, UNCONFIRMED_MS);
     const sent = performance.now();
     deadlines.set(words, { until: sent + wait, full: sent + spell.cooldownMs });
-    bar.triggerCooldown(words, wait);
     return true;
   }
   function said(message: ChatMessage): void {
@@ -193,20 +172,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const deadline = deadlines.get(words), now = performance.now();
     if (!deadline || deadline.until <= now || deadline.until === deadline.full) return;
     deadline.until = deadline.full;
-    bar.triggerCooldown(words, deadline.until - now);
   }
-  const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: words => cast(words), externalCooldown: true });
-  let bar: SpellBarHandle = mountBar();
-
-  // The auto-attack toggle is the bar's corner anchor — the big button
-  // the spell slots fan around (the MOBA basic-attack position). The
-  // circle text flips ⚔/✋ via the DOM.
-  const attackBtn = document.createElement('button');
-  attackBtn.type = 'button';
-  attackBtn.className = 'anchor';
-  attackBtn.textContent = '⚔';
-  attackBtn.style.borderColor = '#555';
-  bar.el.prepend(attackBtn);
 
   function nextTarget(): number {
     // Sticky: keep the engaged target while it's still a valid kill
@@ -329,8 +295,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (!on) chase?.stopChase();
     if (on && attacking) return;
     attacking = on;
-    attackBtn.textContent = attacking ? '✋' : '⚔';
-    attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
     if (!attacking) {
       if (explicitStop || currentTarget) sendStop();
       setTarget(0);
@@ -349,8 +313,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
     setTarget(0);
   });
-
-  attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): boolean => {
     if (id && currentTarget === id) {
@@ -386,8 +348,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   const releaseAttack = (): void => {
     chase?.stopChase();
     attacking = false;
-    attackBtn.textContent = '⚔';
-    attackBtn.style.borderColor = '#555';
     queuedTarget = null;
     setTarget(0);
     setFollowed(0);
@@ -416,26 +376,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     send(protocol.actions.buildCancelMove());
   };
 
-  const reloadSpells = (): void => {
-    // Rebuild the bar with the new slots; the ⚔ circle rides the bar,
-    // so re-prepend it (it keeps its current visual state).
-    bar.destroy();
-    bar = mountBar();
-    for (const [words, { until }] of deadlines) {
-      const remaining = until - performance.now();
-      if (remaining > 0) bar.triggerCooldown(words, remaining);
-    }
-    bar.el.prepend(attackBtn);
-  };
-
   return {
-    reloadSpells,
     confirmStop,
     cast,
     said,
     cooldownUntil,
     manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
-    castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return currentTarget; },
     setAttacking,
@@ -473,7 +419,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       clearTimeout(barrierTimer);
       if (currentTarget !== 0) send(protocol.actions.buildAttack(0));
       endSecureOff();
-      bar.destroy();
     },
   };
 }

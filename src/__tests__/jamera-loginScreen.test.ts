@@ -2,8 +2,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mountLoginScreen, parseLoginAccount } from '../lib/jamera/loginScreen';
 import { GameClient } from '../lib/net/common/GameClient';
+import type { Channel } from '../lib/chat/ChatManager';
 import { describeClose, type ConnectionFailure } from '../lib/net/common/reconnect';
 import { GAME_NAME } from '../lib/gameName';
+import { draftsFor, forgetSent } from '../lib/chat/drafts';
 
 describe('parseLoginAccount', () => {
   it('accepts positive U32 account numbers', () => {
@@ -459,7 +461,7 @@ describe('reconnect screen', () => {
     vi.spyOn(GameClient.prototype, 'failure', 'get').mockImplementation(() => failure);
     root = document.createElement('div');
     document.body.appendChild(root);
-    mounted = mountLoginScreen(root, { allowReconnect: () => interrupted });
+    mounted = mountLoginScreen(root, { allowReconnect: () => interrupted, onSessionOver: forgetSent }); // As in main.ts.
     root.querySelector<HTMLInputElement>('input[name="account"]')!.value = '1';
     root.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'pw';
     await play();
@@ -534,6 +536,38 @@ describe('reconnect screen', () => {
     expect(button('cancel-queue').hidden).toBe(true);
     expect(panel().hidden).toBe(false);
     expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the messages sent in the chat (#1004)', () => {
+    const channel = { id: 0, name: 'Default' } as Channel;
+    const kept = () => draftsFor('Trinity').hasSent(channel);
+    beforeEach(() => { draftsFor(null); draftsFor('Trinity').sent(channel, 'psst'); });
+    /** The connection is lost and the first try fails. */
+    const lose = () => { state('disconnected'); vi.advanceTimersByTime(0); refuse('Busy', 'later'); };
+
+    it('are kept by a reconnect that works, also after failed tries', async () => {
+      lose();
+      vi.advanceTimersByTime(1000);
+      await play();
+      expect(kept()).toBe(true);
+    });
+    it.each<[string, () => void]>([
+      ['a logout or a death', () => { interrupted = false; state('disconnected'); }],
+      ['Return to login', () => { lose(); button('give-up').dispatchEvent(new MouseEvent('click', { detail: 1 })); }],
+      ['Back', () => { lose(); vi.advanceTimersByTime(1600); mounted.back(); }],
+      ['a final refusal', () => { state('disconnected'); vi.advanceTimersByTime(0); refuse('Wrong password.', 'final'); }],
+      ['another account in the form', () => { lose(); root.querySelector('input[name="account"]')!.dispatchEvent(new Event('input', { bubbles: true })); }],
+      ['Cancel in the waiting list', () => { state('disconnected'); vi.advanceTimersByTime(0); state('queued'); button('cancel-queue').click(); }],
+      ['a character that is gone', () => {
+        state('disconnected'); vi.advanceTimersByTime(0); state('character_list');
+        // @ts-expect-error reaching into private events
+        mounted.client.events.onCharacterList?.([{ ...CHAR, name: 'Neo' }], 0, '');
+      }],
+    ])('are forgotten after %s', (_, leave) => {
+      expect(kept()).toBe(true);
+      leave();
+      expect(kept()).toBe(false);
+    });
   });
 
   it('says when this device is offline and tries as soon as it is back', () => {

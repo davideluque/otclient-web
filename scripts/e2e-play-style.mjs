@@ -64,13 +64,13 @@ for (const [name, options, inputs] of [
     await expect(page.locator('.hud')).toBeVisible();
     await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
     // Automatic follows each input: this is what the fixed choices are compared with.
-    // A small screen keeps its joystick beside the controller's buttons, and has no choice of size.
+    // A small screen shows its joystick until a controller is used, and has no choice of size.
     const phone = !!options.hasTouch, uiSize = phone ? undefined : 'large', sizes = {};
     for (const [input,pad,use] of inputs) {
       await use(page);
       await arrived(page,pad,input);
       await expect.poll(async () => { const {size, ...seen} = await look(page); sizes[pad] = size; return seen; },{message:'Automatic after ' + input})
-        .toEqual({pad,controllerButtons:pad,joystick:phone,uiSize});
+        .toEqual({pad,controllerButtons:pad,joystick:phone && !pad,uiSize});
     }
     for (const [choice,[pad,stickShown]] of Object.entries(CHOICES)) {
       await openMenu(page);

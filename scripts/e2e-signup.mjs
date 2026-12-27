@@ -58,7 +58,7 @@ for (const [name,options] of Object.entries({
     await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
     expect(asked).toEqual(['Gurz','Trinity'].map(character => ({account:'newfriend',password:'mock-session-only',character,sex:'female'})));
     const x = await page.evaluate(() => window.jameraWorld.playerX);
-    await page.locator('canvas').first().waitFor();
+    await page.locator('canvas:not(.touch-hotkeys canvas)').first().waitFor();
     if (!options.hasTouch) {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(from => window.jameraWorld.playerX > from,x);

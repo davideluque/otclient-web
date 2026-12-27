@@ -104,6 +104,8 @@ export interface InteractionsHandle {
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
+  /** Whether something waits for a target. */
+  readonly isArmed: boolean;
   /** Nothing waits for a target any more, whatever it was. */
   cancelArmed(): void;
   /** Says that what a menu or an aim was opened for is gone, covered or out of reach. */
@@ -311,7 +313,9 @@ export function bindInteractions(
     const stackPos = tile ? world.topDownItemStackPos(tile) : null;
     const thing = stackPos === null ? undefined : tile!.things[stackPos];
     if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
-    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
+    // A vial's number says what it holds.
+    const count = datIndex?.get(thing.item.id)?.attrs.has(DatAttr.FluidContainer) ? 1 : Math.max(1, thing.item.count ?? 1);
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -1289,6 +1293,7 @@ export function bindInteractions(
     armTrade,
     cancelTrade,
     armMove,
+    get isArmed() { return armed !== null; },
     cancelArmed: disarm,
     tooLate,
     armPartner,

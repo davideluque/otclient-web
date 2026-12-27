@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // #766: one button loots; every other button stays what it is, and a fight gives the button back.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Container } from 'pixi.js';
+import { CanvasTextMetrics, Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import type { GameWorld, WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
@@ -18,7 +18,11 @@ import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 import { Direction } from '../lib/player';
 
 let controller: ReturnType<typeof mountController> | undefined;
-beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+  // No canvas here to measure text with.
+  vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation(text => ({ width: text.length * 6, height: 13 }) as CanvasTextMetrics);
+});
 afterEach(() => {
   controller?.destroy(); controller = undefined;
   vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();

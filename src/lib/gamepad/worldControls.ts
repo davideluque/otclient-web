@@ -12,6 +12,8 @@ import { buttonName } from './buttonNames';
 import { creatureMenu, tileEntries, type TileMenuHost } from '../jamera/tileMenu';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
+import { createWorldButton } from './worldButton';
+import { UNDER_BAR } from '../render/nameplate';
 import { hearingOf } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
 import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
@@ -33,7 +35,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, itemId:number, thing:OpenableThing | null) => void,
   selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean,
-  itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null) {
+  itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null,
+  nameplateOf: (id: number) => Container | null = () => null) {
   const pulse = tileCorners(0xffffff);
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
@@ -52,6 +55,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let cached: InteractionAim | null = null;
   /** The decision the prompt names right now (null while no prompt shows). */
   let shownKey: string | null = null;
+  /** That decision and the button that carries it out, for the picture in the world. */
+  let shownTarget: InteractionAim | null = null, shownButton = '';
   let lastAct = { key:'', verb:'', at:-Infinity };
   /** The decision captured when R3 went down; undefined when no press is pending. */
   let armedKey: string | null | undefined;
@@ -304,12 +309,12 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     const still = now - lastMovement >= 300;
     const target = playing && still ? decide() : null; // Nothing is said while walking.
-    shownKey = null;
+    shownKey = shownTarget = null;
     if (still && target?.hint) {
       const press = bindingLabel('action:interact'), list = bindingLabel('action:battle'), hold = list || bindingLabel('action:tile-options');
       const lines: string[] = [];
       if (target.verb && target.hint.binding === 'action:interact' && press) {
-        shownKey = target.key;
+        shownKey = target.key; shownTarget = target; shownButton = press;
         const name = subject(target);
         lines.push(press + ' · ' + target.verb + (name && ': ' + name));
       }
@@ -330,6 +335,22 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       return 'Move closer to talk to ' + nearby.name;
     }
     return '';
+  }
+  const button = createWorldButton();
+  /**
+   * The button at what the line of the last update names: a monster to attack, or something that opens or closes, such as a
+   * body or a door. Not at your own target, where a press changes nothing. `said`: that line is the one on the screen.
+   */
+  function showButton(said: boolean) {
+    const target = said ? shownTarget : null;
+    if (target?.method === 'attack' && target.monsterId !== null && target.monsterId !== combat.targetId) {
+      button.show(nameplateOf(target.monsterId), shownButton, UNDER_BAR);
+    } else if (target?.verb === 'Open' || target?.verb === 'Close') {
+      const {x, y} = target.position;
+      // Underfoot it is at your own health bar: in the middle of the tile it would cover your face.
+      if (x === world.playerX && y === world.playerY) button.show(nameplateOf(world.playerCreatureId), shownButton, UNDER_BAR);
+      else button.show(root, shownButton, {middle:(x + .5) * TILE_SIZE, y:y * TILE_SIZE - 9});
+    } else button.show(null);
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */
   function settledFacing(now: number): number | null {
@@ -374,5 +395,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   const attacks = () => decide()?.method === 'attack';
   /** A press leads up or down now: nothing else may take it. */
   const climbs = () => decide()?.verb === 'Climb';
-  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },monsterInView,offersAttack,attacks,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },monsterInView,offersAttack,attacks,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,showButton,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

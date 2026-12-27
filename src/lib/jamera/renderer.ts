@@ -103,7 +103,7 @@ export function bindRenderer(
   chatManager?: ChatManager,
   prewalk?: PrewalkState,
   getTargetId?: () => number,
-  onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean) => void,
+  onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean, nameplateOf: (id: number) => Container | null) => void,
   getFollowId?: () => number,
   /** Who the controller marks in the Battle list. */
   getMarkedId?: () => number,
@@ -570,7 +570,7 @@ export function bindRenderer(
       onWorldRoot?.(root, now => {
         const self = world.getCreature(world.playerCreatureId);
         return !!self && playbackStateFor(self, now).moving;
-      });
+      }, id => nameplates.get(id)?.container ?? null);
     }
 
     // ── Tile layers (expensive): hysteresis + throttle ──

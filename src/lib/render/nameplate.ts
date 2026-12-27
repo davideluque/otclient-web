@@ -15,6 +15,8 @@ const BAR_WIDTH = 27;
 const BAR_HEIGHT = 4;
 const BAR_BORDER = 1;
 const NAME_GAP = 2;
+/** The upper right corner of what hangs under the right end of the health bar: beside the bar it would be as near to that of a creature on the next tile. */
+export const UNDER_BAR = { right: BAR_WIDTH / 2, y: BAR_HEIGHT + 1 };
 
 function colorForPercent(percent: number): number {
   if (percent > 92) return healthBand.brightGreen;

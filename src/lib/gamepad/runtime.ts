@@ -418,7 +418,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { releaseKeyboard(); clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
+  function reset() { releaseKeyboard(); clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; worldActions?.showButton(false); markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -757,7 +757,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (pick) lootPad = pickPad; else if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
       const loots = snapshot && !ui && !pick ? lootPad : null;
       hud.loot(loots);
-      hud.r3(next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '');
+      const r3 = next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '';
+      hud.r3(r3);
+      worldActions?.showButton(input.used && r3 === does);
       hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);

@@ -93,7 +93,14 @@ export function createItemMoves(
     use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false }); },
     noteUse,
     follow() {
-      settled = Math.min(settled, performance.now() + SETTLE_MS);
+      const soon = performance.now() + SETTLE_MS;
+      if (settled > soon) {
+        settled = soon;
+        if (!underWay && timer !== undefined) { // A move waits for just this.
+          clearTimeout(timer);
+          timer = setTimeout(next, SETTLE_MS);
+        }
+      }
       if (!underWay || isThere(underWay)) return;
       underWay = null;
       waiting.shift();

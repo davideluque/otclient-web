@@ -143,6 +143,8 @@ it('a move right after a use waits until the use has emptied its pile', () => {
   const game = start(undefined, true);
   game.choose(50, 'Use');
   game.choose(51, 'Drop');
+  vi.advanceTimersByTime(2 * DELAY_MS + 30);
+  expect(game.packets()).toBe(2); // As soon as the answer to the use is there.
   vi.advanceTimersByTime(3000);
   expect([game.used, game.wrong, game.floor, game.pack]).toEqual([[50], [], [51], [52]]);
 });

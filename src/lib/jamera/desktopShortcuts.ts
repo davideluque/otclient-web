@@ -1,5 +1,6 @@
 import { isSyntheticBack } from '../syntheticBack';
-import { takesKeys } from '../typing';
+import { covered, takesKeys } from '../typing';
+import { closeLastPane } from '../openPanes';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -40,6 +41,15 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       if (!e.repeat) close();
       return;
     }
+    // The Hotkeys page and its choices go one step back. With a controller the game has done it before this is asked.
+    if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) && !isSyntheticBack(e)) {
+      const pages = document.querySelectorAll('[data-pad-dialog]');
+      const step = pages[pages.length - 1]?.querySelector<HTMLElement>('[data-pad-back],button[aria-label^="Close" i]');
+      if (step && !document.querySelector('dialog[open],.death-dialog,.action-sheet-backdrop')) { e.preventDefault(); if (!e.repeat) step.click(); return; }
+    }
+    // Before anything else, and also from a field or a button of a pane: always the one that was opened last.
+    if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)
+      && !isSyntheticBack(e) && !covered() && closeLastPane()) { e.preventDefault(); return; }
     const el = e.target instanceof HTMLElement ? e.target : null;
     const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,takesKeys(el),e.shiftKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
@@ -66,7 +76,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

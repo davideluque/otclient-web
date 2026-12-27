@@ -11,6 +11,7 @@ import type { ChatChannelActions } from './channelPicker';
 import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
+import { paneSlot } from '../openPanes';
 
 /** An upright phone has a place of its own for the chat, so it is open there until the player hides it. Sideways it would cover the game. */
 const UPRIGHT_KEY = 'jamera.chat.upright';
@@ -55,7 +56,10 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   /** How the phone is held, and by which hands. */
   const held = (): string => isUprightPhone() ? padInUse() ? 'upright with a controller' : 'upright' : 'sideways';
   let quickWasOpen = false;
+  const slot = paneSlot(() => { quick.saveScroll(); choose('glance'); });
 
+  /** Upright the small chat is a part of the screen, which nothing closes. */
+  const noteOpen = (): void => slot.set(chatManager.presentationMode === 'quick' && !isUprightPhone());
   const applyVisibility = (): void => {
     const mode = chatManager.presentationMode;
     document.documentElement.classList.toggle('chat-full', mode === 'full');
@@ -67,6 +71,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     glance.buttonEl.setAttribute('aria-pressed', String(mode === 'quick'));
     if (mode !== 'full') setPhoneChatOpen(mode === 'quick'); // Behind the full chat nothing moves.
     quick.el.classList.toggle('open', mode === 'quick');
+    noteOpen();
     if (mode === 'quick') quick.render();
   };
 
@@ -186,6 +191,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   const turned = (): void => {
     if (upright === isUprightPhone()) return;
     upright = !upright;
+    noteOpen(); // Also while somebody writes, when the chat itself stays as it is.
     settle();
   };
   window.addEventListener('resize', turned);
@@ -237,6 +243,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('pad-input-changed', inputChanged);
       setPhoneChatOpen(false);
+      slot.set(false);
       document.documentElement.classList.remove('chat-full');
       unsubMessages();
       unsubChannels();

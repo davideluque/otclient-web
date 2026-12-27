@@ -374,7 +374,7 @@ export function createFullChatView(
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
-    goBack();
+    if (!e.repeat) goBack(); // Held, it closes one thing.
   };
   const open = (): void => {
     draft.show(true);

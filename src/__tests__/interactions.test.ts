@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ObjectRoles } from '../lib/jamera/objectRoles';
+import { closeHowMany } from '../lib/jamera/moveStack';
 import { bindInteractions, type InteractionsOptions } from '../lib/jamera/interactions';
 import { floorChangeTileAtPointer, screenToWorldTile } from '../lib/jamera/screenSpace';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -733,14 +734,17 @@ describe('long-press pointer tracking', () => {
       const cell = document.body.appendChild(document.createElement('div'));
       cell.dataset.place = '2:3';
       vi.spyOn(document, 'elementFromPoint').mockImplementation(x => x < 420 ? mounted.canvas : cell);
-      const mouse = (type: string, clientX: number, buttons = type === 'pointerup' ? 0 : 1) =>
-        mounted.canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', pointerId: 1, button: 0, buttons, clientX, clientY: 300, bubbles: true }));
+      const mouse = (type: string, clientX: number, buttons = type === 'pointerup' ? 0 : 1, ctrlKey = false) =>
+        mounted.canvas.dispatchEvent(new PointerEvent(type, { ctrlKey, pointerType: 'mouse', pointerId: 1, button: 0, buttons, clientX, clientY: 300, bubbles: true }));
       return { ...mounted, tile, mouse };
     }
 
-    it('puts the whole pile there', () => {
+    it('puts the whole pile there with Ctrl, and asks how many without', () => {
       const { handle, sent, mouse } = start();
       mouse('pointerdown', 400); mouse('pointermove', 432); mouse('pointerup', 432);
+      expect(sent).toEqual([]);
+      closeHowMany();
+      mouse('pointerdown', 400); mouse('pointermove', 432); mouse('pointerup', 432, 0, true);
       expect(sent).toEqual([[0x78, 100, 0, 200, 0, 7, 0xd7, 0x0b, 1, 0xff, 0xff, 0x42, 0, 3, 4]]);
       handle.destroy();
     });

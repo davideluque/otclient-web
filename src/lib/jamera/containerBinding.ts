@@ -143,7 +143,7 @@ export function bindContainers(
     };
     moves.move(item, from => {
       if (!send(from)) return false;
-      if (to) manager.tookOffFloor(item.id);
+      if (to) manager.tookOffFloor(item.id, from.position);
       coming = mine;
       watch();
       return true;

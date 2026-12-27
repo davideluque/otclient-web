@@ -174,7 +174,7 @@ export interface InteractionsOptions {
    */
   nextContainerId?: (target: ThingRef, exclusive: boolean) => number | null;
   /** A thing of this kind is on its way from the floor to the player. */
-  onTookOffFloor?: (itemId: number) => void;
+  onTookOffFloor?: (itemId: number, tile: WirePosition) => void;
   /**
    * Client ids of floor-changing items (from the OTB) — stairs/holes
    * flag NotWalkable in the .dat, so without this set tap-to-walk can't
@@ -802,7 +802,7 @@ export function bindInteractions(
   function moveFloorItem(item: FloorItem, destination: WirePosition): boolean {
     const now = pickupItem(item.position);
     const sent = now?.item === item.item && moveItem(now, destination);
-    if (sent && destination.x === 0xffff) opts.onTookOffFloor?.(item.item.id);
+    if (sent && destination.x === 0xffff) opts.onTookOffFloor?.(item.item.id, item.position);
     return sent;
   }
 

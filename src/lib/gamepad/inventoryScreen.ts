@@ -284,7 +284,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     // The list can have shifted under a carried item: send nothing rather than something else.
     if (!home && still) {
       send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor), count));
-      if (from.place === 'floor' && cursor.place !== 'floor') containers.tookOffFloor(ref.thingId);
+      if (from.place === 'floor' && cursor.place !== 'floor') containers.tookOffFloor(ref.thingId, ref.position);
     }
     cursor = from;
     render();
@@ -449,7 +449,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       case 'back':
         if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) {
           // A body or bag on the floor closes with the screen, so that the next one can be opened at once.
-          if (typeof cursor.place === 'number' && containers.get(cursor.place)?.onFloor === 0) opened.add(cursor.place);
+          if (typeof cursor.place === 'number' && containers.get(cursor.place)?.onFloor?.deep === 0) opened.add(cursor.place);
           close();
         }
     }

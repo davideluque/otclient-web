@@ -1,6 +1,14 @@
 import type { ContainerOpenEvent, MapTileItem, WirePosition } from './net/common/types';
 import { containerSlotOf } from './net/common/virtualPosition';
 
+/** Where a container is that was opened from the floor: how many bags are around it, so 0 for a body itself, and the outermost one. */
+export interface OnFloor {
+  deep: number;
+  tile: WirePosition;
+  /** Unknown until it is shown. */
+  outermost?: number;
+}
+
 /** One open container window, mirrored from the server's packets. */
 export interface OpenContainer {
   /** Window id (cid, 0–15) — the server addresses every update by it. */
@@ -14,8 +22,10 @@ export interface OpenContainer {
    * too: here it is no, as long as `onFloor` is certain.
    */
   hasParent: boolean;
-  /** How many bags are around it when the outermost one lies on the floor, so 0 for a body itself. Absent when it is carried, or nobody knows. */
-  onFloor?: number;
+  /** What the server said, for when `onFloor` is not certain any more. */
+  serverSaysParent: boolean;
+  /** Absent when it is carried, or nobody knows. */
+  onFloor?: OnFloor;
   items: MapTileItem[];
   /**
    * Whether this client asked for the window from the worn backpack or quiver: true, false,
@@ -57,9 +67,9 @@ export class ContainerManager {
   private containers = new Map<number, OpenContainer>();
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
-  private asked = new Map<number, { fromWornSlot: boolean; onFloor?: number; expiresAt: number }>();
+  private asked = new Map<number, { fromWornSlot: boolean; onFloor?: OnFloor; expiresAt: number }>();
   /** The requests for another bag in the same window (Up, a bag inside it) that still wait for their answer: the `onFloor` of each bag. */
-  private others = new Map<number, { onFloor: (number | undefined)[]; expiresAt: number }>();
+  private others = new Map<number, { onFloor: (OnFloor | undefined)[]; expiresAt: number }>();
   /** The windows that these requests were sent for, and until when: their number belongs to the other bag already. */
   private replaced = new WeakMap<OpenContainer, number>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
@@ -165,8 +175,9 @@ export class ContainerManager {
     const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
     // Described `again` while another bag is awaited, it can be either of the two.
     let onFloor = awaited ? again ? undefined : other.onFloor.shift() : asked && asked.expiresAt > Date.now() ? asked.onFloor : before?.onFloor;
-    if (onFloor && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
-    const hasParent = event.hasParent && onFloor !== 0;
+    if (onFloor?.deep && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
+    if (onFloor?.deep === 0) onFloor = { ...onFloor, outermost: event.containerItemId };
+    const hasParent = event.hasParent && onFloor?.deep !== 0;
     if (other && (!awaited || !other.onFloor.length)) this.others.delete(event.containerId);
     if (again && !asked && !awaited && before && saysTheSame(before, event, hasParent)) {
       this.notify(event.containerId);
@@ -178,7 +189,8 @@ export class ContainerManager {
       name: event.name,
       capacity: event.capacity,
       hasParent,
-      ...(onFloor === undefined ? {} : { onFloor }),
+      serverSaysParent: event.hasParent,
+      ...(onFloor ? { onFloor } : {}),
       items: [...event.items],
       ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
     };
@@ -291,35 +303,45 @@ export class ContainerManager {
   /** Call when a request is sent that shows another bag in this window: the one around it, or one `inside` it. That bag may look the same, and is not. */
   awaitOther(id: number, inside = false): void {
     const waiting = this.expected(id), now = waiting.length ? waiting[waiting.length - 1] : this.containers.get(id)?.onFloor;
-    this.expect(id, inside ? now === undefined ? undefined : now + 1 : now ? now - 1 : undefined);
+    this.expect(id, now && (inside || now.deep > 0) ? { ...now, deep: now.deep + (inside ? 1 : -1) } : undefined);
   }
 
-  private expect(id: number, onFloor: number | undefined): void {
+  private expect(id: number, onFloor: OnFloor | undefined): void {
     const window = this.containers.get(id);
     if (!window) return;
     const waiting = this.expected(id), steps = [window.onFloor, ...waiting, onFloor];
     // One that is never answered puts all the later ones off by one. Only Up after Up is certain then.
-    const certain = !waiting.length || steps.every((step, at) => step !== undefined && (at === 0 || step < steps[at - 1]!));
+    const certain = !waiting.length || steps.every((step, at) => step && (at === 0 || step.deep < steps[at - 1]!.deep));
     this.replaced.set(window, Date.now() + REPLACED_MS);
     this.others.set(id, { onFloor: [...waiting, onFloor].map(step => certain ? step : undefined), expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
   }
 
   /** The `onFloor` of each bag that is still to come in this window. */
-  private expected(id: number): (number | undefined)[] {
+  private expected(id: number): (OnFloor | undefined)[] {
     const other = this.others.get(id);
     return other && other.expiresAt > Date.now() ? other.onFloor : [];
   }
 
   /** The `onFloor` of a container that lies here. */
-  private onFloorAt(place: WirePosition): number | undefined {
-    if (place.x !== 0xffff) return 0;
+  private onFloorAt(place: WirePosition): OnFloor | undefined {
+    if (place.x !== 0xffff) return { deep: 0, tile: { x: place.x, y: place.y, z: place.z } };
     const slot = containerSlotOf(place), around = slot ? this.containers.get(slot.id)?.onFloor : undefined;
-    return around === undefined ? undefined : around + 1;
+    return around && { ...around, deep: around.deep + 1 };
   }
 
-  /** Call when a thing of this kind is taken off the floor: it can lie in a bag from now on, with its window still open. */
-  tookOffFloor(itemId: number): void {
-    for (const window of this.containers.values()) if (window.itemId === itemId) delete window.onFloor;
+  /** Call when a thing is taken off the floor: it can lie in a bag from now on, with its window and those of the bags in it still open, or on their way. */
+  tookOffFloor(itemId: number, tile: WirePosition): void {
+    // It can have been pushed since it was opened, so its kind says more than its tile.
+    const gone = (it: OnFloor | undefined): boolean => !!it && (it.outermost === undefined
+      ? it.tile.x === tile.x && it.tile.y === tile.y && it.tile.z === tile.z : it.outermost === itemId);
+    for (const asked of this.asked.values()) if (gone(asked.onFloor)) delete asked.onFloor;
+    for (const other of this.others.values()) other.onFloor = other.onFloor.map(it => gone(it) ? undefined : it);
+    for (const window of this.containers.values()) {
+      if (!gone(window.onFloor)) continue;
+      delete window.onFloor;
+      window.hasParent = window.serverSaysParent;
+      this.notify(window.id);
+    }
   }
 
   /** Whether another bag was asked for in this window, and has not come yet. */

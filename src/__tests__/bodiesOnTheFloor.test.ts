@@ -119,9 +119,30 @@ describe.each([
     expect(t.up(id)).toBeNull();
     t.says(id, 'floor', { kind: BAG }); // Described again, for example because somebody pushed it.
     expect(t.up(id)).toBeNull();
-    t.manager.tookOffFloor(BAG);
+    t.manager.tookOffFloor(BAG, tile);
+    // The server need not describe it again: then what it said before counts.
+    expect(t.up(id) !== null).toBe(tileIsParent);
     t.says(id, 'bag');
     expect(t.up(id)).not.toBeNull();
+  });
+
+  it('a bag in one that is picked up leads up to it, and from there to the backpack', () => {
+    const t = start(), id = t.open(tile, 'floor');
+    t.openInside(id);
+    t.says(id, 'bag');
+    t.manager.tookOffFloor(BODY, tile);
+    t.up(id)!.click();
+    t.says(id, 'bag', { kind: BODY }); // It lies in the backpack now.
+    expect(t.up(id)).not.toBeNull();
+  });
+
+  it('a bag that is picked up before its window comes is not on the floor any more', () => {
+    const t = start(), id = t.manager.nextFreeId(false, false, tile)!, other = t.manager.nextFreeId(false, false, { ...tile, x: 101 })!;
+    t.manager.tookOffFloor(BAG, tile);
+    t.says(id, 'bag');
+    expect(t.up(id)).not.toBeNull();
+    t.says(other, 'floor'); // The one beside it still is.
+    expect(t.up(other)).toBeNull();
   });
 
   it('nothing is known of a window that the server opens by itself, also under a number used before', () => {

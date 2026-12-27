@@ -1222,7 +1222,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
         nextContainerId: (target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive, isWornBackpackPosition(target.position), target.position) : null,
-        onTookOffFloor: itemId => teardownContainers?.manager.tookOffFloor(itemId),
+        onTookOffFloor: (itemId, tile) => teardownContainers?.manager.tookOffFloor(itemId, tile),
         walkOnTransitions: assetPipeline.walkOnTransitions ?? undefined,
         sceneryIds: assetPipeline.sceneryIds ?? undefined,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,

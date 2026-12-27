@@ -139,8 +139,51 @@ describe('R3 held', () => {
     t.wait(1000);
     t.holdR3();
     expect(t.marked()).toBe('Wolf');
+    expect(t.line()).toBe('R3 · Climb');
     t.tap(R3);
     expect(t.used).toHaveLength(2);
+  });
+
+  it('while the list is open a press attacks nobody, and the line does not offer it; ✕ attacks the chosen one', () => {
+    const t = play();
+    expect(t.line()).toContain('Attack: Wolf');
+    t.holdR3(); t.tap(DOWN); t.tap(DOWN);
+    expect([t.marked(), t.line(), document.querySelector<HTMLElement>('.controller-r3')!.hidden]).toEqual(['Anna', '', true]);
+    t.tap(R3); t.wait(500);
+    expect([t.sent, t.marked()]).toEqual([[], 'Anna']);
+    t.tap(CIRCLE);
+    expect(t.line()).toContain('Attack: Wolf');
+    t.tap(R3);
+    expect(t.sent).toEqual([t.attack(t.WOLF)]);
+  });
+
+  it('a door in front still opens with the list open, and the line says so', () => {
+    const t = play({ tile: { use: 'use', useVerb: 'Open' }, only: [ANNA, BEN] });
+    t.holdR3();
+    expect(t.line()).toBe('R3 · Open');
+    t.tap(R3);
+    expect(t.used).toHaveLength(1);
+  });
+
+  it('the hotkeys of the four buttons that the list uses are dim, those with L1 are not', () => {
+    const t = play();
+    const dim = () => [...document.querySelectorAll<HTMLElement>('.controller-hud ul.on li')].filter(li => li.dataset.taken === 'true').map(li => li.dataset.key).sort();
+    expect(dim()).toEqual([]);
+    t.holdR3();
+    expect(dim()).toEqual(['circle', 'cross', 'square', 'triangle']);
+    t.hold(L1, true); t.wait(200);
+    expect(dim()).toEqual([]);
+    t.hold(L1, false); t.wait(200);
+    expect(dim()).toEqual(['circle', 'cross', 'square', 'triangle']);
+    t.tap(CIRCLE);
+    expect(dim()).toEqual([]);
+  });
+
+  it('every sign in the line of hints stays with its word', () => {
+    const t = play();
+    t.holdR3(); t.tap(DOWN); t.tap(DOWN);
+    const hints = [...document.querySelector('.battle-pick .gp-hints')!.children];
+    expect(hints.map(hint => [hint.querySelectorAll('.gp-key').length, hint.lastElementChild!.textContent])).toEqual([[1, 'This tile'], [1, 'More'], [1, 'Back'], [1, 'Hold: Attack']]);
   });
 });
 
@@ -289,6 +332,50 @@ describe('cross', () => {
     const t = almost();
     t.hold(DOWN, true); t.wait(100); t.hold(DOWN, false); t.wait(1100);
     expect([t.sent, t.marked()]).toEqual([[], 'Ben']);
+  });
+
+  describe.each([
+    ['others come nearer', (t: ReturnType<typeof play>) => { for (const c of t.creatures) if (c.id !== ANNA) Object.assign(c, { x: 101, y: 100 }); }],
+    ['somebody above leaves', t => t.gone(t.WOLF)],
+    ['somebody below leaves', t => t.gone(BEN)],
+    ['a new monster stands beside you', t => { t.creatures.unshift({ ...t.creatures[0], id: t.RAT + 1, name: 'Orc', x: 101, y: 100 }); }],
+    ['the held one goes to the far end', t => { Object.assign(t.creatures.find(c => c.id === ANNA)!, { x: 93, y: 106 }); }],
+  ] as [string, (t: ReturnType<typeof play>) => void][])('while ✕ is held %s', (_, change) => {
+    const midway = () => {
+      const t = play();
+      t.holdR3(); t.tap(DOWN); t.tap(DOWN);
+      t.hold(CROSS, true); t.wait(300);
+      change(t);
+      t.wait(600);
+      expect([t.marked(), t.sent]).toEqual(['Anna', []]);
+      return t;
+    };
+    it('the held player is the one that gets attacked', () => {
+      const t = midway();
+      t.wait(200);
+      expect(t.sent.slice(1)).toEqual([t.attack(ANNA)]);
+      expect(t.combat.targetId).toBe(ANNA);
+    });
+    it('letting go early attacks nobody', () => {
+      const t = midway();
+      t.hold(CROSS, false); t.wait(1500);
+      expect([t.sent, t.combat.targetId, t.modes.modes.state.secure]).toEqual([[], 0, true]);
+    });
+  });
+  it('the held player leaves: nobody is attacked', () => {
+    const t = play();
+    t.holdR3(); t.tap(DOWN); t.tap(DOWN);
+    t.hold(CROSS, true); t.wait(500);
+    t.gone(ANNA); t.wait(2000);
+    t.hold(CROSS, false); t.wait(500);
+    expect([t.sent, t.combat.targetId, t.modes.modes.state.secure]).toEqual([[], 0, true]);
+  });
+  it('a tap on a player attacks nobody, however often', () => {
+    const t = play();
+    t.holdR3(); t.tap(DOWN); t.tap(DOWN);
+    for (let i = 0; i < 15; i++) t.tap(CROSS);
+    t.wait(1500);
+    expect([t.sent, t.combat.targetId, t.modes.modes.state.secure]).toEqual([[], 0, true]);
   });
 
   it('a hold is for one player: somebody else with the same id ends it', () => {

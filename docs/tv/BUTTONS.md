@@ -27,7 +27,7 @@ Three things change while you play:
 | When | Button | Tap | Hold |
 |---|---|---|---|
 | Your kill lies next to you and no fight goes on (the button says **Loot**) | ✕ | Open your kills around you | – |
-| R3 was held and the battle list has the D-pad | ✕ □ △ ○ | Attack, more, this tile, back | ✕: attack a player who did nothing to you |
+| R3 was held and the battle list has the D-pad | ✕ □ △ ○ | Attack, more, this tile, back. Their hotkeys are dim, and R3 attacks nobody | ✕: attack a player who did nothing to you |
 | You have just opened Skills or Battle | ○ | Close it again | – |
 
 ## Bodies are open and an item is selected (gold border)

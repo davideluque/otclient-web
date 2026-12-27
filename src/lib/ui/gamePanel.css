@@ -88,8 +88,8 @@ html.computer.pad-input .gp-close { display:block; visibility:hidden }
   font-size:calc(19*var(--gp-u)); white-space:nowrap }
 .gp-hints span { cursor:pointer }
 .gp-hints .gp-key { margin-right:calc(6*var(--gp-u)) }
-.gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
-.gp-hints span:not(.gp-key):last-child { margin-right:0 }
+.gp-hints > div { display:flex; flex:none; align-items:center; margin-right:calc(22*var(--gp-u)) }
+.gp-hints > div:last-child { margin-right:0 }
 html:not(.pad-input) .gp-hints { display:none }
 /* Where the player can change between controller and mouse, a panel keeps the room of what only one of them needs: nothing jumps. */
 html.computer.pad-active .gp-hints, html.computer .login-panel .gp-hints { display:flex; min-height:calc(28*var(--gp-u)) }

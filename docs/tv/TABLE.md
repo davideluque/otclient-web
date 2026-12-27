@@ -31,12 +31,12 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 
 ### R3 (the same with L1 or L2 held)
 
-One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile.
+One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile. While the list is open R3 attacks nobody: two buttons that attack different ones would hit the wrong one.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
-| The Battle list has the D-pad, after holding R3 |  | Close the list, or give the D-pad back |
+| The Battle list has the D-pad, after holding R3 | Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one | Close the list, or give the D-pad back |
 | A free ladder or sewer grate in front of you or under you | Climb |  |
 | Another monster than your target within three tiles | Attack the nearest one, with every further press the next one |  |
 | Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | Use, open, read, eat or talk |  |
@@ -48,7 +48,7 @@ One button for what is around you. A second press within 0.6 seconds after climb
 - 2026-12-26, #990: Attacks the nearest monster first, then each other one in turn
 - 2026-12-26, #1026: Climbs first at a ladder, also in a fight
 - 2026-12-26, #1013: The same in every set
-- 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around
+- 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
 
 ### L3 (the same with L1 or L2 held)
 

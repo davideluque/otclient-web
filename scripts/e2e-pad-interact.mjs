@@ -303,7 +303,20 @@ test('holding R3 gives the D-pad to the battle list, and holding cross attacks a
   const box = await list.boundingBox(), foot = await hints.boundingBox();
   expect(foot.x + foot.width).toBeLessThanOrEqual(box.x + box.width + 1);
   expect(foot.y + foot.height).toBeLessThanOrEqual(box.y + box.height + 1);
-  await info.attach('battle list', {body: await page.screenshot(), contentType: 'image/png'});
+  // At every size a button and its word stand on one line, R3 offers no attack on somebody else, and the four hotkeys are dim.
+  const before = await page.evaluate(() => document.documentElement.dataset.uiSize);
+  for (const size of ['small','large','medium']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    const apart = await hints.evaluate(line => [...line.children].filter(hint => {
+      const [key,word] = [hint.firstElementChild,hint.lastElementChild].map(el => el.getBoundingClientRect()), all = line.getBoundingClientRect();
+      return word.left < key.right || Math.abs(word.top + word.height / 2 - key.top - key.height / 2) > key.height / 2 || word.right > all.right + 1;
+    }).map(hint => hint.textContent));
+    expect(apart, size).toEqual([]);
+    await info.attach('battle list ' + size, {body: await page.screenshot(), contentType: 'image/png'});
+  }
+  await page.evaluate(size => { if (size) document.documentElement.dataset.uiSize = size; else delete document.documentElement.dataset.uiSize; }, before);
+  await expect(line(page)).not.toContainText('Attack');
+  await expect(page.locator('.controller-hud ul.on li[data-taken=true]')).toHaveCount(4);
   sent.length = 0;
   await shortInteract(page,0);
   await expect(page.locator('.battle-say')).toContainText('Hold to attack');

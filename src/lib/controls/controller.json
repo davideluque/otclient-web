@@ -27,6 +27,7 @@
     "tile-menu": { "name": "Everything you can do on that tile", "runs": "battle" },
     "battle-list": { "name": "Battle list: choose somebody with the D-pad", "runs": "battle" },
     "end-list": { "name": "Close the list, or give the D-pad back", "runs": "battle" },
+    "in-list": { "name": "Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one", "runs": "interact" },
     "choose-name": { "name": "Choose the name above or below", "runs": "lootMove" },
     "attack-name": { "name": "Attack the chosen one. A player who did nothing to you takes holding it for a second", "runs": "pick" },
     "leave-list": { "name": "Back to the game", "runs": "pick" },
@@ -53,16 +54,16 @@
   "controls": [
     {
       "buttons": ["r3"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "climb", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "attack", "thing": "use", "far": "attack", "somebody": "-", "nothing": "show-tile" },
+      "press": { "panel": "panel", "pane": "-", "list": "in-list", "way": "climb", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "attack", "thing": "use", "far": "attack", "somebody": "-", "nothing": "show-tile" },
       "hold": { "panel": "panel", "pane": "-", "list": "end-list", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "battle-list", "nothing": "tile-menu" },
       "default": { "gesture": "r3", "press": "action:interact", "hold": "action:battle" },
-      "why": "One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile.",
+      "why": "One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile. While the list is open R3 attacks nobody: two buttons that attack different ones would hit the wrong one.",
       "history": [
         { "date": "2026-12-23", "pr": 713, "what": "One rule for climbing, reading, eating and talking" },
         { "date": "2026-12-26", "pr": 990, "what": "Attacks the nearest monster first, then each other one in turn" },
         { "date": "2026-12-26", "pr": 1026, "what": "Climbs first at a ladder, also in a fight" },
         { "date": "2026-12-26", "pr": 1013, "what": "The same in every set" },
-        { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around" }
+        { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody" }
       ]
     },
     {

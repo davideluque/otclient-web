@@ -28,7 +28,7 @@ export interface NpcShopHost {
 }
 import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
+import { buttons, idle, mapFrame, pickButtons, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
@@ -232,6 +232,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const pickPad: LootPad = { button: 'cross', press: 'pick', dpad: true };
   /** Whether a hold opens the list: the same people that would be in it. */
   const somebodyThere = (): boolean => !!battle && !!aimAt && battleCandidates(aimAt.world).length > 0;
+  /** With the list open only it attacks: ✕ takes the chosen one. R3 still climbs, opens and talks. */
+  const listOnly = (): boolean => !!pick && !!worldActions?.attacks();
   function showBattle() {
     if (pick) { pick.close(); return; }
     const world = aimAt?.world, actions = worldActions;
@@ -303,7 +305,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
-    usable: binding => whyNot(binding, vocation, owner?.level() ?? null) === null, pressed: new Set()};
+    usable: binding => whyNot(binding, vocation, owner?.level() ?? null) === null, pressed: new Set(), taken: new Set()};
+  const listButtons: ReadonlySet<Button> = new Set(pickButtons), noButtons: ReadonlySet<Button> = new Set();
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
     else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
@@ -728,7 +731,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (combat) closeSurfaces();
       }
       else if (action === 'interact' && worldActions) {
-        if (!ui) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
+        if (!ui && !listOnly()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
       }
       else if (action === 'loot') looting?.loot(now);
       else if (action === 'loot-take') looting?.take(now);
@@ -749,13 +752,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     pick?.update(now, next.mode === 'game' && !!next.lootPresses?.has('cross'));
     if (combat && hud) {
       if (!next.pressed.has('r3')) worldActions?.release();
-      const prompt = worldActions?.update(!!snapshot && !ui, binding => pick && binding === 'action:battle' ? '' : interactionLabel(next.layer, binding), next.held !== null, now);
+      const does = worldActions?.update(!!snapshot && !ui, binding => pick && binding === 'action:battle' ? '' : interactionLabel(next.layer, binding), next.held !== null, now);
+      const prompt = listOnly() ? '' : does;
       showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
       if (pick) lootPad = pickPad; else if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
       const loots = snapshot && !ui && !pick ? lootPad : null;
       hud.loot(loots);
       hud.r3(next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '');
+      hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.

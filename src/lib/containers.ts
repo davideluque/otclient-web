@@ -32,6 +32,9 @@ const PENDING_OPEN_TTL_MS = 5_000;
 /** The controller's requests keep their number longer, against a very late answer. Not forever: a refused one gets none. */
 export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
 
+/** So long a window counts as another bag's when the server does not say what became of it. */
+const REPLACED_MS = 8000;
+
 function saysTheSame(window: OpenContainer, event: ContainerOpenEvent): boolean {
   return window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
     && window.hasParent === event.hasParent && window.items.length === event.items.length
@@ -50,6 +53,8 @@ export class ContainerManager {
   private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
   /** How many requests for another bag in the same window (Up, a bag inside it) still wait for their answer. */
   private others = new Map<number, { count: number; expiresAt: number }>();
+  /** The windows that these requests were sent for, and until when: their number belongs to the other bag already. */
+  private replaced = new WeakMap<OpenContainer, number>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
   private closingIds = new Set<number>();
   private listeners = new Set<() => void>();
@@ -156,7 +161,7 @@ export class ContainerManager {
       this.notify(event.containerId);
       return;
     }
-    this.containers.set(event.containerId, {
+    const window: OpenContainer = {
       id: event.containerId,
       itemId: event.containerItemId,
       name: event.name,
@@ -164,7 +169,11 @@ export class ContainerManager {
       hasParent: event.hasParent,
       items: [...event.items],
       ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
-    });
+    };
+    this.containers.set(event.containerId, window);
+    // Not the last answer yet, so this one goes too.
+    const until = before && this.others.has(event.containerId) ? this.replaced.get(before) : undefined;
+    if (until !== undefined) this.replaced.set(window, until);
     this.notify(event.containerId);
   }
 
@@ -266,8 +275,20 @@ export class ContainerManager {
 
   /** Call when a request is sent that shows another bag in this window. That bag may look the same, and is not. */
   awaitOther(id: number): void {
-    if (!this.containers.has(id)) return;
+    const window = this.containers.get(id);
+    if (!window) return;
+    this.replaced.set(window, Date.now() + REPLACED_MS);
     this.others.set(id, { count: (this.others.get(id)?.count ?? 0) + 1, expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
+  }
+
+  /** Whether another bag was asked for in this window, and has not come yet. */
+  isReplaced(window: OpenContainer): boolean {
+    return (this.replaced.get(window) ?? 0) > Date.now();
+  }
+
+  /** The server refused something, so maybe no other bag comes. */
+  refused(): void {
+    this.replaced = new WeakMap();
   }
 
   /** Open, or asked for and not answered yet. */

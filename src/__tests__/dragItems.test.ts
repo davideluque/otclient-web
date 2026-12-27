@@ -61,7 +61,7 @@ function start(version = '760') {
   const grab = (from: Spot) => { mouse('pointerdown', from); mouse('pointermove', [document.body, 300, 100]); };
   const drop = (to: Spot, keys: PointerEventInit = {}) => { mouse('pointermove', to); mouse('pointerup', to, keys); vi.advanceTimersByTime(1); };
   const drag = (from: Spot, to: Spot, keys?: PointerEventInit) => { grab(from); drop(to, keys); };
-  return { protocol, sent, manager, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
+  return { protocol, sent, manager, bags, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
 }
 const at = (x: number, y: number, z: number) => [x & 255, x >> 8, y & 255, y >> 8, z];
 const inBag = (id: number, slot: number) => at(0xffff, 0x40 | id, slot), onYou = (slot: number) => at(0xffff, slot, 0), onFloor = (x: number) => at(x, 200, 7);
@@ -186,6 +186,40 @@ it('puts it into the bag that was meant, also when that one has moved up', () =>
   manager.removeItem(1, 0);
   enter();
   expect(sent).toEqual([move(onFloor(101), GOLD, 1, inBag(1, 0), 7)]);
+});
+
+it('takes nothing out of a bag and puts nothing in while another one is on its way to its window, also when that looks the same', () => {
+  const { bags, manager, cell, tile, grab, drop, drag, sent, onLost } = start();
+  const look = { containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 8, hasParent: false, items: [{ id: GOLD, count: 60 }, { id: BAG }, { id: SWORD }] };
+  const none = () => {
+    onLost.mockClear();
+    drag(cell(1, 1), tile(100));
+    drag(tile(101), cell(1, 6), ALL);
+    expect([sent, onLost.mock.calls.length]).toEqual([[], 2]);
+  };
+  grab(cell(1, 2));
+  manager.awaitOther(1); // Up with the controller, twice.
+  manager.awaitOther(1);
+  drop(tile(100));
+  none();
+  manager.open(look, true); // Described again after a move, by a server that does so.
+  none();
+  manager.open(look); // The first answer.
+  none();
+  manager.open(look);
+  drag(cell(1, 2), tile(100));
+  expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, onFloor(100), 1)]);
+
+  sent.splice(0);
+  manager.removeItem(1, 2);
+  vi.advanceTimersByTime(50);
+  drag(tile(101), cell(1, 6)); // The question stands there.
+  manager.awaitOther(1);
+  enter();
+  none();
+  bags.refused(); // No other bag comes.
+  drag(tile(101), cell(1, 6), ALL);
+  expect(sent).toEqual([move(onFloor(101), GOLD, 1, inBag(1, ANY), 7)]);
 });
 
 it('puts nothing where something else is worn by now', () => {

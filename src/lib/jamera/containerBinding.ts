@@ -13,9 +13,6 @@ import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { itemAmount } from '../items/itemAmount';
 import type { Press } from '../ui/holdPress';
 
-/** So long a window counts as another bag's when the server does not say what became of it. */
-const REPLACED_MS = 8000;
-
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
   /** Closes what the server still has open from before this session. */
@@ -100,17 +97,13 @@ export function bindContainers(
   };
   /** The window of the worn backpack itself, not of a bag in it. */
   const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent && !opts.isQuiver?.(window.itemId); };
-  /** Windows that were asked to show another bag, until the answer: its number belongs to that one already. */
-  let replaced = new WeakMap<OpenContainer, number>();
   const willBeReplaced = (id: number): number => {
-    const window = manager.get(id);
-    if (window) replaced.set(window, performance.now() + REPLACED_MS);
     manager.awaitOther(id);
     return id;
   };
   /** Neither closed, on its way out, nor another bag under the same number. */
   const isOpen = (window: OpenContainer): boolean =>
-    manager.get(window.id) === window && !manager.isClosing(window.id) && !((replaced.get(window) ?? 0) > performance.now());
+    manager.get(window.id) === window && !manager.isClosing(window.id) && !manager.isReplaced(window);
   /** Where a thing lies in one of these windows or on the player. */
   const placeIn = (windows: OpenContainer[], item: Readonly<MapTileItem>) =>
     carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
@@ -223,7 +216,7 @@ export function bindContainers(
     manager, bags, move, find, hold,
     use: moves.use, noteUse: moves.noteUse,
     followMoves: moves.follow,
-    refused() { moves.stop(); replaced = new WeakMap(); },
+    refused() { moves.stop(); manager.refused(); },
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));

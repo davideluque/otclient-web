@@ -48,6 +48,8 @@ export class ContainerManager {
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
   private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
+  /** How many requests for another bag in the same window (Up, a bag inside it) still wait for their answer. */
+  private others = new Map<number, { count: number; expiresAt: number }>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
   private closingIds = new Set<number>();
   private listeners = new Set<() => void>();
@@ -148,7 +150,9 @@ export class ContainerManager {
     this.asked.delete(event.containerId);
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
     const before = this.containers.get(event.containerId);
-    if (again && !asked && before && saysTheSame(before, event)) {
+    const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
+    if (other && (!awaited || (!again && --other.count === 0))) this.others.delete(event.containerId);
+    if (again && !asked && !awaited && before && saysTheSame(before, event)) {
       this.notify(event.containerId);
       return;
     }
@@ -168,6 +172,7 @@ export class ContainerManager {
   close(id: number): void {
     this.pendingOpenIds.delete(id);
     this.asked.delete(id);
+    this.others.delete(id);
     this.closingIds.delete(id);
     if (!this.containers.has(id)) return;
     const kept = id === this.keptId, hidden = this.isHidden(id);
@@ -241,6 +246,7 @@ export class ContainerManager {
     this.containers.clear();
     this.pendingOpenIds.clear();
     this.asked.clear();
+    this.others.clear();
     this.closingIds.clear();
     this.keptId = null;
     this.keptShown = false;
@@ -256,6 +262,12 @@ export class ContainerManager {
     this.closingIds.add(id);
     this.asked.delete(id); // Asked before the close: that answer goes with the window.
     this.notify(id);
+  }
+
+  /** Call when a request is sent that shows another bag in this window. That bag may look the same, and is not. */
+  awaitOther(id: number): void {
+    if (!this.containers.has(id)) return;
+    this.others.set(id, { count: (this.others.get(id)?.count ?? 0) + 1, expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
   }
 
   /** Open, or asked for and not answered yet. */

@@ -102,12 +102,12 @@ export function bindContainers(
   const willBeReplaced = (id: number): number => {
     const window = manager.get(id);
     if (window) replaced.set(window, performance.now() + REPLACED_MS);
+    manager.awaitOther(id);
     return id;
   };
-  const isReplaced = (window: OpenContainer): boolean => (replaced.get(window) ?? 0) > performance.now();
   /** Neither closed, on its way out, nor another bag under the same number. */
   const isOpen = (window: OpenContainer): boolean =>
-    manager.get(window.id) === window && !manager.isClosing(window.id) && !isReplaced(window);
+    manager.get(window.id) === window && !manager.isClosing(window.id) && !((replaced.get(window) ?? 0) > performance.now());
   /** Where a thing lies in one of these windows or on the player. */
   const placeIn = (windows: OpenContainer[], item: Readonly<MapTileItem>) =>
     carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
@@ -170,8 +170,7 @@ export function bindContainers(
     changed = true;
   };
   dispatcher.on(op.ContainerOpen, (p) => {
-    const event = protocol.containers.parseOpen(p), before = manager.get(event.containerId);
-    manager.open(event, changed && !!before && !isReplaced(before));
+    manager.open(protocol.containers.parseOpen(p), changed);
   });
   dispatcher.on(op.ContainerClose, (p) => {
     const id = protocol.containers.parseClose(p);

@@ -217,3 +217,14 @@ it('a window has the same things only when it is described again after a change,
   manager.open({ ...window, items: [{ id: GOLD, count: 50 }, { id: GOLD, count: 1 }, { id: GOLD, count: 52 }] }, true);
   expect(manager.get(1)!.items[1]).not.toBe(again);
 });
+
+it('another bag that was asked for is never taken for the one before, however often and whatever comes with it', () => {
+  const { manager } = start(), window = { containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: true, items: [{ id: GOLD, count: 50 }] };
+  manager.open(window);
+  const isNew = (again: boolean) => { const before = manager.get(1)!.items[0]; manager.open(structuredClone(window), again); return manager.get(1)!.items[0] !== before; };
+  manager.awaitOther(1); manager.awaitOther(1); // Up, twice.
+  expect([isNew(true), isNew(false), isNew(true), isNew(false), isNew(true)]).toEqual([true, true, true, true, false]);
+  manager.awaitOther(1); // Refused: no answer comes.
+  vi.advanceTimersByTime(16_000);
+  expect(isNew(true)).toBe(false);
+});

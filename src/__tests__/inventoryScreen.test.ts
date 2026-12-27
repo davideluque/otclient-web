@@ -614,6 +614,17 @@ describe('inventory screen', () => {
     expect(t.screen.el.isConnected).toBe(true);
   });
 
+  it('takes the outer bag for another one, also when it looks the same and comes together with a change', () => {
+    const t = setup(), bag = { containerId: 5, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [{ id: SWORD }] };
+    t.containers.open(bag as never);
+    const inner = t.containers.get(5)!.items[0];
+    point(t.screen.el, '5', 0);
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['up', 5]);
+    t.containers.open(structuredClone(bag) as never, true);
+    expect(t.containers.get(5)!.items[0]).not.toBe(inner);
+  });
+
   const names = (t: ReturnType<typeof setup>) => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
   /** A backpack in window 0 with these things, and the bag at `index` opened from it. */
   const nested = (items: MapTileItem[], index: number) => {

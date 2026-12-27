@@ -209,7 +209,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   function goUp(): boolean {
     if (typeof cursor.place !== 'number' || !hasUp(cursor.place)) return false;
     const id = cursor.place, from = outerOf(id);
-    if (!from) { send(protocol.containers.buildUp(id)); return true; }
+    if (!from) { if (send(protocol.containers.buildUp(id))) containers.awaitOther(id); return true; }
     leaving.add(id);
     closeWindow(id);
     const now = containers.get(from.place)!.items.indexOf(from.bag); // It may have shifted meanwhile.

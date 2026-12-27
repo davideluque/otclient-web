@@ -54,10 +54,10 @@ describe('the zoom of the minimap', () => {
     const nearest = map.radius;
     expect(nearest).toBe(10);
     for (let i = 0; i < 20; i++) map.zoom(-1);
-    expect(map.radius).toBe(80);
-    expect(map.el.querySelector('canvas')!.width).toBe(161);
+    expect(map.radius).toBe(63);
+    expect(map.el.querySelector('canvas')!.width ** 2).toBeLessThan(128 * 129); // See RADII.
     map.destroy();
-    expect(make().radius).toBe(80);
+    expect(make().radius).toBe(63);
   });
 
   it('adds up the small turns of a trackpad', () => {
@@ -66,6 +66,16 @@ describe('the zoom of the minimap', () => {
     expect(map.radius).toBe(first);
     turn(map.el, 15);
     expect(map.radius).toBeGreaterThan(first);
+  });
+
+  it("leaves the browser's own zoom and turns to the side alone", () => {
+    const map = make(), first = map.radius;
+    for (const [deltaX, deltaY, ctrlKey] of [[0, -300, true], [300, 0, false]] as const) {
+      const event = new WheelEvent('wheel', { deltaX, deltaY, cancelable: true, bubbles: true });
+      Object.defineProperty(event, 'ctrlKey', { value: ctrlKey }); // happy-dom drops it.
+      map.el.dispatchEvent(event);
+      expect([event.defaultPrevented, map.radius]).toEqual([false, first]);
+    }
   });
 
   it('starts as usual when what was saved is no zoom it has', () => {

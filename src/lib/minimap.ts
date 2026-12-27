@@ -41,8 +41,11 @@ export function minimapIndexToRgb(index: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-/** From near to far, in tiles to each side. */
-const RADII = [10, 14, 20, 28, 40, 56, 80];
+/**
+ * From near to far, in tiles to each side. The widest is 127 pixels: from 128 x 129
+ * on, Chromium 79 draws on the graphics card, where each repaint waits for the world.
+ */
+const RADII = [10, 14, 20, 28, 40, 56, 63];
 const USUAL = 28;
 const zoomKey = 'jamera.minimap.radius';
 function savedRadius(): number {
@@ -143,8 +146,9 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
       }
     }
     // Player dot: white with a dark outline so it reads on any ground.
-    const center = (radius * side + radius) * 4;
-    px[center] = 255; px[center + 1] = 255; px[center + 2] = 255;
+    // Zoomed far out a tile is less than a pixel wide on a phone: three by three then.
+    const reach = radius >= 40 ? 1 : 0;
+    for (let y = radius - reach; y <= radius + reach; y++) for (let x = radius - reach; x <= radius + reach; x++) px.fill(255, (y * side + x) * 4, (y * side + x) * 4 + 3);
     ctx.putImageData(image, 0, 0);
   };
 
@@ -159,6 +163,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   // By distance, as on the large map: a trackpad sends many small turns.
   let turned = 0;
   el.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY) return; // The browser's own zoom, and turns to the side.
     event.preventDefault();
     turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
     for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) zoom(turned < 0 ? 1 : -1);

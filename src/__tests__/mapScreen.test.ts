@@ -70,6 +70,14 @@ it('walks for a tap, not when a second finger joins', () => {
   expect(walkTo).toHaveBeenCalledOnce();
 });
 
+it('goes one floor a press, however long the button is held', () => {
+  const held = (input: string) => map.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: true, keys: false } }));
+  press('l2'); held('l2'); held('l2');
+  expect(middle().z).toBe(8);
+  press('l1');
+  expect(middle().z).toBe(7);
+});
+
 const editor = () => document.querySelector<HTMLElement>('.marker-editor');
 /** The panel is loaded when it is first wanted. */
 const panel = () => vi.waitFor(() => expect(editor()).not.toBeNull());

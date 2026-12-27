@@ -284,10 +284,11 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       case 'down': if (keys) move(0, step); break;
       case 'left': if (keys) move(-step, 0); break;
       case 'right': if (keys) move(step, 0); break;
-      case 'l1': changeFloor(-1); break;
-      case 'l2': changeFloor(1); break;
-      case 'r1': changeZoom(1); break;
-      case 'r2': changeZoom(-1); break;
+      // One step a press: only the triggers repeat while held, and a held one would run past the floor.
+      case 'l1': if (!repeat) changeFloor(-1); break;
+      case 'l2': if (!repeat) changeFloor(1); break;
+      case 'r1': if (!repeat) changeZoom(1); break;
+      case 'r2': if (!repeat) changeZoom(-1); break;
       case 'square': toMe(); break;
       case 'activate': if (!repeat) walkToMiddle(); break;
       case 'hold-cross': markMiddle(); break;

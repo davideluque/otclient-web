@@ -11,6 +11,7 @@
 import type { OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
+import { onSecondPress, type SecondPress } from './ui/secondPress';
 
 export interface ContainerPaneOptions {
   /**
@@ -22,6 +23,10 @@ export interface ContainerPaneOptions {
   onClose?: (cid: number) => void;
   onUp?: (cid: number) => void;
   onItemTap?: (cid: number, slot: number, item: MapTileItem) => void;
+  /** The right mouse button, or a finger that stays on the item. */
+  onItemMenu?: (cid: number, slot: number, item: MapTileItem, press: SecondPress) => void;
+  /** A line under the items, or nothing. */
+  note?: (container: OpenContainer) => string | null;
 }
 
 export interface ContainerPaneHandle {
@@ -73,6 +78,7 @@ function ensureStyles(): void {
       display: flex; align-items: center; justify-content: center;
       color: #e0e0e0; font-size: max(var(--readable), .6rem); text-align: center;
     }
+    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: #cfcfcf; font-size: max(var(--readable), .7rem); }
     .container-pane .cell.filled {
       border-color: #9a9a9a; opacity: 1; cursor: pointer;
     }
@@ -120,6 +126,7 @@ export function createContainerPane(
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
+    onSecondPress(cell, press => opts.onItemMenu?.(container.id, slot, item, press));
     cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
     const thumb = opts.renderThumb?.(item.id) ?? null;
     if (thumb) {
@@ -162,6 +169,12 @@ export function createContainerPane(
       grid.appendChild(renderCell(container, slot));
     }
     win.append(head, grid);
+    const text = opts.note?.(container);
+    if (text) {
+      const note = win.appendChild(document.createElement('p'));
+      note.className = 'note';
+      note.textContent = text;
+    }
     return win;
   };
 

@@ -592,6 +592,7 @@ const login = mountLoginScreen(root, {
     const itemMenu = {
       ...itemKinds,
       isRotatable: (id: number) => itemAttr(id, DatAttr.Rotatable) === true,
+      isStackable: (id: number) => itemAttr(id, DatAttr.Stackable) === true,
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
@@ -599,6 +600,7 @@ const login = mountLoginScreen(root, {
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
+      bags: () => teardownContainers?.bags() ?? [],
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -618,6 +620,7 @@ const login = mountLoginScreen(root, {
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
+      isBody,
     });
     teardownContainers.closeLeftovers();
     quiver?.destroy();
@@ -1242,7 +1245,6 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
-          const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
@@ -1311,6 +1313,9 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+/** Null when the files do not say. */
+const isBody = (id: number): boolean | null => isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id));
 
 /** What the menus of tiles and creatures act on; null while the game is not up. */
 function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {

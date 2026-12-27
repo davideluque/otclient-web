@@ -1,4 +1,4 @@
-import { carriedItemMenu, openCarried, type CarriedItemOptions } from './carriedItemMenu';
+import { carriedItemMenu, openCarried, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
@@ -30,6 +30,8 @@ export interface InventoryBindingOptions extends InventoryPaneOptions, CarriedIt
    * Null when there is nothing to ask the server for.
    */
   nextContainerId?: (wornBackpack: boolean, itemId: number) => number | null;
+  /** The open bags a worn thing can go to. */
+  bags?: CarriedPlace['bags'];
 }
 
 export function bindInventory(
@@ -80,7 +82,9 @@ export function bindInventory(
           }
           if (opts.offerItem?.(from)) return;
           selectedSlot = wireSlot;
-          sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, { toBackpack: 'Unequip → backpack', windowId }), parent });
+          sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, {
+            toBackpack: 'Unequip → backpack', windowId, bags: opts.bags, show: next => { sheet = showActionSheet({ ...next, parent }); },
+          }), parent });
         },
       });
       pane.setVisible(open);

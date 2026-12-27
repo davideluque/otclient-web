@@ -2,10 +2,13 @@
 // The table of all controls: nothing missing, nothing said twice, and the game does what it says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../lib/controls/controller.json?raw';
-import { controlTable, decided, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
+import { controlTable, decided, keyTable, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
 import { namedActions } from '../lib/gamepad/actions';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
+import { createKeyboard, DEFAULT_BINDINGS, Diagonal } from '../lib/keyboard';
+import { Direction } from '../lib/player';
+import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 import { buttons, idle, mapFrame, slots, type Button, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
@@ -82,7 +85,61 @@ describe('the table of all controls', () => {
   });
 
   it('has a page to read that is up to date', async () => {
-    await expect(controlsPage(controlTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+    await expect(controlsPage(controlTable, keyTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+  });
+});
+
+describe('the keys of the keyboard', () => {
+  /** Presses the key with the real listener for walking, and says where that goes. */
+  const walked = (code: string, held = ''): string | null => {
+    const turned: Direction[] = [], keys = createKeyboard({ onTurn: way => turned.push(way) });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: held === 'ctrl', shiftKey: held === 'shift', metaKey: held === 'cmd', altKey: held === 'alt', cancelable: true }));
+    const way = keys.heldDirection;
+    keys.destroy();
+    return turned.length ? 'turn ' + turned[0] : way !== null ? 'walk ' + way : null;
+  };
+  /** All that a key does. Walking and the shortcuts are two listeners: a key in both would do two things at once. */
+  const all = (code: string, held = '') => [walked(code, held), shortcutFor(code, ['ctrl', 'cmd', 'alt'].includes(held), false, false, held === 'shift')].filter(one => one !== null);
+  const row = (name: string) => keyTable.keys.find(one => one.name === name)!.keys.flatMap(key => { const [code, held] = key.split('+').reverse(); return all(code, held); });
+  /** What walks on with these held. Anything else with them needs a line of its own. */
+  const walksOn = { shift: /./, alt: /./, ctrl: /^Numpad/, cmd: /^$/ };
+
+  it('each do one thing, and there is no key without a line or a line without a key', () => {
+    const said = keyTable.keys.flatMap(({ keys }) => keys);
+    expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([]);
+    const codes = new Set([...Object.keys(DEFAULT_BINDINGS), ...said.map(key => key.split('+').pop()!),
+      ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), ...Array.from({ length: 10 }, (_, i) => ['Digit' + i, 'Numpad' + i]).flat(),
+      ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i)), 'Tab', 'Backspace', 'NumpadEnter']);
+    for (const code of codes) {
+      expect(all(code).length, code).toBe(said.includes(code) ? 1 : 0);
+      for (const [held, on] of Object.entries(walksOn)) {
+        const key = held + '+' + code, does = all(code, held);
+        if (!said.includes(key)) { expect(does, key).toEqual(on.test(code) && walked(code) !== null ? [walked(code)] : []); continue; }
+        expect(does.length, key).toBe(1);
+        expect(does, key).not.toEqual(all(code));
+      }
+    }
+    expect(keyTable.keys.filter(one => !one.keys.length || !one.why || !one.history.length)).toEqual([]);
+  });
+
+  it('do what their line says', () => {
+    const { North, East, South, West } = Direction, straight = [North, East, South, West];
+    const corners = [Diagonal.NorthWest, Diagonal.NorthEast, Diagonal.SouthWest, Diagonal.SouthEast];
+    expect(row('Arrows or W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'walk ' + way));
+    expect(row('Q E Z C')).toEqual([...corners, ...corners].map(way => 'walk ' + way));
+    expect(row('Shift + W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'turn ' + way));
+    expect(row('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
+    expect(row('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(['R', 'Space', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'chat', 'stop', 'help']);
+  });
+
+  it('all stand in the list behind F10', () => {
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    const stop = bindDesktopShortcuts(() => {}, () => {});
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
+    const lines = document.querySelector('dialog p')!.textContent.split('\n');
+    expect(lines.filter(line => !/click {3}/i.test(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
+    stop();
   });
 });
 

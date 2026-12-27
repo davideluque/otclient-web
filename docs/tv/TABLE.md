@@ -1,6 +1,6 @@
 # The table of all controls
 
-Made from `src/lib/controls/controller.json`. Change that file, not this page, and run `npx vitest run controlsTable -u`.
+Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.
 For playing, [All buttons on one page](BUTTONS.md) is easier to read.
 
 **What saves a life comes first, then the fight, then the rest.**
@@ -282,3 +282,20 @@ Always the way to the menu and back to the game.
 | Otherwise | Game menu | – |
 
 - 2026-11-28, #427: Opens the menu, and closes everything
+
+## The keyboard
+
+These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes nothing about walking, and Shift only for W A S D. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl, Cmd or Alt no key is a shortcut.
+
+| Key | What it does | Why | Since |
+|---|---|---|---|
+| Arrows or W A S D | Walk | W A S D leave the right hand for the mouse. That is why no shortcut is on these letters. On the numpad 8, 6, 2 and 4 walk too, as in the original game. | 2026-05-14, #77: Walk<br>2026-12-11, #654: The numpad too |
+| Q E Z C | Walk diagonally (numpad 7 9 1 3 too) | As in the original game: the four letters at the corners of W A S D, and the corners of the numpad. Each lies on the side it walks to. The numbers of the numpad are no hotkeys. | 2026-12-11, #654: The numpad walks diagonally<br>2026-12-27, #1086: Q E Z C too. Q was the next set of hotkeys before |
+| Shift + W A S D | Turn in place (Ctrl or Cmd + arrow too) | An attack that goes forward needs the right direction. Ctrl with an arrow is as in the original game; on a Mac the system takes that, so there it is Cmd. The letters turn with Shift, because Ctrl + W closes the tab. Who walks with a letter held and then presses Shift walks on, to use the second set. | 2026-11-28, #429: Ctrl + arrow<br>2026-12-27, #1086: Shift + W A S D, and Cmd + arrow |
+| 1–6 | Your hotkeys, as on the round buttons (F1–F6 too) | The numbers lie beside W A S D, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. A key without a hotkey opens the page where one chooses it. | 2026-11-28, #430: F1 to F3 cast the hotkeys<br>2026-12-27, #1045: F1 to F6, and 1 to 6 as well, in the order of the round buttons: healing, attack, light |
+| Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
+| R | Next set of hotkeys | Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on. | 2026-12-27, #1045: The next set, on Q<br>2026-12-27, #1086: On R, because Q walks diagonally |
+| Space | Attack the next monster | The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody. | 2026-12-27, #1098: The next monster |
+| Enter | Open chat | As in the original game and nearly every other one. With the focus on a button it presses that button. Only the menu button leaves it to the chat once the menu is closed, unless one went there with Tab. | 2026-11-28, #430: Opens the chat |
+| Esc | Close what you opened last, or stop attacking, following and walking | One thing with each press: first the window on top, then the chat, bag, trade or other pane that was opened last, wherever the focus is. Only when nothing is open does it stop everything. A walking key that is still held goes on. | 2026-12-10, #643: Stops everything<br>2026-12-13, #663: Closing a window with it no longer stops the attack<br>2026-12-27, #1102: Closes what was opened last |
+| F10 | Show controls | F11 and F12 belong to the browser, F1 to F6 are hotkeys. Pressed again it closes the list. | 2026-11-28, #430: Shows all keys |

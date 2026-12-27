@@ -78,7 +78,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   window.addEventListener('storage', otherTab);
   return {
     el: buttons.el, edit, key: buttons.key, release: buttons.release,
-    /** Q lies beside W: who pressed it by accident has to see at once that another set is on. */
+    /** R lies beside E: who pressed it by accident has to see at once that another set is on. */
     nextSet(): void { const set = buttons.nextSet(); if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 }); },
     destroy(): void {
       gone = true;

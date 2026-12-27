@@ -54,6 +54,7 @@ describe('createKeyboard', () => {
 
     it('walks again with the next press, also when macOS never told of the end of the one that turned', () => {
       send('ArrowUp', { metaKey: true });
+      expect(turns).toEqual([Direction.North]);
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta' }));
       press('ArrowUp');
       expect(kb.heldDirection).toBe(Direction.North);
@@ -86,11 +87,28 @@ describe('createKeyboard', () => {
       expect(kb.heldDirection).toBe(Direction.North);
     });
 
-    it('leaves copying and the like to the browser', () => {
+    it('leaves copying and the like to the browser, and does not walk when Ctrl or Cmd is let go first', () => {
       for (const code of ['KeyC', 'KeyZ', 'KeyE', 'KeyQ']) for (const held of ['ctrlKey', 'metaKey']) {
         expect(send(code, { [held]: true }), code).toBe(false);
+        send(code, { repeat: true });
         expect(kb.heldDirection, code).toBeNull();
+        release(code);
+        expect(kb.takeTaps(), code).toEqual([]);
+        press(code);
+        expect(kb.heldDirection, code).not.toBeNull();
+        release(code);
+        kb.takeTaps();
       }
+      send('KeyD', { ctrlKey: true });
+      send('KeyD', { repeat: true });
+      expect(kb.heldDirection).toBeNull();
+    });
+
+    it('ends a walk with Cmd and an arrow, also when nobody told of Cmd itself', () => {
+      press('KeyW');
+      send('ArrowLeft', { metaKey: true });
+      expect(turns).toEqual([Direction.West]);
+      expect(kb.heldDirection).toBeNull();
     });
   });
 

@@ -50,6 +50,14 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   KeyN: { type: 'toggle', id: 'night' },
 };
 
+/** One step in this key's direction, or null for a key that does not walk. */
+export function walkingStep(code: string): { x: number; y: number } | null {
+  const action = DEFAULT_BINDINGS[code];
+  if (action?.type !== 'move') return null;
+  const [x, y] = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]][action.dir];
+  return { x, y };
+}
+
 // --- Keyboard input handler ---
 
 /** Unseen taps kept, for a reader that comes late or never. */
@@ -102,8 +110,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   const unseen = new Set<string>();
   let taps: WalkDirection[] = [];
 
-  // Keys that turned: held on without Ctrl, Cmd or Shift they do not walk, only pressed again.
-  const turned = new Set<string>();
+  // Keys that turned, or were pressed with Ctrl or Cmd for the browser. They come again and again while
+  // held, also after Ctrl, Cmd or Shift is let go: they walk only when pressed again.
+  const spent = new Set<string>();
 
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
@@ -137,9 +146,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (!action) return;
 
     if (action.type === 'move') {
+      if (!e.repeat) spent.delete(e.code);
       const letter = e.code.startsWith('Key'), command = e.ctrlKey || e.metaKey;
-      // Copy, undo and the like stay with the browser.
-      if (letter && command && action.dir >= 4) return;
       const turns = opts.onTurn && action.dir < 4 && (e.code.startsWith('Arrow') ? command
         // Whoever walks with W held and presses Shift + 1 walks on.
         : letter && e.shiftKey && !command && !e.altKey && !heldKeys.has(e.code));
@@ -147,16 +155,22 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
         e.preventDefault();
         unseen.delete(e.code);
         release(e.code);
+        if (e.metaKey) letGo();
         if (e.repeat) return;
-        turned.add(e.code);
+        spent.add(e.code);
         opts.onTurn!(action.dir as Direction);
         return;
       }
-      // A key does not start a walk while Cmd is down. The page stays: Cmd with an arrow would leave it.
-      if (e.metaKey) { letGo(); e.preventDefault(); return; }
-      if (!e.repeat) turned.delete(e.code);
-      // Ctrl + W closes the tab: beside it Ctrl + A, S and D do nothing, so that nobody gets used to them.
-      if (turned.has(e.code) || letter && e.ctrlKey && !heldKeys.has(e.code)) { e.preventDefault(); return; }
+      // No key starts a walk while Cmd is down, and no letter while Ctrl is: Ctrl + W closes the tab,
+      // so nobody should get used to Ctrl with the letters beside it.
+      if (e.metaKey || letter && e.ctrlKey && !heldKeys.has(e.code)) {
+        if (e.metaKey) letGo();
+        if (!e.repeat) spent.add(e.code);
+        // The page stays: Cmd with an arrow would leave it. Copy, undo and the like are the browser's.
+        if (!letter || action.dir < 4) e.preventDefault();
+        return;
+      }
+      if (spent.has(e.code)) { e.preventDefault(); return; }
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
         unseen.add(e.code);
@@ -173,7 +187,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   function onKeyUp(e: KeyboardEvent) {
     if (isCmd(e)) letGo();
-    turned.delete(e.code);
+    spent.delete(e.code);
     release(e.code);
   }
 
@@ -196,7 +210,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // directions when alt-tabbing or switching apps.
   function onBlur() {
     letGo();
-    turned.clear();
+    spent.clear();
     taps = [];
   }
 

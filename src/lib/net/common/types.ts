@@ -1,3 +1,4 @@
+import type { NpcHearing } from '../../npcEarshot';
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
 import type { PacketDispatcher } from './PacketDispatcher';
@@ -869,6 +870,10 @@ export interface ChatProtocol {
   buildSay(text: string): OutputPacket;
   /** Speech to the NPCs around, on servers whose NPCs stop listening to what is said aloud once they are greeted. */
   buildSayToNpc?(text: string): OutputPacket;
+  /** Ends every talk with an NPC. A server can keep one open while the connection changes, and then no greeting gets an answer. */
+  buildCloseNpcTalk?(): OutputPacket;
+  /** How far NPCs hear, where it is not as on the 7.6 server. */
+  npcHears?: NpcHearing;
   buildChannelMessage(channelId: number, text: string): OutputPacket;
   buildPrivateMessage(recipientName: string, text: string): OutputPacket;
   buildWhisper(text: string): OutputPacket;

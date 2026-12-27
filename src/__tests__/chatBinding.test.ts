@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
+import { createDrafts } from '../lib/chat/drafts';
 import { keepChatInView } from '../lib/chat/GlanceChatOverlay';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { submitChatInput } from '../lib/chat/ChatUI';
@@ -55,7 +56,7 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   function setup() {
     const { client, dispatcher, sent } = makeClient();
     let near = true;
-    const binding = bindChat(client, document.body, { isNpc: name => name === 'Sam', isSelf: name => name === 'Trinity', npcNear: () => near });
+    const binding = bindChat(client, document.body, { isNpc: name => name === 'Sam', isSelf: name => name === 'Trinity', npcsNear: () => near ? ['Sam'] : [] });
     const lines = (id: number) => binding.manager.getChannel(id)?.messages.map(m => m.text);
     return { binding, dispatcher, sent, lines, says: (name: string, text: string) => npcSays(dispatcher, text, name), walkAway: () => { near = false; } };
   }
@@ -169,6 +170,76 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
     expect(t.binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
     t.says('Sam', 'Good bye.');
     expect(t.lines(NPC_CHANNEL_ID)).toEqual(['Good bye.']);
+    t.binding.destroy();
+  });
+});
+
+describe('a talk with an NPC on the 8.60 server (#1093)', () => {
+  const CLOSE_TALK = 0x9e;
+  function enter(drafts = createDrafts()) {
+    const protocol = resolveProtocolProfile('860-canary').createGameProtocol(), dispatcher = new PacketDispatcher();
+    const sent: number[][] = [];
+    const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher,
+      send: (p: OutputPacket) => { sent.push([...p.toUint8Array()]); return true; } } as unknown as GameClient;
+    const binding = bindChat(client, document.body, { isNpc: name => name === 'Naji', npcsNear: () => ['Naji'], npcInView: () => true, drafts });
+    return {
+      binding, sent, manager: binding.manager,
+      write: (text: string) => submitChatInput(binding.manager, protocol, p => { client.send(p); }, text),
+      answers(text: string) {
+        const out = new OutputPacket();
+        out.addU8(0xaa); out.addU32(0); out.addString('Naji'); out.addU16(0); out.addU8(5);
+        out.addU16(100); out.addU16(200); out.addU8(7); out.addString(text);
+        dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+      },
+    };
+  }
+
+  it('ends what the server still holds open, before the first greeting of every game entry', () => {
+    // A refresh, a lost connection, a closed browser tab and another device: each one enters the game again.
+    for (let entry = 0; entry < 2; entry++) {
+      const t = enter();
+      t.write('hi');
+      const greeting = t.sent.findIndex(p => p[0] === 0x96);
+      expect(t.sent.filter(p => p[0] === CLOSE_TALK)).toEqual([[CLOSE_TALK]]);
+      expect(t.sent.findIndex(p => p[0] === CLOSE_TALK)).toBeLessThan(greeting);
+      t.binding.destroy();
+    }
+  });
+
+  it('sends the 7.6 server nothing it does not know', () => {
+    const { client, sent } = makeClient();
+    const binding = bindChat(client, document.body);
+    expect(sent.filter(p => p[0] === CLOSE_TALK)).toEqual([]);
+    binding.destroy();
+  });
+
+  it('comes to the front with the answer, and is over when its tab is closed', () => {
+    const t = enter();
+    t.write('hi');
+    expect(t.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    t.answers('Hello!');
+    expect(t.manager.activeChannelId).toBe(NPC_CHANNEL_ID);
+    expect(t.manager.talk.partners).toEqual(['Naji']);
+    t.binding.destroy();
+  });
+
+  it('never takes the tab away from a line that is half written', () => {
+    const drafts = createDrafts(), t = enter(drafts);
+    t.write('hi');
+    drafts.set(t.manager.activeChannel, 'wait for');
+    t.answers('Hello!');
+    expect(t.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    t.binding.destroy();
+  });
+
+  it('stays where the player is after a goodbye', () => {
+    const t = enter();
+    t.write('hi');
+    t.answers('Hello!');
+    t.write('bye');
+    t.manager.setActiveChannel(DEFAULT_CHANNEL_ID);
+    t.answers('Good bye.');
+    expect(t.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
     t.binding.destroy();
   });
 });

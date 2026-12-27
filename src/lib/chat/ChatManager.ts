@@ -1,6 +1,7 @@
 import type { ChatChannelInfo, ChatMessage, SpeakKind } from '../net/common/types';
 import { plainNpcText } from './npcKeywords';
 import type { NpcChatContext } from './npcContext';
+import { NpcTalk } from './npcTalk';
 
 export type ChatPresentationMode = 'glance' | 'quick' | 'full';
 
@@ -80,8 +81,8 @@ export function isLocalChannel(id: number): boolean {
 export const OWN_PRIVATE_SENDER = 'You';
 
 export class ChatManager {
-  /** Set by the host: an NPC stands close enough to hear the player. */
-  npcNear: () => boolean = () => false;
+  /** The talk with the NPCs around, set by the host. */
+  talk = new NpcTalk();
   private channels = new Map<number, Channel>();
   private _activeChannelId: number;
   private _speechBubbles: SpeechBubble[] = [];
@@ -290,6 +291,16 @@ export class ChatManager {
       this.notifyStateChanged();
     }
   }
+
+  /** Shows this tab, also in a full chat that is open. */
+  bringToFront(id: number): void {
+    if (!this.channels.has(id) || this._activeChannelId === id) return;
+    this.activate(id);
+    this.notifyChannelsChanged();
+  }
+
+  /** Is what these people say shown elsewhere just now? */
+  get talksElsewhere(): boolean { return this.quiet !== null; }
 
   private activate(id: number): void {
     this._activeChannelId = id;

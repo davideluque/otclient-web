@@ -4,7 +4,8 @@ import { newMessageNote } from '../ui/newMessage';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog } from './focus';
 import { textEntry } from './textKeyboard';
-import { PROMPT_RANGE } from './npcNearby';
+import { TALK_RANGE } from '../npcEarshot';
+import { promptRange } from './npcNearby';
 import type { TalkTarget } from './worldControls';
 
 /** One chat line as the conversation needs it (version-agnostic). */
@@ -16,6 +17,8 @@ export interface ConversationHost {
   listen?(listener: (line: HeardLine) => void): () => void;
   /** Steps to the NPC on the player's floor, or null once it is gone or on another floor. */
   distance(id: number): number | null;
+  /** So far away every NPC still hears the player. */
+  hears?: number;
   /** Is a shop window on screen? */
   shopOpen?(): boolean;
   /**
@@ -252,7 +255,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     update() {
       if (closed) return;
       const distance = host.distance(npc.id);
-      if (distance === null || distance > PROMPT_RANGE) {
+      if (distance === null || distance > promptRange(host.hears ?? TALK_RANGE)) {
         close();
         // Gone from this floor is usually the NPC's own doing: the captain set sail.
         if (distance !== null) host.ended?.(name + ' is too far away to talk.');

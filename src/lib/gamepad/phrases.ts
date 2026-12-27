@@ -1,3 +1,4 @@
+import { hearingOf } from '../npcEarshot';
 import { closeDialog, dialog, focusFromPad, selectAndBack } from './focus';
 import { onPadChange, padInput, type PadInputDetail } from '../ui/gamePanel';
 import { savedPhrases, savePhrases } from './quickWords';
@@ -10,7 +11,7 @@ const toNpc = new Set(phrases);
 /** The closest NPC within two tiles on the player's floor, the range at which NPCs hear speech. */
 export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): string | null {
   let nearest: string | null = null;
-  let distance = 3;
+  let distance = hearingOf(world).surely + 1;
   for (const creature of world.getAllCreatures()) {
     if (!isNpc(creature.id) || creature.z !== world.playerZ || !creature.name) continue;
     const steps = Math.max(Math.abs(world.playerX - creature.x), Math.abs(world.playerY - creature.y));

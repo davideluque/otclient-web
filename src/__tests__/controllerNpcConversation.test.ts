@@ -27,6 +27,9 @@ describe('nearestNpc', () => {
     expect(nearestNpc(self, null, [spot(70, 102, 98)], isNpc)).toMatchObject({id:70, distance:2, canHear:true});
     expect(nearestNpc(self, null, [spot(70, 97, 100)], isNpc)).toMatchObject({distance:3, canHear:false});
     expect(nearestNpc(self, null, [spot(70, 104, 100)], isNpc)).toBeNull();
+    // A server whose NPCs hear farther.
+    expect(nearestNpc(self, null, [spot(70, 104, 100)], isNpc, 4)).toMatchObject({distance:4, canHear:true});
+    expect(nearestNpc(self, null, [spot(70, 105, 100)], isNpc, 4)).toBeNull();
   });
 
   it('ignores players, monsters, nameless creatures and other floors', () => {

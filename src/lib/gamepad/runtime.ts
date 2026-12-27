@@ -44,6 +44,7 @@ import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
 import { createPadNews } from './padNews';
 import type { GameWorld } from '../GameWorld';
+import { hearingOf } from '../npcEarshot';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
@@ -277,6 +278,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     chatWorld?.quiet?.([npc.name, ...self ? [self] : []]);
     conversation = openNpcConversation(npc, {
       say: options.sayToNpc ?? say,
+      hears: chatWorld && hearingOf(chatWorld.world).surely,
       listen: chatWorld?.listen,
       withoutShop,
       hasOpenedShop: name => chatWorld?.shop?.hasOpened(name) === true,

@@ -162,5 +162,6 @@
 /* Upright there is no room side by side: the held button stands above the line of R3. Both together end under the chat. */
 @media (orientation:portrait) and (max-width:599px) { .pad-active:not(.tv-layout) .controller-corner { bottom:calc(92*var(--px) + var(--game-inset-bottom,0px)); flex-direction:column-reverse; align-items:flex-start }
   .pad-active:not(.tv-layout) .controller-corner > * { flex:none; max-width:100%; height:calc(26*var(--px)) }
-  .pad-active:not(.tv-layout) .controller-corner > .controller-hud-hold { margin:0 0 calc(2*var(--px)) } }
+  .pad-active:not(.tv-layout) .controller-corner > .controller-r3:not([hidden]) ~ .controller-hud-hold,
+  .pad-active:not(.tv-layout) .controller-corner > .controller-hud-hold ~ .controller-hud-hold { margin:0 0 calc(2*var(--px)) } }
 @media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

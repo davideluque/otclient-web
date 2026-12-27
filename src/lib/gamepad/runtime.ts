@@ -278,7 +278,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     chatWorld?.quiet?.([npc.name, ...self ? [self] : []]);
     conversation = openNpcConversation(npc, {
       say: options.sayToNpc ?? say,
-      hears: chatWorld && hearingOf(chatWorld.world).surely,
+      hears: chatWorld ? hearingOf(chatWorld.world).surely : undefined,
       listen: chatWorld?.listen,
       withoutShop,
       hasOpenedShop: name => chatWorld?.shop?.hasOpened(name) === true,

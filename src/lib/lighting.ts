@@ -47,13 +47,15 @@ export interface LightingOptions {
   tileLights?: readonly LightSource[];
 }
 
-/** localStorage key + default for the player's brightness preference. */
+/** localStorage key + defaults for the player's brightness preference. */
 const BRIGHTNESS_KEY = 'jamera.brightness';
-export const DEFAULT_BRIGHTNESS = 100;
+/** Brightness at night, in per cent, for whoever never chose one: as in Tibia. */
+export const NIGHT_BRIGHTNESS = 20;
+export const FIXED_BRIGHTNESS = 100;
 
 // In-memory cache: loadBrightness is on the render path (per repaint),
-// and localStorage.getItem is synchronous blocking I/O.
-let brightnessCache: number | null = null;
+// and localStorage.getItem is synchronous blocking I/O. Null: nothing chosen.
+let brightnessCache: number | null | undefined;
 export type LightMode = 'follow' | 'fixed';
 const MODE_KEY = 'jamera.lightMode';
 let modeCache: LightMode | null = null;
@@ -65,7 +67,7 @@ export function loadLightMode(): LightMode {
     if (saved === 'follow' || saved === 'fixed') return modeCache = saved;
   } catch { /* storage blocked */ }
   // An existing dimmer preference is closest to fixed daylight brightness.
-  modeCache = loadBrightness() < DEFAULT_BRIGHTNESS ? 'fixed' : 'follow';
+  modeCache = (chosenBrightness() ?? 100) < 100 ? 'fixed' : 'follow';
   return modeCache;
 }
 
@@ -74,22 +76,23 @@ export function saveLightMode(mode: LightMode): void {
   try { localStorage.setItem(MODE_KEY, mode); } catch { /* session only */ }
 }
 
-export function loadBrightness(): number {
-  if (brightnessCache !== null) return brightnessCache;
+function chosenBrightness(): number | null {
+  if (brightnessCache !== undefined) return brightnessCache;
   try {
     const stored = localStorage.getItem(BRIGHTNESS_KEY);
     // getItem → null for new users; Number(null) is 0, which would
-    // silently default everyone to full darkness instead of DEFAULT.
+    // look like a choice of full brightness.
     if (stored !== null) {
       const raw = Number(stored);
-      if (Number.isFinite(raw) && raw >= 0 && raw <= 100) {
-        brightnessCache = raw;
-        return raw;
-      }
+      if (Number.isFinite(raw) && raw >= 0 && raw <= 100) return brightnessCache = raw;
     }
   } catch { /* storage blocked */ }
-  brightnessCache = DEFAULT_BRIGHTNESS;
-  return DEFAULT_BRIGHTNESS;
+  return brightnessCache = null;
+}
+
+/** In Follow mode how dark a night may get, in Fixed mode how bright it always is. */
+export function loadBrightness(): number {
+  return chosenBrightness() ?? (loadLightMode() === 'follow' ? 100 - NIGHT_BRIGHTNESS : FIXED_BRIGHTNESS);
 }
 
 export function saveBrightness(pct: number): void {
@@ -105,7 +108,7 @@ export function saveBrightness(pct: number): void {
 
 /** Test hook: drop the in-memory cache so loadBrightness re-reads storage. */
 export function resetBrightnessCache(): void {
-  brightnessCache = null;
+  brightnessCache = undefined;
   modeCache = null;
 }
 

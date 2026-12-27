@@ -175,9 +175,9 @@ export async function checkLayout(page, info, width, height) {
   await slider.focus();
   // Release after one sampled frame. Slow software rendering can otherwise trigger D-pad repeat.
   await tapStick(page,15);
-  await expect(slider).toHaveValue('5');
+  await expect(slider).toHaveValue('25');
   await tap(page,3);
-  await expect(slider).toHaveValue('0');
+  await expect(slider).toHaveValue('20');
   await tap(page,4);
   await expect(page.getByRole('tab',{name:'Gameplay'})).toHaveAttribute('aria-selected','true');
   await tap(page,5);

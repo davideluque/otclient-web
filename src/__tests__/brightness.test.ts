@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_BRIGHTNESS, loadBrightness, resetBrightnessCache, saveBrightness } from '../lib/lighting';
+import { loadBrightness, resetBrightnessCache, saveBrightness, saveLightMode } from '../lib/lighting';
 
 afterEach(() => {
   localStorage.clear();
@@ -9,10 +9,19 @@ afterEach(() => {
 });
 
 describe('brightness preference', () => {
-  it('defaults to DEFAULT_BRIGHTNESS for new users (getItem null ≠ 0%)', () => {
-    // Regression: Number(null) === 0 once silently defaulted everyone
-    // to full darkness.
-    expect(loadBrightness()).toBe(DEFAULT_BRIGHTNESS);
+  it('starts with 20% brightness at night, and with full brightness when it is fixed', () => {
+    // What is kept in Follow mode is how dark a night may get.
+    expect(loadBrightness()).toBe(80);
+    saveLightMode('fixed');
+    expect(loadBrightness()).toBe(100);
+    saveLightMode('follow');
+    expect(loadBrightness()).toBe(80);
+  });
+
+  it('keeps the darkest night for whoever chose it', () => {
+    saveBrightness(100);
+    resetBrightnessCache();
+    expect(loadBrightness()).toBe(100);
   });
 
   it('round-trips through storage with clamping', () => {
@@ -34,6 +43,6 @@ describe('brightness preference', () => {
 
   it('ignores garbage in storage', () => {
     localStorage.setItem('jamera.brightness', 'potato');
-    expect(loadBrightness()).toBe(DEFAULT_BRIGHTNESS);
+    expect(loadBrightness()).toBe(80);
   });
 });

@@ -79,16 +79,16 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await tapStick(page,13);
     const brightness = settings.getByRole('slider',{name:'Brightness at night'});
-    await expect(brightness).toHaveValue('0');
+    await expect(brightness).toHaveValue('20');
     await tap(page,15);
-    await expect(brightness).toHaveValue('5');
+    await expect(brightness).toHaveValue('25');
     // Holding right goes on to the end and stays there.
     await press(page,15,true);
     await expect(brightness).toHaveValue('100',{timeout:15000});
     await press(page,15,false);
     await expect(selected(settings)).toContainText('Brightness at night');
     await tap(page,3);
-    await expect(brightness).toHaveValue('0');
+    await expect(brightness).toHaveValue('20');
     await page.evaluate(() => document.fonts.ready);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});

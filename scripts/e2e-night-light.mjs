@@ -33,8 +33,8 @@ test('the live map at night shows blue moonlight away from a warm lamp', async (
     }
     return {unlit:pixel(96,100), besideLamp:pixel(99,104)};
   });
-  // Generated grass RGB (40,95,50) multiplied by moonlight RGB (64,72,104).
-  [10,27,20].forEach((channel, i) => expect(Math.abs(pixels.unlit[i] - channel)).toBeLessThanOrEqual(1));
+  // Generated grass RGB (40,95,50) multiplied by moonlight RGB (64,72,104), which 20 % brightness lifts to (102,109,134).
+  [16,41,26].forEach((channel, i) => expect(Math.abs(pixels.unlit[i] - channel)).toBeLessThanOrEqual(1));
   expect(pixels.besideLamp[0]).toBeGreaterThan(pixels.unlit[0] + 5);
   await page.locator('body > canvas').screenshot({path:testInfo.outputPath('live-night.png')});
 });

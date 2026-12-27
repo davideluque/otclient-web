@@ -155,7 +155,10 @@ function changeInterfaceSize(size: InterfaceSize) {
 }
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
-onRoomChange(() => teardownContainers?.redraw()); // With a mouse a body has a window, with a finger a row.
+// With a mouse a body has a window, with a finger a row, and the controller has a row of its own.
+const redrawBodies = () => teardownContainers?.redraw();
+onRoomChange(redrawBodies);
+document.addEventListener('pad-input-changed', redrawBodies);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -635,7 +638,7 @@ const login = mountLoginScreen(root, {
       isWorn: slot => teardownInventory?.items.has(slot) === true,
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
-      byFinger: () => !tvMode && isFinger(),
+      byFinger: () => !tvMode && isFinger() && !document.documentElement.classList.contains('pad-input'),
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
     });

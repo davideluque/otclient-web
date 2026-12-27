@@ -100,14 +100,17 @@ export function bindContainers(
   /** A body, or a bag in one. Where nobody knows what is around a bag, it stays where the window with its number was. */
   const isLow = ({ id, itemId, hasParent, onFloor }: OpenContainer): boolean => opts.isBody?.(itemId) === true
     || hasParent && (onFloor?.outermost === undefined ? low.has(id) : opts.isBody?.(onFloor.outermost) === true);
-  const emptied = new WeakSet<OpenContainer>();
+  const emptied = new Map<OpenContainer, ReturnType<typeof setTimeout>>();
   const closeEmpty = (body: OpenContainer): void => {
-    if (body.items.length || body.hasParent || emptied.has(body)) return;
-    emptied.add(body);
-    setTimeout(() => {
+    if (body.items.length || body.hasParent) {
+      clearTimeout(emptied.get(body));
       emptied.delete(body);
-      if (low.has(body.id) && isOpen(body) && !body.items.length) requestClose(body.id);
-    }, EMPTY_MS);
+    } else if (!emptied.has(body)) {
+      emptied.set(body, setTimeout(() => {
+        emptied.delete(body);
+        if (low.has(body.id) && isOpen(body)) requestClose(body.id);
+      }, EMPTY_MS));
+    }
   };
   const drawPane = () => {
     const all = drawn(), names = windowNames(all), bodies = opts.byFinger?.() ? all.filter(isLow) : [];
@@ -244,7 +247,10 @@ export function bindContainers(
       onClose: requestClose,
       onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); },
       onItemTap: tapItem,
-      onItemHold: (cid, slot, item, press) => openMenu(item, answers(cid, slot, item, press).menu, press, true),
+      onItemHold: (cid, slot, item, press) => {
+        // The window can close while the finger is still down.
+        if (placeIn(manager.shown.filter(isOpen), item)) openMenu(item, answers(cid, slot, item, press).menu, press, true);
+      },
       onItemMouse: opts.oneButton ? undefined : (cid, slot, item, press, event) => {
         const at = { by: 'mouse', x: event.clientX, y: event.clientY } as const, all = answers(cid, slot, item, at);
         mouseOnItem(press, event, opts, all, () => tapItem(cid, slot, item, at), () => openMenu(item, all.menu, at));
@@ -312,6 +318,7 @@ export function bindContainers(
     destroy: () => {
       moves.stop();
       leftovers?.stop();
+      emptied.forEach(clearTimeout);
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);
       dispatcher.off(op.ContainerAddItem);

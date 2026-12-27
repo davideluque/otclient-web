@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fakeController, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // #969: on a phone an open body is one low row that covers no button and lies under none. All of it over a slow connection.
@@ -24,6 +25,8 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
     for (const [name, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
     // A hotkey in another set: the button that turns the sets is there.
     await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
+    await page.addInitScript(fakeController);
+    await page.addInitScript(() => { window.testPad.connected = false; });
     await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
@@ -105,6 +108,16 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
       if (way === 'upright') await page.locator('.chat-open-btn').tap(); else await chat.getByRole('button',{name:'Close chat'}).tap();
       await expect(chat).toBeHidden();
     }
+
+    // A controller has a row of its own, so the one for the finger makes way, and comes back with the finger.
+    await page.evaluate(() => { window.testPad.connected = true; });
+    await tap(page, 6);
+    await expect(row).toBeHidden();
+    await expect(page.locator('html')).not.toHaveClass(/body-open/);
+    await page.evaluate(() => { window.testPad.connected = false; });
+    await page.locator('.hud').tap();
+    await expect(row).toBeVisible();
+    await expect(cells).toHaveCount(3);
 
     // The next body, while the first one stays open.
     say('fixture kill');

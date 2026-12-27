@@ -89,6 +89,32 @@ it('loses no tap when an answer comes while the finger is down, and takes nothin
   expect(t.onLost).not.toHaveBeenCalled();
 });
 
+it('keeps the thing under the finger while the other thumb leaves the joystick', () => {
+  const t = start();
+  t.shows(0, BODY, 'Dead Rat', [SWORD, SHIELD]);
+  const [, shield] = cells();
+  down(shield);
+  t.says(0x72, 0, 0);
+  document.body.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerId: 6 }));
+  vi.advanceTimersByTime(300);
+  expect(shield.isConnected).toBe(true);
+  up(shield);
+  expect([t.taken(), cells().length]).toEqual([[[SHIELD, 0]], 1]);
+});
+
+it('opens no menu for a body that closed while the finger was down', () => {
+  const t = start();
+  t.shows(0, BODY, 'Dead Rat', [SWORD]);
+  const [sword] = cells(), buttons = document.querySelectorAll('button').length;
+  down(sword);
+  t.says(0x6f, 0); // Walked away.
+  vi.advanceTimersByTime(1000);
+  expect(document.querySelectorAll('button')).toHaveLength(buttons);
+  up(sword);
+  settle();
+  expect([row().hidden, t.taken()]).toEqual([true, []]);
+});
+
 it('ignores a tap on what went while the finger was down', () => {
   const t = start();
   t.shows(0, BODY, 'Dead Rat', [SWORD, SHIELD]);
@@ -131,6 +157,21 @@ it('closes an empty body by itself after a moment, once, and never one that got 
   vi.advanceTimersByTime(5000);
   expect(t.of(CLOSE)).toEqual([1]);
   expect(names('.body-row')).toEqual(['Dead Rat']);
+});
+
+it('counts anew when an empty body got something and lost it again, and stops with the game', () => {
+  const t = start();
+  t.shows(0, BODY, 'Dead Rat', []);
+  vi.advanceTimersByTime(600);
+  t.says(0x70, 0, SWORD & 255, SWORD >> 8);
+  t.says(0x72, 0, 0);
+  vi.advanceTimersByTime(600);
+  expect(t.of(CLOSE)).toEqual([]);
+  vi.advanceTimersByTime(300);
+  expect(t.of(CLOSE)).toEqual([0]);
+  t.shows(1, BODY, 'Dead Orc', []);
+  t.destroy();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('leaves an empty body open with a mouse, as before', () => {

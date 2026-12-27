@@ -91,18 +91,21 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
   };
 
   // An answer that comes while a finger is down is drawn when its tap is over: drawn at once, that tap would be lost.
+  // Only fingers that came down on the row count, not the thumb on the joystick.
+  const fingers = new Set<number>();
   let down = false, timer: ReturnType<typeof setTimeout> | undefined;
   const tapOver = (): void => {
+    if (fingers.size) return;
     clearTimeout(timer);
     down = false;
     if (late) draw();
   };
-  const lifted = (): void => {
-    if (!down) return;
+  const lifted = (event: Event): void => {
+    if (!fingers.delete((event as PointerEvent).pointerId) || fingers.size) return;
     clearTimeout(timer);
     timer = setTimeout(tapOver, CLICK_MS);
   };
-  el.addEventListener('pointerdown', () => { clearTimeout(timer); down = true; });
+  el.addEventListener('pointerdown', event => { clearTimeout(timer); fingers.add(event.pointerId); down = true; });
   el.addEventListener('click', tapOver);
   scroller.addEventListener('scroll', measure);
   const placed = (): void => {
@@ -110,8 +113,8 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     if (!el.hidden) measure();
   };
   placed();
-  const heard: [string, () => void][] = [['pointerup', lifted], ['pointercancel', lifted], ['resize', placed], [PHONE_CHAT_EVENT, placed]];
-  for (const [type, listener] of heard) window.addEventListener(type, listener);
+  const heard: [string, (event: Event) => void][] = [['pointerup', lifted], ['pointercancel', lifted], ['resize', placed], [PHONE_CHAT_EVENT, placed]];
+  for (const [type, listener] of heard) window.addEventListener(type, listener, true);
 
   return {
     el,
@@ -122,7 +125,7 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     },
     destroy: () => {
       clearTimeout(timer);
-      for (const [type, listener] of heard) window.removeEventListener(type, listener);
+      for (const [type, listener] of heard) window.removeEventListener(type, listener, true);
       slot.set(false);
       document.documentElement.classList.remove('body-open');
       el.remove();

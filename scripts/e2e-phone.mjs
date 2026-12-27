@@ -96,6 +96,34 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
 });
 
+test('on the Hotkeys page Close is a small button of its own, and a finger scrolls the rest',async({page}, info) => {
+  await play(page);
+  await page.locator('.game-menu-btn').tap();
+  await page.getByRole('button',{name:'Hotkeys',exact:true}).tap();
+  const way = page.locator('.pad-hotkeys > .gp-touch');
+  await expect(way).toBeVisible();
+  for (const [width,height] of [[844,390],[390,844],[640,360]]) {
+    await page.setViewportSize({width,height});
+    const button = await way.boundingBox(), panel = await page.locator('.pad-hotkeys').boundingBox(), size = width + 'x' + height;
+    expect(button.height,size).toBeLessThan(70);
+    expect(button.y,size).toBeGreaterThanOrEqual(panel.y);
+    expect(button.y + button.height,size).toBeLessThanOrEqual(panel.y + panel.height);
+    await page.screenshot({path:info.outputPath('hotkeys-' + size + '.png')});
+  }
+  // The last size is a low one: a finger goes up over the page.
+  const scrolled = () => page.evaluate(() => Math.max(...['.pad-hotkeys','.pad-hotkeys .pad-page'].map(name => document.querySelector(name)?.scrollTop ?? 0)));
+  const {x,y,width,height} = await page.locator('.pad-hotkeys').boundingBox();
+  const cdp = await page.context().newCDPSession(page), at = {x:x + width/2,y:y + height*.8};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[at]});
+  for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:at.x,y:at.y - height*.05*i}]}); await page.waitForTimeout(16); }
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  const after = await way.boundingBox();
+  expect(after.y).toBeGreaterThanOrEqual(0);
+  await way.tap();
+  await expect(page.locator('.pad-hotkeys')).toHaveCount(0);
+});
+
 test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {
   await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','','','','','',...Array(17).fill(''),'utevo lux'])));
   await play(page);

@@ -114,7 +114,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .pad-editor .gp-tabs { flex-wrap:wrap }
 /* On a phone Back and Close stand beside the title, not in a row of their own; upright the groups stand in two even rows. */
 @media (pointer:coarse) {
-  html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; min-height:44px; margin:0; padding:0 16px }
+  html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; bottom:auto; min-height:44px; margin:0; padding:0 16px }
   html:not(.computer) .pad-editor > .gp-title { box-sizing:border-box; min-height:36px; padding-right:96px }
 }
 @media (max-width:560px) { .pad-editor > .gp-tabs:not(.pad-presets) button { flex:1 0 33% } }

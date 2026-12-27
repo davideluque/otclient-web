@@ -20,12 +20,12 @@ describe('createSettingsPane', () => {
     let on = false;
     const pane = createSettingsPane([
       { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'One', get: () => on, set: (v: boolean) => { on = v; } },
-      { kind: 'toggle' as const, section:'Combat', defaultValue:false, label: 'Two', get: () => on, set: (v: boolean) => { on = v; } },
+      { kind: 'toggle' as const, section:'Gameplay', defaultValue:false, label: 'Two', get: () => on, set: (v: boolean) => { on = v; } },
     ], document.body, {buttonName: () => button => button.toUpperCase()});
     const keys = () => [...pane.el.querySelectorAll('.gp-key')].map(key => key.textContent);
     pane.open();
     press(pane.el, 'right'); // Not the default any more, so Reset is offered.
-    expect(keys()).toEqual(['L1','R1','TRIANGLE','CIRCLE','CROSS']);
+    expect(keys()).toEqual(['L1','R1','L2','R2','TRIANGLE','CIRCLE','CROSS']);
     press(pane.el, 'up');
     expect(document.activeElement?.getAttribute('role')).toBe('switch'); // With L1 and R1, up goes round.
     setMissingButtons(['l1','r1','l2','r2','triangle']);

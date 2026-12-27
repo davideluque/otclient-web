@@ -42,7 +42,7 @@ try {
         await select(page,'.game-menu-pane.open','Settings');
         await page.waitForSelector('.settings-pane.open');
         // Real Chromium 79 traverses Display with the same mapped controls as the TV.
-        // Settings opens on the first setting of Combat; R1 goes to Display.
+        // Settings opens on the first setting of Gameplay; R1 goes to Display.
         await tapStick(page,5);
         await page.waitForFunction(() => document.querySelector('.settings-tabs [aria-selected=true]').textContent === 'Display');
         for (let step=0; step<20; step++) {

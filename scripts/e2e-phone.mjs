@@ -84,7 +84,7 @@ test('on a phone everything has its own place, and every button is big enough fo
 test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
   await play(page);
   await openSettings(page);
-  await page.getByRole('tab',{name:'Combat'}).tap();
+  await page.getByRole('tab',{name:'Gameplay'}).tap();
   const secure = page.getByRole('switch',{name:'Secure mode',exact:true});
   await expect(secure).toHaveAttribute('aria-checked','true');
   await secure.tap();

@@ -123,6 +123,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
       return;
     }
     if (action.type === 'move') {
+      // The browser's own keys walk nowhere. They do not leave the page either: Alt or Cmd with an arrow would.
+      if (e.ctrlKey || e.altKey || e.metaKey) { e.preventDefault(); return; }
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
         unseen.add(e.code);
@@ -138,6 +140,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   }
 
   function onKeyUp(e: KeyboardEvent) {
+    // macOS does not tell of a key that is let go while Cmd is down, so after Cmd none counts as held.
+    if (e.key === 'Meta') { onBlur(); return; }
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
     const idx = moveStack.indexOf(e.code);
@@ -153,7 +157,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   }
 
   // Clear all held keys when the window loses focus — prevents stuck
-  // directions when alt-tabbing or switching apps.
+  // directions when alt-tabbing or switching apps. After Cmd too.
   function onBlur() {
     heldKeys.clear();
     unseen.clear();

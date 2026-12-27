@@ -34,6 +34,16 @@ describe('createVipList', () => {
   });
 });
 
+it('writes to a friend who is online, and only to one who is', () => {
+  const onMessage = vi.fn(), vip = createVipList({ onAdd: vi.fn(), onRemove: vi.fn(), onMessage });
+  vip.setEntries([{ guid: 1, name: 'Zeta', online: false }, { guid: 2, name: 'Alpha', online: true }]);
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.vip-list .message')];
+  expect(buttons).toHaveLength(1);
+  buttons[0].click();
+  expect(onMessage.mock.calls).toEqual([['Alpha']]);
+  vip.destroy();
+});
+
 describe('bindVip', () => {
   function makeClient() {
     const protocol = new GameProtocol();

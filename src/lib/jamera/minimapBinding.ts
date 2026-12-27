@@ -56,6 +56,7 @@ export function bindMinimap(
   parent: HTMLElement = document.body,
   worldKey?: string,
   floorChangeIds: () => Set<number> | undefined = () => undefined,
+  onOpen?: () => void,
 ): MinimapBindingHandle {
   const colorCache = new Map<number, number | null>();
   let visible = true;
@@ -84,6 +85,7 @@ export function bindMinimap(
   };
 
   const minimap = createMinimap({
+    onOpen,
     // Settings' "Show minimap" row reads `visible` back live, so the ✕
     // and the toggle stay in sync through the same flag.
     onClose: () => {

@@ -15,7 +15,7 @@ export interface VipBindingHandle {
   destroy(): void;
 }
 
-export function bindVip(client: GameClient, parent: HTMLElement = document.body): VipBindingHandle {
+export function bindVip(client: GameClient, parent: HTMLElement = document.body, message?: (name: string) => void): VipBindingHandle {
   const protocol = client.getProtocol();
   const entries = new Map<number, { name: string; online: boolean }>();
 
@@ -28,6 +28,7 @@ export function bindVip(client: GameClient, parent: HTMLElement = document.body)
   };
 
   const list = createVipList({
+    onMessage: message && (name => { list.close(); message(name); }),
     onAdd: (name) => send(protocol.actions.buildAddVip(name)),
     onRemove: (guid) => {
       send(protocol.actions.buildRemoveVip(guid));

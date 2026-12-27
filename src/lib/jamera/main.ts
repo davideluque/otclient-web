@@ -661,7 +661,7 @@ const login = mountLoginScreen(root, {
     teardownMinimap?.destroy();
     const mapWorld = exploredMapKey(server.url, character);
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld,
-      () => assetPipeline.floorChangeIds ?? undefined);
+      () => assetPipeline.floorChangeIds ?? undefined, openMap);
     bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
@@ -669,7 +669,10 @@ const login = mountLoginScreen(root, {
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
-    teardownVip = bindVip(client);
+    teardownVip = bindVip(client, document.body, name => {
+      teardownChat?.manager.openPrivateChannel(name, true);
+      teardownChat?.presentation.openQuick(true);
+    });
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
     questLog?.destroy();

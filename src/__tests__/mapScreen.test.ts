@@ -70,6 +70,24 @@ it('walks for a tap, not when a second finger joins', () => {
   expect(walkTo).toHaveBeenCalledOnce();
 });
 
+it('zooms with two fingers, and the first one drags on when the second is gone', () => {
+  const view = map.el.querySelector<HTMLElement>('.map-view')!, frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+  view.setPointerCapture = () => {};
+  const finger = (type: string, pointerId: number, clientX: number) => view.dispatchEvent(new PointerEvent(type, { button: 0, bubbles: true, pointerType: 'touch', pointerId, clientX }));
+  /** Where a drag of 144 pixels ends, which tells the zoom. */
+  const dragged = () => { press('square'); finger('pointerdown', 9, 0); finger('pointermove', 9, -144); finger('pointerup', 9, -144); return middle().x - 100; };
+  const before = dragged();
+  finger('pointerdown', 1, 0); finger('pointerdown', 2, 100);
+  finger('pointermove', 2, 120);
+  finger('pointermove', 2, 150);
+  finger('pointerup', 2, 150); finger('pointerup', 1, 0);
+  const near = dragged();
+  expect(near).toBeLessThan(before);
+  finger('pointerdown', 1, 0); finger('pointerdown', 2, 150); finger('pointermove', 1, 60); finger('pointerup', 1, 60); finger('pointerup', 2, 150);
+  expect(dragged()).toBe(before);
+});
+
 it('goes one floor a press, however long the button is held', () => {
   const held = (input: string) => map.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: true, keys: false } }));
   press('l2'); held('l2'); held('l2');

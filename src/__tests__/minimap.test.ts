@@ -186,6 +186,16 @@ describe('bindMinimap refresh', () => {
   });
 });
 
+it('opens the large map on a tap anywhere but on the ✕', () => {
+  const onOpen = vi.fn(), map = createMinimap({ getCenter: () => ({ x: 0, y: 0, z: 7 }), tileColor: () => null, onOpen });
+  map.el.querySelector('canvas')!.click();
+  map.el.click();
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  map.el.querySelector('button')!.click();
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  map.destroy();
+});
+
 describe('close button', () => {
   it('renders a ✕ that fires onClose', () => {
     let closed = 0;

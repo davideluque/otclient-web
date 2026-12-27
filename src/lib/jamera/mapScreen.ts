@@ -14,6 +14,8 @@ const UNSEEN = 255;
 const GROUND_FLOOR = 7, LOWEST_FLOOR = 15;
 /** Pixels a tile on a 720 high page. */
 const ZOOMS = [2, 3, 4, 6, 8, 12, 18];
+/** Two fingers this much further apart, or closer, are one step of the zoom. */
+const PINCH_STEP = 1.4;
 const FIRST_ZOOM = 3;
 /** How fast a full push of the stick moves the picture, in pixels a second on a 720 high page. */
 const STICK_SPEED = 620;
@@ -334,15 +336,35 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   view.addEventListener('pointerdown', event => {
     if (editor) { event.preventDefault(); return; }
     if (event.button !== 0 || (event.target as Element).closest('button')) return;
-    // A second finger is no tap on a place.
+    // A second finger is no tap on a place: the two zoom.
     clearTimeout(longTouch);
-    if (drag) { drag.moved = true; return; }
+    if (drag) {
+      drag.moved = true;
+      if (!second && event.pointerType === 'touch') {
+        second = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        apart = Math.hypot(second.x - drag.x, second.y - drag.y);
+      }
+      return;
+    }
+    second = null;
     if (event.pointerType === 'touch') longTouch = setTimeout(() => { if (!drag || drag.moved) return; drag = null; mark(...placeAt(event)); }, LONG_TOUCH_MS);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     view.setPointerCapture?.(event.pointerId);
     el.classList.remove('keys');
   });
+  /** The second finger, and how far the two were apart at the last step of the zoom. */
+  let second: { id: number; x: number; y: number } | null = null, apart = 0;
   view.addEventListener('pointermove', event => {
+    if (drag && second && !editor && (event.pointerId === drag.id || event.pointerId === second.id)) {
+      const finger = event.pointerId === drag.id ? drag : second;
+      finger.x = event.clientX;
+      finger.y = event.clientY;
+      const now = Math.max(1, Math.hypot(second.x - drag.x, second.y - drag.y)), grown = now / Math.max(1, apart);
+      if (grown < PINCH_STEP && grown > 1 / PINCH_STEP) return;
+      apart = now;
+      changeZoom(grown > 1 ? 1 : -1);
+      return;
+    }
     if (event.pointerId !== drag?.id) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLACK) return;
@@ -350,7 +372,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
     move(-dx, -dy);
   });
+  const liftSecond = (event: PointerEvent) => { if (event.pointerId === second?.id) second = null; };
   view.addEventListener('pointerup', event => {
+    liftSecond(event);
     if (event.pointerId !== drag?.id) return;
     clearTimeout(longTouch);
     const clicked = !drag.moved;
@@ -359,7 +383,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
     void walkTo(...placeAt(event));
   });
-  view.addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
+  view.addEventListener('pointercancel', event => { liftSecond(event); if (event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
   // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
   let turned = 0;
   view.addEventListener('wheel', event => {

@@ -9,7 +9,7 @@ import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { MapCreature, MapTile } from '../lib/net/common/types';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
-import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../lib/net/common/virtualPosition';
+import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../lib/net/common/virtualPosition';
 
 const pos = {x:51, y:50, z:7};
 const empty = {x:50, y:51, z:7};
@@ -202,6 +202,88 @@ describe('a body on a ladder', () => {
     expect(api.describeTile(pos)).toMatchObject({useVerb:'Climb', body:null});
     expect(api.openTile(pos, () => {})).toBe(false);
     expect(sent).toEqual([]);
+    api.destroy();
+  });
+});
+
+describe.each([['7.6', GameProtocol], ['8.6', Protocol86]])('a rope spot on %s', (_, Protocol) => {
+  const DIRT = 386, LADDER = 1948, RAT = 2813, ROPE = 3003, TOOLS = 9594;
+  const worn = (id: number) => ({item:{id}, from:{position:inventorySlotPosition(6), thingId:id, stackPos:6}});
+  const inBag = (id: number) => ({item:{id}, from:{position:containerSlotPosition(2, 4), thingId:id, stackPos:4}});
+  function mount(carried: ReturnType<typeof worn>[], tile = [DIRT], known = true) {
+    const protocol = new Protocol(), world = new GameWorld(protocol);
+    Object.assign(world, {playerX:50, playerY:50, playerZ:7});
+    const things = tile.map(id => ({kind:'item' as const, item:{id}}));
+    vi.spyOn(world, 'getTile').mockReturnValue({...pos, things, items:things.map(t => t.item), creatures:[]});
+    const datIndex = new Map([[DIRT, [[DatAttr.Ground, 150]]], [RAT, [[DatAttr.Container, true]]],
+      [LADDER, [[DatAttr.OnBottom, true], [DatAttr.ForceUse, true], [DatAttr.LensHelp, 1100]]]]
+      .map(([id, attrs]) => [id, {attrs:new Map(attrs as [DatAttr, true][])} as ThingType] as [number, ThingType]));
+    world.setDatIndex(datIndex);
+    const sent: number[][] = [];
+    const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
+    const none = new Set<number>();
+    const api = bindInteractions(client, world, {canvas:document.createElement('canvas')} as Application, datIndex, {nextContainerId:()=>3, carried:()=>carried,
+      objectRoles: {food:none, scripted:none, closedDoors:none, doors:none, distRead:none, useRead:none,
+        ...(known && {ropeSpots:new Set([DIRT]), ropes:new Set([ROPE, TOOLS])})}});
+    const roped = ({from}: ReturnType<typeof worn>) => [...protocol.actions.buildUseItemWith(from.position, from.thingId, from.stackPos, pos, DIRT, 0).toUint8Array()];
+    return {api, sent, protocol, things, roped};
+  }
+  const bytes = (p: OutputPacket) => [...p.toUint8Array()];
+
+  it.each([['in the hand', worn(ROPE)], ['in an open bag', inBag(ROPE)]])('climbs with the rope %s', (_where, rope) => {
+    const {api, sent, roped} = mount([worn(3264), rope]);
+    expect(api.describeTile(pos)).toMatchObject({use:'use', useVerb:'Climb', useTarget:{thingId:DIRT, stackPos:0}, body:null, ropeSpot:true});
+    expect(api.useTile(pos)).toBe(true);
+    expect(sent).toEqual([roped(rope)]);
+    api.destroy();
+  });
+  it('does and says nothing without a rope', () => {
+    const {api, sent} = mount([worn(3264)]);
+    expect(api.describeTile(pos)).toMatchObject({use:null, useVerb:null, useTarget:null, body:null, ropeSpot:true});
+    expect(api.useTile(pos)).toBe(false);
+    expect(sent).toEqual([]);
+    api.destroy();
+  });
+  it('changes nothing with a set of items that knows no ropes', () => {
+    const {api, sent} = mount([worn(ROPE)], [DIRT], false);
+    expect(api.describeTile(pos)).toMatchObject({use:null, useVerb:null, ropeSpot:false});
+    expect(api.useTile(pos)).toBe(false);
+    expect(sent).toEqual([]);
+    api.destroy();
+  });
+  it('takes the plain rope before a tool that can jam', () => {
+    const {api, sent, roped} = mount([worn(TOOLS), inBag(ROPE)]);
+    api.useTile(pos);
+    expect(sent).toEqual([roped(inBag(ROPE))]);
+    api.destroy();
+  });
+  it('climbs below a body, which can still be opened', () => {
+    const {api, sent, protocol, roped} = mount([worn(ROPE)], [DIRT, RAT]);
+    expect(api.describeTile(pos)).toMatchObject({use:'use', useVerb:'Climb', body:{thingId:RAT, stackPos:1}});
+    api.useTile(pos);
+    expect(api.openTile(pos, () => {})).toBe(true);
+    expect(sent).toEqual([roped(worn(ROPE)), bytes(protocol.actions.buildUseItem(pos, RAT, 1, 3))]);
+    api.destroy();
+  });
+  it('opens that body with Use when there is no rope', () => {
+    const {api} = mount([], [DIRT, RAT]);
+    expect(api.describeTile(pos)).toMatchObject({use:'open', useVerb:'Open', body:null});
+    api.destroy();
+  });
+  it('needs no rope for a ladder', () => {
+    const {api, sent, protocol} = mount([worn(ROPE)], [DIRT, LADDER]);
+    api.useTile(pos);
+    expect(sent).toEqual([bytes(protocol.actions.buildUseItem(pos, LADDER, 1, 0))]);
+    api.destroy();
+  });
+  it('stays with the spot a menu was opened for, and within reach', () => {
+    const {api, sent, things} = mount([worn(ROPE)]);
+    const {use} = api.describeTile(pos).items!;
+    expect(api.useTile(far)).toBe(false);
+    things[0] = {kind:'item', item:{id:DIRT}};
+    expect(api.useTile(pos, undefined, use)).toBe(false);
+    expect(sent).toEqual([]);
+    expect(api.useTile(pos, undefined, things[0].item)).toBe(true);
     api.destroy();
   });
 });

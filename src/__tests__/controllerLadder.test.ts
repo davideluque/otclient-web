@@ -18,6 +18,22 @@ describe('at a ladder with monsters around', () => {
     expect(t.combat.targetId).toBe(0);
   });
 
+  it('at a rope spot follows the rope, which no change of the map announces', () => {
+    const t = play({ '100,100': { ropeSpot: true } });
+    expect(t.line()).toContain('Attack');
+    t.tiles['100,100'] = { ropeSpot: true, ...ladder() }; // The bag with the rope was opened.
+    t.wait(50);
+    expect(t.line()).toContain('Climb');
+    t.tap(R3);
+    expect(t.climbed).toEqual(['100,100,7']);
+    t.tiles['100,100'] = { ropeSpot: true };
+    t.wait(700);
+    expect(t.line()).not.toContain('Climb');
+    t.tap(R3);
+    expect(t.climbed).toHaveLength(1);
+    expect(t.combat.targetId).toBe(RAT);
+  });
+
   it('fights with L3 and leaves with R3 in the middle of it', () => {
     const t = play({ '100,100': ladder() });
     t.tap(L3); expect(t.combat.targetId).toBe(RAT);

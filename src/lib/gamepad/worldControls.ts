@@ -70,16 +70,23 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let damagedAt = -Infinity;
   let nearbyChoice: InteractionAim | null = null;
   let attackChoice: InteractionAim | null = null;
+  /** At a rope spot what is carried counts too, and no revision tells when that changes. */
+  let nearRopeSpot = false;
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
     // world.playerX/Y is the server-confirmed tile, never the walk prediction.
-    if (!cached || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
+    if (!cached || nearRopeSpot || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
       lastX !== world.playerX || lastY !== world.playerY || lastZ !== world.playerZ || lastFacing !== self.direction ||
       lastTarget !== combat.targetId) {
       lastX = world.playerX; lastY = world.playerY; lastZ = world.playerZ; lastFacing = self.direction;
       lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision; lastTarget = combat.targetId;
-      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile,
+      nearRopeSpot = false;
+      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, position => {
+        const tile = interactions.describeTile(position);
+        nearRopeSpot ||= !!tile.ropeSpot;
+        return tile;
+      },
         // On 7.6 the dead stay on their tile for a moment.
         {isMonster: id => isMonster(id) && (world.getCreature(id)?.health ?? 1) > 0, isNpc});
     }

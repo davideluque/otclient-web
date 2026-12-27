@@ -157,6 +157,67 @@ describe('several actions in one file', () => {
   });
 });
 
+describe('ropes and rope spots', () => {
+  const ids = [130, 131, 132, 133, 134, 135, 136, 137, 138].map((id): [number, number] => [id, 0]);
+  const extract = (...files: [path: string, text: string][]) => {
+    const { json, unresolved } = extractRoles({ itemsXml: '', scripts: [SERVER.scripts[0], ...files.map(([path, text]) => ({ path, text }))] }, otb(ids));
+    return { ropeSpots: json.ropeSpots, ropes: json.ropes, unresolved };
+  };
+  const use = (condition: string) => `function onUseRope(player, item, from, target, to)
+    if not tile then return false end
+    ${condition} then player:say("no end if") return true end
+    if table.contains(holeId, target.itemid) or tile:getItemById(138) then return true end
+  end`;
+
+  it('reads ids written in the functions, and a list of tools', () => {
+    expect(extract(
+      ['lib/core/tile.lua', `function Tile:isGround() return table.contains({ 138 }, 1) end
+        function Tile:isRopeSpot()
+          if table.contains({ 130, 131 }, self:getGround():getId()) then return true end -- not 137
+          for i = 1, 2 do if thing and table.contains({ 133 }, thing:getId()) then return true end end
+          return false
+        end`],
+      ['scripts/lib/register_actions.lua', use('if tile:isRopeSpot() or tile:getItemById(134)')],
+      ['scripts/actions/tools/tools.lua', `local tools = {
+          { ids = {137}, callback = onUsePick },
+          { ids = {136, 132}, callback = onUseRope },
+          { ids = {138}, callback = onUseShovel }
+        }
+        for _, tool in ipairs(tools) do local action = Action()
+          function action.onUse(player, item) return tool.callback(player, item) end
+          action:id(table.unpack(tool.ids)) end`],
+    )).toEqual({ ropeSpots: [1130, 1131, 1133, 1134], ropes: [1132, 1136], unresolved: [] });
+  });
+
+  it('reads named lists, and puts a tool that can do more last', () => {
+    expect(extract(
+      ['lib/tables.lua', 'ropeSpots = { 130, 131 }\nspecialRopeSpots = { 133 }\nholeId = { 137 }'],
+      ['lib/tile.lua', `function Tile:isRopeSpot()
+        return table.contains(ropeSpots, self:getGround():getId()) or table.contains(specialRopeSpots, thing:getId()) end`],
+      ['scripts/lib/register_actions.lua', use('if tile and tile:isRopeSpot()')],
+      ['scripts/actions/gear.lua', `local gear = Action()
+        function gear.onUse(p, i) return onUseRope(p, i) or onUseShovel(p, i) end\ngear:id(132)`],
+      ['scripts/actions/rope.lua', 'local rope = Action()\nfunction rope.onUse(p, i) return onUseRope(p, i) end\nrope:id(136)'],
+    )).toEqual({ ropeSpots: [1130, 1131, 1133], ropes: [1136, 1132], unresolved: [] });
+  });
+
+  it('says so when it finds only one of the two', () => {
+    expect(extract(['scripts/rope.lua', 'local a = Action()\nfunction a.onUse(p) return onUseRope(p) end\na:id(130)'])).toEqual(
+      { ropeSpots: [], ropes: [1130], unresolved: ['Tile:isRopeSpot (where a rope leads up) not found'] });
+    expect(extract(['lib/tile.lua', 'function Tile:isRopeSpot() return table.contains({130}, id) end'])).toEqual(
+      { ropeSpots: [1130], ropes: [], unresolved: ['which items are ropes'] });
+  });
+
+  it('keeps the order of the ropes, and takes a set made before there were any', () => {
+    const { json } = extractRoles(SERVER, OTB);
+    const roles = (more: object) => parseItemKnowledge(JSON.stringify({ ...json, ...more })).objectRoles!;
+    expect([...roles({ ropes: [9, 3], ropeSpots: [[1, 3]] }).ropes!]).toEqual([9, 3]);
+    const old = roles({ ropes: undefined, ropeSpots: undefined });
+    expect([old.ropes!.size, old.ropeSpots!.size]).toEqual([0, 0]);
+    expect(() => roles({ ropes: 'all' })).toThrow(/Item roles/);
+  });
+});
+
 it('ignores nested items.xml attributes', () => {
   expect(parseItemsXml(SERVER.itemsXml).get(140)!.attributes).toEqual([['field', 'fire']]);
 });

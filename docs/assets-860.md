@@ -61,7 +61,7 @@ placeholder. Items that are invisible in the server's set stay invisible.
 ### Items
 
 What the server does with its items, keyed by client id: stairs, doors, food,
-readable and usable objects, and names. `parseItemKnowledge()` in
+readable and usable objects, rope spots and ropes, and names. `parseItemKnowledge()` in
 `src/lib/jamera/itemKnowledge.ts` reads it. The client needs no `items.otb`.
 
 ### Sprite sheets

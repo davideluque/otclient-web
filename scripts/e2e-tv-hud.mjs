@@ -287,9 +287,9 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const look = page.locator('.look-text .message');
     await expect(look).toContainText('You see a very long');
     await expect(chat).not.toContainText('You see a very long');
-    const middle = await look.boundingBox();
-    expect(Math.abs(middle.x + middle.width / 2 - width / 2)).toBeLessThan(2);
-    expect(Math.abs(middle.y + middle.height / 2 - height / 2)).toBeLessThan(2);
+    // It slides in from a little below.
+    const offMiddle = async () => { const box = await look.boundingBox(); return Math.max(Math.abs(box.x + box.width / 2 - width / 2), Math.abs(box.y + box.height / 2 - height / 2)); };
+    await expect.poll(offMiddle).toBeLessThan(2);
     await server(0x16,'You see a book.\nYou read: ' + 'Long ago a king lived in these hills. '.repeat(45));
     await expect(look).toContainText('Long ago a king');
     expect(await look.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);

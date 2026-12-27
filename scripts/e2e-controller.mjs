@@ -395,7 +395,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await tapStick(page,13);
   await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
   await tapStick(page,0);
-  for (const name of ['Stop chasing when you walk','Attack the next monster','Secure mode']) {
+  for (const name of ['Stop chasing when you walk','Secure mode']) {
     await tapStick(page,13);
     await expect(page.getByRole('switch',{name})).toBeFocused();
   }

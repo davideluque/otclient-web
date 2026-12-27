@@ -6,7 +6,12 @@ import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
 import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
-import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
+import { bindCombat, type CombatBindingHandle } from '../lib/jamera/combatBinding';
+import { GameWorld } from '../lib/GameWorld';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import type { GameClient } from '../lib/net/common/GameClient';
+import { savePlayStyle } from '../lib/playStyle';
 
 const friend: HotkeyOwner = { id: 'server/Friend', level: () => 40, people: () => ({ party: [], nearby: [], vip: [] }) };
 const filled = (...at: [number, string][]) => { const words = Array<string>(24).fill(''); for (const [i, word] of at) words[i] = word; return words; };
@@ -14,10 +19,10 @@ const shown = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('ul.on l
 const press = (el: HTMLElement) => { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 })); el.click(); };
 
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); characterHotkeys.enter(null); });
-afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); savePlayStyle('automatic'); localStorage.clear(); });
 
 function buttons(words: string[], more: Partial<TouchHotkeysOptions> = {}) {
-  const options: TouchHotkeysOptions = { words, press: vi.fn(), choose: vi.fn(), repeats: () => false, attack: vi.fn(), attacking: () => false,
+  const options: TouchHotkeysOptions = { words, press: vi.fn(), choose: vi.fn(), repeats: () => false, attack: vi.fn(), fighting: () => false, touch: () => true,
     cooldown: () => 0, state: { mana: 100, manaCost: () => 20 }, ...more };
   return { options, touch: createTouchHotkeys(options) };
 }
@@ -136,7 +141,7 @@ it('takes the question for a name away with the game', async () => {
 it('fights with the same hotkeys in the game', () => {
   saveBindings(filled([0, 'exura'], [1, '"hello'], [2, 'action:next']), friend.id);
   characterHotkeys.enter(friend);
-  const combat = { attacking: false, cast: vi.fn(), setAttacking: vi.fn(), attackNextMonster: vi.fn(), cooldownUntil: () => 0, manaCost: () => 0 };
+  const combat = { targetId: 0, cast: vi.fn(), attackNextMonster: vi.fn(), cooldownUntil: () => 0, manaCost: () => 0 };
   const map = vi.fn();
   const touch = bindTouchHotkeys({ combat: () => combat as unknown as CombatBindingHandle, mana: () => 50, say: vi.fn(), actions: { map } });
   const [cross, , square] = shown(touch.el);
@@ -145,9 +150,48 @@ it('fights with the same hotkeys in the game', () => {
   press(square);
   expect(combat.attackNextMonster).toHaveBeenCalledTimes(1);
   touch.el.querySelector<HTMLButtonElement>('.touch-attack')!.click();
-  expect(combat.setAttacking).toHaveBeenCalledWith(true);
+  expect(combat.attackNextMonster).toHaveBeenCalledTimes(2);
   touch.destroy();
   expect(document.querySelector('.touch-hotkeys')).toBeNull();
+});
+
+it('attacks one monster with each press of the red button, as the space bar does (#1127)', () => {
+  const [rat, wolf] = [0x40000001, 0x40000002].map((id, i) => ({ id, name: 'Monster ' + i, x: 101 + i, y: 100, z: 7, health: 100 }));
+  const protocol = new GameProtocol(), dispatcher = new PacketDispatcher();
+  const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, getState: () => 'in_game', send: () => true } as unknown as GameClient;
+  const world = Object.assign(new GameWorld(protocol), { playerCreatureId: 1, playerX: 100, playerY: 100, playerZ: 7,
+    getAllCreatures: () => [rat, wolf], getCreature: (id: number) => [rat, wolf].find(c => c.id === id) }) as unknown as GameWorld;
+  const combat = bindCombat(client, world);
+  const touch = bindTouchHotkeys({ combat: () => combat, mana: () => 50, say: vi.fn(), actions: {} });
+  const red = touch.el.querySelector<HTMLButtonElement>('.touch-attack')!;
+  const press = () => { red.click(); return combat.targetId; };
+  // In a fight that began with a tap on the monster, the first press already takes the next one.
+  combat.attackTarget(rat.id);
+  vi.advanceTimersByTime(200);
+  expect(press()).toBe(wolf.id);
+  expect(red.dataset.fighting).toBe('true');
+  expect(press()).toBe(rat.id);
+  // It dies: the other one is not attacked by itself, and the button shows that nobody is.
+  rat.health = 0;
+  vi.advanceTimersByTime(10_000);
+  expect(combat.targetId).toBe(0);
+  expect(red.dataset.fighting).toBe('false');
+  // With one monster left another press goes on, and never stops the attack.
+  expect([press(), press()]).toEqual([wolf.id, wolf.id]);
+  expect(red.getAttribute('aria-label')).toBe('Attack the next monster');
+  combat.destroy();
+  touch.destroy();
+});
+
+it('shows the red button for a finger only: with mouse and keyboard the space bar does it (#1127)', () => {
+  const touch = bindTouchHotkeys({ combat: () => null, mana: () => 50, say: vi.fn(), actions: {} });
+  const red = touch.el.querySelector<HTMLButtonElement>('.touch-attack')!;
+  const seen = (style: Parameters<typeof savePlayStyle>[0]) => { savePlayStyle(style); vi.advanceTimersByTime(200); return !red.hidden; };
+  expect([seen('keyboard'), seen('phone'), seen('automatic')]).toEqual([false, true, false]);
+  const coarse = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  expect(seen('automatic')).toBe(true);
+  coarse.mockRestore();
+  touch.destroy();
 });
 
 it('shows the Hotkeys page without a controller: six buttons, four sets, no names of pad buttons', () => {

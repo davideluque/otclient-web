@@ -167,6 +167,23 @@ test('on the Hotkeys page Close is a small button of its own, and a finger scrol
   await expect(page.locator('.pad-hotkeys')).toHaveCount(0);
 });
 
+test('the red button attacks one monster with each press, and none by itself',async({page}) => {
+  const attacks = [];
+  page.on('websocket',socket => socket.on('framesent',({payload}) => { if (Buffer.isBuffer(payload) && payload[2] === 0xa1) attacks.push(payload.readUInt32LE(3)); }));
+  // This server lets the first monster die as soon as it is attacked.
+  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['say:Loss|fixture target loss',...Array(23).fill('')])));
+  await play(page);
+  await page.locator('.touch-hotkeys ul.on li').first().tap();
+  const red = page.locator('.touch-attack');
+  await red.tap();
+  await page.waitForFunction(() => window.jameraWorld.getCreature(0x40000001)?.health === 0);
+  await page.waitForTimeout(1500);
+  expect(attacks.filter(Boolean)).toEqual([0x40000001]);
+  await red.tap();
+  await expect.poll(() => attacks.filter(Boolean)).toEqual([0x40000001,0x40000002]);
+  await expect(red).toHaveAccessibleName('Attack the next monster');
+});
+
 test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {
   await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','','','','','',...Array(17).fill(''),'utevo lux'])));
   await play(page);

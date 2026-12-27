@@ -115,14 +115,15 @@ export const ENTRIES: GalleryEntry[] = [
     description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one opens the Hotkeys page in the game.',
     mount({ knobs, log }) {
       const words = ['exura', 'exori', 'utani hur', 'exura vita', 'action:map', ...Array<string>(18).fill(''), 'utevo lux'];
-      let until = 0, attacking = false;
+      let until = 0, fighting = false, touch = true;
       const buttons = createTouchHotkeys({
         words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; }, choose: index => log('empty button ' + index),
-        repeats: () => false, attack: () => { attacking = !attacking; log('attack: ' + attacking); }, attacking: () => attacking,
+        repeats: () => false, attack: () => { fighting = true; log('attack the next monster'); }, fighting: () => fighting, touch: () => touch,
         cooldown: binding => binding === 'exori' ? until : 0, state: { mana: 100, manaCost: binding => binding === 'exura vita' ? 160 : 20 },
       });
       const timer = setInterval(buttons.update, 100);
-      knobs.toggle('Attacking', false, on => { attacking = on; });
+      knobs.toggle('Fighting', false, on => { fighting = on; });
+      knobs.toggle('Touch', true, on => { touch = on; });
       return () => { clearInterval(timer); buttons.destroy(); };
     },
   },
@@ -321,8 +322,8 @@ export const ENTRIES: GalleryEntry[] = [
     name: 'Battle list',
     description:
       'Visible creatures with name + health bar (left edge), tap to '
-      + 'target — routes through the combat binding so the ⚔ circle and '
-      + 'sticky targeting stay in sync. Toggled from the menu (Battle).',
+      + 'target — routes through the combat binding so the red button and '
+      + 'the space bar stay in sync. Toggled from the menu (Battle).',
     mount({ knobs, log }) {
       let targeted = 0;
       const entries = [
@@ -380,18 +381,17 @@ export const ENTRIES: GalleryEntry[] = [
     description:
       'Settings overlay (menu → Settings): toggle rows that adapt live '
       + 'game state via get/set — the pane re-reads state every open, so '
-      + 'it stays in sync with other control surfaces like the ⚔ circle.',
+      + 'it stays in sync with other control surfaces.',
     mount({ knobs, log }) {
-      let attacking = false;
+      let chase = false;
       let sound = true;
       let brightness = 25;
       const pane = createSettingsPane([
         {
           kind: 'toggle',
-          section:'Gameplay', defaultValue:false, label: 'Auto-attack',
-          hint: 'Same switch as the ⚔ circle on the combat bar.',
-          get: () => attacking,
-          set: (on) => { attacking = on; log(`auto-attack: ${on}`); },
+          section:'Gameplay', defaultValue:false, label: 'Chase opponent',
+          get: () => chase,
+          set: (on) => { chase = on; log(`chase: ${on}`); },
         },
         {
           kind: 'toggle',
@@ -410,9 +410,9 @@ export const ENTRIES: GalleryEntry[] = [
       ]);
       knobs.button('Open', () => pane.open());
       knobs.button('Close', () => pane.close());
-      knobs.button('Flip auto-attack externally (⚔)', () => {
-        attacking = !attacking;
-        log(`external flip → ${attacking}; reopen to see the switch sync`);
+      knobs.button('Flip chase externally', () => {
+        chase = !chase;
+        log(`external flip → ${chase}; reopen to see the switch sync`);
       });
       return () => pane.destroy();
     },

@@ -108,7 +108,7 @@ for (const input of ['controller','keyboard','touch']) {
   });
 }
 
-test('Target next ends when the monster dies until automatic targeting is explicitly enabled',async ({page}) => {
+test('Target next ends when the monster dies, and nothing attacks the next one by itself',async ({page}) => {
   const attacks=[];
   page.on('websocket',socket=>socket.on('framesent',({payload})=>{
     if (Buffer.isBuffer(payload) && payload[2]===0xa1) attacks.push(payload.readUInt32LE(3));
@@ -134,8 +134,6 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Gameplay',exact:true}).click();
-  const automatic=page.getByRole('switch',{name:'Attack the next monster'});
-  await expect(automatic).toHaveAttribute('aria-checked','false');
-  await automatic.click();
-  await expect.poll(()=>attacks).toContain(wolf);
+  await expect(page.getByRole('switch',{name:'Stop chasing when you walk'})).toBeVisible();
+  await expect(page.getByRole('switch',{name:'Attack the next monster'})).toHaveCount(0);
 });

@@ -139,15 +139,14 @@ describe('R3 with monsters around', () => {
     alone.end();
   });
 
-  it('starts with the nearest after a kill, also when auto-attack chose the next target itself', () => {
+  it('attacks nothing by itself after a kill, and starts with the nearest again', () => {
     const t = play({ [A]: [-1, 0], [B]: [0, 2], [C]: [3, 0], [D]: [0, 6] });
-    t.combat.setAttacking(true);
     t.r3(); t.r3();
-    expect(t.combat.targetId).toBe(C);
+    expect(t.r3()).toBe(C);
     t.kill(C);
     t.wait(600);
-    expect(t.combat.targetId).toBe(A);
-    expect(t.r3()).toBe(B); // Not the one far away, which had no turn yet.
+    expect(t.combat.targetId).toBe(0);
+    expect(t.r3()).toBe(A); // Not the one far away, which had no turn yet.
     t.end();
   });
 
@@ -220,9 +219,9 @@ describe('R3 with a monster and something to use', () => {
       t.end();
     });
 
-    it('leaves also with auto-attack on, and when monsters move or die during the press', () => {
+    it('leaves also in a fight, and when monsters move or die during the press', () => {
       const t = start();
-      t.combat.setAttacking(true);
+      t.combat.attackNextMonster();
       t.prompt();
       t.controls.press();
       t.move(C, 0, -1); t.kill(A); t.wait(600);

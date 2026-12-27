@@ -508,7 +508,7 @@ const login = mountLoginScreen(root, {
     // these, the first unhandled opcode in a frame silently drops the
     // rest of it. GameWorld registers after and overrides per opcode.
     // Channel-list replies go to whoever asked: the chat channel picker or
-    // auto-attack's stop barrier (see ChannelListRequests).
+    // the attack's stop barrier (see ChannelListRequests).
     const channelLists = new ChannelListRequests();
     client.getProtocol().registerWireSkips(client.getDispatcher(), (channels) => channelLists.deliver(channels));
     // Death → dialog instead of a silent dump to the login form. Two
@@ -725,13 +725,6 @@ const login = mountLoginScreen(root, {
         hint:'Choose a target again to chase it.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
-      {
-        kind: 'toggle',
-        section: 'Gameplay', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
-        hint: 'When a monster dies, you attack the nearest one.',
-        get: () => teardownCombat?.attacking ?? false,
-        set: (on) => teardownCombat?.setAttacking(on),
-      },
       {
         kind: 'toggle', section: 'Gameplay', group: 'Safety', defaultValue: true, label: 'Secure mode',
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
@@ -1251,7 +1244,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
         onTapWalk: () => mapWalk?.stop(),
-        onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
+        onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -1647,7 +1640,7 @@ let teardownShop: ShopBindingHandle | null = null;
 let teardownInteractions: InteractionsHandle | null = null;
 let stopItemDrag: (() => void) | null = null;
 
-// Per-session combat controls (spell circles + auto-attack).
+// Per-session combat controls (casting and attacking).
 let readManualDirection: () => WalkDirection | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;

@@ -20,8 +20,11 @@ export interface TouchHotkeysOptions {
   /** A button without a hotkey was pressed. */
   choose(index: number): void;
   repeats(index: number): boolean;
+  /** The red button: the next monster, as the space bar and R3. */
   attack(): void;
-  attacking(): boolean;
+  fighting(): boolean;
+  /** Whether the red button is there: with mouse and keyboard the space bar does the same (#1127). */
+  touch(): boolean;
   cooldown(binding: string): number;
   state: Omit<HudState, 'pressed'>;
 }
@@ -95,6 +98,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   const attack = el.appendChild(document.createElement('button'));
   attack.type = 'button';
   attack.className = 'touch-attack';
+  attack.setAttribute('aria-label', 'Attack the next monster');
   attack.append(createIcon(SWORDS));
   attack.addEventListener('click', () => { options.attack(); update(); });
   parent.appendChild(el);
@@ -116,11 +120,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     if (held && words[held.index] !== held.binding) { release(); return; }
     if (held && options.repeats(held.index) && options.cooldown(words[held.index]) <= now) options.press(words[held.index], true);
     slots.update(set, options.cooldown, now, state);
-    const on = String(options.attacking());
-    if (attack.getAttribute('aria-pressed') !== on) {
-      attack.setAttribute('aria-pressed', on);
-      attack.setAttribute('aria-label', on === 'true' ? 'Stop attacking' : 'Attack');
-    }
+    attack.hidden = !options.touch();
+    attack.dataset.fighting = String(options.fighting());
   }
   update();
   return {

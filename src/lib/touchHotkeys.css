@@ -15,7 +15,7 @@ html:not(.tv-layout) .touch-hotkeys { --pad-u:var(--touch-u); right:max(var(--ga
 .touch-set b { display:block; font-size:calc(31*var(--gp-u)) }
 .touch-hotkeys > .touch-attack { left:calc(195*var(--gp-u)); background:#a02c26; border-color:#f0a79c; color:#fff }
 .touch-attack canvas { display:block; width:56%; height:56%; margin:auto }
-.touch-attack[aria-pressed=true] { box-shadow:0 0 0 calc(4*var(--gp-u)) var(--gp-selected),var(--gp-shadow) !important }
+.touch-attack[data-fighting=true] { box-shadow:0 0 0 calc(4*var(--gp-u)) var(--gp-selected),var(--gp-shadow) !important }
 /* A finger needs no name of a key. */
 @media (pointer:coarse) { .touch-hotkeys .pad-key { display:none } }
 .touch-hotkeys .pad-key { height:calc(27*var(--gp-u)); min-width:calc(40*var(--gp-u)); border-radius:calc(4*var(--px)); color:var(--gp-text) !important; line-height:calc(24*var(--gp-u)) }

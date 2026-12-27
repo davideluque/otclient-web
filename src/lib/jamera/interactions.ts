@@ -554,7 +554,7 @@ export function bindInteractions(
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
-  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; aiming: boolean } | null = null;
+  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; armed: Armed | null } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
   function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
     const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
@@ -856,7 +856,9 @@ export function bindInteractions(
   }
 
   /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
-  const aiming = (): boolean => armed !== null || pressed?.aiming === true;
+  const aiming = (): boolean => armed !== null || !!pressed?.armed;
+  /** A hotkey can arm an item while a finger is on the way up: that press was never for it, and does nothing. */
+  const meantForArmed = (): boolean => !pressed || pressed.armed === armed;
 
   /** The tap or click that says what the armed item is for. */
   function fireArmed(clientX: number, clientY: number): void {
@@ -955,7 +957,7 @@ export function bindInteractions(
     if (pointerType && pointerType !== 'mouse') return;
     if (aiming()) {
       if (firstClick) firstClick.done = true;
-      fireArmed(e.clientX, e.clientY);
+      if (meantForArmed()) fireArmed(e.clientX, e.clientY);
       return;
     }
     if (e.shiftKey) {
@@ -1077,7 +1079,7 @@ export function bindInteractions(
     if (e.button !== 0 || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
-      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
+      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), armed };
     }
     if (!armed && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
@@ -1168,8 +1170,8 @@ export function bindInteractions(
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
     if (wasTap) {
       lastTouchTapAt = Date.now();
-      if (aiming()) fireArmed(e.clientX, e.clientY);
-      else smartTouchTap(e.clientX, e.clientY);
+      if (!aiming()) smartTouchTap(e.clientX, e.clientY);
+      else if (meantForArmed()) fireArmed(e.clientX, e.clientY);
     }
     cancelPress(e); // Last: the tap still asks what it went down on.
   };

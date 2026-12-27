@@ -1372,7 +1372,7 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       const interactions = teardownInteractions;
       if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
         actions: client.getProtocol().actions, send: packet => { client.send(packet); }, interactions,
-        selfId: world.playerCreatureId, targetId: teardownCombat?.targetId ?? 0, notice: showPopup,
+        selfId: world.playerCreatureId, targetId: teardownCombat?.fairTargetId ?? 0, notice: showPopup,
       });
     },
   });

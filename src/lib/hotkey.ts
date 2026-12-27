@@ -37,7 +37,7 @@ const ITEM = /^item:(use|self|target|with):(\d{1,5})(?::(\d{1,3}))?$/;
 
 function read(binding: string): Hotkey {
   const [, how, id, subType = 0] = ITEM.exec(binding) ?? [];
-  if (how) return { item: { id: Number(id), how: how as HotkeyItem['how'], subType: Number(subType) }, ask: false, label: 'Item', tag: how === 'target' ? 'Target' : how === 'with' ? 'Aim' : undefined };
+  if (how && Number(id) <= 0xffff && Number(subType) <= 0xff) return { item: { id: Number(id), how: how as HotkeyItem['how'], subType: Number(subType) }, ask: false, label: 'Item', tag: how === 'target' ? 'Target' : how === 'with' ? 'Aim' : undefined };
   const at = binding.startsWith('say:') ? binding.indexOf('|') : -1;
   const value = at < 0 ? binding : binding.slice(at + 1);
   const [, words, name] = /^(.*?) "([^"]*)"?$/.exec(value) ?? [undefined, value, undefined];

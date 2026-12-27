@@ -25,7 +25,13 @@ export function setHotkeyItems(next: HotkeyItemsHost): void {
 }
 
 export const useHotkeyItem = (item: HotkeyItem): void => host?.use(item);
-export const hotkeyItemName = ({ id }: HotkeyItem): string => host ? itemTitle(host.kinds, id) : 'Item';
+export const itemsKnown = (): boolean => !!host;
+/** Runs once the items have names and pictures; at once when they already have. */
+export function whenItemsKnown(ready: () => void): void { if (host) ready(); else waiting.add(ready); }
+/** Two vials look different by what they hold; in words only the number tells. */
+export const hotkeyItemName = ({ id, subType }: HotkeyItem): string => host ? itemTitle(host.kinds, id) + (subType ? ` (kind ${subType})` : '') : 'Item';
+/** Whether a press gives health back, as far as the name tells. */
+export const hotkeyItemHeals = ({ id, how }: HotkeyItem): boolean => how === 'self' && /\b((health|spirit) potion|healing rune)$/i.test(host?.kinds.nameOf(id) ?? '');
 /** What a press does with it. */
 export function hotkeyItemUse({ id, how }: HotkeyItem): string {
   return how === 'self' ? 'On yourself' : how === 'target' ? 'On your target' : how === 'with' ? 'You choose the target' : host?.kinds.useVerb(id) ?? 'Use';
@@ -35,12 +41,11 @@ export function hotkeyItemUse({ id, how }: HotkeyItem): string {
 export function drawHotkeyItem(art: HTMLElement, item: HotkeyItem): void {
   const place = art.appendChild(document.createElement('span'));
   place.className = 'pad-item';
-  const draw = (): boolean => {
-    const picture = host?.picture(item.id, item.subType);
+  const known = !!host;
+  whenItemsKnown(() => {
+    const picture = known || place.isConnected ? host!.picture(item.id, item.subType) : null;
     if (picture) place.replaceChildren(picture);
-    return !!host;
-  };
-  if (!draw()) waiting.add(() => { if (place.isConnected) draw(); });
+  });
 }
 
 /** Every hotkey that the things in the open bags can become: what helps first, then runes, then the rest. */

@@ -24,6 +24,7 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
+import { hotkeyName } from './hotkeyArt';
 import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames } from './buttonNames';
 import { buttons, idle, mapFrame, pickButtons, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
@@ -45,7 +46,7 @@ import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
-import { useHotkeyItem } from '../items/hotkeyItems';
+import { hotkeyItemHeals, useHotkeyItem } from '../items/hotkeyItems';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -300,7 +301,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
     if (binding === 'action:battle' && !pick && !somebodyThere()) binding = 'action:tile-options';
-    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : gestureBinding(binding));
+    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : parseHotkey(binding).item ? hotkeyName(binding) : gestureBinding(binding));
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -889,7 +890,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       close: id => { send(protocol.containers.buildClose(id)); containers.markClosing(id); },
       take: (id, index, item) => send(protocol.actions.buildMoveThing(containerSlotPosition(id, index), item.id, index,
         inventorySlotPosition(PLAYER_BACKPACK_SLOT), amount(item))),
-      buttonHeals: () => parseHotkey((lootButton === 'r3' ? gestures.r3.press : words[slotButtons.indexOf(lootButton)]) || '').spell?.group === 'healing',
+      buttonHeals: () => {
+        const { spell, item } = parseHotkey((lootButton === 'r3' ? gestures.r3.press : words[slotButtons.indexOf(lootButton)]) || '');
+        return spell?.group === 'healing' || !!item && hotkeyItemHeals(item);
+      },
       notice: text => { worldHint = text; hintUntil = performance.now() + 2700; },
       changed: view => {
         lootRow?.show(view);

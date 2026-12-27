@@ -4,7 +4,8 @@ import { isReady, itemHotkey, oncePerPress, parseHotkey } from '../lib/hotkey';
 import { validBinding } from '../lib/gamepad/bindings';
 import { hotkeyName } from '../lib/gamepad/hotkeyArt';
 import { whyNot } from '../lib/gamepad/hotkeyOwner';
-import { drawHotkeyItem, itemHotkeys, setHotkeyItems, useHotkeyItem, type HotkeyItemsHost } from '../lib/items/hotkeyItems';
+import { createHotkeySlots } from '../lib/gamepad/hotkeySlots';
+import { drawHotkeyItem, hotkeyItemHeals, itemHotkeys, setHotkeyItems, useHotkeyItem, type HotkeyItemsHost } from '../lib/items/hotkeyItems';
 import { pressHotkeyItem } from '../lib/jamera/pressHotkeyItem';
 import { buildUseItemPacket } from '../lib/net/7.6/actionsProtocol';
 
@@ -28,9 +29,15 @@ it('draws an item as soon as the files of the game are there', () => {
   expect(kept.querySelector('canvas')).toBeNull();
   expect(hotkeyName('item:self:2')).toBe('Item');
   changed.replaceChildren();
+  // The buttons in the game are drawn before that too, and take the name as well.
+  const buttons = document.body.appendChild(document.createElement('aside'));
+  createHotkeySlots(buttons, () => {}).draw(['item:self:2']);
+  expect(buttons.textContent).not.toContain('Health potion');
   setHotkeyItems(host);
   expect(kept.querySelector('canvas')).not.toBeNull();
   expect(changed.childElementCount).toBe(0);
+  expect(buttons.textContent).toContain('Health potion');
+  expect(buttons.querySelector('canvas')).not.toBeNull();
 });
 
 beforeEach(() => { bag = carried(); use.mockClear(); });
@@ -42,7 +49,7 @@ it('writes an item as text and reads it back', () => {
     expect(oncePerPress(hotkey)).toBe(true);
     expect(isReady(hotkey)).toBe(false); // It is no spell.
   }
-  expect(parseHotkey('item:throw:266').item).toBeUndefined();
+  for (const no of ['item:throw:266', 'item:self:65536', 'item:self:7:256', 'item:self:']) expect(parseHotkey(no).item, no).toBeUndefined(); // More would arrive as another item.
   expect(validBinding('item:self:266')).toBe('item:self:266');
   expect(whyNot('item:self:266', 'knight', 1)).toBeNull();
   expect(hotkeyName('item:target:3')).toBe('Sudden death rune · Target');
@@ -61,6 +68,7 @@ it('leaves out bags, armor and coins', () => {
 it('keeps vials apart by what they hold, and offers everything for a thing without a name', () => {
   bag = carried([7, 2], [7, 7]);
   expect(itemHotkeys()).toEqual(['item:self:7:2', 'item:with:7:2', 'item:self:7:7', 'item:with:7:7']);
+  expect([hotkeyName('item:self:7:2'), hotkeyName('item:self:7:7')]).toEqual(['Vial (kind 2)', 'Vial (kind 7)']);
   bag = carried([99]);
   expect(itemHotkeys()).toEqual(['item:self:99', 'item:target:99', 'item:with:99']);
 });
@@ -70,6 +78,12 @@ it('still shows the item on the button when none is left', () => {
   expect(itemHotkeys('exura')).toEqual([]);
   bag = carried([2]);
   expect(itemHotkeys('item:self:2')).toEqual(['item:self:2', 'item:with:2']);
+});
+
+it('knows what gives health back: such a button stays free after a fight', () => {
+  const heals = (binding: string) => hotkeyItemHeals(parseHotkey(binding).item!);
+  expect(['item:self:2', 'item:self:9'].map(heals)).toEqual([true, true]);
+  expect(['item:with:2', 'item:target:3', 'item:use:4', 'item:self:7:2', 'item:self:99'].map(heals)).toEqual([false, false, false, false, false]);
 });
 
 function press(binding: string, targetId = 0) {

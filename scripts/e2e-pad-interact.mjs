@@ -21,8 +21,8 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');
-  await page.waitForFunction(id => window.jameraWorld?.getTile(101,100,7)?.items.some(i => i.id === id),
-    fixture === 'fixture world read' ? 115 : 108);
+  const item = fixture === 'fixture world read' ? 115 : fixture === 'fixture world food' ? 117 : fixture === 'fixture world dog' ? 109 : 108;
+  await page.waitForFunction(id => window.jameraWorld?.getTile(...(id === 117 ? [100,101,7] : [101,100,7]))?.items.some(i => i.id === id), item);
   await neutral(page);
 }
 
@@ -56,8 +56,6 @@ async function sheet(page) {
   await holdForTile(page);
   return page.locator('.action-sheet');
 }
-/** With somebody in the Battle list the menu of the tile is one press further. */
-const pickUpLine = /^Hold R3 · (then \S+: )?Pick up$/;
 const line = page => page.locator('.controller-r3 .action').first();
 for (const [width, height] of [[1280,720], [390,844]]) {
   test('R3 marks the tile it tried only for a moment, and its line never moves, at ' + width, async ({page}, info) => {
@@ -89,59 +87,52 @@ for (const [width, height] of [[1280,720], [390,844]]) {
   });
 }
 
-/** The picture of a button in the world: its name, and whose name plate or which tile it is at. */
-const pictureInWorld = page => page.evaluate(() => window.pictureOfButton());
-test('the picture of R3 at a door, a body and a monster says what the line says, and goes with the mouse (#1117)', async ({page}, info) => {
-  await enter(page,844,600,'fixture world use');
-  await page.evaluate(() => {
-    const root = window.jameraPixi.stage.children[0];
-    window.pictureOfButton = () => {
-      const picture = root.getChildByLabel('Controller button',true);
-      if (!picture || !picture.alpha) return null;
-      const at = picture.parent === root ? [Math.floor(picture.x / 32),Math.ceil(picture.y / 32)].join() : picture.parent.children.find(child => child.text).text;
-      return picture.children.find(child => child.text).text + ' at ' + at;
-    };
-    // In every frame: where the picture is, the line names the same button and the same monster.
-    window.wrongPictures = [];
-    requestAnimationFrame(function look() {
-      const picture = window.pictureOfButton(), action = document.querySelector('.controller-r3 .action');
-      const [button,at] = picture ? picture.split(' at ') : [], says = action ? action.textContent : '';
-      if (picture && !(at === 'Rat' ? says === button + ' · Attack: Rat' : says === button + ' · Open' || says === button + ' · Close')) window.wrongPictures.push([picture,says]);
-      requestAnimationFrame(look);
-    });
-  });
-  await face(page,1);
-  await expect(line(page)).toHaveText('R3 · Open');
-  await expect.poll(() => pictureInWorld(page)).toBe('R3 at 101,100');
-  await info.attach('door', {body: await page.screenshot(), contentType: 'image/png'});
-  await face(page,2); // The lever: only the line.
-  await expect(line(page)).toHaveText('R3 · Use');
-  await expect.poll(() => pictureInWorld(page)).toBe(null);
-  await face(page,0); // The body underfoot.
-  await expect(line(page)).toHaveText('R3 · Open');
-  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Trinity');
-  await page.evaluate(() => {
-    const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
-    w.creatures.set(0x40000100,{...me,id:0x40000100,name:'Rat',x:w.playerX + 1,y:w.playerY + 1,health:80,direction:2,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
-    w.creatureRevision++;
-    w.onChange();
-  });
-  await expect(line(page)).toHaveText('R3 · Attack: Rat');
-  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Rat');
-  await info.attach('monster', {body: await page.screenshot(), contentType: 'image/png'});
-  await page.mouse.move(100,300); // A click would walk away.
+const pictures = page => page.evaluate(() => {
+  const root = window.jameraPixi.stage.children[0];
+  return root.getChildrenByLabel('Controller button', true).filter(child => child.alpha).map(picture => {
+    const at = picture.parent === root ? [Math.floor(picture.x / 32), Math.floor((picture.y + 9) / 32)].join()
+      : picture.parent.children.find(child => child.text).text;
+    return picture.children.find(child => child.text).text + ' at ' + at;
+  }).sort();
+});
+
+test('both pictures leave with the mouse and return with the controller', async ({page}) => {
+  await enter(page,844,600,'fixture world dog');
+  await face(page,0);
+  const buttons = ['R2 at Dog', 'R3 at 101,100'];
+  await expect.poll(() => pictures(page)).toEqual(buttons);
+  await page.mouse.move(100,300);
   await page.mouse.move(300,300,{steps:5});
-  await expect.poll(() => pictureInWorld(page)).toBe(null);
+  await expect.poll(() => pictures(page)).toEqual([]);
   await tap(page,4);
-  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Rat');
-  await shortInteract(page); // Now it is the target, and the next press is for the body again.
-  await expect(line(page)).toHaveText('R3 · Open');
-  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Trinity');
-  expect(await page.evaluate(() => window.wrongPictures)).toEqual([]);
+  await expect.poll(() => pictures(page)).toEqual(buttons);
+});
+
+for (const [fixture, verb, monster, tile] of [
+  ['rats', 'Climb', 'Rat', '99,100'], ['dog', 'Close', 'Dog', '101,100'],
+]) test('R3 can ' + verb + ' beside the ' + monster + ' while R2 attacks', async ({page}, info) => {
+  await enter(page,1280,720,'fixture world ' + fixture);
+  await face(page,0);
+  await expect(line(page)).toHaveText('R3 · ' + verb);
+  await expect.poll(() => pictures(page)).toEqual(['R2 at ' + monster, 'R3 at ' + tile]);
+  await tap(page,7);
+  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.filter(m => /Target [1-9]/.test(m)))).toHaveLength(1);
+  await expect(line(page)).toHaveText('R3 · ' + verb);
+  await info.attach('before ' + verb, {body: await page.screenshot(), contentType: 'image/png'});
+  await shortInteract(page);
+  if (fixture === 'rats') await page.waitForFunction(() => window.jameraWorld.playerZ === 6);
+  else await expect(line(page)).toHaveText('R3 · Open');
+  await expect(page.locator('.action-sheet, .battle-pick')).toHaveCount(0);
+  await info.attach('after ' + verb, {body: await page.screenshot(), contentType: 'image/png'});
+  if (fixture === 'dog') {
+    await shortInteract(page);
+    await expect(page.locator('.game-message-overlay .message')).toHaveText('It is locked.');
+    await expect(line(page)).toHaveText('R3 · Open');
+  }
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  walkthrough('controller uses the facing tile and underfoot corpse at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
+  walkthrough('controller uses the facing tile and climbs to the side at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
     checkpoint('Login and select the character');
     await enter(page,width,height,'fixture world use',checkpoint);
     checkpoint('Face the door');
@@ -162,18 +153,15 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(prompt).toHaveText('R3 · Use');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
-    checkpoint('Face north and await the underfoot prompt');
-    await face(page,0); // Another player is north. The corpse underfoot wins.
-    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: (more|Battle list)$/);
+    checkpoint('Face north with the ladder to the west');
+    await face(page,0); // The ladder beside us comes before the corpse underfoot.
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Climb\s*Hold: (more|Battle list)$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
     await expect(actions.getByRole('button',{name:'Open',exact:true})).toBeVisible();
     checkpoint('Dismiss tile actions and open and leave the corpse');
-    await tap(page,1);
-    await expect(actions).toHaveCount(0);
-    await neutral(page);
-    await shortInteract(page);
+    await select(page,'.action-sheet-backdrop','Open');
     await expect(page.locator('.loot-row .loot-name')).toHaveText('Training corpse');
     await neutral(page);
     await shortInteract(page,1);
@@ -192,13 +180,18 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
   });
 }
 
-test('controller reads a sign with Look and eats berries from an empty bush one press at a time', async ({page}) => {
+test('controller reads a sign with Look', async ({page}) => {
   await enter(page,1280,720,'fixture world read');
   const prompt = line(page);
   await face(page,1);
   await expect(prompt).toHaveText('R3 · Read');
   await shortInteract(page);
   await expect(page.locator('.look-text .message')).toContainText('You read: Welcome to the mock town.');
+});
+
+test('controller eats berries one press at a time and ignores the empty bush', async ({page}) => {
+  await enter(page,1280,720,'fixture world food');
+  const prompt = line(page);
   await face(page,2);
   await expect(prompt).toHaveText('R3 · Eat');
   for (const left of [2,1,0]) {
@@ -210,15 +203,16 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
     // The next press is a new press, not a double press of the last one.
     await page.waitForTimeout(650);
   }
-  // Only the empty bush is left: a guess, so R3 looks instead of using it.
-  await expect(prompt).toHaveText('R3 · Look');
+  await expect(page.locator('.controller-r3')).not.toContainText('R3 · Look');
+  await shortInteract(page);
+  await expect(page.locator('.controller-world-action')).toHaveText('Nothing to do here');
   expect(await page.evaluate(() => window.jameraWorld.getTile(100,101,7).items.map(i => i.id))).toContain(116);
 });
 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine); // A press alone does nothing here.
+  await expect(line(page)).toHaveText('R3 · Climb'); // Holding still reaches the loose item.
   const actions = await sheet(page);
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);
@@ -241,7 +235,7 @@ test('controller picks up an available ground item from tile actions', async ({p
 test('Move asks where a ground item goes, and square puts it in the backpack', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine);
+  await expect(line(page)).toHaveText('R3 · Climb');
   await sheet(page);
   await select(page,'.action-sheet-backdrop','Move');
   const aim = page.locator('.use-with-aim');
@@ -307,7 +301,7 @@ const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done,
   });
 }), button);
 
-test('a ring shows a hold; letting go early does neither the hold nor the tap (#832)', async ({page}, info) => {
+test('letting go during the ring still uses the door and cancels other holds', async ({page}, info) => {
   await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000')); // Time to let go, also on a slow machine.
   await enter(page,1920,1080,'fixture world use');
   await face(page,1);
@@ -317,21 +311,20 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   expect(await letGoAtRing(page,11)).toContain('R3|');
   await expect(page.locator('.hold-ring')).toHaveCount(0);
   await expect(page.locator('.action-sheet')).toHaveCount(0);
-  expect(await door()).toBe(closed);
+  await expect.poll(door).not.toBe(closed);
   // L3 has no hint on the screen: one shows while it is held.
   expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
   await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
   // The ring lies on the frame of the button at the other sizes too (#950).
   for (const size of ['small','large']) {
     await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
-    expect(await letGoAtRing(page,11)).not.toContain('elsewhere');
     expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
   }
   await page.evaluate(() => { delete document.documentElement.dataset.uiSize; });
   // A tap and a full hold right after it still work.
-  await expect(line(page)).toHaveText('R3 · Open');
+  await expect(line(page)).toHaveText('R3 · Close');
   await shortInteract(page);
-  await expect.poll(door).not.toBe(closed);
+  await expect.poll(door).toBe(closed);
   const actions = await sheet(page);
   await expect(actions).toBeVisible();
   await page.screenshot({path:info.outputPath('after-hold.png')});
@@ -344,11 +337,14 @@ for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
     await page.evaluate(size => {
       document.documentElement.dataset.uiSize = size;
       const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
-      w.creatures.set(0x40000100,{...me,id:0x40000100,name:'Priestess of the Burning Flame',x:w.playerX + 1,y:w.playerY - 1,health:80,direction:2,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
+      const npc = {...me, id:0x80000100, name:'Priestess of the Burning Flame', x:w.playerX + 1, y:w.playerY};
+      w.creatures.set(npc.id, npc);
+      w.getTile(npc.x,npc.y,npc.z).things.push({kind:'creature', creature:npc});
       w.creatureRevision++;
       w.onChange();
     },size);
-    await expect(line(page)).toHaveText('R3 · Attack: Priestess of the Burning Flame');
+    await face(page,1);
+    await expect(line(page)).toHaveText('R3 · Talk: Priestess of the Burning Flame');
     const whole = async () => {
       const {before,during,hint,cut} = await boxesInHold(page,17,['.controller-r3','.controller-hud','.controller-hud-notes']), [r3,hotkeys,notes] = during;
       expect(cut).toEqual([]);
@@ -361,7 +357,7 @@ for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
     };
     const alone = await whole();
     // A tip or another note stands above that line and takes nothing from it.
-    await page.evaluate(() => { const tip = document.querySelector('.controller-hud-tip'); tip.textContent = 'Press L3 to attack the nearest monster.'; tip.hidden = false; });
+    await page.evaluate(() => { const tip = document.querySelector('.controller-hud-tip'); tip.textContent = 'Press R2 to attack the nearest monster.'; tip.hidden = false; });
     expect(await whole()).toEqual(alone);
     await page.screenshot({path:info.outputPath('long-name-' + width + '.png')});
   });

@@ -132,7 +132,7 @@ function decide(direction: number, front: Entry[], under: Entry[]): InteractionA
     sceneryIds: new Set(otb.items.filter(i => i.group === OtbGroups.Door).map(i => i.clientId)),
     objectRoles: objectRolesFromOtb(otb),
   });
-  const aim = chooseInteractionTile(self, direction, api.describeTile, {isMonster, isNpc});
+  const aim = chooseInteractionTile(self, direction, api.describeTile, isNpc);
   return Object.assign(aim, {sent, api});
 }
 
@@ -150,7 +150,7 @@ interface Row {
   other?: string;
 }
 const rows: Row[] = [
-  {name: 'monster in front', front: [{creature: MONSTER}], verb: 'Attack', where: 'front', method: 'attack'},
+  {name: 'monster in front', front: [{creature: MONSTER}], verb: null, where: 'front'},
   {name: 'NPC in front', front: [{creature: NPC}], verb: 'Talk', where: 'front', method: 'talk'},
   {name: 'NPC standing on a sign', front: [SIGN, {creature: NPC}], verb: 'Talk', where: 'front'},
   {name: 'NPC in an open doorway', front: [DOOR_OPEN, {creature: NPC}], verb: 'Talk', where: 'front'},
@@ -172,20 +172,20 @@ const rows: Row[] = [
   {name: 'sign hanging on a wall', front: [WALL, HANGING_SIGN], verb: 'Read', where: 'front', method: 'look'},
   {name: 'readable blackboard', front: [WALL, BLACKBOARD], verb: 'Read', where: 'front', method: 'use', thing: BLACKBOARD},
   {name: 'corpse lying on a sign', front: [SIGN, CORPSE], verb: 'Open', where: 'front', thing: CORPSE},
-  {name: 'only a wall in front: Look, never a blind Use', front: [WALL], verb: 'Look', where: 'front', method: 'look'},
-  {name: 'empty bush: a guess', front: [BUSH_EMPTY], verb: 'Look', where: 'front', method: 'look'},
+  {name: 'only a wall in front: no action', front: [WALL], verb: null, where: 'front'},
+  {name: 'empty bush: a guess', front: [BUSH_EMPTY], verb: null, where: 'front'},
   {name: 'nothing at all', front: [], verb: null, where: 'front'},
-  {name: 'wall in front, ladder underfoot', front: [WALL], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Look'},
+  {name: 'wall in front, ladder underfoot', front: [WALL], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'item in front, ladder underfoot', front: [SWORD], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'item lying on the ladder underfoot', front: [], under: [LADDER, SWORD], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'corpse lying on the ladder underfoot', front: [], under: [LADDER, CORPSE], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'door in front, ladder underfoot', front: [DOOR_CLOSED], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Open'},
   {name: 'sign in front, ladder underfoot', front: [SIGN], under: [LADDER], verb: 'Climb', where: 'underfoot', other: 'Read'},
   {name: 'food in front, ladder underfoot', front: [BERRIES], under: [LADDER], verb: 'Climb', where: 'underfoot', other: 'Eat'},
-  {name: 'wall in front, berries underfoot', front: [WALL], under: [BERRIES], verb: 'Eat', where: 'underfoot', thing: BERRIES, other: 'Look'},
-  {name: 'monster in front, ladder underfoot', front: [{creature: MONSTER}], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Attack'},
+  {name: 'wall in front, berries underfoot', front: [WALL], under: [BERRIES], verb: 'Eat', where: 'underfoot', thing: BERRIES},
+  {name: 'monster in front, ladder underfoot', front: [{creature: MONSTER}], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'NPC in front, ladder underfoot', front: [{creature: NPC}], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Talk'},
-  {name: 'monster on the ladder in front', front: [LADDER, {creature: MONSTER}], verb: 'Attack', where: 'front'},
+  {name: 'monster on the ladder in front', front: [LADDER, {creature: MONSTER}], verb: 'Climb', where: 'front', thing: LADDER},
   {name: 'a player in front is never attacked', front: [{creature: OTHER_PLAYER}], verb: null, where: 'front'},
 ];
 
@@ -198,9 +198,8 @@ describe('the R3 rule (#703)', () => {
       if (row.method) expect(aim.method).toBe(row.method);
       if (row.thing !== undefined) expect(aim.tile.useTarget?.thingId).toBe(row.thing);
       if (row.hint) expect(aim.hint?.label).toBe(row.hint);
-      if (row.verb === null && !row.hint) expect(aim.hint?.binding ?? null).not.toBe('action:interact');
+      if (row.verb === null && !row.hint) expect(aim.hint?.binding ?? null).not.toBe('action:use');
       expect(aim.other?.verb ?? null).toBe(row.other ?? null);
-      if (row.verb === 'Attack') expect(aim.monsterId).toBe(MONSTER);
       if (row.verb === 'Talk') expect(aim.npcId).toBe(NPC);
       aim.api.destroy();
     });
@@ -217,7 +216,7 @@ describe('the R3 rule (#703)', () => {
     blank.api.destroy();
   });
 
-  it('uses the tile underfoot only while the server facing is diagonal', () => {
+  it('still climbs underfoot when the server facing is diagonal', () => {
     const aim = decide(7, [], [LADDER]);
     expect(aim.position).toEqual(self);
     expect(aim.verb).toBe('Climb');

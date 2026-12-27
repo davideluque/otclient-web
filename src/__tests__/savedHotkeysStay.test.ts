@@ -2,6 +2,7 @@
 // #966: what somebody could cast before an update, they can cast after it. Every button is pressed in every set.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import { mountController } from '../lib/gamepad/runtime';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
@@ -58,13 +59,21 @@ function everything(): Record<string, string[]> {
 const words = (count: number) => Array.from({ length: count }, (_, i) => 'exura ' + 'abcdefghijklmnopqrstuvwx'[i]);
 const slots = (list: readonly string[]) => {
   const buttons = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'];
-  return Object.fromEntries(list.flatMap((word, i) => word ? [[`${Object.keys(SETS)[Math.floor(i / 6)]} ${buttons[i % 6]} pressed`, [word]]] : []));
+  return Object.fromEntries(list.flatMap((word, i) => word && i !== 5 ? [[`${Object.keys(SETS)[Math.floor(i / 6)]} ${buttons[i % 6]} pressed`, [word]]] : []));
 };
 
 describe.each([['of this character', ':' + ME], ['from before characters had their own', '']])('hotkeys saved by an older version, %s', (_, who) => {
-  it('all 24 stay on their buttons, also after another login', () => {
+  it('keeps all 24 spells saved and covers only the plain trigger on the controller', () => {
     save(SPELLS + who, words(24));
-    for (let i = 0; i < 2; i++) { login(); expect(everything()).toMatchObject(slots(words(24))); }
+    for (let i = 0; i < 2; i++) {
+      login();
+      const casts = everything();
+      expect(casts).toMatchObject(slots(words(24)));
+      expect(casts['alone r2 pressed']).toBeUndefined();
+      expect(casts['alone r2 held']).toBeUndefined();
+      expect(characterHotkeys.words).toEqual(words(24));
+      expect(document.querySelector('.controller-hud ul.on [data-key=r2]')?.textContent).toBe('R2 Attack');
+    }
   });
 
   it('what was on R3 and L3 stays there, pressed and held', () => {

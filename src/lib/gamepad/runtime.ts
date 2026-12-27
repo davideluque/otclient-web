@@ -28,9 +28,9 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
-import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
+import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere, slotGesture } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { buttons, idle, mapFrame, pickButtons, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
+import { buttons, idle, lootCloseButton, lootDropButton, lootUseButton, mapFrame, pickButtons, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
@@ -241,8 +241,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const pickPad: LootPad = { button: 'cross', press: 'pick', dpad: true };
   /** Whether a hold opens the list: the same people that would be in it. */
   const somebodyThere = (): boolean => !!battle && !!aimAt && battleCandidates(aimAt.world).length > 0;
-  /** With the list open only it attacks: ✕ takes the chosen one. R3 still climbs, opens and talks. */
-  const listOnly = (): boolean => !!pick && !!worldActions?.attacks();
   function showBattle() {
     if (pick) { pick.close(); return; }
     const world = aimAt?.world, actions = worldActions;
@@ -297,13 +295,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     });
   };
   function interactionLabel(layer: number, binding: string) {
+    function taken(button: string) {
+      if (layer || !lootPad || lootPad.press === 'none') return false;
+      if (pick) return listButtons.has(button as Button);
+      const loot = lootPad.button;
+      if (button === loot) return true;
+      return lootPad.press === 'take' && (button === lootCloseButton(loot) ||
+        lootPad.use !== undefined && (button === lootUseButton(loot) || button === lootDropButton(loot)));
+    }
     for (const name of gestureNames) {
-      if (!gestureThere(name, (layer & 1) !== 0, (layer & 2) !== 0)) continue;
+      if (taken(name) || !gestureThere(name, (layer & 1) !== 0, (layer & 2) !== 0)) continue;
       if (gestures[name].press === binding) return gestureLabel(name);
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }
-    const offset = layer*6;
-    for (let i=0; i<6; i++) if (words[offset+i] === binding) return slotNames()[i];
+    const offset = layer * slotButtons.length;
+    const slot = slotButtons.findIndex((button, i) => words[offset+i] === binding && !slotGesture(button, layer) && !taken(button));
+    if (slot >= 0) return slotCombo(layer, slot);
     return '';
   }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
@@ -570,7 +577,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (down.length) padDownAt = performance.now();
     if (pick) dirty = true; // Its menu comes and goes with a press; the next one must meet the right window.
     const ui = currentScope();
-    const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile, state.pressed) : null;
     const snapshot = seen && owed ? {...seen, pressed: new Set([...seen.pressed, owed])} : seen;
     owed = null;
     // Only a new press or stick push counts: a held shoulder must not fight the mouse.
@@ -600,9 +607,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const loot = looting?.update(now, lootButton) ?? null;
     if (pick && (ui?.isConnected && !pick.inMenu || !battle?.list.visible)) pick.close(); // Something else has the buttons now.
     lootPad = pick ? pickPad : loot;
-    // At a ladder R3 leaves, also for who loots with it.
-    const climbs = !ui && gestures.r3.press === 'action:interact' && !!worldActions?.climbs();
-    if (climbs && lootPad?.button === 'r3') lootPad = { ...lootPad, press: 'none' };
     followChest(now);
     // A press made in a menu stays the menu's until it is let go, also after it closed the menu.
     for (const button of snapshot && ui ? snapshot.pressed : []) menuPresses.add(button);
@@ -620,7 +624,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, climbs);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     // Pressed as a hotkey: with a heal on it the next press may be one too.
     if (next.mode === 'game' && next.layer === 0 && next.pressed.has(lootButton) && !next.lootPresses?.has(lootButton)) looting?.buttonUsed(now);
@@ -674,11 +678,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
     } else heldPanelButton = null;
     if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
-    // A tap fires on release; the decision it carries out is the one shown when R3 went down.
-    if (next.pressed.has('r3') && !state.pressed.has('r3') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
-    // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
-    const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
-      && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
+    // A press that waits for release remembers the choice, whichever button carries it.
+    const useDown = Object.values(next.gestures?.down ?? {}).find(down => !down.finished && gestures[down.key].press === 'action:use');
+    if (useDown && useDown.since === now) worldActions?.press();
+    const confirms = ui?.dataset.padR3 !== undefined && state.connected && snapshot !== null &&
+      (['l3', 'r3'] as const).some(button => next.pressed.has(button) && !state.pressed.has(button)
+        && gestures[button].press === 'action:use'
+        && Math.hypot(...(button === 'l3' ? snapshot.left : snapshot.right)) < STICK_REST);
     if (next.held !== state.held) {
       if (unseenDiagonal !== null && next.mode === 'game') diagonalTaps.push(unseenDiagonal);
       unseenDiagonal = next.held !== null && next.held >= 4 ? next.held : null;
@@ -725,8 +731,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
         else if (combat) closeSurfaces();
       }
-      else if (action === 'interact' && worldActions) {
-        if (!ui && !listOnly()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
+      else if (action === 'use' && worldActions && !ui) {
+        worldHint = worldActions.use(talk);
+        hintUntil = now + 1200;
       }
       else if (action === 'loot') looting?.loot(now);
       else if (action === 'loot-take') looting?.take(now);
@@ -749,24 +756,23 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // After what was pressed in this frame: going back or choosing somebody else counts before a hold that is complete just now.
     pick?.update(now, next.mode === 'game' && !!next.lootPresses?.has('cross'));
     if (combat && hud) {
-      if (!next.pressed.has('r3')) worldActions?.release();
-      const does = worldActions?.update(!!snapshot && !ui, binding => pick && binding === 'action:battle' ? '' : interactionLabel(next.layer, binding), next.held !== null, now);
-      const prompt = listOnly() ? '' : does;
+      if (!useDown) worldActions?.release();
       showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
       if (pick) lootPad = pickPad; else if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
       const loots = snapshot && !ui && !pick ? lootPad : null;
       hud.loot(loots);
-      const r3 = next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '';
+      const does = worldActions?.update(!!snapshot && !ui, binding => pick && binding === 'action:battle' ? '' : interactionLabel(next.layer, binding), next.held !== null, now);
+      const r3 = next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : does ?? '';
       hud.r3(r3);
-      worldActions?.showButton(input.used && r3 === does);
+      worldActions?.showButton(input.used && r3 === does, input.used && !pick ? interactionLabel(next.layer, 'action:attack') || interactionLabel(next.layer, 'action:next') : '');
       hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       const calm = input.pad && !!snapshot && !ui && !looting?.open && !pick;
       // L1 and L2 change what the button does: no advice while one is held.
-      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!(gestures.r3.press === 'action:interact' ? worldActions?.offersAttack() : worldActions?.monsterInView()), target: !!combat.targetId, now});
+      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now});
       const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
       hud.tip(attack ? 'attack' : sets);
     }
@@ -941,7 +947,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         const verb = itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);
         return verb && verb.split(' ')[0]; // "Use with…" is too long for a button.
       },
-      buttonHeals: () => parseHotkey((lootButton === 'r3' ? gestures.r3.press : words[slotButtons.indexOf(lootButton)]) || '').spell?.group === 'healing',
+      buttonHeals: () => {
+        const gesture = slotGesture(lootButton, 0);
+        const binding = gesture ? gestures[gesture].press : words[slotButtons.findIndex(button => button === lootButton)];
+        return parseHotkey(binding || '').spell?.group === 'healing';
+      },
       notice: text => { worldHint = text; hintUntil = performance.now() + 2700; },
       changed: view => {
         lootRow?.show(view);
@@ -973,7 +983,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Check the physical direction without consuming button edges before the next gamepad frame.
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : 'game';
-      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures,
+      return mapFrame(state, normalize(pad,profile,state.pressed), mode, words, performance.now(), repeatSlots, gestures,
         lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs).held === dir;
     },
     /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
@@ -1002,7 +1012,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       combat = binding;
       hud?.destroy();
       hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
-        () => gestures.r3.press === 'action:interact' ? buttonName('r3') : buttonFor('action:next', words, gestures));
+        () => buttonFor('action:attack', words, gestures) ?? buttonFor('action:next', words, gestures), gestures);
       reset();
     },
     /**

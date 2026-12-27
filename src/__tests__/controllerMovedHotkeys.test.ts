@@ -69,11 +69,11 @@ it('keeps them on the Hotkeys page when no place is free, to be put on a button 
   controller!.showEditor();
   const waits = () => document.querySelector<HTMLElement>('.pad-without');
   expect(waits()!.textContent).toBe('Without a button (2)Intense Healing');
-  spot('5').focus();
+  spot('4').focus();
   waits()!.click();
   // What was on that button waits now, so nothing is lost here either.
-  expect(saved().list[0].words[5]).toBe('exura gran');
-  expect(saved().list[0].without).toEqual([FULL[5], 'exura']);
+  expect(saved().list[0].words[4]).toBe('exura gran');
+  expect(saved().list[0].without).toEqual([FULL[4], 'exura']);
   waits()!.focus();
   waits()!.dispatchEvent(new CustomEvent('pad-input', { bubbles: true, cancelable: true, detail: { input: 'square' } }));
   expect(saved().list[0].without).toEqual(['exura']);

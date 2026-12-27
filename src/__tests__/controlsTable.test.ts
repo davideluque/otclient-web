@@ -2,9 +2,9 @@
 // The table of all controls: nothing missing, nothing said twice, and the game does what it says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../lib/controls/controller.json?raw';
-import { controlTable, decided, keyTable, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
-import { namedActions } from '../lib/gamepad/actions';
-import { loadBindings } from '../lib/gamepad/bindings';
+import { controlTable, decided, keyTable, panelAction, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
+import { namedAction, namedActions } from '../lib/gamepad/actions';
+import { loadBindings, loadLootButton } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
 import { createKeyboard, DEFAULT_BINDINGS, Diagonal } from '../lib/keyboard';
 import { Direction } from '../lib/player';
@@ -14,7 +14,7 @@ import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
 import { controlName, controlsPage } from './helpers/controlsPage';
 import { lootPadIn } from './helpers/lootPad';
-import { ANNA, door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
+import { ANNA, door, endPlay, L1, ladder, L3, play, R2, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
 
 const everyWith: With[] = ['', 'l1', 'l2', 'l1+l2'];
 /** All there is on a controller; the D-pad and each stick count as one. */
@@ -62,7 +62,23 @@ function problems(table: ControlTable, text = JSON.stringify(table)): string[] {
     if (!control.why || !control.history.length) found.push(name + ': why, and since when?');
     if (control.history.some(({ date, pr, what }, i, all) => !/^\d{4}-\d\d-\d\d$/.test(date) || !(pr > 0) || !what || i > 0 && date < all[i - 1].date)) found.push(name + ': its history is not in order');
   }
-  const used = new Set(table.controls.flatMap(cellsOf).flatMap(cells => Object.values(cells)));
+  // Check the effective result, not just whether a word occurs somewhere in the file.
+  const used = new Set(table.controls.flatMap(cellsOf).flatMap(cells => ids.map(id => decided(table, cells, new Set([id])))));
+  for (const [id, panel] of Object.entries(table.panels)) {
+    const keys = new Set<string>();
+    for (const button of everyButton) for (const held of everyWith) {
+      if (held.split('+').includes(button)) continue;
+      keys.add(held ? held + '+' + button : button);
+      for (const long of [false, true]) {
+        const job = panelAction(panel, button, held, long);
+        if (!job || typeof job !== 'string') found.push(id + ': missing ' + button);
+      }
+    }
+    for (const [key, action] of Object.entries(panel.buttons)) {
+      if (!keys.has(key)) found.push(id + ': unreachable ' + key);
+      if (Array.isArray(action) && action.length !== 2) found.push(id + ': expected press and hold for ' + key);
+    }
+  }
   for (const id of Object.keys(table.actions)) if (!used.has(id)) found.push(`the action "${id}" is on no button`);
   return found;
 }
@@ -74,6 +90,8 @@ describe('the table of all controls', () => {
 
   it('notices what is missing, said twice or without an order', () => {
     const broken = (change: (table: ControlTable) => void) => { const table = structuredClone(controlTable); change(table); return problems(table); };
+    expect(broken(table => { delete table.panels.aim.buttons.r2; })).toContain('aim: missing r2');
+    expect(broken(table => { table.panels.chat.buttons['l3+r2'] = 'Send'; })).toContain('chat: unreachable l3+r2');
     expect(broken(table => { delete table.controls[0].press.way; })).toContain('r3: nothing said for "way"');
     expect(broken(table => { table.controls[0].press.rope = 'climb'; })).toContain('r3: "rope" has no place in the order');
     expect(broken(table => { table.situations.unshift({ id: 'rope', name: 'A rope spot', why: 'Leaving' }); })).toContain('l3: nothing said for "rope"');
@@ -149,9 +167,10 @@ const words = Array.from({ length: 24 }, (_, i) => 'word ' + i);
 const names = (now: Set<string>) => [...now].join(' + ') || 'nothing';
 
 /** Presses this control in the real rules for the buttons, and says what comes out, by the table's own names for it. */
-function runs(button: string, held: With, now: Set<string>, long: boolean): string[] {
+function runs(button: string, held: With, now: Set<string>, long: boolean, classic = false): string[] {
   const mode: Mode = now.has('panel') ? 'ui' : 'game';
   const loot = lootPadIn(now);
+  const layout = defaultGestures(classic);
   const mods = held.split('+').filter(Boolean) as Button[];
   const pad = (down: boolean): Snapshot => ({
     pressed: new Set([...mods, ...!down || button.endsWith('Stick') ? [] : [button === 'dpad' ? 'up' : button as Button]]),
@@ -159,17 +178,22 @@ function runs(button: string, held: With, now: Set<string>, long: boolean): stri
     right: !down || button !== 'rightStick' ? [0, 0] : held.includes('l2') ? [.8, -.8] : [0, -1],
   });
   let state: Mapping = idle();
-  const out = new Set<string>();
+  const out: string[] = [];
   const frame = (down: boolean, at: number) => {
-    state = mapFrame(state, pad(down), mode, words, at, undefined, undefined, loot);
-    for (const action of state.actions) out.add(typeof action === 'string' ? action : Object.keys(action)[0]);
-    if (down && state.held !== null) out.add(state.held > 3 ? 'diagonal' : 'walk');
+    state = mapFrame(state, pad(down), mode, words, at, undefined, layout, loot);
+    for (const action of state.actions) {
+      const job = typeof action === 'string' ? action : Object.keys(action)[0];
+      // Only a direction can repeat in this layout. A second attack, even in the same frame, is a failure.
+      if ((job === 'focus' || job === 'lootMove') && out.includes(job)) continue;
+      out.push(job);
+    }
+    if (down && state.held !== null && !out.includes('walk') && !out.includes('diagonal')) out.push(state.held > 3 ? 'diagonal' : 'walk');
   };
   frame(false, 0); frame(false, 16); frame(true, 32);
-  if ((button === 'l1' || button === 'l2') && mode === 'game' && state.layer & (button === 'l1' ? 1 : 2)) out.add('layer');
+  if ((button === 'l1' || button === 'l2') && mode === 'game' && state.layer & (button === 'l1' ? 1 : 2)) out.push('layer');
   if (long) frame(true, 700);
   frame(false, long ? 716 : 112);
-  return [...out];
+  return out;
 }
 
 describe('the buttons do what the table says', () => {
@@ -185,11 +209,49 @@ describe('the buttons do what the table says', () => {
         const long = typeof control.hold === 'string' ? press : decided(controlTable, control.hold, now)!;
         expect(runs(button, held, now, true), at(now, true)).toEqual([controlTable.actions[long].runs]);
       }
-      // In a panel nothing reaches the game.
-      const inPanel = runs(button, held, new Set(['panel', 'items', 'kill']), false);
-      if (button === 'options') expect(inPanel).toEqual(['menu']);
-      else expect(inPanel.filter(one => !['activate', 'back', 'sheet', 'focus'].includes(one)), at(new Set(['panel']), false)).toEqual([]);
+      for (const long of [false, true]) {
+        if (control.classic) {
+          const {press, hold} = control.classic;
+          expect(runs(button, held, new Set(), long, true)).toEqual([namedAction(long && hold || press)!.action]);
+        }
+        // Panel presses and holds, including their modifiers, cannot leak into the game.
+        const inPanel = runs(button, held, new Set(['panel', 'items', 'kill']), long);
+        if (button === 'options') expect(inPanel).toEqual(['menu']);
+        else expect(inPanel.filter(one => !['activate', 'back', 'sheet', 'focus'].includes(one))).toEqual([]);
+      }
     }
+  });
+
+  it('keeps the essential controls reachable on each panel, with or without a touchpad', () => {
+    const needed: Record<string, string[]> = {
+      menu:['Select','Back'], bag:['Use or put down','Pick up','Close inventory','Aim','More'],
+      shop:['Buy','Sell','Less','More items','Trade','Close shop'], npc:['Say','Type','Bye'],
+      chat:['Send','Previous tab','Next tab','Back'], map:['Pan','Walk here','Set or edit marker','Close map'],
+      login:['Move','Select'], aim:['Aim','Next target','Use here','Cancel'], death:['Continue'],
+    };
+    expect(Object.keys(controlTable.panels).sort()).toEqual(Object.keys(needed).sort());
+    for (const [id, jobs] of Object.entries(needed)) for (const held of everyWith) {
+      const panel = controlTable.panels[id];
+      const reachable = everyButton.filter(button => button !== 'touchpad')
+        .flatMap(button => [false,true].map(long => panelAction(panel, button, held, long)));
+      expect(reachable, id + ' ' + held).toEqual(expect.arrayContaining(jobs));
+      for (const long of [false,true]) {
+        const touch = panelAction(panel, 'touchpad', held, long);
+        if (touch !== '-') expect(reachable, id + ' without touchpad').toContain(touch);
+      }
+    }
+  });
+
+  it('keeps game actions reachable without a touchpad, including the menu route to Map', () => {
+    const jobs = new Set<string>();
+    for (const button of everyButton.filter(button => button !== 'touchpad')) for (const held of everyWith) {
+      if (held.split('+').includes(button)) continue;
+      for (const long of [false, true]) for (const job of runs(button, held, new Set(), long)) jobs.add(job);
+    }
+    for (const job of ['next','stop','use','battle','inventory','next-preset','full-chat','quick-chat','menu','walk','turn','diagonal','cast']) {
+      expect(jobs.has(job), job).toBe(true);
+    }
+    expect(controlTable.pads.noTouchpad).toContain('Options → Map');
   });
 
   it('a new player starts with what the table says', () => {
@@ -209,7 +271,13 @@ describe('the buttons do what the table says', () => {
       expect(named.get(said.hold)).toBe(typeof hold === 'string' ? undefined : controlTable.actions[hold.nothing].runs);
     }
     expect([...told].sort()).toEqual([...gestureNames].sort());
-    expect(slots.every((_, i) => loadBindings()[i] !== undefined)).toBe(true);
+    expect(loadLootButton()).toBe(controlTable.hotkeys.loot);
+    const words = loadBindings();
+    expect(words.slice(0, slots.length)).toEqual(controlTable.hotkeys.base);
+    for (const [layer, held] of everyWith.entries()) if (held) {
+      const set = controlTable.hotkeys.layers[held];
+      expect(words.slice(layer * slots.length, (layer + 1) * slots.length)).toEqual(slots.map(key => set?.[key] ?? ''));
+    }
   });
 
   it('casts the hotkey of the pressed button in the set that is held', () => {
@@ -219,7 +287,9 @@ describe('the buttons do what the table says', () => {
       for (const [at, pressed] of [[0, mods], [16, mods], [32, [...mods, button]]] as const) {
         state = mapFrame(state, { pressed: new Set(pressed), left: [0, 0], right: [0, 0] }, 'game', words, at);
       }
-      expect(state.actions, button + ' ' + held).toEqual([{ cast: words[layer * slots.length + slot] }]);
+      const control = controlTable.controls.find(row => row.buttons.includes(button) && row.with.includes(held))!;
+      const job = controlTable.actions[control.press.nothing].runs;
+      expect(state.actions, button + ' ' + held).toEqual([job === 'cast' ? { cast: words[layer * slots.length + slot] } : job]);
     }
   });
 
@@ -279,7 +349,7 @@ describe('in the game, whatever is around you', () => {
   const looks = (action: string, now: Set<string>) => ['attack', 'next-target'].includes(action) ? now.has('monster') ? 'near' : now.has('far') ? 'far' : 'none' : action === 'show-tile' ? 'none' : action;
 
   it.each(possible.map(now => [names(now), now] as const))('%s', (_name, now) => {
-    for (const [button, index, held] of [['r3', R3, false], ['r3', R3, true], ['l3', L3, false], ['cross', 0, false]] as const) {
+    for (const [button, index, held] of [['r2', R2, false], ['r3', R3, false], ['r3', R3, true], ['l3', L3, false], ['cross', 0, false]] as const) {
       const t = meet(now);
       if (held) { t.hold(L1, true); t.tap(index); t.hold(L1, false); } else t.tap(index);
       expect(t.did(), button + (held ? ' with L1' : '')).toBe(looks(decided(controlTable, control(button).press, now)!, now));

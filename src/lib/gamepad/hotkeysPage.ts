@@ -5,7 +5,7 @@ import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCom
 import type { dialog } from './focus';
 import { HOLD_CHOICES } from '../holdTime';
 import { touchPlace, touchSlots } from './touchNames';
-import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
+import { coveredSlots, defaultGestures, gestureLabel, slotGesture, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { MAX_PRESETS } from './presets';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -32,7 +32,7 @@ const SLOTS = slotButtons.length;
 export const stickDirections = ['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const;
 /** With L1 or L2 held these do something of their own. The sticks do the same in every set. */
 const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
-  ? [{ button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
+  ? [...coveredSlots.map(button => ({ button, gesture: button })), { button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
   : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'l1Touchpad' as const }] : []]
   : set === 2 ? [{ button: 'create', gesture: 'l2Create' }] : [];
 
@@ -159,6 +159,11 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     });
     for (const slot of touch ? touchSlots : slotButtons.keys()) {
       const key = slotButtons[slot];
+      const covered = gestures && slotGesture(key, chosen.set);
+      if (covered) {
+        if (!chosen.gesture && chosen.slot === slot) chosen.gesture = covered;
+        continue;
+      }
       const at = chosen.set * SLOTS + slot, binding = words[at], wrong = problem(binding);
       const repeats = repeatSlots?.[at] && repeatable(binding);
       const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
@@ -172,7 +177,9 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (gestures) {
       for (const { button: key, gesture } of ofSet(chosen.set)) {
         const { press, hold } = gestures[gesture];
-        const label = spot(placeOf(key), key, gesture, () => chosen.gesture === gesture, () => { chosen.gesture = gesture; },
+        const slot = slotButtons.findIndex(button => button === key);
+        const label = spot(placeOf(key), key, gesture, () => chosen.gesture === gesture,
+          () => { chosen.gesture = gesture; if (slot >= 0) chosen.slot = slot; },
           () => side.querySelector<HTMLElement>('[data-edge]')?.focus());
         name(label, press || hold, press ? hotkeyName(press) : hold ? 'Hold: ' + hotkeyName(hold) : 'Empty', press && hold ? 'Hold: ' + hotkeyName(hold) : '');
         label.classList.toggle('empty', !press && !hold);
@@ -249,6 +256,11 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
         part.dataset.edge = edge;
         part.addEventListener('focus', hint);
       }
+      act('Reset', () => {
+        gestures![gesture] = defaultGestures(false)[gesture];
+        change();
+        draw(true);
+      });
     } else {
       const line = make('span', 'pad-keys', text);
       if (touch) line.textContent = nameOf(chosen.slot); else line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));

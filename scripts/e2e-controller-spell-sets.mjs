@@ -87,6 +87,6 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await tap(page,OPTIONS);
   await expect(hotkeys).toHaveCount(0);
   // With the Rat still in view, the tip for the first fight comes first.
-  await expect(tip).toHaveText(/^(Press R3 to attack the nearest monster|Hold L1, L2 or both for more hotkeys)\./);
+  await expect(tip).toHaveText(/^(Press R2 to attack the nearest monster|Hold L1, L2 or both for more hotkeys)\./);
   expect(errors).toEqual([]);
 });

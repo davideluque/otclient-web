@@ -20,7 +20,7 @@ export interface TouchHotkeysOptions {
   /** A button without a hotkey was pressed. */
   choose(index: number): void;
   repeats(index: number): boolean;
-  /** The red button: the next monster, as the space bar and R3. */
+  /** The red button selects the next monster, like the space bar. */
   attack(): void;
   fighting(): boolean;
   /** Whether the red button is there: with mouse and keyboard the space bar does the same (#1127). */

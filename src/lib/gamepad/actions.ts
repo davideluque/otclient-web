@@ -2,7 +2,8 @@ import { parseHotkey } from '../hotkey';
 
 /** Stable binding IDs live alongside existing spell words in the 24 saved slots. */
 export const namedActions = [
-  {id:'action:interact', action:'interact', label:'Attack or interact'},
+  {id:'action:use', action:'use', label:'Use'},
+  {id:'action:attack', action:'next', label:'Attack'},
   {id:'action:battle', action:'battle', label:'Battle list'},
   {id:'action:tile-options', action:'tile-options', label:'Tile actions'},
   {id:'action:previous', action:'previous', label:'Previous target'},

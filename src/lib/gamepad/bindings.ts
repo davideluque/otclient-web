@@ -1,8 +1,10 @@
+import { controllerDefaults } from '../controls/defaults';
+import { layerButtons } from './buttonNames';
 import { isReady, parseHotkey } from '../hotkey';
 import { readHotkeySetting } from '../hotkeyStorage';
 import type { FirstSpells } from '../spells';
 import { namedAction } from './actions';
-import { lootButtons, slots, type Button, type LootButton } from './mapping';
+import { lootButtons, slots, type LootButton } from './mapping';
 
 /** Four layers of six slots. Names come from buttonNames: slotNames() and layerNames(). */
 export const LAYER_COUNT = 4;
@@ -24,21 +26,20 @@ export function validBinding(value: unknown): string {
   // A spell this server does not know stays, marked: another server may.
   return hotkey.text !== undefined || !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
 }
-/** What a new player finds on L1 + R1 and L1 + R2 (#956). */
-const minimapZoom = (i: number): string => i === slots.length + slots.indexOf('r1') ? 'action:minimap-in' : i === slots.length + slots.indexOf('r2') ? 'action:minimap-out' : '';
+const defaults = controllerDefaults.hotkeys;
+const modified = layerButtons.slice(1).flatMap(held => slots.map(button => defaults.layers[held.join('+')]?.[button] ?? ''));
 export function loadBindings(who?: string): string[] {
   try {
     const value = saved(key, who);
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
   } catch { /* Then the ones everybody starts with. */ }
-  return ['exura', 'exura vita', 'utevo lux', 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map((words, i) => validBinding(words || minimapZoom(i)));
+  return [...defaults.base, ...modified].map(validBinding);
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
 /** The first hotkeys: ✕ heals, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
-export function firstBindings({ healing, attack, light = '' }: FirstSpells): string[] {
-  const words: Partial<Record<Button, string>> = { cross: healing, square: attack, triangle: light };
-  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => words[slots[i]] ?? minimapZoom(i));
+export function firstBindings(spells: FirstSpells): string[] {
+  return [...slots.map(button => spells[defaults.first[button]] ?? ''), ...modified];
 }
 export function hasPresets(who: string): boolean {
   try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }
@@ -64,7 +65,7 @@ export function saveRepeatSlots(values: readonly boolean[], who?: string): void 
 
 /** The button that opens the bodies and takes from them (#766). */
 export function loadLootButton(who?: string): LootButton {
-  try { return lootButtons.find(button => button === saved(lootKey, who)) ?? 'cross'; } catch { return 'cross'; }
+  try { return lootButtons.find(button => button === saved(lootKey, who)) ?? defaults.loot; } catch { return defaults.loot; }
 }
 export function saveLootButton(button: LootButton, who?: string): void {
   try { localStorage.setItem(keyOf(lootKey, who), JSON.stringify(button)); } catch { /* Keep it in this session. */ }

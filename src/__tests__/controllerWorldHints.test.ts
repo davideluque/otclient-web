@@ -10,7 +10,7 @@ import type { Spot } from '../lib/gamepad/npcNearby';
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
 /** The player's own bindings; tests about the hold name it too. */
-const r3 = (binding: string) => binding === 'action:interact' ? 'R3' : '';
+const r3 = (binding: string) => binding === 'action:use' ? 'R3' : '';
 const withHold = (binding: string) => r3(binding) || 'Hold R3';
 
 function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true), followTarget = vi.fn(() => true), direction = 1) {
@@ -66,9 +66,9 @@ it('counts an attack only while the named attacker is in view on this floor', ()
   controls.destroy();
 });
 
-it('names the attack R3 will make on a monster', () => {
+it('names the body even with a monster on it', () => {
   const {controls, frame} = setup({creatureId:42, sceneryPrompt:true, use:'open'});
-  expect(frame(1000)).toBe('R3 · Attack');
+  expect(frame(1000)).toBe('R3 · Open');
   controls.destroy();
 });
 
@@ -100,7 +100,7 @@ it('describes a walk-on staircase without offering a use action', () => {
   controls.destroy();
 });
 
-it.each([[{creatureId:42}, 'R3 · Attack'], [{canPickUp:true}, ''], [{canUseWith:true}, '']] as const)(
+it.each([[{creatureId:42}, 'Walk onto stairs'], [{canPickUp:true}, ''], [{canUseWith:true}, '']] as const)(
   'keeps quiet about stairs under a competing interaction', (tile, prompt) => {
   const {controls, frame} = setup({walkOnTransition:'stairs', ...tile});
   expect(frame(900)).toBe(prompt);
@@ -134,12 +134,11 @@ it('marks the tile it tried for half a second, fainter when there was nothing to
   nothing.controls.destroy();
 });
 
-it.each([false, true])('flashes a monster tile only when combat accepts the action (%s)', accepted => {
-  const attack = vi.fn(() => accepted);
-  const {controls, root} = setup({creatureId:42}, undefined, attack);
-  controls.use();
-  expect(attack).toHaveBeenCalledWith(42);
-  expect(root.getChildByLabel('Controller interaction flash')?.visible).toBe(accepted);
+it('a press never attacks a monster in front', () => {
+  const attack = vi.fn(() => true);
+  const {controls} = setup({creatureId:42}, undefined, attack);
+  expect(controls.use()).toBe('Nothing to do here');
+  expect(attack).not.toHaveBeenCalled();
   controls.destroy();
 });
 
@@ -204,8 +203,6 @@ it('acts with the same decision the prompt names, for every kind of verb', () =>
     [{use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}}, 'R3 · Climb', 'useTile'],
     [{use:'use', useVerb:'Eat', useTarget:{thingId:9, stackPos:1}}, 'R3 · Eat', 'useTile'],
     [{use:'use', readable:true}, 'R3 · Read', 'lookAtTile'],
-    [{use:'use'}, 'R3 · Look', 'lookAtTile'],
-    [{creatureId:42}, 'R3 · Attack', 'attackTarget'],
   ];
   for (const [front, prompt, sent] of cases) {
     const t = live({'101,100': front});
@@ -215,6 +212,18 @@ it('acts with the same decision the prompt names, for every kind of verb', () =>
     t.controls.destroy();
     vi.restoreAllMocks();
   }
+});
+
+it('opens the same body when a monster steps on it during the press', () => {
+  const t = live({'101,100': {use:'open', useTarget:{thingId:9, stackPos:1}}});
+  t.frame(400);
+  t.controls.press();
+  t.tiles['101,100'] = {creatureId:42, use:'open', useTarget:{thingId:9, stackPos:2}};
+  t.world.tileRevision++;
+  t.controls.use();
+  expect(t.useTile).toHaveBeenCalledOnce();
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  t.controls.destroy();
 });
 
 it('sends nothing when the tile changed after the prompt was drawn, then follows the new prompt', () => {
@@ -305,7 +314,7 @@ it('acts on the decision captured when R3 went down, not one that appeared befor
   t.controls.press();
   t.tiles['101,100'] = {creatureId:42}; // a monster comes through the door between press and release
   t.world.tileRevision++;
-  expect(t.frame(450)).toBe('R3 · Attack');
+  expect(t.frame(450)).toBe('');
   t.at(460);
   t.controls.use();
   expect(t.attackTarget).not.toHaveBeenCalled();
@@ -313,7 +322,7 @@ it('acts on the decision captured when R3 went down, not one that appeared befor
   t.at(1200);
   t.controls.press();
   t.controls.use();
-  expect(t.attackTarget).toHaveBeenCalledWith(42);
+  expect(t.attackTarget).not.toHaveBeenCalled();
   t.controls.destroy();
 });
 
@@ -331,7 +340,7 @@ it('a hold-menu Use does nothing once the object it named has changed', () => {
 
 it('R3 on the monster already attacked keeps attacking; only hold offers Stop attack', () => {
   const t = live({'101,100': {creatureId:42}}, 42);
-  expect(t.frame(400)).toBe('R3 · Attack');
+  expect(t.frame(400)).toBe('');
   t.controls.use();
   expect(t.attackTarget).not.toHaveBeenCalled();
   t.controls.options();
@@ -405,40 +414,40 @@ describe('an NPC close by but not in front (#694)', () => {
     expect(settled(faced)).toBe('R3 · Talk: Ann');
     faced.controls.destroy();
     vi.restoreAllMocks();
-    const nearer = live({}, 0, [npcAt(102, 102, 78, 'Ann'), npcAt(99, 99)]);
+    const nearer = live({'99,99':{creatureId:77}}, 0, [npcAt(102, 102, 78, 'Ann'), npcAt(99, 99)]);
     expect(settled(nearer)).toBe('R3 · Talk: Sam');
     nearer.controls.destroy();
   });
 
-  it('keeps the combat HUD with a target, a monster close or recent damage', () => {
+  it('still offers a nearby NPC with a target, a monster close or recent damage', () => {
     const targeted = live({}, 42, [npcAt(102, 100)]);
-    expect(settled(targeted)).toBe('');
+    expect(settled(targeted)).toBe('R3 · Talk: Sam');
     targeted.controls.destroy();
     vi.restoreAllMocks();
     const monster = live({}, 0, [npcAt(102, 100), npcAt(100, 102, 42, 'Rat')]);
-    expect(settled(monster)).toBe('');
+    expect(settled(monster)).toBe('R3 · Talk: Sam');
     monster.controls.destroy();
     vi.restoreAllMocks();
     const hurt = live({}, 0, [npcAt(102, 100)]);
     hurt.controls.health(100);
     hurt.at(300);
     hurt.controls.health(90);
-    expect(settled(hurt)).toBe('');
+    expect(settled(hurt)).toBe('R3 · Talk: Sam');
     expect(hurt.frame(6000)).toBe('R3 · Talk: Sam');
     hurt.controls.destroy();
   });
 
-  it('keeps waiting while the faced tile has not arrived, even with an NPC in hearing range', () => {
+  it('skips an unloaded tile when looking for an NPC', () => {
     const t = live({'101,100': {loaded:false}}, 0, [npcAt(102, 101)]);
-    expect(settled(t)).toBe('');
+    expect(settled(t)).toBe('R3 · Talk: Sam');
     const talk = vi.fn();
     expect(t.controls.use(talk)).toBe('');
-    expect(talk).not.toHaveBeenCalled();
+    expect(talk).toHaveBeenCalledOnce();
     t.controls.destroy();
     vi.restoreAllMocks();
     const far = live({'101,100': {loaded:false}}, 0, [npcAt(103, 100)]);
-    expect(settled(far)).toBe('');
-    expect(far.controls.use(talk)).toBe('');
+    expect(settled(far)).toBe('Move closer to talk to Sam');
+    expect(far.controls.use(talk)).toBe('Move closer to talk to Sam');
     far.controls.destroy();
   });
 
@@ -514,7 +523,7 @@ it('names the thing or creature a press is about when it is known', () => {
     controls.destroy();
     return text;
   };
-  expect(line({creatureId:42})).toBe('R3 · Attack: Rat');
+  expect(line({creatureId:42})).toBe('');
   expect(line({use:'use', useVerb:'Open', useTarget:{thingId:9, stackPos:1}})).toBe('R3 · Open: wooden door');
   expect(line({use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}})).toBe('R3 · Open');
 });

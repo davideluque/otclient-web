@@ -396,3 +396,26 @@ describe('every page of Hotkeys says what its buttons do', () => {
     editor.close();
   });
 });
+
+it('assigns Attack and Use and resets the controller button without changing the saved spell', () => {
+  const t = page(loadBindings());
+  const spell = t.words[5];
+  expect(spot('r2').getAttribute('aria-label')).toBe('R2: Attack');
+  spot('r2').click();
+  (document.activeElement as HTMLElement).click();
+  tab('Actions');
+  choose('Use');
+  expect(t.gestures.r2.press).toBe('action:use');
+  choose2('Reset');
+  expect(t.gestures.r2).toEqual({press:'action:attack', hold:''});
+  expect(t.words[5]).toBe(spell);
+  t.hold(1);
+  expect(spot(11).getAttribute('aria-label')).toContain('L1 + R2');
+  spot(11).click();
+  tab('Actions');
+  choose('Attack');
+  expect(t.words[11]).toBe('action:attack');
+  t.hold(0);
+  expect(document.activeElement).toBe(spot('r2'));
+  t.editor.close();
+});

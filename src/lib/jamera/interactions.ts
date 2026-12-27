@@ -173,6 +173,8 @@ export interface InteractionsOptions {
    * pre-container mounts, non-container uses) the packet uses window 0.
    */
   nextContainerId?: (target: ThingRef, exclusive: boolean) => number | null;
+  /** A thing of this kind is on its way from the floor to the player. */
+  onTookOffFloor?: (itemId: number) => void;
   /**
    * Client ids of floor-changing items (from the OTB) — stairs/holes
    * flag NotWalkable in the .dat, so without this set tap-to-walk can't
@@ -799,7 +801,9 @@ export function bindInteractions(
 
   function moveFloorItem(item: FloorItem, destination: WirePosition): boolean {
     const now = pickupItem(item.position);
-    return now?.item === item.item && moveItem(now, destination);
+    const sent = now?.item === item.item && moveItem(now, destination);
+    if (sent && destination.x === 0xffff) opts.onTookOffFloor?.(item.item.id);
+    return sent;
   }
 
   // Tap/click-to-walk: A* over the known window, sent as one 0x64

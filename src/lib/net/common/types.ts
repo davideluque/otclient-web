@@ -576,7 +576,7 @@ export interface ContainerOpenEvent {
   containerItemId: number;
   name: string;
   capacity: number;
-  /** True when the container sits inside another — enables the up arrow. */
+  /** True when it lies inside another container. An 8.60 server says so of the floor too: ContainerManager tells them apart. */
   hasParent: boolean;
   /** Slot order as sent: slot 0 first (most recently added). */
   items: MapTileItem[];

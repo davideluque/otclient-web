@@ -896,7 +896,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const from: ThingRef = { position: containerSlotPosition(id, index), thingId: item.id, stackPos: index };
     const { actions } = host.client.getProtocol(), { position, thingId, stackPos } = from;
     if (host.isContainer(item.id)) {
-      const bag = host.containers.nextFreeId();
+      const bag = host.containers.nextFreeId(false, false, position);
       if (bag === null || host.containers.get(bag)) return; // Every number is taken.
       host.client.send(actions.buildUseItem(position, thingId, stackPos, bag));
       chest = { id: bag, until: performance.now() + CHEST_MS };

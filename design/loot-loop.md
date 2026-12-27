@@ -46,7 +46,7 @@ Container and inventory things are addressed through fake positions:
 - **Open**: double-tap a corpse/backpack (existing use path) → container pane
   appears. The pane mirrors the inventory pane pattern (fixed overlay, item
   thumbnails, DOM above the canvas so taps never leak to walk).
-- **Pane chrome**: name, ⬆ up-arrow when `hasParent`, ✕ close. Multiple panes
+- **Pane chrome**: name, ⬆ up-arrow when `hasParent` and not on the floor, ✕ close. Multiple panes
   stack vertically; each is one server cid.
 - **Loot**: tap an item in a container → action sheet: **Loot** (move to the
   equipped backpack: to = inventory slot 3), **Look**, **Drop** (to the tile

@@ -103,10 +103,6 @@ export function bindContainers(
   };
   /** The window of the worn backpack itself, not of a bag in it. */
   const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent && !opts.isQuiver?.(window.itemId); };
-  const willBeReplaced = (id: number): number => {
-    manager.awaitOther(id);
-    return id;
-  };
   /** Neither closed, on its way out, nor another bag under the same number. */
   const isOpen = (window: OpenContainer): boolean =>
     manager.get(window.id) === window && !manager.isClosing(window.id) && !manager.isReplaced(window);
@@ -147,6 +143,7 @@ export function bindContainers(
     };
     moves.move(item, from => {
       if (!send(from)) return false;
+      if (to) manager.tookOffFloor(item.id);
       coming = mine;
       watch();
       return true;
@@ -193,7 +190,7 @@ export function bindContainers(
     carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
       move: send => moves.move(item, send), use: run => moves.use(item, run),
-      windowId: () => willBeReplaced(cid), isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
+      windowId: () => { manager.awaitOther(cid, true); return cid; }, isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
       bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
     });
   const openMenu = (item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed = false): void => {
@@ -217,7 +214,7 @@ export function bindContainers(
     pane = createContainerPane(parent, {
       renderThumb: opts.renderThumb,
       onClose: requestClose,
-      onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) willBeReplaced(cid); },
+      onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); },
       onItemTap: tapItem,
       onItemHold: (cid, slot, item, press) => openMenu(item, answers(cid, slot, item, press).menu, press, true),
       onItemMouse: opts.oneButton ? undefined : (cid, slot, item, press, event) => {

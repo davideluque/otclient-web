@@ -51,7 +51,7 @@ Everything else works as always: walking with the left stick, turning, targeting
 | ✕ with an item in your hand | Put it down | – |
 | □ | Pick up, put down | – |
 | △ | Everything you can do with the item | – |
-| ○ | One step back: put the item back, leave the bag, close | Close the inventory and its bags |
+| ○ | One step back: put the item back, leave the bag, close. A body on the floor closes at once | Close the inventory and its bags |
 | L1 / R1 | Previous / next part | – |
 | L2 / R2 | Fewer / more of a pile | Faster |
 | Touchpad | Close | – |

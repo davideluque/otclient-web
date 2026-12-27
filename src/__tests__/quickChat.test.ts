@@ -58,6 +58,19 @@ it('lists NPC phrases first and keeps the dialog open for a conversation', () =>
   expect(document.querySelector('[data-pad-dialog]')).toBeNull();
 });
 
+it('says the words for an NPC to the NPC alone, and phrases of the player\'s own to everybody', () => {
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  const say = vi.fn(), tell = vi.fn();
+  openQuickPhrases(say, 'Merchant', tell);
+  find('yes').click();
+  find('follow me').click();
+  expect([tell.mock.calls, say.mock.calls]).toEqual([[['yes']], [['follow me']]]);
+  openQuickPhrases(say, null, tell); // Nobody near: a word like any other.
+  find('yes').click();
+  expect(tell).toHaveBeenCalledOnce();
+  expect(say).toHaveBeenLastCalledWith('yes');
+});
+
 it('opens the quick phrases from a bound controller button with the nearby NPC', () => {
   let frame: FrameRequestCallback = () => {};
   let now = 0;

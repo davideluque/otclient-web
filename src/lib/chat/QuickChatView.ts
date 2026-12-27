@@ -1,6 +1,7 @@
 import type { ChatManager } from './ChatManager';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
-import { sayAloud, submitChatInput, type SendPacketFn } from './ChatUI';
+import { createAudienceLine } from './audience';
+import { submitChatInput, tellNpc, tooFarToTell, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
 import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
@@ -113,6 +114,7 @@ function ensureStyles(): void {
     .quick-chat-npc.visible { display: flex; }
     .quick-chat-npc .npc-label { width: 100%; color: var(--gp-gold); font-size: max(var(--readable), .85em); }
     .quick-chat-npc button { background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 3px; padding: calc(6*var(--px)) calc(12*var(--px)); min-height: calc(32*var(--px)); }
+    .chat-audience { flex: none; overflow: hidden; padding: calc(3*var(--px)) calc(10*var(--px)) 0; color: var(--gp-soft); font-size: max(var(--readable), .85em); text-overflow: ellipsis; white-space: nowrap; }
     .quick-chat-input-row { display: flex; padding: calc(6*var(--px)) calc(8*var(--px)); flex-shrink: 0; }
     .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
     .quick-chat-input-row .chat-earlier { width: calc(44*var(--px)); margin-left: calc(-44*var(--px)); }
@@ -212,7 +214,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   newsPlace.className = 'gp-new-place';
   newsPlace.append(news.el);
 
-  el.append(head, messagesEl, newsPlace, npcEl, inputRow);
+  const reads = createAudienceLine(opts.chatManager, opts.protocol.chat);
+  el.append(head, messagesEl, newsPlace, npcEl, reads.el, inputRow);
   parent.appendChild(el);
 
   const emergencyEl = document.createElement('div');
@@ -228,6 +231,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   let drawnTabs = '';
   const renderTabs = (): void => {
+    reads.draw();
     const { channelList, activeChannelId } = opts.chatManager;
     const key = JSON.stringify([activeChannelId, channelList.map(({ id, name, unread }) => [id, name, unread])]);
     if (key === drawnTabs) return; // A line in a fight changes no tab: a finger that moves them keeps its place.
@@ -274,10 +278,12 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       if (gone && !atEnd) messagesEl.scrollTop = prevScroll - (prevHeight - messagesEl.scrollHeight);
       messagesEl.append(...messages.slice(kept).map(msg => buildMessageRow(msg)));
     } else messagesEl.replaceChildren(...messages.map(msg => buildMessageRow(msg)));
+    const moved = drawnChannel !== channel.id;
     drawnChannel = channel.id;
     rows = [...messages];
     const newest = messages[messages.length - 1];
-    if (restoreChannelScroll) {
+    // Also when the tab came to the front by itself.
+    if (restoreChannelScroll || moved) {
       const saved = opts.chatManager.getScrollPosition(quickScrollKey(channel.id));
       news.el.hidden = true;
       if (saved > 0) messagesEl.scrollTop = saved; else news.toNewest();
@@ -304,7 +310,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       chip.type = 'button';
       chip.textContent = reply.label;
       chip.addEventListener('click', () => {
-        sayAloud(opts.chatManager, opts.protocol, opts.sendPacket, reply.text);
+        tellNpc(opts.chatManager, opts.protocol, opts.sendPacket, reply.text);
       });
       npcEl.appendChild(chip);
     }
@@ -329,6 +335,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   const syncDraft = (): void => draft.show(document.activeElement !== inputEl);
 
   const handleSend = (): void => {
+    if (tooFarToTell(opts.chatManager, opts.protocol, inputEl.value)) return;
     const text = draft.take();
     if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
   };
@@ -418,6 +425,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     saveScroll,
     destroy: () => {
       unsubViewport();
+      reads.destroy();
       size?.disconnect();
       el.remove();
       emergencyEl.remove();

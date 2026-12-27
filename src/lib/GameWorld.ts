@@ -1,3 +1,4 @@
+import type { NpcHearing } from './npcEarshot';
 import type { InputPacket } from './net/common/InputPacket';
 import type { PacketDispatcher } from './net/common/PacketDispatcher';
 import type {
@@ -97,6 +98,9 @@ const SELF_POSITION = -1;
 
 export class GameWorld {
   private tiles = new TileIndex<MapTile>();
+
+  /** How far NPCs hear on this server, set by the host (npcEarshot.ts). */
+  npcHears: NpcHearing | undefined;
 
   /** Creatures indexed by creature ID. */
   private creatures = new Map<number, WorldCreature>();

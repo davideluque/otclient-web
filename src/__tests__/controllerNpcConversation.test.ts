@@ -27,6 +27,9 @@ describe('nearestNpc', () => {
     expect(nearestNpc(self, null, [spot(70, 102, 98)], isNpc)).toMatchObject({id:70, distance:2, canHear:true});
     expect(nearestNpc(self, null, [spot(70, 97, 100)], isNpc)).toMatchObject({distance:3, canHear:false});
     expect(nearestNpc(self, null, [spot(70, 104, 100)], isNpc)).toBeNull();
+    // A server whose NPCs hear farther.
+    expect(nearestNpc(self, null, [spot(70, 104, 100)], isNpc, 4)).toMatchObject({distance:4, canHear:true});
+    expect(nearestNpc(self, null, [spot(70, 105, 100)], isNpc, 4)).toBeNull();
   });
 
   it('ignores players, monsters, nameless creatures and other floors', () => {
@@ -429,6 +432,15 @@ describe('a shop opened by another NPC (#720 review)', () => {
     expect(talk.el.isConnected).toBe(false);
     expect(said).toEqual(['hi']);
     expect(ended).toHaveBeenCalledWith('Nezil answered: this is Nezil\'s shop.');
+  });
+
+  it('goes on with a talk that is open, without a greeting nobody answers', () => {
+    const said: string[] = [];
+    const talk = openNpcConversation({id:70, name:'Sam'}, {say: text => said.push(text), distance: () => 1, goOn: 'Do you want to {deposit} it?'});
+    expect(said).toEqual([]);
+    expect(talk.el.querySelector('.npc-talk-log')!.textContent).toContain('Do you want to deposit it?');
+    expect([...talk.el.querySelectorAll('.npc-talk-answers button')].map(b => b.textContent)).toContain('deposit');
+    talk.close();
   });
 
   it('also ends when another NPC\'s shop replaces this NPC\'s, and never refocuses Trade', () => {

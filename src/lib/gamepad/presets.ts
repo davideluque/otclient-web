@@ -7,18 +7,14 @@ export const MAX_PRESET_NAME = 14;
 const SUGGESTED = ['Hunting', 'Boss', 'Town'];
 const COUNT = LAYER_COUNT * slots.length;
 
-/** `without`: hotkeys whose button is gone and that found no free one. Hotkeys shows them, to be put somewhere. */
-interface Preset { name: string; words: string[]; repeat: boolean[]; without?: string[] }
-/** Where a hotkey without a button goes: the L1 sets first, because most of these had L1. */
-const PLACES = [1, 3, 2, 0].flatMap(set => slots.map((_, i) => set * slots.length + i));
+interface Preset { name: string; words: string[]; repeat: boolean[] }
 
 const cleanName = (name: unknown): string => typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, MAX_PRESET_NAME).trim() : '';
 function preset(value: Partial<Preset> | null): Preset | null {
   const name = cleanName(value?.name);
   if (!name || !Array.isArray(value?.words) || value.words.length !== COUNT) return null;
   const repeat = Array.isArray(value.repeat) && value.repeat.length === COUNT ? value.repeat.map(on => on === true) : Array<boolean>(COUNT).fill(false);
-  const without = Array.isArray(value.without) ? value.without.filter(one => validBinding(one) !== '') : [];
-  return { name, words: value.words.map(validBinding), repeat, ...without.length ? { without } : {} };
+  return { name, words: value.words.map(validBinding), repeat };
 }
 
 /**
@@ -28,11 +24,11 @@ function preset(value: Partial<Preset> | null): Preset | null {
  * version of the page reads them there.
  */
 export function createPresets(words: string[], repeat: boolean[]) {
-  let who: string | undefined, list: Preset[] = [], active = 0, settled = false;
+  let who: string | undefined, list: Preset[] = [], active = 0;
   const now = () => ({ words: [...words], repeat: [...repeat] });
   function save(): void {
     list[active] = { ...list[active], ...now() };
-    try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list, settled })); } catch { /* They stay for this session. */ }
+    try { localStorage.setItem(keyOf(key, who), JSON.stringify({ active, list })); } catch { /* They stay for this session. */ }
     saveBindings(words, who);
     saveRepeatSlots(repeat, who);
   }
@@ -57,11 +53,9 @@ export function createPresets(words: string[], repeat: boolean[]) {
     repeat.splice(0, repeat.length, ...loadRepeatSlots(who));
     list = [];
     active = 0;
-    settled = false;
     try {
       // A character with hotkeys from before there were presets keeps those, whatever this device has for a new one.
-      const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown; settled?: unknown } | null;
-      settled = value?.settled === true;
+      const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown } | null;
       const all: unknown[] = Array.isArray(value?.list) ? value.list.slice(0, MAX_PRESETS) : [];
       all.forEach((one, i) => {
         // The one in use has a second copy, in `words` now. Another one that cannot be read is gone, but only that one.
@@ -98,50 +92,6 @@ export function createPresets(words: string[], repeat: boolean[]) {
       list[active].name = clean;
       save();
       return true;
-    },
-    /** Hotkeys of the one in use that have no button. */
-    without: (): readonly string[] => list[active].without ?? [],
-    /** Puts the first of them on this button. What was there takes its place, so nothing gets lost. */
-    putFirst(slot: number): void {
-      const [first, ...rest] = list[active].without ?? [];
-      if (!first) return;
-      if (words[slot]) rest.unshift(words[slot]);
-      words[slot] = first;
-      repeat[slot] = false;
-      list[active].without = rest;
-      save();
-    },
-    dropFirst(): void { list[active].without = list[active].without?.slice(1); save(); },
-    /** A new character: nothing of it ever had another button. */
-    begin(): void { settled = true; save(); },
-    /**
-     * Once for each character: `gone` had buttons that cannot have a hotkey any more. In every preset each goes to a
-     * free button, or waits in `without`. `elsewhere`: it has another button that is the same in every preset.
-     * Returns what happened in the preset in use, or null when there was nothing to do.
-     */
-    settle(gone: readonly string[], elsewhere: (binding: string) => boolean): { moved: { binding: string; slot: number }[]; without: string[]; others: boolean } | null {
-      if (settled || !gone.length) return null;
-      settled = true;
-      list[active] = { ...list[active], ...now() };
-      let others = false;
-      const moved: { binding: string; slot: number }[] = [];
-      list.forEach((one, i) => {
-        for (const binding of gone) {
-          if (one.words.includes(binding) || one.without?.includes(binding) || elsewhere(binding)) continue;
-          const slot = PLACES.find(place => !one.words[place]);
-          if (slot === undefined) one.without = [...one.without ?? [], binding];
-          else {
-            one.words[slot] = binding;
-            one.repeat[slot] = false;
-          }
-          if (i !== active) others = true;
-          else if (slot !== undefined) moved.push({ binding, slot });
-        }
-      });
-      fill(list[active]);
-      save();
-      const without = [...list[active].without ?? []];
-      return moved.length || without.length || others ? { moved, without, others } : null;
     },
     /** The one in use goes; the last one stays. */
     remove(): boolean {

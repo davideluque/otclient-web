@@ -10,7 +10,7 @@ const words = Array<string>(24).fill('');
 words[0] = 'exura'; words[6] = 'exura gran'; words[12] = 'exura vita';
 
 function pad() {
-  const gestures = defaultGestures(false);
+  const gestures = defaultGestures();
   let state = mapFrame(idle(), {pressed: new Set(), left: [0, 0], right: [0, 0]}, 'game', words, 0, undefined, gestures);
   return (now: number, pressed: Button[], {left = [0, 0], right = [0, 0], mode = 'game'}:
     {left?: [number, number]; right?: [number, number]; mode?: Mode} = {}) => {
@@ -39,31 +39,18 @@ describe('L1 and L2 only switch the sets', () => {
     }
   });
 
-  it('ignores taps saved for the other way to use the sticks as well, and keeps the rest', () => {
-    localStorage.setItem('jamera.controllerGestures.classic', JSON.stringify({ l1: {press: 'exura'}, l2: {press: 'action:next', hold: ''}, l3: {press: 'exura vita'} }));
-    localStorage.setItem('jamera.classicSticks', '1');
-    const gestures = loadGestures();
-    localStorage.clear();
-    expect(gestures.l3.press).toBe('exura vita');
-    let state = mapFrame(idle(), {pressed: new Set(), left: [0, 0], right: [0, 0]}, 'game', words, 0, undefined, gestures);
-    for (const [now, button] of [[10, 'l1'], [60, null], [70, 'l2'], [120, null], [130, null]] as const) {
-      state = mapFrame(state, {pressed: new Set<Button>(button ? [button] : []), left: [0, 0], right: [0, 0]}, 'game', words, now, undefined, gestures);
-      expect(state.actions).toEqual([]);
-    }
-  });
-
   it('previous and next target can go on any other button, also with a tap saved from before', () => {
     localStorage.setItem('jamera.controllerGestures.default', JSON.stringify({ l1: {press: 'exura'}, l1Create: {press: 'action:previous'} }));
     const gestures = loadGestures();
     expect(gestures).not.toHaveProperty('l1');
     expect(buttonFor('action:previous', words, gestures)).toBe(gestureLabel('l1Create'));
-    expect(buttonFor('action:next', words, defaultGestures(false))).toBe(gestureLabel('l3'));
+    expect(buttonFor('action:next', words, defaultGestures())).toBe(gestureLabel('l3'));
     localStorage.clear();
   });
 });
 
 it('takes the next preset with the same button on every pad, and never with one of a fight (#966)', () => {
-  const gestures = defaultGestures(false);
+  const gestures = defaultGestures();
   for (const [id, label, touch] of [
     ['DualSense (Vendor: 054c Product: 0ce6)', 'L2 + Create', true], ['Xbox (Vendor: 045e Product: 0b13)', 'LT + View', false], ['Pro Controller (Vendor: 057e Product: 2009)', 'ZL + −', false],
   ] as const) {

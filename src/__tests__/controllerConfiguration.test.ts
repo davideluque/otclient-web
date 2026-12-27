@@ -133,7 +133,7 @@ it('assigns a named action to one slot without losing other saved spells', () =>
 
 it('offers the quick phrases in the slot and stick pickers', () => {
   const words = Array<string>(24).fill('');
-  const gestures = defaultGestures(false);
+  const gestures = defaultGestures();
   const editor = openBindings(words, () => {}, { gestures });
   spot(4).click();
   tab('Actions');
@@ -152,7 +152,7 @@ it('offers the quick phrases in the slot and stick pickers', () => {
 
 /** The page as the controller sees it: loaded from storage nothing, everything on it given here. */
 function page(words = ['exura', 'exori', 'action:next', ...Array<string>(21).fill('')]) {
-  const repeatSlots = Array<boolean>(24).fill(false), gestures = defaultGestures(false), change = vi.fn();
+  const repeatSlots = Array<boolean>(24).fill(false), gestures = defaultGestures(), change = vi.fn();
   const editor = openBindings(words, change, { repeatSlots, gestures });
   const press = (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
   const hold = (layer: number) => editor.el.dispatchEvent(new CustomEvent('pad-layer', { detail: layer }));
@@ -281,7 +281,7 @@ it('chooses another button when the new controller does not have it (#966)', () 
 /** The page with presets, as the game opens it. */
 function withPresets() {
   const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
-  const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets });
+  const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(), presets });
   const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('.pad-presets button'));
   return { words, presets, editor, tabs, names: () => tabs().map(tab => tab.firstChild!.textContent),
     press: (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } })) };

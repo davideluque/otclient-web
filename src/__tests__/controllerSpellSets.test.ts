@@ -262,7 +262,7 @@ describe('the one-time spell sets tip', () => {
   });
 
   it('the HUD words it with the pad in use', () => {
-    const words = loadBindings(), gestures = defaultGestures(false);
+    const words = loadBindings(), gestures = defaultGestures();
     const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
     hud.update(0, words, () => 0, 0);
     const box = hud.el.querySelector<HTMLElement>('.controller-hud-tip')!;
@@ -279,7 +279,7 @@ describe('the one-time spell sets tip', () => {
   });
 
   it('looks up the controls shortcut again when the tip returns', () => {
-    const words = loadBindings(), gestures = defaultGestures(false);
+    const words = loadBindings(), gestures = defaultGestures();
     const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
     const box = hud.el.querySelector('.controller-hud-tip')!;
     gestures.l1Create.press = 'action:inventory';

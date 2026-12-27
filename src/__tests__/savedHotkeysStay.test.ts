@@ -76,21 +76,6 @@ describe.each([['of this character', ':' + ME], ['from before characters had the
     }
   });
 
-  it('nothing that could be cast is gone when it was on a button that has no hotkey now', () => {
-    const some = words(24).map((word, i) => i % 6 > 3 ? '' : word);
-    save(SPELLS + who, some);
-    save(GESTURES, { l1R3: { press: 'exori r', hold: 'exori s' }, l1L3: { press: 'exori t' }, l1: { press: 'exori u' }, l2: { press: 'exori v' } });
-    for (let i = 0; i < 2; i++) {
-      login();
-      const all = everything();
-      expect(all).toMatchObject(slots(some));
-      const castable = new Set([...Object.values(all).flat()]);
-      hold(L1, true); hold(L1, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      hold(L2, true); hold(L2, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      expect(['exori r', 'exori s', 'exori t', 'exori u', 'exori v'].filter(word => !castable.has(word))).toEqual([]);
-    }
-  });
-
   it('those that repeat while held still do', () => {
     save(SPELLS + who, words(24)); save(REPEAT + who, Array.from({ length: 24 }, (_, i) => i === 7));
     login();

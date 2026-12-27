@@ -61,7 +61,7 @@ it('preserves known assignments when another version saved a retired slot action
 
 it('has the quick phrases on a held Create, and round-trips a saved assignment', () => {
   expect(loadBindings()).not.toContain('action:quick-chat');
-  for (const classic of [false, true]) expect(defaultGestures(classic).create).toEqual({press:'action:chat', hold:'action:quick-chat'});
+  expect(defaultGestures().create).toEqual({press:'action:chat', hold:'action:quick-chat'});
   const values = loadBindings();
   values[9] = 'action:quick-chat';
   saveBindings(values);

@@ -167,3 +167,13 @@ it('keeps two characters apart', async () => {
   keys.enter(ann);
   expect(set()[0]).toBe('exura dis');
 });
+
+it('tells the letters about new spells, also when the vocation is chosen in the menu (#1043)', async () => {
+  const { reach, choose, keys } = await play(1);
+  const learned = keys.onLearned = vi.fn();
+  reach();
+  expect(reach(8)).toBeNull(); // The vocation is not known yet.
+  expect(learned).not.toHaveBeenCalled();
+  expect(choose('druid')).toMatch(/^New hotkeys: /);
+  expect(learned).toHaveBeenCalledOnce();
+});

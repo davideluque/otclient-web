@@ -68,8 +68,8 @@ export interface ControllerOptions {
   openMap?: () => void;
   /** The small map one step nearer or further. */
   zoomMinimap?: (by: 1 | -1) => void;
-  /** The letters with tips (#1043). `ok` is false when the press was not for a letter. */
-  letters?: { ok(): boolean; again(): void };
+  /** The letters with tips (#1043). `ready`: a press of Options reads one now. */
+  letters?: { ready(): boolean; ok(): boolean; again(): void };
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -608,7 +608,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, climbs);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, climbs, options.letters?.ready());
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     // Pressed as a hotkey: with a heal on it the next press may be one too.
     if (next.mode === 'game' && next.layer === 0 && next.pressed.has(lootButton) && !next.lootPresses?.has(lootButton)) looting?.buttonUsed(now);
@@ -710,10 +710,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
-        // A letter over the game is read with it; the next press opens the menu again.
-        if (!ui) { if (!options.letters?.ok()) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); }
+        if (!ui) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); }
         else if (combat) closeSurfaces();
       }
+      else if (action === 'letter') options.letters?.ok();
       else if (action === 'interact' && worldActions) {
         if (!ui && !listOnly()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
       }
@@ -926,7 +926,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : 'game';
       return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures,
-        lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs).held === dir;
+        lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs, undefined, undefined, options.letters?.ready()).held === dir;
     },
     /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
     takeTaps() {

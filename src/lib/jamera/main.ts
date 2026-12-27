@@ -188,7 +188,7 @@ function tellLevel(): void {
   const level = teardownStats?.level;
   if (!level) return;
   const text = controller ? controller.level(level) : characterHotkeys.level(level);
-  if (text) { teardownChat?.showGameMessage('statusSmall', text); letters.spellsCame(); }
+  if (text) teardownChat?.showGameMessage('statusSmall', text);
 }
 function sayPhrase(text: string): void {
   // A phrase can carry a typed /pt verdict; keep it local.
@@ -1638,8 +1638,9 @@ const letters: Letters = createLetters({
   way: () => padInput() ? 'pad' : showsJoystick() ? 'touch' : 'keys',
   buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
   buttonName: () => padInput() ? controller?.buttonName ?? null : null,
-  free: () => !topSurface() && !takesKeys(document.activeElement) && !controller?.occupied && !teardownInteractions?.useWithArmed,
+  free: () => !topSurface() && !takesKeys(document.activeElement) && !controller?.occupied && !teardownInteractions?.armed,
 });
+characterHotkeys.onLearned = letters.spellsCame;
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;

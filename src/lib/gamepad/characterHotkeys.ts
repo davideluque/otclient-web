@@ -26,9 +26,12 @@ function createCharacterHotkeys() {
     // One that never had hotkeys gets them as if it had begun here.
     if (!presets.beginner) words.splice(0, words.length, ...before);
     const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation])).map(hotkeyName);
+    if (names.length) hotkeys.onLearned?.();
     return names.length ? 'New hotkeys: ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : null;
   }
-  return {
+  const hotkeys = {
+    /** The first spells of the vocation have just come, however it became known. */
+    onLearned: null as (() => void) | null,
     /** The ones in use, and with which of them the game repeats. The arrays stay the same ones. */
     words, repeat, presets,
     get owner() { return owner; },
@@ -53,6 +56,7 @@ function createCharacterHotkeys() {
     /** The vocation has just become known. */
     vocationChosen: (): string | null => waits() ? learn() : null,
   };
+  return hotkeys;
 }
 
 export const characterHotkeys = createCharacterHotkeys();

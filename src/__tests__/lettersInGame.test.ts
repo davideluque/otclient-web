@@ -13,8 +13,8 @@ const at = (x: number, y: number) => ({ x, y, z: 7 });
 function play() {
   const creatures = [] as { id: number; name: string; x: number; y: number; z: number; health: number }[];
   const things = { verb: {} as Record<string, string>, on: {} as Record<string, number[]> };
-  const state = { target: 0, free: true, way: 'keys' as Way, level: 1 };
-  const world = { selfSteps: 5, playerX: 100, playerY: 100, playerZ: 7, canSee: () => true,
+  const state = { target: 0, free: true, way: 'keys' as Way, level: 1, mine: null as boolean | null };
+  const world = { selfSteps: 5, playerX: 100, playerY: 100, playerZ: 7, canSee: () => true, mayLootAt: () => state.mine,
     getAllCreatures: () => creatures, getCreature: (id: number) => creatures.find(one => one.id === id) };
   const key = ({ x, y }: { x: number; y: number }) => x + ',' + y;
   letters = createLetters({ way: () => state.way, buttons: () => buttons, buttonName: () => null, free: () => state.free });
@@ -45,12 +45,17 @@ it('sees a ladder, somebody to talk to, an own kill and a depot beside the playe
   expect(next()).toBe('Somebody to talk to');
   things.on['99,100'] = [50]; // Somebody else's kill.
   expect(next()).toBeNull();
-  creatures.push({ id: RAT, name: 'Rat', ...at(99, 100), health: 100 });
-  state.target = RAT;
-  vi.advanceTimersByTime(1000);
-  creatures.pop(); state.target = 0;
-  vi.advanceTimersByTime(3000);
-  expect(title()).toBe('Take what they leave');
+  const fight = (health: number, mine: boolean | null) => {
+    creatures.push({ id: RAT, name: 'Rat', ...at(99, 100), health: 100 });
+    state.target = RAT; state.mine = mine;
+    vi.advanceTimersByTime(1000);
+    creatures.pop()!.health = health; state.target = 0;
+    vi.advanceTimersByTime(3000);
+    return title();
+  };
+  expect(fight(100, null)).toBeNull(); // It ran away.
+  expect(fight(0, false)).toBeNull(); // The server gave it to somebody else.
+  expect(fight(0, null)).toBe('Take what they leave');
   things.on = { '100,101': [60] };
   expect(next()).toBeNull(); // Among the beginners nobody knows of one.
   state.level = 8;
@@ -77,11 +82,12 @@ it('comes after the fight that cost half of the health, not in it', () => {
 
 it('takes a press for OK only while a letter is there for a second, else it opens the menu', () => {
   play();
-  expect(letters.ok()).toBe(false);
+  expect([letters.ready(), letters.ok()]).toEqual([false, false]);
   vi.advanceTimersByTime(2250);
   expect(title()).not.toBeNull();
-  expect(letters.ok()).toBe(false);
+  expect([letters.ready(), letters.ok()]).toEqual([false, false]);
   vi.advanceTimersByTime(1000);
+  expect(letters.ready()).toBe(true);
   expect(letters.ok()).toBe(true);
   expect([title(), letters.ok()]).toEqual([null, false]);
 });

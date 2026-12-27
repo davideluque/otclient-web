@@ -17,7 +17,7 @@ export function writeLetter(el: HTMLElement, text: string, name: PanelButtonName
   }));
 }
 
-export interface LetterWindow { readonly el: HTMLElement; ok(): boolean; close(): void }
+export interface LetterWindow { readonly el: HTMLElement; ready(): boolean; ok(): boolean; close(): void }
 
 /**
  * A letter over the game (#1043). It is no window: the game goes on, and every button but the one for OK still
@@ -51,14 +51,15 @@ export function openLetter(letter: Letter, text: () => string, buttonName: () =>
     writeLetter(body, text(), name);
     showHints(hints, name, [[['options'], 'OK']]);
   }
+  const ready = (): boolean => performance.now() - since >= READ_MS;
   /** False for a press that came too soon to be an answer. */
   function ok(): boolean {
-    if (performance.now() - since < READ_MS) return false;
+    if (!ready()) return false;
     onOk();
     return true;
   }
   draw();
   const stop = onPadChange(draw);
   document.body.append(el);
-  return { el, ok, close() { stop(); el.remove(); } };
+  return { el, ready, ok, close() { stop(); el.remove(); } };
 }

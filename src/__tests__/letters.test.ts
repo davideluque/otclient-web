@@ -17,7 +17,7 @@ const calm: Facts = { steps: 0, level: 1, monster: null, target: false, hurt: fa
 const letter = (id: string): Letter => LETTERS.find(one => one.id === id)!;
 
 beforeEach(() => localStorage.clear());
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); document.body.replaceChildren(); document.documentElement.className = ''; localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); document.body.replaceChildren(); document.documentElement.className = ''; localStorage.clear(); });
 
 /** The game, a quarter of a second at a time. */
 function game(way: Way = 'keys', buttons = all) {
@@ -80,6 +80,25 @@ describe('when a letter comes', () => {
     expect(play.box.isRead(letter('attack'))).toBe(true);
     play.at.facts.target = false; play.at.facts.monster = 'far';
     expect(play.wait(300_000)).toBeNull();
+  });
+
+  it('lets only the letter that had to go come back soon', () => {
+    const play = game();
+    expect(play.wait(QUIET_MS)).toBe('welcome');
+    play.at.facts.monster = 'far';
+    expect(play.look()).toBeNull();
+    expect(play.wait(GAP_MS - 250)).toBeNull();
+    expect(play.wait(QUIET_MS)).toBe('attack');
+  });
+
+  it('says nothing about attacking beside a ladder, where the same button climbs', () => {
+    const play = game();
+    play.at.facts = { ...calm, monster: 'far', wayUp: true };
+    expect(play.wait(10_000)).toBeNull();
+    play.at.facts.wayUp = false;
+    expect(play.wait(QUIET_MS)).toBe('attack');
+    play.at.facts.wayUp = true;
+    expect(play.look()).toBeNull();
   });
 
   it('goes at the first hit, also the one about monsters', () => {
@@ -209,6 +228,12 @@ describe('the letter over the game', () => {
   it('draws the buttons of the controller, and is no window that takes the game away', async () => {
     document.documentElement.className = 'pad-input';
     const { topSurface } = await import('../lib/ui/openWindows');
+    // No element has a size in here. A real window is found with one, so the letter would be, too.
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    expect(topSurface()).toBe(dialog);
+    dialog.remove();
     const shown = openLetter(letter('loot'), () => letterText(letter('loot'), 'pad', all), () => names, vi.fn());
     expect(shown.el.querySelector('p .gp-key')?.textContent).toBe('CROSS');
     expect(shown.el.querySelector('.gp-hints')?.textContent).toBe('OPTIONSOK');

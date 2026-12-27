@@ -1,4 +1,4 @@
-import type { GameWorld } from '../GameWorld';
+import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import { openListWindow, type ListWindowHandle } from '../listWindow';
 import type { WirePosition } from '../net/common/types';
@@ -14,6 +14,8 @@ import { createPostman } from './postman';
 const LOOK_MS = 250;
 /** How long a body counts as the player's own. */
 const KILL_MS = 60_000;
+/** A death, the mark on the body and the end of the fight come one after the other. */
+const DEATH_MS = 1000;
 
 /** The game a character is in. */
 export interface LettersGame {
@@ -40,22 +42,28 @@ export function createLetters(host: LettersHost) {
   let game: LettersGame | null = null, timer: ReturnType<typeof setInterval> | undefined;
   let shown: LetterWindow | null = null, mailbox: ListWindowHandle | null = null;
   let firstSteps = 0, hp = -1, hurtAt = -Infinity, halfLost = false, newSpells = false;
-  /** Where the target stood last, and since when it is no longer the target. */
-  let prey: { id: number; at: WirePosition; lostAt: number | null } | null = null;
+  /** The last target, and since when it is none any more. */
+  let prey: { creature: WorldCreature; lostAt: number | null } | null = null;
+  /** The player's last kill. */
+  let kill: { at: WirePosition; when: number } | null = null;
 
   const textOf = (letter: Letter): string => { const way = host.way(); return letterText(letter, way, host.buttons(way)); };
 
   function followTarget(world: GameWorld, targetId: number, now: number): void {
     const creature = targetId ? world.getCreature(targetId) : undefined;
-    if (creature && game!.isMonster(targetId)) prey = { id: targetId, at: { x: creature.x, y: creature.y, z: creature.z }, lostAt: null };
-    else if (prey) {
-      prey.lostAt ??= now;
-      if (now - prey.lostAt > KILL_MS) prey = null;
+    const before = prey;
+    if (creature && game!.isMonster(targetId)) prey = { creature, lostAt: null };
+    else if (prey) prey.lostAt ??= now;
+    if (before && before.creature.id !== targetId) {
+      // Only when it died, not when the player chose another or none. A server that marks who may loot has the last word.
+      const { health, x, y, z } = before.creature;
+      if (health <= 0 && world.mayLootAt({ x, y, z }) !== false) { kill = { at: { x, y, z }, when: now }; if (prey === before) prey = null; }
+      else if (prey === before && now - prey.lostAt! > DEATH_MS) prey = null;
     }
+    if (kill && now - kill.when > KILL_MS) kill = null;
   }
   function facts(now: number): Facts {
     const { world, isMonster, isNpc, isBody, itemName, level } = game!, things = game!.interactions(), targetId = game!.targetId();
-    followTarget(world, targetId, now);
     const steps = (at: WirePosition): number => Math.max(Math.abs(at.x - world.playerX), Math.abs(at.y - world.playerY));
     let monster: Facts['monster'] = null;
     for (const creature of world.getAllCreatures()) {
@@ -65,19 +73,21 @@ export function createLetters(host: LettersHost) {
     }
     const around: WirePosition[] = [];
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) around.push({ x: world.playerX + dx, y: world.playerY + dy, z: world.playerZ });
-    const kill = prey?.lostAt != null && prey.at.z === world.playerZ && steps(prey.at) <= 1 ? prey.at : null;
     const spellsRead = box.readAt('new-spells');
+    // What takes a search is asked only by a letter that still has to come.
     return {
       steps: world.selfSteps - firstSteps, level: level() ?? 0, monster, target: targetId !== 0, hurt: now - hurtAt < RECENT_DAMAGE_MS, halfLost, newSpells,
-      body: !!kill && !!things?.containersOn(kill).some(thing => isBody(thing.thingId)),
-      wayUp: !!things && around.some(at => things.describeTile(at).useVerb === 'Climb'),
-      person: npcsInEarshot({ x: world.playerX, y: world.playerY, z: world.playerZ }, world.getAllCreatures(), isNpc).length > 0,
-      depot: !!things && around.some(at => things.containersOn(at).some(thing => /\b(depot|locker)\b/i.test(itemName(thing.thingId) ?? ''))),
+      get body() { return !!kill && kill.at.z === world.playerZ && steps(kill.at) <= 1 && !!things?.containersOn(kill.at).some(thing => isBody(thing.thingId)); },
+      get wayUp() { return !!things && around.some(at => things.describeTile(at).useVerb === 'Climb'); },
+      get person() { return npcsInEarshot({ x: world.playerX, y: world.playerY, z: world.playerZ }, world.getAllCreatures(), isNpc).length > 0; },
+      get depot() { return !!things && around.some(at => things.containersOn(at).some(thing => /\b(depot|locker)\b/i.test(itemName(thing.thingId) ?? ''))); },
       sinceSpells: spellsRead === null ? Infinity : Date.now() - spellsRead,
     };
   }
   function look(): void {
     const now = performance.now(), way = host.way(), before = postman.open;
+    if (!before && postman.done(way)) return;
+    followTarget(game!.world, game!.targetId(), now);
     const letter = postman.look({ now, way, buttons: host.buttons(way), facts: facts(now), free: host.free });
     if (letter === before && !!letter === !!shown) return;
     shown?.close();
@@ -120,7 +130,7 @@ export function createLetters(host: LettersHost) {
       this.leave();
       game = next;
       firstSteps = next.world.selfSteps;
-      hp = -1; hurtAt = -Infinity; halfLost = newSpells = false; prey = null;
+      hp = -1; hurtAt = -Infinity; halfLost = newSpells = false; prey = kill = null;
       timer = setInterval(look, LOOK_MS);
     },
     leave(): void { clearInterval(timer); close(); closeMailbox(); game = null; },
@@ -133,7 +143,8 @@ export function createLetters(host: LettersHost) {
     },
     /** The first spells of the vocation have just come. */
     spellsCame(): void { newSpells = true; },
-    /** The button for OK was pressed. False: there is no letter, or it came just now, and the press was meant for something else. */
+    /** Whether the button for OK reads a letter now. Not when there is none, or it came just now and the press was meant for something else. */
+    ready: (): boolean => shown?.ready() ?? false,
     ok: (): boolean => shown?.ok() ?? false,
     open: (): void => openMailbox(),
     /** For the entry in the menu. */

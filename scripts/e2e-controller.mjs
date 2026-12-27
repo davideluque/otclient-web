@@ -400,7 +400,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     await expect(page.getByRole('switch',{name})).toBeFocused();
   }
   await tapStick(page,0);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('jamera.combatModes:')))));
   expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
   await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();
 });

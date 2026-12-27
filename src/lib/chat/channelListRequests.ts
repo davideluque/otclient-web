@@ -5,7 +5,7 @@ export type ChannelListReply = (channels: readonly ChatChannelInfo[]) => void;
 /**
  * Routes channel-list replies to whoever asked. The server answers every
  * request (0x97) with one list (0xAB), in order, and the reply names no
- * requester. Two features ask: the chat channel picker, and auto-attack,
+ * requester. Two features ask: the chat channel picker, and attacking,
  * which uses the reply as an ordering barrier after a stop. Queueing the
  * askers keeps one feature from consuming the other's reply.
  */

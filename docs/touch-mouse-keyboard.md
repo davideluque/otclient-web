@@ -6,6 +6,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 |---|---|---|
 | Walk to a place | Tap it, or use the joystick | Click it |
 | Attack a monster | Tap it | Right-click it, or **Alt + click** |
+| Attack the nearest monster, and with each further press the next one | Tap the red button with the swords | Press **Space** |
+| Stop the attack | Tap the monster again | Press **Esc** |
 | Follow, invite, trade with or write to a player | Tap them | Right-click them |
 | Talk to an NPC | Tap them, then **Talk** | Right-click them |
 | Open a door, use a lever, climb a ladder | Tap it | Right-click it |

@@ -51,7 +51,7 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
-  it('follows a creature and releases the attack target and toggle without a separate stop', () => {
+  it('follows a creature and releases the attack target without a separate stop', () => {
     const {client, sent} = makeClient();
     const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
     const combat = bindCombat(client, makeWorld([wolf]), true);
@@ -60,7 +60,6 @@ describe('bindCombat', () => {
     expect(combat.followTarget(wolf.id)).toBe(true);
     expect(sent).toEqual([[0xa2, 2, 0, 0, 0x40]]);
     expect(combat.targetId).toBe(0);
-    expect(combat.attacking).toBe(false);
     expect(combat.followTarget(1)).toBe(false); // never yourself
     expect(combat.followTarget(0x40000009)).toBe(false); // not in sight
     expect(sent).toHaveLength(1);
@@ -138,16 +137,15 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
-  it('stopAll sends 0xBE and releases auto-attack', () => {
+  it('stopAll sends 0xBE and ends the attack', () => {
     const {client, sent} = makeClient();
     const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
     const combat = bindCombat(client, makeWorld([wolf]), true);
-    combat.setAttacking(true);
+    combat.attackNextMonster();
     expect(combat.targetId).toBe(wolf.id);
     sent.length = 0;
     combat.stopAll();
     expect(sent).toEqual([[0xbe]]);
-    expect(combat.attacking).toBe(false);
     expect(combat.targetId).toBe(0);
     combat.destroy();
   });
@@ -282,7 +280,7 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
-  it('attacks the nearest living creature when toggled, stops when toggled off', () => {
+  it('attacks the nearest living monster once, and stops when it is chosen again', () => {
     const { client, sent } = makeClient();
     const world = makeWorld([
       { id: 1, x: 100, y: 100, z: 7, health: 100 },  // self — skipped
@@ -292,8 +290,7 @@ describe('bindCombat', () => {
     ]);
     const binding = bindCombat(client, world);
 
-    binding.setAttacking(true);
-    expect(binding.attacking).toBe(true);
+    binding.attackNextMonster();
     expect(sent).toHaveLength(1);
     expect(sent[0][0]).toBe(0xa1);
     expect(sent[0][1]).toBe(9); // nearest id, little-endian U32
@@ -302,15 +299,15 @@ describe('bindCombat', () => {
     vi.advanceTimersByTime(1600);
     expect(sent).toHaveLength(1);
 
-    binding.setAttacking(false); // The stop packet.
-    expect(binding.attacking).toBe(false);
+    binding.attackTarget(binding.targetId); // The stop packet.
+    expect(binding.targetId).toBe(0);
     expect(sent).toHaveLength(2);
     expect(sent[1].slice(1)).toEqual([0, 0, 0, 0]);
 
     binding.destroy();
   });
 
-  it('sticks to the engaged target until it dies, then re-acquires the nearest', () => {
+  it('sticks to the engaged target until it dies, then attacks nothing until the next press', () => {
     const { client, sent } = makeClient();
     const creatures = [
       { id: 1, x: 100, y: 100, z: 7, health: 100 }, // self
@@ -319,7 +316,7 @@ describe('bindCombat', () => {
     const world = makeWorld(creatures);
     const binding = bindCombat(client, world);
 
-    binding.setAttacking(true);
+    binding.attackNextMonster();
     expect(sent).toHaveLength(1);
     expect(sent[0][1]).toBe(7);
 
@@ -328,12 +325,14 @@ describe('bindCombat', () => {
     vi.advanceTimersByTime(1600);
     expect(sent).toHaveLength(1);
 
-    // The engaged target dies — re-acquire the nearest living one.
+    // The engaged target dies: the other one is the player's choice.
     creatures[1].health = 0;
-    vi.advanceTimersByTime(600);
-    expect(sent.slice(1)).toEqual([[0xa1,0,0,0,0], [0x97]]);
+    vi.advanceTimersByTime(10_000);
+    expect(sent.slice(1)).toEqual([[0xa1,0,0,0,0]]);
+    expect(binding.targetId).toBe(0);
+    binding.attackNextMonster();
     binding.confirmStop();
-    expect(sent[3]).toEqual([0xa1,9,0,0,64]);
+    expect(sent.at(-1)).toEqual([0xa1,9,0,0,64]);
 
     binding.destroy();
   });
@@ -355,7 +354,7 @@ describe('bindCombat', () => {
     binding.destroy();
   });
 
-  it('gives up on a lost channel-list reply instead of stalling auto-attack', () => {
+  it('gives up on a lost channel-list reply instead of stalling the attack', () => {
     const { client, sent } = makeClient();
     const creatures = [0x40000003, 0x40000004].map((id, i) => ({ id, x: 102 + i, y: 100, z: 7, health: 100 }));
     const lists = new ChannelListRequests();
@@ -406,13 +405,13 @@ describe('bindCombat', () => {
     const seen = ([1, 1, 1, 1, -1, -1] as const).map(step => { binding.attackNextMonster(step); return binding.targetId & 0xff; });
     expect(seen).toEqual([1, 3, 4, 1, 4, 3]);
     expect(told).toHaveBeenCalledTimes(6);
-    binding.setAttacking(false);
+    binding.attackTarget(binding.targetId);
     binding.attackNextMonster(-1);
     expect(binding.targetId & 0xff).toBe(1); // With nothing chosen, the nearest.
     binding.destroy();
   });
 
-  it('attacks only the selected monster after Target next unless automatic targeting was enabled', () => {
+  it('attacks only the selected monster after Target next', () => {
     const {client,sent} = makeClient();
     const first = {id:0x40000001,x:101,y:100,z:7,health:100};
     const second = {...first,id:0x40000002,x:102};
@@ -424,31 +423,29 @@ describe('bindCombat', () => {
       vi.advanceTimersByTime(600);
       expect(sent.filter(packet=>packet[0]===0xa1 && packet[1]===2)).toHaveLength(0);
       expect(binding.targetId).toBe(0);
-      expect(binding.attacking).toBe(false);
-      binding.setAttacking(true);
+      binding.attackNextMonster();
       expect(binding.targetId).toBe(second.id);
     } finally { binding.destroy(); }
   });
 
-  it('disarms unrestricted auto-attack when a monster search is empty', () => {
+  it('attacks nothing that appears after a press with no monster around', () => {
     const { client, sent } = makeClient();
-    const creatures = [{ id: 0x10000002, x: 101, y: 100, z: 7, health: 0 }];
+    const creatures = [{ id: 0x40000002, x: 101, y: 100, z: 7, health: 0 }];
     const binding = bindCombat(client, makeWorld(creatures));
-    binding.setAttacking(true);
     binding.attackNextMonster();
     creatures[0].health = 100;
     vi.advanceTimersByTime(500);
     expect(sent).toHaveLength(0);
     binding.destroy();
   });
-  it('also restricts Battle and Settings attacks in a controller session', () => {
+  it('also restricts Battle attacks in a controller session', () => {
     const { client, sent } = makeClient();
     const player = { id: 0x10000002, x: 100, y: 99, z: 7, health: 100 };
     const rat = { ...player, id: 0x40000001, x: 103 };
     const binding = bindCombat(client, makeWorld([player,rat]), true);
     binding.attackTarget(player.id);
     expect(sent).toHaveLength(0);
-    binding.setAttacking(true);
+    binding.attackNextMonster();
     expect(binding.targetId).toBe(rat.id);
     rat.health = 0;
     vi.advanceTimersByTime(500);
@@ -457,21 +454,20 @@ describe('bindCombat', () => {
   });
 });
 
-it('skips a refused monster temporarily and never automatically attacks a player or NPC', () => {
+it('does not attack a refused monster again by itself, nor ever a player or NPC', () => {
   const {client,sent,dispatcher} = makeClient();
   const binding = bindCombat(client,makeWorld([
     {id:0x10000004,x:100,y:100,z:7,health:100},
     {id:0x80000001,x:101,y:100,z:7,health:100},
     {id:0x40000008,x:102,y:100,z:7,health:100},
   ]));
-  binding.setAttacking(true);
+  binding.attackNextMonster();
   expect(binding.targetId).toBe(0x40000008);
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
-  expect(binding.attacking).toBe(true);
   expect(binding.targetId).toBe(0);
-  vi.advanceTimersByTime(3000);
+  vi.advanceTimersByTime(10_000);
   expect(sent).toHaveLength(1);
-  vi.advanceTimersByTime(3000);
+  binding.attackNextMonster();
   expect(binding.targetId).toBe(0x40000008);
   expect(sent).toHaveLength(2);
   binding.attackTarget(0x10000004);
@@ -479,16 +475,18 @@ it('skips a refused monster temporarily and never automatically attacks a player
   binding.destroy();
 });
 
-it('continues hunting after a kill and cancellation without echoing a stop packet', () => {
+it('waits for the next press after a kill and cancellation, without echoing a stop packet', () => {
   const {client,sent,dispatcher} = makeClient();
   const near = {id:0x40000001, x:100, y:101, z:7, health:100};
   const next = {...near, id:0x40000002, y:102};
   const binding = bindCombat(client,makeWorld([near,next]));
-  binding.setAttacking(true);
+  binding.attackNextMonster();
   near.health = 0;
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  vi.advanceTimersByTime(10_000);
   expect(binding.targetId).toBe(0);
-  vi.advanceTimersByTime(500);
+  expect(sent).toHaveLength(1);
+  binding.attackNextMonster();
   expect(binding.targetId).toBe(next.id);
   expect(sent).toHaveLength(2);
   binding.destroy();
@@ -518,7 +516,7 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   combat.attackNextMonster();
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
   vi.advanceTimersByTime(600);
-  combat.setAttacking(false);
+  combat.attackTarget(wolf.id);
   expect(seen).toEqual([rat.id, wolf.id, 0]);
   combat.destroy();
 });
@@ -553,7 +551,7 @@ it.each([false, true])('rejects stale cancellation before attacking the chosen r
     stopChase: () => {},
   });
   combat.attackTarget(rat.id);
-  combat.setAttacking(false);
+  combat.attackTarget(rat.id); // Again: stop.
   if (early) cancel(); // Rat was refused before the stop reached the server.
   combat.attackTarget(wolf.id);
   if (!early) cancel();
@@ -566,7 +564,5 @@ it.each([false, true])('rejects stale cancellation before attacking the chosen r
   expect(combat.targetId).toBe(wolf.id);
   cancel();
   expect(combat.targetId).toBe(0);
-  combat.setAttacking(false);
-  expect(sent.at(-1)).toEqual([0xa1, 0, 0, 0, 0]);
   combat.destroy();
 });

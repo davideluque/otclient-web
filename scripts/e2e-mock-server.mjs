@@ -42,14 +42,14 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
-    // Only this connection exercises automatic retargeting after death and refusal.
+    // Only this connection has a monster that dies as soon as it is attacked.
     await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
     if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
-    const attack = page.locator('.touch-attack');
+    await expect(page.locator('.touch-attack')).toBeHidden(); // The space bar does it with mouse and keyboard.
     // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
     await page.evaluate(() => {
       const seen = window.targetsSeen = new Set();
@@ -57,11 +57,13 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
         for (const [text] of document.body.textContent.matchAll(/Target \d{10}/g)) seen.add(text);
       }).observe(document.body, {childList:true, subtree:true, characterData:true});
     });
-    await attack.click();
-    await expect.poll(() => page.evaluate(() => [...window.targetsSeen])).toEqual(['Target 1073741825','Target 1073741826']);
-    await expect(attack).toHaveAttribute('aria-pressed','true');
-    await attack.click();
-    await expect(attack).toHaveAttribute('aria-pressed','false');
+    const targets = () => page.evaluate(() => [...window.targetsSeen]);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.jameraWorld.getCreature(0x40000001)?.health === 0);
+    await page.waitForTimeout(1500);
+    expect(await targets()).toEqual(['Target 1073741825']);
+    await page.keyboard.press('Space');
+    await expect.poll(targets).toEqual(['Target 1073741825','Target 1073741826']);
 
     await openMenu(page);
     await page.getByRole('button',{name:'Character',exact:true}).click();

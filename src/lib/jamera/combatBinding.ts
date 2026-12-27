@@ -10,17 +10,15 @@ import { Direction } from '../player';
 import type { ChannelListRequests } from '../chat/channelListRequests';
 
 /**
- * Casting and the toggleable auto-attack. What the player presses is elsewhere: touchHotkeysBinding.ts, gamepad/runtime.ts.
+ * Casting and attacking. What the player presses is elsewhere: touchHotkeysBinding.ts, gamepad/runtime.ts.
  *
  * - Spells in 7.6 are cast by SAYING the words: a cast goes out as
  *   the regular Say packet, so casts also appear in chat/bubbles like
  *   the original client.
- * - Auto-attack: acquire the nearest living monster
- *   on the player's floor and send 0xA1; the server keeps swinging at a
- *   set target on its own. The target is sticky — every 500ms it is
- *   only re-checked for validity (alive, same floor), and a new nearest
- *   is acquired when it drops, so a closer passer-by doesn't cause
- *   target dancing. Toggling off sends Attack(0) (stop).
+ * - Attacking: one 0xA1 for a target, and the server keeps swinging at
+ *   it on its own. Every 500ms the target is only re-checked for
+ *   validity (alive, same floor). Nothing attacks the next monster by
+ *   itself: that takes another press (#1127).
  */
 export interface NextMonster { id: number; name: string; x: number; y: number; distance: number }
 
@@ -34,14 +32,10 @@ export interface CombatBindingHandle {
   cooldownUntil(words: string): number;
   /** Mana the spell costs, 0 when it is not known. */
   manaCost(words: string): number;
-  /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
-  readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
   readonly targetId: number;
-  /** Programmatic engage/disengage — the Settings toggle's entry point. */
-  setAttacking(on: boolean): void;
   /**
-   * Attack a specific creature (battle list tap), independently of automatic targeting.
+   * Attack a specific creature (battle list tap).
    * Keep the chosen target until it dies or leaves sight.
    * The same id again disengages. Returns false if the creature is no longer eligible.
    */
@@ -66,8 +60,8 @@ export interface CombatBindingHandle {
   onTarget?(changed: () => void): void;
   /**
    * Follow a creature (0xA2). The server clears the attack target when it
-   * starts following, so the auto-attack toggle and target are released
-   * locally without sending a separate Attack(0).
+   * starts following, so the target is released locally without sending
+   * a separate Attack(0).
    */
   followTarget(id: number): boolean;
   /** Whom the character follows, 0 for nobody: the green mark. */
@@ -76,18 +70,18 @@ export interface CombatBindingHandle {
   stopFollowing(): void;
   /** The server echoed a message from this character. */
   said(message: ChatMessage): void;
-  /** 0xBE — cancel attack, follow and walking; also releases auto-attack. */
+  /** 0xBE — cancel attack, follow and walking. */
   stopAll(): void;
   destroy(): void;
 }
 
 /** Changing the target again within this time goes on to the next monster; later it starts with the nearest. */
 const TURNS_MS = 3000;
-const RETARGET_MS = 500;
+const TARGET_CHECK_MS = 500;
 const CANCEL_RETRY_MS = 5000;
 /** A cast that failed can be tried again after this; a longer cooldown counts once the server repeats the words. */
 const UNCONFIRMED_MS = 4000;
-/** A channel list not back by then is treated as lost, so auto-attack can't stall on it. */
+/** A channel list not back by then is treated as lost, so an attack can't stall on it. */
 const STOP_BARRIER_TIMEOUT_MS = 5000;
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
@@ -97,7 +91,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   const protocol = client.getProtocol();
   // A controller that loads mid-session starts restricting targets to monsters then.
   const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
-  let attacking = false;
   let currentTarget = 0, targetName: string | undefined, followed = 0;
   let stopBeforeSelection = false;
   let awaitingChannelList = false;
@@ -147,7 +140,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const hotkey = parseHotkey(binding), { spell } = hotkey;
     const now = performance.now();
     if (!spell || !isReady(hotkey)) return false;
-    if (turned()) retarget(); // The spell must not hit them because of a fight that is over.
+    if (turned()) checkTarget(); // The spell must not hit them because of a fight that is over.
     const { words } = spell;
     if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     const inTheWay = playerInTheWay({
@@ -174,20 +167,10 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     deadline.until = deadline.full;
   }
 
-  function nextTarget(): number {
-    // Sticky: keep the engaged target while it's still a valid kill
-    // (alive, same floor) — only re-acquire when it drops out.
-    if (currentTarget !== 0 && !turned()) {
-      const current = world.getAllCreatures().find((c) => c.id === currentTarget);
-      if (current && current.z === world.playerZ && current.health > 0 && world.canSee(current)) return currentTarget;
-    }
-    if (!attacking) return 0;
-    const now = performance.now();
-    for (const [id, deadline] of retryAfter) {
-      if (deadline <= now) retryAfter.delete(id);
-    }
-    return battleCandidates(world, protocol.creature.isMonsterId)
-      .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
+  /** The target is still a valid kill: alive, in sight and on the same floor. */
+  function targetStands(): boolean {
+    const current = turned() ? undefined : world.getAllCreatures().find((c) => c.id === currentTarget);
+    return !!current && current.z === world.playerZ && current.health > 0 && world.canSee(current);
   }
 
   /**
@@ -271,36 +254,22 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     else setTarget(0);
   }
 
-  const retarget = (): void => {
+  const checkTarget = (): void => {
     // As the server does: following ends with the last sight of them, also when either changes the floor.
     if (followed) {
       const who = world.getCreature(followed);
       if (!who || who.health <= 0 || who.z !== world.playerZ || !world.canSee(who)) setFollowed(0);
     }
-    if ((!attacking && !currentTarget) || client.getState() !== 'in_game') return;
-    const target = nextTarget();
-    if (target !== currentTarget) {
-      if (target) submitTarget(target, false);
-      else {
-        setTarget(0);
-        sendStop();
-      }
-    }
+    if (!currentTarget || client.getState() !== 'in_game' || targetStands()) return;
+    setTarget(0);
+    sendStop();
   };
-  const timer = setInterval(retarget, RETARGET_MS);
+  const timer = setInterval(checkTarget, TARGET_CHECK_MS);
 
-  // One state function shared by every control surface (the ⚔ circle
-  // and the menu's Settings toggle) so they can't drift apart.
-  const setAttacking = (on: boolean, explicitStop = true): void => {
-    if (!on) chase?.stopChase();
-    if (on && attacking) return;
-    attacking = on;
-    if (!attacking) {
-      if (explicitStop || currentTarget) sendStop();
-      setTarget(0);
-    } else {
-      retarget();
-    }
+  const stopAttack = (): void => {
+    chase?.stopChase();
+    if (currentTarget) sendStop();
+    setTarget(0);
   };
 
   const dispatcher = client.getDispatcher();
@@ -309,14 +278,13 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (awaitingChannelList || stopBeforeSelection) return;
     setFollowed(0);
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
-    // Keep the player's auto-attack preference and let the next poll reacquire.
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
     setTarget(0);
   });
 
   const attackTarget = (id: number): boolean => {
     if (id && currentTarget === id) {
-      setAttacking(false); // tap the engaged target again = stop, whoever it is
+      stopAttack(); // tap the engaged target again = stop, whoever it is
       return true;
     }
     const include = restrictTargets() ? protocol.creature.isMonsterId : undefined;
@@ -332,7 +300,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     return attackNeeds(creature, world.creatureKind(id), lifted ? id !== foe || turned() : chase?.modes?.state.secure ?? false);
   };
   const fight = (id: number, held = false): boolean => {
-    if (turned()) retarget(); // That fight is over. This is a new one, perhaps with the same id.
+    if (turned()) checkTarget(); // That fight is over. This is a new one, perhaps with the same id.
     const need = needs(id);
     if (need === 'never' || need === 'hold' && !held) return false;
     if (need === 'hold') {
@@ -347,7 +315,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
 
   const releaseAttack = (): void => {
     chase?.stopChase();
-    attacking = false;
     queuedTarget = null;
     setTarget(0);
     setFollowed(0);
@@ -382,9 +349,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     said,
     cooldownUntil,
     manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
-    get attacking() { return attacking; },
     get targetId() { return currentTarget; },
-    setAttacking,
     attackTarget,
     attackNeeds: needs,
     fight,
@@ -398,7 +363,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     attackNextMonster(step = 1) {
       const candidates = battleCandidates(world, protocol.creature.isMonsterId);
       if (!candidates.length) {
-        setAttacking(false, false);
+        stopAttack();
         return;
       }
       const order = due().map(({ id }) => id);

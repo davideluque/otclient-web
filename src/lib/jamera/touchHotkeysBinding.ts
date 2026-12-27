@@ -3,6 +3,7 @@ import { namedAction, type NamedAction } from '../gamepad/actions';
 import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
 import { parseHotkey, withName } from '../hotkey';
 import { createTouchHotkeys } from '../touchHotkeys';
+import { showsJoystick } from '../playStyle';
 import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
 import type { CombatBindingHandle } from './combatBinding';
@@ -59,8 +60,9 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   }
   const buttons = createTouchHotkeys({
     words, press, choose: index => void edit(index), repeats: index => repeat[index],
-    attack: () => { const combat = host.combat(); combat?.setAttacking(!combat.attacking); },
-    attacking: () => host.combat()?.attacking ?? false,
+    attack: () => host.combat()?.attackNextMonster(),
+    fighting: () => !!host.combat()?.targetId,
+    touch: showsJoystick,
     cooldown: binding => host.combat()?.cooldownUntil(binding) ?? 0,
     state: {
       get mana() { return host.mana(); },

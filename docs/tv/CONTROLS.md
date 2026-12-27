@@ -109,7 +109,7 @@ On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly
 
 ### Leave a fight
 
-Tap L3 to attack one monster. When it dies or leaves sight, targeting ends. Turn on **Attack the next monster** in Settings, or use the ⚔ button, to keep choosing targets automatically.
+Tap L3 to attack one monster. When it dies or leaves sight, the attack ends. Nothing attacks the next monster by itself, on any device: press again for it (#1127).
 
 With **Stop chasing when you walk** enabled, the left stick, D-pad, keyboard or touch joystick takes priority over chase. The chase indicator turns off and a short message confirms it. Choosing a target again restores your saved chase preference after you release the direction. Hold L3 to stop attacking and pause chase immediately.
 

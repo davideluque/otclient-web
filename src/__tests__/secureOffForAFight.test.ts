@@ -184,7 +184,6 @@ const ends: Record<string, (g: ReturnType<typeof game>) => void> = {
   'the target is out of sight': g => { g.who(ANNA).x = 115; vi.advanceTimersByTime(500); },
   'the target is on another floor': g => { g.who(ANNA).z = 6; vi.advanceTimersByTime(500); },
   'I stop everything': g => g.combat.stopAll(),
-  'I stop the attack': g => g.combat.setAttacking(false),
   'I tap the target again': g => { g.combat.attackTarget(ANNA); },
   'I choose a monster': g => { g.combat.fight(g.rat); },
   'I take the next target': g => g.combat.attackNextMonster(),
@@ -250,7 +249,6 @@ describe('it comes back on when a held attack ends before it was sent', () => {
   });
   it.each<[string, (g: ReturnType<typeof game>) => void]>([
     ['I stop everything', g => g.combat.stopAll()],
-    ['I stop the attack', g => g.combat.setAttacking(false)],
     ['I tap the target again', g => { g.combat.attackTarget(ANNA); }],
     ['I die', g => g.combat.fightOver()],
   ])('%s', (_, end) => { const g = waiting(); end(g); isOver(g); });

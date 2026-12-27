@@ -93,7 +93,7 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   // The arrows of a choice: from Balanced to Defensive.
   const style = page.locator('.settings-row').filter({hasText:'Fighting style'});
   await style.locator('button').last().tap();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('jamera.combatModes:')))))).toMatchObject({secure:false,chase:true,fightMode:3});
 });
 
 test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {

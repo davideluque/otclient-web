@@ -6,7 +6,8 @@ import { controlTable, decided, keyTable, type Cells, type Control, type Control
 import { namedActions } from '../lib/gamepad/actions';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
-import { DEFAULT_BINDINGS } from '../lib/keyboard';
+import { createKeyboard, DEFAULT_BINDINGS, Diagonal } from '../lib/keyboard';
+import { Direction } from '../lib/player';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 import { buttons, idle, mapFrame, slots, type Button, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
@@ -90,7 +91,14 @@ describe('the table of all controls', () => {
 
 describe('the keys of the keyboard', () => {
   const pressed = keyTable.keys.flatMap(row => row.keys.map(code => ({ code, held: row.with ?? '', row })));
-  const walks = (code: string) => DEFAULT_BINDINGS[code]?.type === 'move';
+  /** Presses the key with the real listener for walking, and says where that goes. */
+  const walked = (code: string, held = ''): string | null => {
+    const turned: Direction[] = [], keys = createKeyboard({ onTurn: way => turned.push(way) });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: held === 'ctrl', shiftKey: held === 'shift', metaKey: held === 'cmd', altKey: held === 'alt', cancelable: true }));
+    const way = keys.heldDirection;
+    keys.destroy();
+    return turned.length ? 'turn ' + turned[0] : way !== null ? 'walk ' + way : null;
+  };
   const shortcut = (code: string, held: string) => shortcutFor(code, held === 'ctrl', false, false, held === 'shift');
 
   it('each do one thing, and there is no key without a line or a line without a key', () => {
@@ -101,12 +109,15 @@ describe('the keys of the keyboard', () => {
       ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), ...Array.from({ length: 10 }, (_, i) => 'Digit' + i),
       ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i)), 'Enter', 'Escape', 'Space', 'Tab', 'Backspace', 'NumpadEnter'])];
     for (const code of codes) {
-      expect(walks(code) && shortcut(code, '') !== null, code).toBe(false);
-      expect(said.includes(code), code).toBe(walks(code) || shortcut(code, '') !== null);
+      for (const held of ['', 'shift']) expect(walked(code, held) !== null && shortcut(code, held) !== null, held + ' ' + code).toBe(false);
+      expect(said.includes(code), code).toBe(walked(code) !== null || shortcut(code, '') !== null);
       expect(said.includes('shift' + code), 'Shift + ' + code).toBe(shortcut(code, 'shift') !== null);
+      expect(walked(code, 'shift'), 'Shift + ' + code).toBe(walked(code)); // Who walks can use the second set.
       expect(shortcut(code, 'ctrl'), 'Ctrl + ' + code).toBeNull();
+      expect(said.includes('ctrl' + code), 'Ctrl + ' + code).toBe(walked(code, 'ctrl') !== null);
+      for (const held of ['cmd', 'alt']) expect(walked(code, held), held + ' + ' + code).toBeNull();
     }
-    expect(keyTable.keys.filter(row => !row.why || !row.history.length)).toEqual([]);
+    expect(keyTable.keys.filter(row => !row.keys.length || !row.why || !row.history.length)).toEqual([]);
   });
 
   it('do what their line says', () => {
@@ -114,6 +125,11 @@ describe('the keys of the keyboard', () => {
     expect(results('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(results('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
     expect(['Q', 'Enter', 'Esc', 'F10'].flatMap(results)).toEqual(['set', 'chat', 'stop', 'help']);
+    const ways = (name: string) => { const row = keyTable.keys.find(one => one.name === name)!; return row.keys.map(code => walked(code, row.with)); };
+    const { North, East, South, West } = Direction, straight = [North, East, South, West];
+    expect(ways('Arrows or WASD')).toEqual([...straight, ...straight].map(way => 'walk ' + way));
+    expect(ways('Numpad')).toEqual([Diagonal.NorthWest, Diagonal.NorthEast, Diagonal.SouthWest, Diagonal.SouthEast, ...straight].map(way => 'walk ' + way));
+    expect(ways('Ctrl + arrow')).toEqual(straight.map(way => 'turn ' + way));
   });
 
   it('all stand in the list behind F10', () => {
@@ -121,7 +137,8 @@ describe('the keys of the keyboard', () => {
     const stop = bindDesktopShortcuts(() => {}, () => {});
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
     const lines = document.querySelector('dialog p')!.textContent.split('\n');
-    for (const { name, does } of keyTable.keys) expect(lines).toContain(name + '   ' + does);
+    const mouse = lines.filter(line => /click   /.test(line));
+    expect(lines.filter(line => !mouse.includes(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
     stop();
   });
 });

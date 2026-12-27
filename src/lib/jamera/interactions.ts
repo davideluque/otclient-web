@@ -52,7 +52,7 @@ export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
   /** The certain result of using this item, or null when Use is unknown. */
   useVerbOf(itemId: number): UseVerb | null;
-  /** Use a reachable container or tap-useable item; never start a walk. With `only`, nothing but that very item. */
+  /** Use a reachable container or tap-useable item, or a carried rope on a rope spot; never start a walk. With `only`, nothing but that very item. */
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void, only?: Readonly<MapTileItem>): boolean;
   /** Open the reachable container or body on a tile, also when Use climbs there. */
   openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean;
@@ -124,10 +124,12 @@ export interface TileActions {
   useVerb?: UseVerb | null;
   /** The server's Use target, so a press can check it is still the same thing. */
   useTarget?: { thingId: number; stackPos: number } | null;
-  /** A container or body lying on the ladder that Use climbs. */
+  /** A container or body lying on the ladder or rope spot that Use climbs. */
   body?: { thingId: number; stackPos: number } | null;
   /** The thing Look describes is a sign, blackboard or other distance-readable. */
   readable?: boolean;
+  /** A rope leads up from here, whether one is carried or not. */
+  ropeSpot?: boolean;
   /** That readable thing, so a press can check it is still the same sign. */
   lookTarget?: { thingId: number; stackPos: number } | null;
   /** False when the client has no copy of the tile yet (absent = loaded). */
@@ -586,12 +588,33 @@ export function bindInteractions(
     return tile.things.findIndex((thing) => thing.kind === 'item' && useVerbOf(thing.item.id) === 'Climb');
   }
 
-  function bodyOnLadder(position: WirePosition): ThingRef | null {
+  /** The body on a way up or down, where Use leads on instead of opening it. */
+  function bodyOnWay(position: WirePosition, way = ropeWay(position)): ThingRef | null {
     const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || climbStackPos(tile) < 0) return null;
-    const stackPos = tile.things.findIndex((thing) => thing.kind === 'item' && isContainerItem(thing.item.id));
-    const thing = tile.things[stackPos];
-    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos } : null;
+    if (!tile || climbStackPos(tile) < 0 && !way) return null;
+    const body = containersOn(position)[0];
+    return body ? { position, thingId: body.thingId, stackPos: body.stackPos } : null;
+  }
+
+  /** What a rope is used on here, or null when no rope leads up from this tile. */
+  function ropeSpot(position: WirePosition): TileThing | null {
+    const spots = opts.objectRoles?.ropeSpots;
+    const things = spots?.size ? world.getTile(position.x, position.y, position.z)?.things ?? [] : [];
+    const stackPos = things.findIndex((thing) => thing.kind === 'item' && spots!.has(thing.item.id));
+    const thing = things[stackPos];
+    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos, item: thing.item } : null;
+  }
+
+  /** The rope spot here and the best rope at hand; null without a rope, or with a ladder, which needs none. */
+  function ropeWay(position: WirePosition): { spot: TileThing; rope: ThingRef } | null {
+    const spot = ropeSpot(position);
+    if (!spot || directUseItem(position)?.verb === 'Climb') return null;
+    const carried = opts.carried?.() ?? [];
+    for (const id of opts.objectRoles?.ropes ?? []) {
+      const rope = carried.find(({ item }) => item.id === id);
+      if (rope) return { spot, rope: rope.from };
+    }
+    return null;
   }
 
   function directUseItem(position: WirePosition): (TileThing & { verb: UseVerb | null }) | null {
@@ -628,7 +651,8 @@ export function bindInteractions(
   const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
 
   function describeTile(position: WirePosition): TileActions {
-    const useable = directUseItem(position);
+    const spot = ropeSpot(position), way = spot && ropeWay(position);
+    const useable = way ? { ...way.spot, verb: 'Climb' as const } : directUseItem(position);
     const floorChanges = opts.floorChangeIds;
     let walkOnTransition: string | undefined;
     if (!useable && opts.walkOnTransitions && floorChanges) {
@@ -646,8 +670,9 @@ export function bindInteractions(
       loaded: world.getTile(position.x, position.y, position.z) !== undefined,
       useVerb: useable?.verb ?? null,
       useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
-      body: bodyOnLadder(position),
+      body: bodyOnWay(position, way),
       readable,
+      ropeSpot: spot !== null,
       lookTarget: readable ? look : null,
       inReach: isWithinReach(position),
       walkOnTransition,
@@ -665,13 +690,16 @@ export function bindInteractions(
   }
 
   function useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void, only?: Readonly<MapTileItem>): boolean {
-    const target = directUseItem(position);
-    return isWithinReach(position) && (!only || target?.item === only) && sendUseItem(target,onContainer);
+    const way = ropeWay(position), target = way?.spot ?? directUseItem(position);
+    if (!isWithinReach(position) || only && target?.item !== only) return false;
+    if (!way) return sendUseItem(target,onContainer);
+    const { rope, spot } = way;
+    return send(protocol.actions.buildUseItemWith(rope.position, rope.thingId, rope.stackPos, position, spot.thingId, spot.stackPos));
   }
 
   function openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean {
     if (!isWithinReach(position)) return false;
-    const body = bodyOnLadder(position);
+    const body = bodyOnWay(position);
     return body ? sendUseItem(body, onContainer) : describeTile(position).use === 'open' && useTile(position, onContainer);
   }
 

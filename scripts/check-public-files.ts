@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 // Anything else needs a deliberate change here.
 const ALLOWED = /\.(ts|mjs|cjs|js|json|jsonc|html|css|md|yml|yaml|sh|example|png|svg|ico|mp3|map|txt|webp|woff2?)$|^(Dockerfile|LICENSE|\.(nvmrc|gitignore|gitattributes|editorconfig|dockerignore))$/;
-const GAME_NAMES = /^(tibia\.|catalog-content|appearances|staticdata|sprites-)|^(things|items|sheet|login-scene-[a-z]+)-[0-9a-f]{8,}\.|^login-scene\.json$/i;
+const GAME_NAMES = /^(tibia\.|catalog-content|appearances|staticdata|sprites-)|^(things|items|sheet|login-scene-[a-z]+)-[0-9a-f]{8,}\.|^login-scene\.json$|^whole-map(-\d+-[0-9a-f]+)?\.(json|bin)$/i;
 const ENV_FILE = /^\.env(\.|$)/;
 /** No picture, song or script here comes close; packed game data does. */
 const MAX_BYTES = 6 * 1024 * 1024;
@@ -35,6 +35,7 @@ const VPN_ADDRESS = /(?<![\d.])(?!100\.64\.0\.0\/10)100\.(6[4-9]|[7-9]\d|1[01]\d
 function gameContent(name: string, bytes: Buffer): string | null {
   // A named or an all-zero identifier, then the first node of the tree.
   if (/^(OTBM|OTBI|\0{4}\xfe)/.test(bytes.subarray(0, 5).toString('latin1'))) return 'an OTB file';
+  if (bytes.subarray(0, 9).toString('latin1') === 'OTCWEBMAP') return 'the whole map of a server';
   if (name.endsWith('.png') && bytes.length > 24) {
     const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
     // The converter's and the game's own sprite sheets.

@@ -41,13 +41,25 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
 
 /** RGBA PNG without row filters, which suits flat pixel art best. `rows` holds a 0 byte before each row. */
 export async function encodePng(width: number, height: number, rows: Uint8Array): Promise<Buffer> {
+  return png(width, height, 6, rows);
+}
+
+/** One byte for each pixel: its place in `palette` (RGB). The place `clear` is see-through. */
+export async function encodePalettePng(width: number, height: number, pixels: Uint8Array, palette: Uint8Array, clear: number): Promise<Buffer> {
+  const rows = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) rows.set(pixels.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
+  return png(width, height, 3, rows, pngChunk('PLTE', palette), pngChunk('tRNS', new Uint8Array(clear + 1).fill(255, 0, clear)));
+}
+
+async function png(width: number, height: number, colourType: number, rows: Uint8Array, ...before: Buffer[]): Promise<Buffer> {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header.set([8, 6, 0, 0, 0], 8);
+  header.set([8, colourType, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk('IHDR', header),
+    ...before,
     pngChunk('IDAT', await deflateAsync(rows, { level: 9 })),
     pngChunk('IEND', new Uint8Array(0)),
   ]);

@@ -1,7 +1,8 @@
 import { ExploredMap, MAX_RESIDENT_CHUNKS, bindMapStorage, chunkKey } from '../exploredMap';
 import type { WirePosition } from '../net/common/types';
 import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap';
-import { DatAttr, type ThingType } from '../dat';
+import type { ThingType } from '../dat';
+import { mapColour } from '../wholeMap';
 import type { GameWorld } from '../GameWorld';
 import { inSpan } from '../frameSpans';
 import { Ground } from '../mapRoute';
@@ -76,8 +77,7 @@ export function bindMinimap(
     // pre-atlas would otherwise stay black for the whole session.
     const dat = datIndex();
     if (!dat) return null;
-    const attr = dat.get(id)?.attrs.get(DatAttr.MinimapColor);
-    const c = typeof attr === 'number' ? (attr & 255) % 216 : null;
+    const c = mapColour(dat.get(id));
     colorCache.set(id, c);
     return c;
   };

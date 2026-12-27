@@ -78,6 +78,8 @@ export interface OtbmParseOptions {
    *  fluid container). Version-0 maps write that byte straight after the
    *  item id, untagged; without this set it cannot be told apart. */
   subTypeItemIds?: ReadonlySet<number>;
+  /** Gets every tile, and then the result holds none: a big map would not fit into memory. */
+  onTile?: (tile: OtbmTile) => void;
 }
 
 export interface OtbmRegion {
@@ -290,7 +292,7 @@ function parseOtbmInternal(buffer: ArrayBuffer, opts: OtbmParseOptions, region?:
 
           // Parse child item nodes
           walkTileItems(tile, depth);
-          tiles.push(tile);
+          if (opts.onTile) opts.onTile(tile); else tiles.push(tile);
           break;
         }
 

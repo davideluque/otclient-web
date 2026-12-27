@@ -11,7 +11,7 @@ const ROUTE = 'assets/860/';
 /** The set is one flat folder; anything else (dot files, sub folders, '..') does not exist. */
 const FILE_NAME = /^\w[\w-]*(?:\.\w+)+$/;
 /** Names that change with the content. */
-const HASHED_NAME = /^(?:things|items|sheet)-[0-9a-f]{16}\.\w+$/;
+const HASHED_NAME = /^(?:things|items|sheet|whole-map-\d+)-[0-9a-f]{16}\.\w+$/;
 const TYPES = { json: 'application/json', png: 'image/png' };
 
 export function assets860Middleware(directory, base = '/') {

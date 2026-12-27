@@ -45,7 +45,7 @@ it('counts an attack only while the named attacker is in view on this floor', ()
     [{id:1, z:7, name:'Me', health:100}, {id:2, z:7, name:'Trinity', health:100}];
   let inView = true;
   const world = { playerX:100, playerY:100, playerZ:7, playerCreatureId:1, getCreature: () => ({direction:1}),
-    getAllCreatures: () => creatures, canSee: () => inView, onChange: vi.fn() } as unknown as GameWorld;
+    isNpc: (id: number) => id === 70, getAllCreatures: () => creatures, canSee: () => inView, onChange: vi.fn() } as unknown as GameWorld;
   const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({})} as unknown as InteractionsHandle, id => id === 42,
     {nextMonster: () => null} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
   // A bystander in town does not turn the poison of a snake far away into an attack.
@@ -181,7 +181,7 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const sam = {id:77, name:'Sam', x:101, y:100, z:7};
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, tileRevision: 0, creatureRevision: 0, playerCreatureId: 1,
     getCreature: (id: number) => id === 1 ? {direction: 1} : creatures.find(c => c.id === id) ?? (id === 77 ? sam : undefined),
-    getAllCreatures: () => creatures,
+    isNpc: (id: number) => id === 77 || id === 78, getAllCreatures: () => creatures,
     getTile: () => undefined, onChange: vi.fn() } as unknown as GameWorld & {tileRevision: number; creatureRevision: number};
   const describe = (p: {x:number;y:number}) => ({inReach:true, use:null, canPickUp:false, canUseWith:false, canLook:true,
     creatureId:null, ...tiles[p.x + ',' + p.y]}) as TileActions;
@@ -374,6 +374,12 @@ describe('an NPC close by but not in front (#694)', () => {
     const talk = vi.fn();
     t.controls.use(talk);
     expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
+    t.controls.destroy();
+  });
+
+  it('does not offer Talk for an unclassified creature', () => {
+    const t = live({}, 0, [npcAt(102, 101, 79, 'Stranger')]);
+    expect(settled(t)).toBe('');
     t.controls.destroy();
   });
 

@@ -600,6 +600,10 @@ export class GameWorld {
     return isPlayerId(id) ? 'player' : isNpcId(id) ? 'npc' : 'monster';
   }
 
+  isNpc(id: number): boolean {
+    return id !== this.playerCreatureId && this.creatureKind(id) === 'npc';
+  }
+
   /** The server rounds a step's time up to a multiple of this. */
   get stepBeatMs(): number { return this.protocol.creature.stepBeatMs ?? 1; }
 

@@ -15,6 +15,9 @@ const BAR_WIDTH = 27;
 const BAR_HEIGHT = 4;
 const BAR_BORDER = 1;
 const NAME_GAP = 2;
+export const BAR_TOP = -14;
+/** Bottom of the name relative to the bar's top. NPCs use the space of the bar and gap. */
+export const nameBottom = (npc: boolean): number => npc ? BAR_HEIGHT : -NAME_GAP;
 /** The upper right corner of what hangs under the right end of the health bar: beside the bar it would be as near to that of a creature on the next tile. */
 export const UNDER_BAR = { right: BAR_WIDTH / 2, y: BAR_HEIGHT + 1 };
 
@@ -105,7 +108,8 @@ function drawIcon(label: string, bitmap: readonly string[], color: number, x: nu
 
 export interface NameplateHandle {
   readonly container: Container;
-  update(name: string, healthPercent: number, markers?: CreatureMarkers): void;
+  /** A null percentage shows only the NPC name. */
+  update(name: string, healthPercent: number | null, markers?: CreatureMarkers): void;
   /** How far the name, bar and icons reach to either side of the centre, in world pixels. */
   halfWidth(): number;
   destroy(): void;
@@ -116,7 +120,7 @@ export interface NameplateHandle {
  * `container.x = tileCenterX; container.y = aboveHeadY`.
  */
 export function createNameplate(
-  name: string, healthPercent: number, markers: CreatureMarkers = {},
+  name: string, healthPercent: number | null, markers: CreatureMarkers = {},
 ): NameplateHandle {
   const container = new Container();
 
@@ -127,17 +131,16 @@ export function createNameplate(
       fontFamily: font.game,
       fontSize: WORLD_TEXT.name,
       fontWeight: 'bold',
-      fill: colorForPercent(healthPercent),
+      fill: healthBand.brightGreen,
       // Pointed corners would put spikes on letters like M and W.
       stroke: { color: 0x000000, width: 3.5, join: 'round' },
     }),
   }, true);
   nameText.anchor.set(0.5, 1);
-  nameText.y = -NAME_GAP;
   container.addChild(nameText, bar);
 
   let lastName = '';
-  let lastPercent = -1;
+  let lastPercent: number | null = -1;
   let skullIcon: Graphics | null = null;
   let shieldIcon: Graphics | null = null;
   let lastSkull: CreatureMarkers['skull'];
@@ -176,9 +179,9 @@ export function createNameplate(
     }
   }
 
-  function update(nextName: string, percent: number, nextMarkers: CreatureMarkers = {}): void {
-    syncIcons(nextMarkers);
-    const clamped = Math.max(0, Math.min(100, percent));
+  function update(nextName: string, percent: number | null, nextMarkers: CreatureMarkers = {}): void {
+    syncIcons(percent === null ? {} : nextMarkers);
+    const clamped = percent === null ? null : Math.max(0, Math.min(100, percent));
 
     if (nextName !== lastName) {
       nameText.text = nextName;
@@ -186,6 +189,13 @@ export function createNameplate(
     }
 
     if (clamped !== lastPercent) {
+      lastPercent = clamped;
+      nameText.y = nameBottom(clamped === null);
+      bar.visible = clamped !== null;
+      if (clamped === null) {
+        nameText.style.fill = healthBand.brightGreen;
+        return;
+      }
       const color = colorForPercent(clamped);
       nameText.style.fill = color;
 
@@ -199,7 +209,6 @@ export function createNameplate(
       if (fillWidth > 0) {
         bar.rect(-BAR_WIDTH / 2 + BAR_BORDER, BAR_BORDER, fillWidth, BAR_HEIGHT - BAR_BORDER * 2).fill(color);
       }
-      lastPercent = clamped;
     }
   }
 
@@ -208,7 +217,8 @@ export function createNameplate(
   return {
     container,
     update,
-    halfWidth: () => Math.max(nameText.width / 2, BAR_WIDTH / 2 + (skullIcon || shieldIcon ? ICON_GAP + ICON_SIZE : 0)),
+    halfWidth: () => !bar.visible ? nameText.width / 2
+      : Math.max(nameText.width / 2, BAR_WIDTH / 2 + (skullIcon || shieldIcon ? ICON_GAP + ICON_SIZE : 0)),
     destroy: () => {
       stopBlink();
       container.destroy({ children: true });

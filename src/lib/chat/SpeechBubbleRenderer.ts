@@ -1,6 +1,7 @@
 import { Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
 import { createWorldText, WORLD_TEXT, worldNameHeight, worldTextScale } from '../render/worldText';
+import { BAR_TOP, nameBottom } from '../render/nameplate';
 import { floorLayerOffset } from '../render/floorStack';
 import { TILE_SIZE } from '../../constants';
 
@@ -120,12 +121,11 @@ export class SpeechBubbleRenderer {
       // every frame.
       const style = monster ? this.monsterStyle : this.playerStyle;
       if (sprite.text.style !== style) sprite.text.style = style;
-      // Slightly right of tile center, bottom edge just above the
-      // name, whose own bottom edge is at tileY − 16.
+      // Slightly right of tile center, bottom edge just above the name.
       const offset = floorLayerOffset(bubble.z, playerZ);
       const x = (bubble.x + offset.x) * TILE_SIZE, y = (bubble.y + offset.y) * TILE_SIZE;
       sprite.text.x = x + TILE_SIZE / 2 + 2;
-      sprite.text.y = y - 16 - worldNameHeight();
+      sprite.text.y = y + BAR_TOP + nameBottom(!!bubble.fromNpc) - worldNameHeight();
       if (!view) continue;
       // Don't pin words from tiles that have scrolled out of sight to the edge.
       if (x + TILE_SIZE <= view.left || x >= view.right || y + TILE_SIZE <= view.top || y >= view.bottom) {

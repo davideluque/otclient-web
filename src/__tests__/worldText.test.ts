@@ -84,6 +84,23 @@ it('leaves out words from a tile that scrolled out of view, instead of holding t
   expect(speech.getContainer().children.map(word => word.visible)).toEqual([false, true]);
 });
 
+it('leaves the same space above an NPC name when speech lines stack', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const { ChatManager } = await import('../lib/chat/ChatManager');
+  const speech = new SpeechBubbleRenderer(), chat = new ChatManager();
+  const position = { x: 10, y: 3, z: 7 };
+  for (const fromNpc of [false, true]) {
+    const senderName = fromNpc ? 'Guide' : 'Me';
+    chat.handleMessage({ senderName, fromNpc, position, messageType: 'say', text: 'Hi', timestamp: 1000 });
+    chat.handleMessage({ senderName, fromNpc, position, messageType: 'say', text: 'Hello', timestamp: 1100 });
+  }
+  speech.update(chat, 7, () => true, 1100);
+  const [player, npc] = speech.getContainer().children;
+  expect(player.y).toBeCloseTo(3 * 32 - 16 - world.worldNameHeight());
+  expect(npc.y).toBeCloseTo(player.y + 6);
+  speech.destroy();
+});
+
 it('draws words on the tile where they were said, also seen from another floor (#945)', async () => {
   const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
   const speech = new SpeechBubbleRenderer();

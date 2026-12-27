@@ -5,7 +5,7 @@ import {
 } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { tileCorners } from './tileCorners';
-import { createNameplate, type NameplateHandle } from './nameplate';
+import { createNameplate, BAR_TOP, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { Direction } from '../player';
 import type { ResolvedTile } from '../tileMap';
@@ -205,7 +205,6 @@ export function drawCreatures(
       const facing = facingOf(c);
       const slot = sprites.slotFor(c.id);
 
-      // Nameplate (name + six-band health bar) above the creature's tile.
       // Like Tibia, only creatures on the player's own floor are named;
       // an unseen plate is destroyed below and rebuilt on return.
       let plate: NameplateHandle | undefined;
@@ -214,16 +213,17 @@ export function drawCreatures(
         seen.add(c.id);
         // Skull / party-shield state is drawn as icons beside the bar; the
         // battle list keeps the textual form.
+        const health = world.isNpc(c.id) ? null : c.health;
         const markers = { skull: c.skull, shield: c.shield, sharedExp: c.sharedExp };
         plate = nameplates.get(c.id);
         if (!plate) {
-          plate = createNameplate(c.name, c.health, markers);
+          plate = createNameplate(c.name, health, markers);
           nameplates.set(c.id, plate);
         } else {
-          plate.update(c.name, c.health, markers);
+          plate.update(c.name, health, markers);
         }
         plate.container.x = plateCenterX(c, atlas);
-        plate.container.y = c.y * TILE_SIZE - 14;
+        plate.container.y = c.y * TILE_SIZE + BAR_TOP;
         if (plateLayer && (c.id === world.playerCreatureId || !underUpperFloor(world, atlas, c, upperFloors, drawnAt(c), plate))) {
           topLayer = plateLayer;
         }

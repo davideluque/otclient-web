@@ -16,6 +16,7 @@ export interface Channel {
 }
 
 export interface SpeechBubble {
+  fromNpc?: boolean;
   senderName: string;
   /** Concatenated messages from this speaker, newline-separated. */
   text: string;
@@ -462,12 +463,14 @@ export class ChatManager {
     const text = msg.fromNpc ? plainNpcText(msg.text) : msg.text;
 
     if (existing) {
+      if (msg.fromNpc) existing.fromNpc = true;
       this.appendLineToBubble(existing, text);
       this.extendBubbleLifetime(existing, msg.timestamp + duration);
       return;
     }
 
     this._speechBubbles.push({
+      fromNpc: msg.fromNpc,
       senderName: msg.senderName,
       text,
       messageType: msg.messageType,

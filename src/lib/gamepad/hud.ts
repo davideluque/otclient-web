@@ -201,6 +201,9 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     flag(slot.el, 'cooling', cooling);
   }
 
+  /** With a note beside the hotkeys the corner has less room (hud.css). */
+  const noted = () => flag(el, 'noting', !(empty.hidden && tip.hidden && prompt.hidden));
+
   function showTip(show: Tip) {
     if (show === tipShown && (!show || tip.dataset.family === family)) return;
     tipShown = show;
@@ -208,6 +211,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     tip.hidden = !text;
     tip.dataset.family = family;
     tip.textContent = text ?? '';
+    noted();
   }
 
   /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */
@@ -231,6 +235,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     promptText = text;
     prompt.textContent = text;
     prompt.hidden = !text;
+    noted();
   },
   /** What a press of R3 does here and, on the second line of `text`, a long one. */
   r3(text: string) {
@@ -281,7 +286,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
     });
     // A set with nothing in it says where to fill it.
-    if (empty.hidden !== filled) empty.hidden = filled;
+    if (empty.hidden !== filled) { empty.hidden = filled; noted(); }
     if (tipShown && tip.dataset.family !== family) showTip(tipShown);
   }, destroy: () => el.remove() };
 }

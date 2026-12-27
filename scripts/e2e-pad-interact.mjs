@@ -281,6 +281,43 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   await page.screenshot({path:info.outputPath('after-hold.png')});
 });
 
+for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
+  test('R3 and the held touchpad both say their whole text beside each other, also with a long name, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
+    await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
+    await enter(page,width,height,'fixture world use');
+    await page.evaluate(size => {
+      document.documentElement.dataset.uiSize = size;
+      const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
+      w.creatures.set(0x40000100,{...me,id:0x40000100,name:'Priestess of the Burning Flame',x:w.playerX + 1,y:w.playerY - 1,health:80,direction:2,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
+      w.creatureRevision++;
+      w.onChange();
+    },size);
+    await expect(line(page)).toHaveText('R3 · Attack: Priestess of the Burning Flame');
+    const {before,during,hint} = await boxesInHold(page,17,['.controller-r3','.controller-hud']), [r3,hotkeys] = during;
+    expect(r3).toEqual(before[0]);
+    expect(hint.x).toBeGreaterThan(r3.x + r3.width);
+    expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
+    expect(hint.x + hint.width).toBeLessThan(hotkeys.x);
+    // As wide as without a limit: a part of a pixel less already cuts off a letter.
+    const [shown,whole] = await page.evaluate(() => new Promise((done, failed) => {
+      const button = window.testPad.buttons[17], since = performance.now();
+      button.value = 1; button.pressed = true;
+      requestAnimationFrame(function look() {
+        const held = document.querySelector('.controller-hud-hold');
+        if (!held && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
+        const corner = document.querySelector('.controller-corner'), width = () => corner.getBoundingClientRect().width, shown = width();
+        corner.style.maxWidth = 'none';
+        const whole = width();
+        corner.style.maxWidth = '';
+        button.value = 0; button.pressed = false;
+        if (held) done([shown,whole]); else failed(Error('no hint'));
+      });
+    }));
+    expect(shown).toBe(whole);
+    await page.screenshot({path:info.outputPath('long-name-' + width + '.png')});
+  });
+}
+
 for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium']]) {
   test('the touchpad says what holding it does beside the line of R3, which stays where it is, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
     await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));

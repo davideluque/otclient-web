@@ -66,8 +66,10 @@ readable and usable objects, rope spots and ropes, and names. `parseItemKnowledg
 
 A new version of this file alone, without the pictures:
 
-1. Where the server's data is: `npm run assets:roles -- <server data dir> /var/tmp/otclient-items/items.json`. The folder must exist. Only you can read the new file; if the other computers log in as another user, `chmod 644` it.
+1. Where the server's data is: `npm run assets:roles -- <server data dir> /var/tmp/otclient-items/items.json`. The folder must exist. Only you can read the new file. When the other computers log in as another user, give that user the right to read it and to enter its folder.
 2. On each computer that serves a set: `npm run assets:fetch-items`. It finds the set by `OTCLIENT_ASSETS_860` and the other machine by `TV_SSH_HOST` ([Quick start](tv/QUICK_START.md#servers-on-another-machine)), fetches the file over ssh and names it in `manifest.json`. The old file stays, and a second run changes nothing. Without `TV_SSH_HOST`, name the machine: `npm run assets:fetch-items -- user@machine`.
+
+A server that is online gets it together with the whole set: [New graphics](hosting.md#new-graphics).
 
 A set with an older file keeps working. It only lacks what the file did not know yet; before 27 December 2026 that is climbing with a rope.
 

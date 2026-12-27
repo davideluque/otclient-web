@@ -78,7 +78,7 @@ Then ask whether the graphics are complete:
 sudo /opt/node-24/bin/node /srv/otclient/current/server/check-asset-dir.ts /srv/otclient/shared/assets/860 860
 ```
 
-It has to say "Good". Otherwise it says what is missing. The game also runs with an older items file, but nobody can climb with a rope then ([a newer one](assets-860.md#items)).
+It has to say "Good". Otherwise it says what is missing. The game also runs with an older items file, but nobody can climb with a rope then ([how to make a newer one](assets-860.md#items)). Bring it here as [new graphics](#new-graphics).
 
 **6. Look.** Open `https://game.example/`, give the password, log in and walk.
 

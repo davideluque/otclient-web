@@ -3,7 +3,7 @@
 // hash (nginx lets browsers keep those files for a year).
 // Says "Good", or what a usable set still lacks.
 //   node scripts/check-asset-dir.ts <directory> <860|760>
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -45,20 +45,23 @@ export function assetProblems(dir: string, set: string): string[] {
 
 /** What is wrong inside a set whose files are all there. */
 export function assetGaps(dir: string): string[] {
-  const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as Record<string, unknown>;
+  const read = (name: string): Record<string, unknown> => {
+    try {
+      return JSON.parse(readFileSync(join(dir, name), 'utf8')) ?? {};
+    } catch {
+      return {};
+    }
+  };
   const { format, items } = read('manifest.json');
   if (format !== 'otc-web-1') return [];
-  let roles: Record<string, unknown>;
-  try {
-    roles = read(String(items));
-  } catch {
-    return [`${String(items)} is not valid JSON, so the game cannot start`];
-  }
-  const known = (field: string) => Array.isArray(roles[field]) && roles[field].length > 0;
-  return known('ropeSpots') && known('ropes') ? [] : [`${String(items)} knows no rope spots, so nobody climbs with a rope. A newer items file is needed`];
+  const roles = read(String(items)), known = (field: string) => Array.isArray(roles[field]) && roles[field].length > 0;
+  if (roles.format !== 'otc-web-items-1' || !roles.names) return [`${String(items)} is no items file, so the game cannot start`];
+  const unknown = [!known('ropeSpots') && 'rope spots', !known('ropes') && 'ropes'].filter(Boolean);
+  return unknown.length ? [`${String(items)} knows no ${unknown.join(' and no ')}, so nobody climbs with a rope. A newer items file is needed`] : [];
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// On a server it is started through the link "current".
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [dir, set] = process.argv.slice(2);
   const problems = assetProblems(dir, set);
   if (problems.length) {

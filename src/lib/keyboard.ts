@@ -81,6 +81,8 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
+  /** True while an open window takes the keys: none walks or turns then, nor one that is held already. */
+  blocked?: (target: Element | null) => boolean;
   /** Fires once for a turn on the spot: Ctrl or Cmd with an arrow, Shift with W A S D. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
@@ -141,6 +143,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (isCmd(e)) { letGo(); return; }
     // Ignore keys when an input/textarea is focused (e.g. chat).
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (opts.blocked?.(e.target instanceof Element ? e.target : null)) return;
 
     const action = bindings[e.code];
     if (!action) return;
@@ -219,9 +222,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   window.addEventListener('blur', onBlur);
 
   return {
-    get heldDirection() { return heldDirection; },
+    get heldDirection() { return heldDirection !== null && opts.blocked?.(null) ? null : heldDirection; },
     takeTaps() {
-      const taken = taps;
+      const taken = taps.length && opts.blocked?.(null) ? [] : taps;
       taps = [];
       unseen.clear();
       return taken;

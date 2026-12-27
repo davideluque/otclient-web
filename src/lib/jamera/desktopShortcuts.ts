@@ -1,5 +1,5 @@
 import { isSyntheticBack } from '../syntheticBack';
-import { covered, takesKeys } from '../typing';
+import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
@@ -47,17 +47,22 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       const step = pages[pages.length - 1]?.querySelector<HTMLElement>('[data-pad-back],button[aria-label^="Close" i]');
       if (step && !document.querySelector('dialog[open],.death-dialog,.action-sheet-backdrop')) { e.preventDefault(); if (!e.repeat) step.click(); return; }
     }
-    // Before anything else, and also from a field or a button of a pane: always the one that was opened last.
+    // First the large window on top, then always the pane that was opened last. From wherever the focus is: also from a
+    // field or a button of another pane, and Safari on a Mac leaves it outside the window.
     if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)
-      && !isSyntheticBack(e) && !covered() && closeLastPane()) { e.preventDefault(); return; }
+      && !isSyntheticBack(e) && !covered() && (closeLargeWindow() || closeLastPane())) { e.preventDefault(); return; }
     const el = e.target instanceof HTMLElement ? e.target : null;
-    const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,takesKeys(el),e.shiftKey);
+    // Nor does a button of the game that still has the focus hear Space or Enter behind an open window.
+    if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
+    // Settings leave the focus on the menu button. Enter is the chat's there, unless the player went to it with Tab.
+    const left = !tabbed && !!el?.classList.contains('game-menu-btn') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
+    const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,(e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
-    if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
+    if (action === null || help || e.defaultPrevented || (action === 'chat' && !left && el?.closest('button,a'))) return;
     if (action === 'target') {
       // Nobody attacks from the menu or the list of friends.
-      if (tabbed && el?.closest('button,a,[tabindex]') || document.querySelector('.game-menu-pane.open') || el?.closest('.vip-list')) return;
+      if (tabbed && el?.closest('button,a,[tabindex]') || document.querySelector('.game-menu-pane.open,.vip-list.open')) return;
       attacked = true;
     }
     e.preventDefault();

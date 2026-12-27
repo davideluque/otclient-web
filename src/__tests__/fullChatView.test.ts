@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { focusAction } from '../lib/gamepad/focus';
 import { createFullChatView } from '../lib/chat/FullChatView';
 import { ChatManager, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -19,6 +20,34 @@ describe('createFullChatView', () => {
 
     manager.handleMessage({ senderName: 'Live', messageType: 'say', text: 'while open', timestamp: 2 });
     expect(messages.textContent).toContain('while open');
+    view.destroy();
+  });
+
+  it('lets the controller expand a timed Server Log line and keeps it open as hits arrive', () => {
+    const manager = new ChatManager();
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, {});
+    const tell = (text: string) => manager.handleMessage({
+      senderName: 'Server', system: true, messageType: 'say', text, timestamp: new Date(2026, 11, 27, 21, 13).getTime(),
+    });
+    const text = 'You see a sign.\nYou read: <b>South</b> ' + 'through the hills '.repeat(20);
+    tell(text);
+    manager.setActiveChannel(SERVER_LOG_CHANNEL_ID);
+    view.open();
+    const row = view.el.querySelector<HTMLButtonElement>('.full-chat-messages button.system')!;
+    expect(row.querySelector('.timestamp')!.textContent).toBe('21:13');
+    expect(row.querySelector('.text')!.textContent).toBe(text);
+    expect(row.querySelector('b')).toBeNull();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    row.getClientRects = () => [new DOMRect(0, 0, 300, 24)] as unknown as DOMRectList;
+    row.setAttribute('tabindex', '0'); // happy-dom knows no `:enabled`.
+    row.focus();
+    focusAction(view.el, 'activate');
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    tell('You lose 3 hitpoints.');
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    row.click();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
     view.destroy();
   });
 

@@ -102,7 +102,7 @@ function ensureStyles(): void {
     .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
     .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
-    .quick-chat.portrait .msg .timestamp { display: none; }
+    .quick-chat.portrait .msg:not(.system) .timestamp { display: none; }
     .quick-chat-npc {
       display: none; flex-wrap: wrap;
       padding: 0 calc(10*var(--px)) calc(6*var(--px)) calc(4*var(--px)); border-top: 1px solid var(--gp-divider); flex-shrink: 0;

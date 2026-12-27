@@ -87,7 +87,7 @@ describe('game message overlay', () => {
     overlay.show('statusSmall', 'You are exhausted.');
     expect(overlay.el.textContent).toBe('You are exhausted.');
     overlay.show('warning', 'Server is saving.'); // Does not wait for a refusal.
-    expect(overlay.el.textContent).toBe('Server is saving.');
+    expect(overlay.el.querySelector('.warning')!.textContent).toBe('Server is saving.');
     overlay.destroy();
   });
 
@@ -131,56 +131,112 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
-  it('stands above chat lines it would cover, and stays low beside them', () => {
+  it.each(['chat-glance-stack', 'body-row', 'loot-row', 'controller-r3', 'npc-talk', 'phrase-bar'])(
+    'raises the answer above a %s in its way and restores it when clear', name => {
+      const overlay = createGameMessageOverlay();
+      const panel = document.body.appendChild(document.createElement('div'));
+      panel.className = name;
+      panel.getBoundingClientRect = () => new DOMRect(100, 220, 200, 80);
+      overlay.show('statusSmall', 'You are exhausted.');
+      const answer = overlay.el.querySelector<HTMLElement>('.answer')!;
+      answer.getBoundingClientRect = () => new DOMRect(120, 272, 160, 20);
+      window.dispatchEvent(new Event('jamera:viewport'));
+      expect(answer.style.bottom).toBe('88px');
+      panel.remove();
+      window.dispatchEvent(new Event('jamera:viewport'));
+      expect(answer.style.bottom).toBe('');
+      overlay.destroy();
+    });
+
+  it('waits for a body row to clear instead of moving important news over the player', () => {
+    vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    const chat = document.body.appendChild(document.createElement('div'));
-    chat.className = 'chat-glance-stack';
-    chat.textContent = 'Hello';
-    // happy-dom lays the notice out as an empty box at the origin.
-    chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -10, bottom: 10 }) as DOMRect;
-    overlay.show('statusSmall', 'You are exhausted.');
-    expect(overlay.el.style.margin).toBe('-18px 0px 18px');
-    chat.getBoundingClientRect = () => ({ left: 20, right: 30, top: -10, bottom: 10 }) as DOMRect;
-    overlay.show('statusSmall', 'There is no way.');
-    expect(overlay.el.style.margin).toBe('');
-    chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -30, bottom: 10 }) as DOMRect;
-    window.dispatchEvent(new Event('jamera:viewport')); // The chat grew over it.
-    expect(overlay.el.style.margin).toBe('-38px 0px 38px');
+    const panel = document.body.appendChild(document.createElement('div'));
+    panel.className = 'body-row';
+    panel.getBoundingClientRect = () => new DOMRect(100, 220, 200, 80);
+    overlay.show('eventAdvance', 'New mail has arrived.');
+    const news = overlay.el.querySelector<HTMLElement>('.news')!;
+    news.getBoundingClientRect = () => new DOMRect(120, 240, 160, 20);
+    window.dispatchEvent(new Event('jamera:viewport'));
+    expect(news.style.visibility).toBe('hidden');
+    vi.advanceTimersByTime(5000);
+    panel.remove();
+    window.dispatchEvent(new Event('jamera:viewport'));
+    expect(news.style.visibility).toBe('');
+    expect(news.isConnected).toBe(true);
+    vi.advanceTimersByTime(3500);
+    expect(news.isConnected).toBe(false);
     overlay.destroy();
   });
 
-  it('gives short news its own ground on a long green text, whichever comes first (#952)', () => {
-    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 10, top: 0, bottom: 10 } as DOMRect);
-    const overlay = createGameMessageOverlay(), over = () => overlay.el.querySelector('.message')!.classList.contains('over');
-    expect(overlay.look.compareDocumentPosition(overlay.el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Drawn later, so on top.
-    overlay.show('statusSmall', 'There is no way.');
-    expect(over()).toBe(false);
-    overlay.show('infoDescription', 'You see a book.\nYou read: ' + 'a '.repeat(300));
-    expect(over()).toBe(true);
-    overlay.show('statusSmall', 'Sorry, not possible.');
-    expect(over()).toBe(true);
-    rects.mockRestore(); overlay.destroy();
-  });
-
-  it('shows the game\'s own longer notes in full', () => {
+  it('keeps loot, a look, news, a countdown and a low answer in their own places', () => {
+    vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    overlay.show('consoleOrange', 'Full screen was refused by the browser. Press F11 or use the menu of the browser.');
-    expect(overlay.el.querySelector('.long')).not.toBeNull();
-    overlay.show('statusSmall', 'There is no way.');
-    expect(overlay.el.querySelector('.long')).toBeNull();
+    overlay.show('infoDescription', 'You see a book.');
+    overlay.show('statusDefault', 'Your depot contains 43 items.', true);
+    overlay.show('eventAdvance', 'You advanced a level.', true);
+    overlay.restart(300);
+    overlay.show('infoDescription', 'Loot of a rat: nothing.', true);
+    expect(overlay.look.textContent).toBe('You see a book.');
+    expect(overlay.el.querySelector('.loot')!.textContent).toContain('Loot of');
+    expect(overlay.el.querySelector('.news')!.textContent).toContain('advanced');
+    expect(overlay.el.querySelector('.answer')!.textContent).toContain('depot');
+    expect(overlay.el.querySelector('.warning')!.textContent).toContain('5 minutes');
+    vi.advanceTimersByTime(2000);
+    expect(overlay.el.querySelector('.loot, .answer')).toBeNull();
+    expect(overlay.el.querySelector('.news')).not.toBeNull();
     overlay.destroy();
   });
 
-  it('stands above the Talk panel while that is open', () => {
+  it('updates one clock at minute and second boundaries, accepts a correction and expires', () => {
+    vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    const talk = document.body.appendChild(document.createElement('section'));
-    talk.className = 'npc-talk';
-    talk.getBoundingClientRect = () => ({ top: -300, height: 280 }) as DOMRect;
-    overlay.show('statusSmall', 'You are exhausted.');
-    expect(overlay.el.style.margin).toBe('-308px 0px 308px');
-    talk.remove();
-    overlay.show('statusSmall', 'There is no way.');
-    expect(overlay.el.style.margin).toBe('');
+    overlay.restart(300);
+    const clock = overlay.el.querySelector('.restart')!;
+    vi.advanceTimersByTime(1000);
+    overlay.restart(300); // A repeat does not postpone the deadline.
+    vi.advanceTimersByTime(59000);
+    expect(clock.textContent).toContain('4 minutes');
+    vi.advanceTimersByTime(180000);
+    expect(clock.textContent).toContain('60 seconds');
+    vi.advanceTimersByTime(18000);
+    expect(clock.textContent).toContain('42 seconds');
+    overlay.restart(2);
+    vi.advanceTimersByTime(1000);
+    expect(overlay.el.querySelector('.restart')).toBe(clock);
+    expect(clock.textContent).toContain('1 second.');
+    vi.advanceTimersByTime(1000);
+    expect(overlay.el.childElementCount).toBe(0);
+    overlay.destroy();
+  });
+
+  it('lets a warning use the red place, can be dismissed and stops all ticks on teardown', () => {
+    vi.useFakeTimers();
+    const overlay = createGameMessageOverlay();
+    overlay.restart(30);
+    overlay.show('warning', 'Your quiver is empty.');
+    const clock = overlay.el.querySelector<HTMLElement>('.restart')!;
+    expect(clock.hidden).toBe(true);
+    vi.advanceTimersByTime(4000);
+    expect(clock.hidden).toBe(false);
+    expect(clock.textContent).toContain('26 seconds');
+    clock.click();
+    expect(overlay.el.childElementCount).toBe(0);
+    overlay.restart(30);
+    const detached = overlay.el.querySelector('.restart')!;
+    overlay.destroy();
+    vi.advanceTimersByTime(2000);
+    expect(detached.textContent).toContain('30 seconds');
+    expect(document.querySelector('.restart')).toBeNull();
+  });
+
+  it('shows local notes in full and queues them behind important news', () => {
+    const overlay = createGameMessageOverlay();
+    const note = 'Full screen was refused by the browser. Press F11 or use the menu of the browser.';
+    overlay.show('eventAdvance', 'New mail has arrived.');
+    overlay.show('consoleOrange', note);
+    overlay.el.querySelector<HTMLElement>('.news')!.click();
+    expect(overlay.el.querySelector('.answer')!.textContent).toBe(note);
     overlay.destroy();
   });
 });

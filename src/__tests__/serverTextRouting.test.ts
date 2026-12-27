@@ -18,8 +18,8 @@ describe('where a server message appears (#773)', () => {
     expect(place(textMessageKind(TextMessageClass.StatusWarning), 'Server is saving.')).toBe('notice');
     expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a rat.')).toBe('notice');
     expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a book.\nYou read: ' + 'x'.repeat(2000))).toBe('notice');
-    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'Loot of a rat: 3 gold coins.')).toBe('chat');
-    expect(place(textMessageKind(TextMessageClass.StatusDefault), 'You are poisoned.')).toBe('chat');
+    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'Loot of a rat: 3 gold coins.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.StatusDefault), 'You are poisoned.')).toBe('notice');
     expect(place(textMessageKind(TextMessageClass.EventDefault), 'You lose 3 hitpoints.')).toBe('history');
   });
 
@@ -29,8 +29,10 @@ describe('where a server message appears (#773)', () => {
     expect(place('eventAdvance', 'x'.repeat(200))).toBe('chat');
   });
 
-  it('leaves what does not fit one line to the chat', () => {
-    expect(place('statusSmall', 'x'.repeat(80))).toBe('chat');
-    expect(place('statusSmall', 'Two\nlines')).toBe('chat');
+  it('wraps short answers, keeps damage in history and leaves console text in chat', () => {
+    expect(place('statusSmall', 'x'.repeat(80))).toBe('notice');
+    expect(place('statusDefault', 'You lose 4 hitpoints.')).toBe('history');
+    expect(place('consoleOrange', 'Welcome!')).toBe('chat');
+    expect(place('statusSmall', 'Two\nlines')).toBe('notice');
   });
 });

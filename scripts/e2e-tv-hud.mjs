@@ -373,11 +373,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(chat).toContainText('Hello again');
   });
 
-  test('a short server message is one line near the bottom, clear of everything else at ' + width, async ({page}, info) => {
+  test('outlined messages wrap over the world and stay clear of the controls at ' + width, async ({page}, info) => {
     test.setTimeout(120_000);
     await enter(page,width,height);
     const server = (kind,text) => hear(page, 0xb4, kind, ...str(text));
-    const notice = page.locator('.game-message-overlay .message'), chat = page.locator('.chat-glance-stack');
+    const notice = page.locator('.game-message-overlay .answer'), chat = page.locator('.chat-glance-stack');
     await hear(page, ...stats({hp:20}));
     await hear(page, 0xaa, ...str('Other player'), 1, ...u16(100), ...u16(100), 7, ...str('Anyone for a hunt? The bridge north of town is full of trolls again.'));
     await server(0x16,'You see a very long description of a sword, which nobody could read in two seconds.');
@@ -385,12 +385,16 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const look = page.locator('.look-text .message');
     await expect(look).toContainText('You see a very long');
     await expect(chat).not.toContainText('You see a very long');
-    // It slides in from a little below.
+    await expect(look).toHaveCSS('font-size','22px');
+    await expect(look).toHaveCSS('font-family',/Game Messages/);
+    await expect(look).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await expect(look).not.toHaveCSS('text-shadow','none');
     const offMiddle = async () => { const box = await look.boundingBox(); return Math.max(Math.abs(box.x + box.width / 2 - width / 2), Math.abs(box.y + box.height / 2 - height / 2)); };
     await expect.poll(offMiddle).toBeLessThan(2);
     await server(0x16,'You see a book.\nYou read: ' + 'Long ago a king lived in these hills. '.repeat(45));
     await expect(look).toContainText('Long ago a king');
-    expect(await look.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    const fits = await look.evaluate(el => el.scrollHeight <= el.clientHeight + 1);
+    if (!fits) await expect(page.locator('.look-text .rest')).toContainText('Server Log');
     await page.screenshot({path:info.outputPath('look-book-' + width + '.png')});
     await expect(notice).toHaveCount(0);
     const longest = 'You cannot put any more objects in here, says Sam Li';
@@ -402,15 +406,15 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(notice).toHaveText(longest);
     const {b, cut, others} = await page.evaluate(() => {
       const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
-      const line = document.querySelector('.game-message-overlay .message');
+      const line = document.querySelector('.game-message-overlay .answer');
       return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
         .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
     });
     expect(cut).toBeLessThanOrEqual(0);
-    expect(b.height).toBeLessThan(height * .07);
+    expect(b.height).toBeLessThanOrEqual(3 * 22 * 1.35 + 1);
     expect(b.y).toBeGreaterThan(height * .6);
     for (const other of others) expect(overlap(b,other)).toBe(false);
-    expect(Math.abs(b.x + b.width / 2 - width / 2)).toBeLessThan(2);
+    expect(b.y + b.height).toBeLessThanOrEqual(height * .95);
     await expect(notice).toHaveCount(0,{timeout:4000});
     await page.waitForTimeout(2100); // after that a repeat is news again
     await page.evaluate(() => {
@@ -418,25 +422,40 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
     });
     await server(0x17,'You are exhausted.');
-    await page.waitForTimeout(500); // it fades in
+    await expect(notice).toBeVisible();
+    await server(0x16,'You see a book.\nYou read: ' + 'A story about a dragon. '.repeat(60));
     await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
-    // Important news stays in the same spot, on a few lines if needed, and clear of the rest (#853).
+    // An ordinary warning wraps below the neighbouring tiles. It leaves the short answer in place.
     const news = 'Warning! ' + 'The harbour closes for the night soon, find a safe place. ' + 'x'.repeat(80);
     await server(0x12,news);
     await server(0x17,'There is no way.');
-    await expect(notice).toHaveText(news);
-    await expect(notice).toHaveClass(/important/);
+    const warning = page.locator('.game-message-overlay .warning.important');
+    await expect(warning).toHaveText(news);
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveCSS('border-top-width','0px');
+    await expect(warning).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     const where = await page.evaluate(() => {
       const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
-      const box = document.querySelector('.game-message-overlay .message');
+      const box = document.querySelector('.game-message-overlay .warning');
       return {b:plain(box), cut:Math.max(box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight),
         others:['.hud','.minimap','.controller-hud','.chat-glance-stack'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
     });
     expect(where.cut).toBeLessThanOrEqual(1);
     for (const other of where.others) expect(overlap(where.b,other)).toBe(false);
-    await expect(notice).toHaveCSS('opacity','1'); // it fades in
-    await expect(notice).toHaveCSS('transform','none');
+    expect(where.b.y).toBeGreaterThan(height / 2 + 1.5 * width / 15);
+    expect(overlap(where.b, await box(look))).toBe(false);
     await page.screenshot({path:info.outputPath('notice-important-' + width + '.png')});
+    await warning.click();
+    await expect(warning).toHaveCount(0);
+    await openMenu(page);
+    await select(page,'.game-menu-pane.open','Chat');
+    await tap(page,5); // R1 from Default.
+    const logged = page.locator('.full-chat-messages .system').filter({hasText:news});
+    await expect(logged).toHaveAttribute('aria-expanded','false');
+    await logged.focus();
+    await tap(page,CROSS);
+    await expect(logged).toHaveAttribute('aria-expanded','true');
+    await expect(logged.locator('.text')).toHaveCSS('white-space','pre-wrap');
   });
 
   test('the target has thin red corners and damage numbers stay off names at ' + width, async ({page}, info) => {
@@ -529,6 +548,61 @@ test('a cooldown sweep keeps its place while the player uses the mouse', async (
     return {away, kept, back:getComputedStyle(hud).visibility, state:sweep.playState};
   })).toEqual({away:'hidden', kept:true, back:'visible', state:'running'});
 });
+
+for (const [width,height,size] of [[1280,720,15],[390,844,14],[844,390,14]]) {
+  test('messages follow the player with the chat open and closed at ' + width, async ({page},info) => {
+    await enter(page,width,height,'tv=0');
+    const server = (kind,text) => hear(page, 0xb4, kind, ...str(text));
+    const look = page.locator('.look-text .message'), log = page.locator('.quick-chat');
+    await page.evaluate(() => {
+      const later = window.setTimeout;
+      window.setTimeout = (run, ms, ...args) => later(run, ms >= 2000 && ms < 20000 ? 30000 : ms, ...args);
+    });
+    const text = 'Loot of an orc: 47 gold coins, 2 meat, a machete, 2 small rubies, leather boots.';
+    await server(0x16, text);
+    await server(0x16,'You see a dead orc.');
+    await server(0x15,'Sorry, not possible.');
+    await server(0x13,'You advanced from Level 45 to Level 46.');
+    await server(0x12,'The server restarts in 5 minutes. Please go to a safe place.');
+    await server(0x12,'The server restarts in 42 seconds. Log out now!');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(look).toHaveCSS('font-size',size + 'px');
+    await expect(page.locator('.game-message-overlay .warning')).toHaveCount(1);
+    for (const open of [false,true]) {
+      if (await log.isVisible() !== open) await page.locator('.chat-open-btn').click();
+      await expect(log).toBeVisible({visible:open});
+      if (open) await log.getByRole('button',{name:'Server Log',exact:true}).click();
+      const {y,tile,end} = await page.evaluate(() => {
+        const app = window.jameraPixi, tile = app.stage.scale.x * 32;
+        const end = app.canvas.getBoundingClientRect().bottom;
+        return {tile,end,y:window.innerHeight > window.innerWidth ? Math.min(end / 2, 5.5 * tile) : end / 2};
+      });
+      const line = async kind => {
+        const item = page.locator('.game-message-overlay .' + kind);
+        await expect(item).toBeVisible();
+        await expect(item).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+        return box(item);
+      };
+      const green = await box(look), loot = await line('loot'), news = await line('news');
+      const red = await line('restart'), answer = await line('answer');
+      expect(Math.abs(green.x + green.width / 2 - width / 2)).toBeLessThan(1);
+      expect(Math.abs(green.y + green.height / 2 - y)).toBeLessThan(1);
+      expect(loot.y + loot.height).toBeLessThan(green.y);
+      expect(news.y).toBeGreaterThanOrEqual(y + 1.5 * tile);
+      expect(red.y).toBeGreaterThan(news.y + news.height);
+      expect(answer.y + answer.height).toBeLessThanOrEqual(end);
+      expect(overlap(answer, red)).toBe(false);
+      await page.screenshot({path:info.outputPath('messages-' + width + '-' + open + '.png')});
+    }
+    const row = log.locator('.msg.system').filter({hasText:text});
+    await expect(row.locator('.timestamp')).toHaveText(/^\d\d:\d\d$/);
+    await expect(row.locator('.text')).toHaveCSS('text-overflow','ellipsis');
+    const before = await box(row);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-expanded','true');
+    expect((await box(row)).height).toBeGreaterThan(before.height);
+  });
+}
 
 test('on a phone held sideways the skills, the conditions and the chat stand below each other', async ({page}, info) => {
   await page.addInitScript(() => localStorage.setItem('jamera.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));

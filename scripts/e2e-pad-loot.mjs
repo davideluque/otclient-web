@@ -176,7 +176,7 @@ test('after a kill Cross opens the body and takes item by item; what does not fi
   await short(page,0);
   await expect(page.locator(items)).toHaveCount(1);
   await short(page,0);
-  await expect(page.locator('.game-message-overlay')).toContainText('You cannot put more objects in this container.');
+  await expect(page.locator('.game-message-overlay .answer')).toContainText('You cannot put more objects in this container.');
   await expect(page.locator(items)).toHaveCount(1);
   await short(page,1);
   await expect(page.locator(row)).toBeHidden();

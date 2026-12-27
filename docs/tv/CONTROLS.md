@@ -166,6 +166,7 @@ The latest chat lines stay at the bottom left while you play: at most seven rows
 |---|---|
 | L1 / R1 | Previous / next tab. After the last tab come **+** and **#**; it stops at both ends. Passing **+** or **#** opens nothing: ✕ does |
 | ✕ | Selects: a tab, the message field (opens the keyboard), Send |
+| ✕ on a line in **Server Log** | Shows the whole message. Press again to fold it back to one line |
 | R2 | Sends the text in the message field, from anywhere in the chat and from the keyboard. Does nothing when the field is empty |
 | ○ on the keyboard | Closes it. The text stays in the field, as with Done. Every tab keeps its own text until you send or delete it, or close the game |
 | △ on the tabs | Closes that channel or private chat. Default and Server Log always stay |

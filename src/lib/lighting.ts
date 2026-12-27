@@ -4,6 +4,7 @@ import type { ThingType, Light } from './dat';
 import { DatAttr } from './dat';
 import type { Pixel } from './types';
 import { TILE_SIZE } from '../constants';
+import { raise } from './render/elevation';
 
 const MASK_SIZE: Pixel = 256;
 const MAX_INTENSITY = 7;
@@ -222,14 +223,18 @@ export function* gatherLights(
   for (const z of typeof zs === 'number' ? [zs] : zs) {
     const dz = cameraZ === undefined ? 0 : z - cameraZ;
     for (const tile of tileMap.tilesInRegion(x1 - dz, y1 - dz, x2 - dz, y2 - dz, z)) {
+      let elevation = 0;
       for (const item of tile.items) {
         const tt = datIndex.get(item.clientId);
         if (!tt) continue;
+        // A lamp on a table glows where it is drawn.
+        const raised = tt.attrs.has(DatAttr.OnTop) ? 0 : elevation / TILE_SIZE;
+        elevation = raise(elevation, tt);
         const light = tt.attrs.get(DatAttr.Light) as Light | undefined;
         if (!light || light.intensity === 0) continue;
         yield {
-          x: tile.x + dz,
-          y: tile.y + dz,
+          x: tile.x + dz - raised,
+          y: tile.y + dz - raised,
           intensity: light.intensity,
           color: tibiaColorToHex(light.color),
         };

@@ -3,6 +3,7 @@ import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.j
 import type { ResolvedTile } from './tileMap';
 import type { AnimationTiming, DatFile, ThingType, FrameGroup } from './dat';
 import { liesFlat, risesUp } from './render/flatThings';
+import { raise } from './render/elevation';
 import { loopingPhaseAt } from './animationPhase';
 import { DatAttr } from './dat';
 import { SPRITE_SIZE } from './spr';
@@ -361,9 +362,9 @@ export function renderTile(
   const screenX = tile.x * TILE_SIZE;
   const screenY = tile.y * TILE_SIZE;
 
-  // The DAT Elevation attribute is how many pixels items placed *on top* of
-  // this one shift up by. We accumulate it as we walk the stack so a table
-  // on a carpet renders raised above the floor.
+  // The DAT Elevation attribute is how many pixels whatever stands *on top* of
+  // this item moves, up and to the left alike. It adds up along the stack, so a
+  // depot box sits on its counter. What is always on top stays in its place.
   let elevation = 0;
   // The floor is the tile's things from the bottom up for as long as they lie flat.
   let floor = !!getFloorContainer;
@@ -377,6 +378,7 @@ export function renderTile(
     if (floor && !onTop && (!liesFlat(thingType) || risesUp(thingType))) floor = false;
     const layerContainer = onTop ? getTopContainer?.() ?? container : floor ? getFloorContainer!() : container;
     const displacement = readPixelDisplacement(thingType);
+    const raised = onTop ? 0 : elevation;
 
     const fg = thingType.frameGroup;
     const { width, height, layers, numPatternX, numPatternY, numPatternZ, animationPhases, spriteIds } = fg;
@@ -420,8 +422,8 @@ export function renderTile(
           }
 
           const sprite = new Sprite(texture);
-          sprite.x = screenX - w * TILE_SIZE - displacement.x;
-          sprite.y = screenY - h * TILE_SIZE - elevation - displacement.y;
+          sprite.x = screenX - w * TILE_SIZE - raised - displacement.x;
+          sprite.y = screenY - h * TILE_SIZE - raised - displacement.y;
           layerContainer.addChild(sprite);
 
           if (isAnimated) {
@@ -438,9 +440,6 @@ export function renderTile(
       }
     }
 
-    const itemElevation = thingType.attrs.get(DatAttr.Elevation);
-    if (typeof itemElevation === 'number' && itemElevation > 0) {
-      elevation += itemElevation;
-    }
+    elevation = raise(elevation, thingType);
   }
 }

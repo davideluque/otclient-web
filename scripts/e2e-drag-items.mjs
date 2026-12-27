@@ -8,14 +8,14 @@ test.use({viewport:{width:1280,height:720}});
 
 test('drag things with the mouse', async ({page}, info) => {
   const sent = [];
-  let server, delay = DELAY_MS;
+  let server, held;
   await page.routeWebSocket(/\/game(\?|$)/, route => {
     server = route.connectToServer();
     route.onMessage(message => {
       if (Buffer.isBuffer(message)) sent.push(message);
-      setTimeout(() => server.send(message), delay);
+      setTimeout(() => { if (held) held.push(message); else server.send(message); }, DELAY_MS);
     });
-    server.onMessage(message => { setTimeout(() => route.send(message), delay); });
+    server.onMessage(message => { setTimeout(() => route.send(message), DELAY_MS); });
   });
   // Byte 2 of a frame is its opcode: the mock's 7.6 stream is not encrypted.
   const packets = opcode => sent.filter(message => message[2] === opcode);
@@ -93,14 +93,15 @@ test('drag things with the mouse', async ({page}, info) => {
   expect(moves().slice(2)).toEqual([[STACK,101,100,7,38]]);
 
   // All of it back with Ctrl, and right behind it, before any answer, the food: each one waits for its turn.
-  delay = 1000;
+  held = []; // Nothing reaches the server until both drags are done, however slow this machine is.
   await drag(tile, free, 'Control');
   await drag(second, tile);
   expect(moves()).toHaveLength(4);
+  held.forEach(message => server.send(message));
+  held = undefined;
   await expect.poll(floor).toEqual([[FOOD]]);
   expect(moves().slice(3)).toEqual([[STACK,0xffff,0x40,ANY,38],[FOOD,101,100,7,1]]);
   await expect(filled).toHaveCount(3);
-  delay = DELAY_MS;
 
   // Called off, or let go where nothing can lie: nothing is sent, and nothing else happens either.
   const before = sent.filter(message => message[2] !== 0x1e).length;

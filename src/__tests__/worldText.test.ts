@@ -37,7 +37,7 @@ it('orders names, speech and damage by size, all well below the size before, and
   const bubble = { x: 0, y: 3, z: 7, senderName: 'Rat', text: 'Meep!', messageType: 'monsterSay' };
   const chat = { speechBubbles: [bubble], cleanupBubbles: () => {} };
   const now = 1000, hits = [{ x: 0, y: 3, z: 7, text: '10', color: 180, startedAt: now }];
-  speech.update(chat as unknown as ChatManager, 7, now);
+  speech.update(chat as unknown as ChatManager, 7, () => true, now);
   damage.update({ animatedTexts: hits, playerZ: 7 } as unknown as GameWorld, now);
   const said = speech.getContainer().children[0] as Text;
   expect([nameOf(), said, damage.getContainer().children[0] as Text].map(text => Math.round(onScreen(text, 4)))).toEqual([24, 27, 32]); // They were 36, 44 and 48.
@@ -49,12 +49,26 @@ it('draws words on the tile where they were said, also seen from another floor (
   const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
   const speech = new SpeechBubbleRenderer();
   const chat = { speechBubbles: [{ x: 10, y: 3, z: 7, senderName: 'Me', text: 'exura', messageType: 'say' }], cleanupBubbles: () => {} } as unknown as ChatManager;
-  const seenFrom = (z: number) => { speech.update(chat, z, 1000); const [{ x, y }] = speech.getContainer().children; return [x, y]; };
+  const seenFrom = (z: number) => { speech.update(chat, z, () => true, 1000); const [{ x, y }] = speech.getContainer().children; return [x, y]; };
   const [x, y] = seenFrom(7);
   expect(seenFrom(7)).toEqual([x, y]);
   // One floor up the ground below is drawn one tile further right and down (floorStack.ts).
   expect(seenFrom(6)).toEqual([x + 32, y + 32]);
   expect(seenFrom(8)).toEqual([x - 32, y - 32]);
+});
+
+it('hides words whose floor is not drawn, until it is drawn again', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const speech = new SpeechBubbleRenderer();
+  const said = (z: number) => ({ x: 10, y: 3, z, senderName: 'Me', text: 'exura', messageType: 'say' });
+  const chat = { speechBubbles: [said(7), said(8)], cleanupBubbles: () => {} } as unknown as ChatManager;
+  const shown = (playerZ: number, ...drawn: number[]) => {
+    speech.update(chat, playerZ, z => drawn.includes(z), 1000);
+    return speech.getContainer().children.map(({ visible }) => visible);
+  };
+  expect(shown(7, 7, 8, 9)).toEqual([true, true]);
+  expect(shown(8, 8, 9, 10)).toEqual([false, true]); // Down the stairs.
+  expect(shown(7, 7, 8, 9)).toEqual([true, true]);
 });
 
 it('stays readable on a small phone, and else no larger than its creature allows', () => {

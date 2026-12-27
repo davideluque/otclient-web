@@ -63,11 +63,13 @@ export class SpeechBubbleRenderer {
 
   /**
    * Update speech bubbles from ChatManager state, in world pixels seen from floor `playerZ`.
+   * Words on a floor that is not drawn, such as the surface from a cave, are hidden.
    * Call each frame.
    */
   update(
     chatManager: ChatManager,
     playerZ: number,
+    isDrawn: (z: number) => boolean,
     now: number,
   ): void {
     chatManager.cleanupBubbles(now);
@@ -95,6 +97,8 @@ export class SpeechBubbleRenderer {
       const bubble = bubbles[i];
       const sprite = this.sprites[i];
       sprite.bubble = bubble;
+      sprite.text.visible = isDrawn(bubble.z);
+      if (!sprite.text.visible) continue;
       const { text, monster } = composeSpeech(bubble);
       sprite.text.text = text;
       // Only swap styles on an actual change — assignment dirties the

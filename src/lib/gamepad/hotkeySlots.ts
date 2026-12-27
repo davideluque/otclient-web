@@ -1,5 +1,4 @@
 import './hud.css';
-import { createIcon } from '../ui/icon';
 import { parseHotkey } from '../hotkey';
 import { drawHotkey } from './hotkeyArt';
 import { namedAction } from './actions';
@@ -10,8 +9,6 @@ import type { Button } from './mapping';
 const SLOTS = slotButtons.length;
 /** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
 const FRESH_MS = 300;
-
-const DROP = [{ d: 'M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z' }];
 
 /** What decides whether a slot can be used now. The caller may reuse one object. */
 export interface HudState {
@@ -62,7 +59,6 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
       part(item, 'pad-shade', 'i');
       sweep.append(...['span', 'span', 'b'].map(tag => document.createElement(tag)));
       const seconds = part(item, 'pad-seconds');
-      part(item, 'pad-drop').append(createIcon(DROP));
       part(item, 'pad-glow', 'i');
       part(item, 'pad-does');
       const held = said(item), key = part(item, 'pad-key'), label = said(item);
@@ -132,8 +128,8 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
       drawnLayer = layer;
       sets[layer].slots.forEach((slot, i) => {
         cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
-        flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
-        flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
+        const noMana = !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana;
+        flag(slot.el, 'unusable', noMana || !!slot.words && state?.usable?.(slot.words) === false);
         flag(slot.el, 'taken', !!state?.taken?.has(slotButtons[i]));
         flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
       });

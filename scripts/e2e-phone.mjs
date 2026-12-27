@@ -82,7 +82,7 @@ test('on a phone everything has its own place, and every button is big enough fo
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
       if (row < 44) problems.push('a row of the battle list is too low for a finger');
       const rows = Math.round(list.clientHeight / row), rest = document.querySelector('.battle-list .rest');
-      if (innerWidth > innerHeight ? rows !== 3 : rows < (innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
+      if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
       if (!rest.offsetHeight || rest.textContent !== '+' + (list.querySelectorAll('.entry').length - rows)) problems.push('the line below ' + rows + ' rows says ' + rest.textContent);
       return problems;
     },[kept,talk]);

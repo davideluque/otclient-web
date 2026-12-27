@@ -94,7 +94,7 @@ function ensureStyles(): void {
     .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
     .quick-chat.portrait .msg .timestamp { display: none; }
     .quick-chat-npc {
-      display: none; flex-wrap: wrap;
+      display: none; flex-wrap: wrap; max-height: 45%; overflow-y: auto;
       padding: 0 calc(10*var(--px)) calc(6*var(--px)) calc(4*var(--px)); border-top: 1px solid var(--gp-divider); flex-shrink: 0;
     }
     /* A 6px gap in both axes for wrapped chips: every chip carries the top and
@@ -104,6 +104,7 @@ function ensureStyles(): void {
     .quick-chat-npc.visible { display: flex; }
     .quick-chat-npc .npc-label { width: 100%; color: var(--gp-gold); font-size: max(var(--readable), .85em); }
     .quick-chat-npc button { background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 3px; padding: calc(6*var(--px)) calc(12*var(--px)); min-height: calc(32*var(--px)); }
+    @media (pointer: coarse) { .quick-chat-npc button { min-height: calc(44*var(--px)); min-width: calc(44*var(--px)); } }
     .quick-chat-input-row { display: flex; padding: calc(6*var(--px)) calc(8*var(--px)); flex-shrink: 0; }
     .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
     .quick-chat-input-row .chat-earlier { width: calc(44*var(--px)); margin-left: calc(-44*var(--px)); }

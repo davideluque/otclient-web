@@ -574,6 +574,7 @@ const login = mountLoginScreen(root, {
       },
       channelLists,
       npcNear: () => npcsAround().length > 0,
+      npcTalk: { hears: name => npcsAround().includes(name), hasOpenedShop: name => teardownShop?.hasOpened(name) === true },
       buttonName: () => controller?.buttonName ?? null,
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,

@@ -5,6 +5,7 @@ import type { ChatChannelActions } from '../chat/channelPicker';
 import type { ChatDrafts } from '../chat/drafts';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
+import { followNpcTalk, type NpcTalkHost } from '../chat/npcReplies';
 import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
 import { routeServerText } from '../chat/serverTextRouting';
@@ -73,6 +74,8 @@ export interface ChatBindingOptions {
   channelLists?: ChannelListRequests;
   /** Does an NPC stand close enough to hear the player? */
   npcNear?: () => boolean;
+  /** Offers the answers to an NPC as buttons in the small chat. */
+  npcTalk?: NpcTalkHost;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
   /** Text not sent yet, from before a reconnect. */
@@ -95,6 +98,7 @@ export function bindChat(
   // login join (e.g. Trade for a player without vocation) shows no dead tab.
   const manager = new ChatManager();
   if (opts.npcNear) manager.npcNear = opts.npcNear;
+  const stopTalk = opts.npcTalk && followNpcTalk(manager, opts.npcTalk);
 
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
@@ -256,6 +260,7 @@ export function bindChat(
     showGameMessage: (messageClass, text) => gameMessages.show(messageClass, text),
     afterSmallStatus: () => dispatcher.previousOpcode === op.TextMessage && lastTextKind === 'statusSmall',
     destroy: () => {
+      stopTalk?.();
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);
       dispatcher.off(op.PrivateChannelCreate);

@@ -84,7 +84,7 @@ export function carriedItemMenu(
   if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition()) });
   if (armTrade) list.push({ label: 'Trade with…', onSelect: () => armTrade(from) });
   if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => send(actions.buildRotateItem(position, id, stackPos)) });
-  // The "You see …" answer lands in the chat.
+  // The "You see …" answer stands in the middle of the game.
   list.push({ label: 'Look', onSelect: () => send(actions.buildLookAt(position, id, stackPos)) });
   return { title: itemTitle(kinds, id), actions: list };
 }

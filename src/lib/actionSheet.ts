@@ -18,6 +18,8 @@ export interface ActionSheetAction {
 
 export interface ActionSheetOptions {
   title?: string;
+  /** A sentence below the title, in normal type. */
+  note?: string;
   actions: ActionSheetAction[];
   parent?: HTMLElement;
   /** Runs once when the sheet goes away, however it closed (before a selected action runs). */
@@ -55,6 +57,7 @@ function ensureStyles(): void {
       border-width: 2px; border-radius: calc(4*var(--px)); padding: calc(12*var(--gp-u)) calc(20*var(--gp-u));
     }
     .action-sheet .gp-title { flex: none; margin-bottom: calc(8*var(--px)); white-space: normal; }
+    .action-sheet .note { flex: none; margin: 0 0 calc(12*var(--px)); line-height: 1.35; }
     .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 calc(6*var(--px)); }
     .action-sheet button.hold { position: relative; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
     .action-sheet button.hold i { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(255,59,48,0.45); transform: scaleX(0); transform-origin: left; pointer-events: none; }
@@ -186,6 +189,12 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     title.className = 'title gp-title';
     title.textContent = opts.title;
     sheet.appendChild(title);
+  }
+  if (opts.note) {
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = opts.note;
+    sheet.appendChild(note);
   }
   const list = document.createElement('div');
   list.className = 'gp-list';

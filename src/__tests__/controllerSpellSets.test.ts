@@ -162,6 +162,24 @@ describe('the R3 line', () => {
   });
 });
 
+describe('a held button without a picture on the screen (#950)', () => {
+  it('stands after the line of R3 in the same corner, also when that line comes later', () => {
+    const hud = createControllerHUD(), line = hud.el.querySelector<HTMLElement>('.controller-r3')!, corner = line.parentElement!;
+    const shown = () => [...corner.children].filter(el => !(el as HTMLElement).hidden).map(el => el.textContent);
+    const map = hud.holdHint({ name: 'Touchpad', label: 'Map' });
+    expect(map.badge.dataset.hold).toBe('Touchpad');
+    expect(shown()).toEqual(['TouchpadMap']);
+    hud.r3('R3 · Open');
+    expect(shown()).toEqual(['R3 · Open', 'TouchpadMap']);
+    const stop = hud.holdHint({ name: 'L3', label: 'Stop attacking' });
+    expect(shown()).toEqual(['R3 · Open', 'TouchpadMap', 'L3Stop attacking']);
+    expect(hud.el.querySelector('.controller-hud-notes')!.textContent).not.toMatch(/Map|Stop/);
+    map.remove(); stop.remove();
+    expect(shown()).toEqual(['R3 · Open']);
+    hud.destroy();
+  });
+});
+
 describe('a held set', () => {
   it.each([
     [1, 'L1', ['L1 + ✕ ', 'L1 + ○ ', 'L1 + □ ', 'L1 + △ ', 'L1 + R1 ', 'L1 + R2 ']],

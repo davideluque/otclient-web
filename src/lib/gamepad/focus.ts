@@ -254,7 +254,8 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
   const logicalOrigin = origin instanceof HTMLElement ? representedField.get(origin) ?? origin : null;
   const index = logicalOrigin ? items.indexOf(logicalOrigin) : -1;
-  const item = items[Math.max(0,index)];
+  // With nothing selected, a press takes what the panel starts with: Cancel in a question.
+  const item = items[index] ?? (action === 'activate' ? items.find(el => el.matches('[data-pad-start]')) : undefined) ?? items[0];
   if (action === 'activate') {
     if (isTextField(item)) write(scope, item);
     else {

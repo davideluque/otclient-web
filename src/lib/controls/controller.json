@@ -37,6 +37,8 @@
     "stop": { "name": "Stop attacking, following and walking", "runs": "stop" },
     "loot": { "name": "Open your kills around you", "runs": "loot" },
     "take": { "name": "Take the selected item", "runs": "loot-take" },
+    "use-item": { "name": "Use the selected item where it lies, for example eat it", "runs": "loot-use" },
+    "drop-item": { "name": "Drop the selected item on the floor", "runs": "loot-drop" },
     "close-bodies": { "name": "Close the bodies", "runs": "loot-close" },
     "choose-item": { "name": "Choose the item, or bring the selection back", "runs": "lootMove" },
     "hotkey": { "name": "Its hotkey", "runs": "cast" },
@@ -102,22 +104,24 @@
     },
     {
       "buttons": ["square"], "with": [""],
-      "press": { "panel": "panel", "pane": "-", "list": "more-name", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
+      "press": { "panel": "panel", "pane": "-", "list": "more-name", "way": "-", "items": "drop-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "A hotkey at once, except while you choose somebody in the Battle list. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
-        { "date": "2026-12-27", "pr": 1038, "what": "Opens the menu of who is chosen in the Battle list" }
+        { "date": "2026-12-27", "pr": 1038, "what": "Opens the menu of who is chosen in the Battle list" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Drops the selected item of a body" }
       ]
     },
     {
       "buttons": ["triangle"], "with": [""],
-      "press": { "panel": "panel", "pane": "-", "list": "list-tile", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
+      "press": { "panel": "panel", "pane": "-", "list": "list-tile", "way": "-", "items": "use-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "A hotkey at once, except while you choose somebody in the Battle list. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
-        { "date": "2026-12-27", "pr": 1038, "what": "Leads from the Battle list to the menu of the tile" }
+        { "date": "2026-12-27", "pr": 1038, "what": "Leads from the Battle list to the menu of the tile" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Uses the selected item in a body" }
       ]
     },
     {

@@ -2,14 +2,18 @@ import { RING_MS } from '../holdTime';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Goes once around the badge, clockwise from the top, and is full when the hold counts. */
+/** `badge` is sized with its border (box-sizing). Goes once around it, clockwise from the top, and is full when the hold counts. */
 export function drawRing(badge: HTMLElement, ms: number, gone: number): SVGElement {
-  const w = badge.offsetWidth, h = badge.offsetHeight, width = Math.max(3, h / 8), inset = width / 2;
-  const r = Math.min(parseFloat(getComputedStyle(badge).borderTopLeftRadius) || 0, h / 2, w / 2);
+  // The sizes of a badge are hardly ever whole pixels, and offsetWidth would round them (#950).
+  const style = getComputedStyle(badge), px = (value: string): number => parseFloat(value) || 0;
+  const w = px(style.width) || badge.offsetWidth, h = px(style.height) || badge.offsetHeight, width = Math.max(3, h / 8), inset = width / 2;
+  const radius = style.borderTopLeftRadius, r = Math.min(radius.includes('%') ? px(radius) / 100 * w : px(radius), h / 2, w / 2);
   const ring = document.createElementNS(SVG, 'svg'), path = document.createElementNS(SVG, 'path');
   ring.setAttribute('class', 'hold-ring');
   ring.setAttribute('viewBox', `0 0 ${w} ${h}`);
   ring.setAttribute('aria-hidden', 'true');
+  // The place of a child counts from inside the border; the ring lies on it.
+  Object.assign(ring.style, { left: -px(style.borderLeftWidth) + 'px', top: -px(style.borderTopWidth) + 'px', width: w + 'px', height: h + 'px' });
   const right = w - inset, bottom = h - inset, arc = Math.max(0, r - inset);
   const corner = (x: number, y: number) => `A${arc} ${arc} 0 0 1 ${x} ${y}`;
   path.setAttribute('d', `M${w / 2} ${inset}H${right - arc}${corner(right, inset + arc)}V${bottom - arc}${corner(right - arc, bottom)}`

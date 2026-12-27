@@ -1,4 +1,5 @@
 import table from './controller.json';
+import keyboard from './keyboard.json';
 
 /** `''`: no L1 or L2 held. */
 export type With = '' | 'l1' | 'l2' | 'l1+l2';
@@ -30,6 +31,11 @@ export interface ControlTable {
   controls: Control[];
 }
 export const controlTable = table as unknown as ControlTable;
+
+/** One line of the keyboard. `keys` are places on the keyboard (KeyboardEvent.code). */
+export interface KeyControl { name: string; keys: string[]; with?: 'shift' | 'ctrl'; does: string; why: string; history: Control['history'] }
+/** Every key of the game. A key does one thing only, so nothing has to win. */
+export const keyTable = keyboard as unknown as { rule: string; keys: KeyControl[] };
 
 /** What this control does when all of these situations are true at once. The last one, `nothing`, always is. */
 export function decided({ situations }: ControlTable, cells: Cells, now: ReadonlySet<string>): string | undefined {

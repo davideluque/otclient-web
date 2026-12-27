@@ -1,5 +1,5 @@
 import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
-import { SPELLS, spellIconUrl, spellSymbol, type SpellDef, type SpellGroup } from '../spells';
+import { SPELLS, spellIconUrl, type SpellDef, type SpellGroup } from '../spells';
 import { padUsed, type PadInputDetail } from '../ui/gamePanel';
 import { showPopup } from '../ui/popup';
 import { namedActions } from './actions';
@@ -9,6 +9,7 @@ import { turnBindings } from './gestures';
 import { canLearn, loadVocation, saveVocation, vocationName, vocations, vocationTold, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { savedPhrases } from './quickWords';
+import { paintedSpellUrl } from './spellPictures';
 
 type Group = SpellGroup | 'actions' | 'custom';
 const groups: readonly { id: Group; label: string }[] = [
@@ -64,12 +65,12 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     const { words, name, parameter } = spell;
     const icon = document.createElement('span');
     icon.className = 'pad-choice-icon';
-    const src = spellIconUrl(spell);
-    if (src) {
+    const url = spellIconUrl(spell) ?? paintedSpellUrl(spell);
+    if (url) {
       const image = icon.appendChild(document.createElement('img'));
-      image.src = src;
+      image.src = url;
       image.alt = '';
-    } else icon.textContent = spellSymbol(spell);
+    } else icon.textContent = '•';
     const missing = whyNot(words, null, owner?.level() ?? null);
     const detail = [words, missing ?? '', spell.mana ? spell.mana + ' mana' : ''].filter(Boolean).join(' · ');
     const button = choice(name, detail, words, () => {

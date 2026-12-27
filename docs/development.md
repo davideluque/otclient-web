@@ -133,3 +133,7 @@ Without a fixed release, write the advisory, how the package is used here and an
 The tracks in `public/audio/` are CC0 1.0 pieces from OpenGameArt, two for each mood, as 128 kbps stereo MP3 at about −21 LUFS, so that no mood is louder than another. To add one, put the MP3 there and list it in `music.json` under town, wilderness or dungeon, with credit, author, source, licence and download date. It must be free to redistribute. Never add the official Tibia soundtrack.
 
 `worlds` in `music.json` maps the world name of the character list, in lower case, to a file with zones. Jamera calls itself `Tibia World`. Its zones reach 24 tiles out from each temple, which is only an approximation (server map at revision `4a0be916`). Below ground, dungeon music plays unless a zone includes that floor.
+
+## Pictures of the spells
+
+Where they come from and how to add one: [spell-pictures.md](spell-pictures.md).

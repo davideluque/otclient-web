@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readdirSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { drawHotkey } from '../lib/gamepad/hotkeyArt';
 import { paintedSpellUrl } from '../lib/gamepad/spellPictures';
@@ -22,6 +23,30 @@ it('every spell of every server has a picture', () => {
   for (const version of ['761', '860']) for (const spell of spellsOf(version)) {
     expect(spellIconUrl(spell) ?? paintedSpellUrl(spell), spell.name).not.toBe('');
   }
+});
+
+/** A spell that is new in a list shows up here until it has a painted picture (docs/spell-pictures.md). */
+it('these spells have no painted picture, all others do', () => {
+  const missing = (version: string) => spellsOf(version).filter(spell => !spellIconUrl(spell)).map(spell => spell.name);
+  expect(missing('761')).toEqual(['Berserk Paladin', 'Poison Storm', 'Undead Legion']);
+  expect(missing('860')).toEqual(['Shield Bash', 'Shield Slam', 'Ethereal Barrage', 'Divine Barrage', 'Forked Thorns', 'Forked Glacier', 'Death Echo',
+    'Thousand Fist Blows', 'Master of Flames', 'Master of Decay', 'Master of Thunder', 'Elemental Synthesis', 'Divine Defiance', 'Shared Conservation',
+    'Aura of Exposed Weakness', 'Aura of Sapped Strength']);
+  expect(missing('860-canary')).toEqual([]);
+});
+
+it('the painted pictures are the files in the folder, each used by a spell', () => {
+  const used = ['761', '860', '860-canary'].flatMap(version => spellsOf(version).map(spellIconUrl)).filter(url => url !== null);
+  expect([...new Set(used)].sort()).toEqual(readdirSync('public/assets/spells').map(file => '/assets/spells/' + file).sort());
+});
+
+it('finds the picture by the name, by the name of the rune, and by the words where a server has another name', () => {
+  const file = (version: string, words: string) => spellIconUrl(spellsOf(version).find(spell => spell.words === words)!);
+  expect(file('761', 'adori flam')).toBe('/assets/spells/fireballrune.webp');
+  expect(file('761', 'exana pox')).toBe('/assets/spells/curepoison.webp');
+  expect(file('761', 'exevo mort hur')).toBe('/assets/spells/energywave.webp');
+  expect(file('860', 'utevo gran res eq')).toBe('/assets/spells/summonknightfamiliar.webp');
+  expect(file('860-canary', 'exori min flam')).toBe('/assets/spells/apprenticesstrike.webp');
 });
 
 it('paints what the words say: the element, and whether it hits one, a wave or an area', () => {

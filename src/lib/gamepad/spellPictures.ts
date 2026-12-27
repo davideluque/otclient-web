@@ -2,8 +2,8 @@ import type { SpellDef } from '../spells';
 import { MID, all, box, dot, line, paint, ring, type Shape, type Sign, type Tint } from './actionIcons';
 
 /**
- * Pictures for the spells without one in the spell library, painted like those
- * of the actions. The words of a spell say what it is: "flam" is fire, "mas"
+ * Small pictures for the spells without a painted one in /assets/spells/, made like
+ * those of the actions. The words of a spell say what it is: "flam" is fire, "mas"
  * is an area, "hur" a wave. So a spell a server adds has a fitting picture too.
  */
 type Element = 'fire' | 'ice' | 'earth' | 'energy' | 'death' | 'holy' | 'physical';

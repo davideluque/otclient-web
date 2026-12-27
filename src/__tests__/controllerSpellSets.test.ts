@@ -128,7 +128,7 @@ describe('what a slot shows', () => {
     const words = loadBindings();
     words[0] = 'exura'; words[1] = 'exura vita'; words[2] = 'action:next';
     const manaCost = (w: string) => ({exura: 25, 'action:next': 999}[w] ?? 0);
-    const short = () => items(hud).slice(0, 3).map(li => li.dataset.nomana);
+    const short = () => items(hud).slice(0, 3).map(li => li.dataset.unusable);
     hud.update(0, words, () => 0, 0, {...free, mana: 24, manaCost});
     expect(short()).toEqual(['true', 'false', 'false']);
     hud.update(0, words, () => 0, 1, {...free, mana: 25, manaCost});

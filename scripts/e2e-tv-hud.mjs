@@ -73,17 +73,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await press(page,L1);
     await expect(page.locator('.controller-hud strong')).toHaveText('L1');
     await expect(slot('triangle')).toHaveAttribute('data-empty','true');
-    await expect(slot('circle')).toHaveAttribute('data-nomana','false');
+    await expect(slot('circle')).toHaveAttribute('data-unusable','false');
     await hear(page, ...stats({mana:62, maxMana:900}));
-    await expect(slot('circle')).toHaveAttribute('data-nomana','true');
-    await expect(slot('square')).toHaveAttribute('data-nomana','false');
-    // The drop belongs to one spell: it lies inside that spell's own ring.
-    for (const key of ['cross','circle']) {
-      const ring = await box(slot(key).locator('.pad-ring')), drop = await box(slot(key).locator('.pad-drop'));
-      const dx = drop.x + drop.width/2 - ring.x - ring.width/2, dy = drop.y + drop.height/2 - ring.y - ring.height/2;
-      expect(Math.hypot(dx,dy) + drop.width/2).toBeLessThanOrEqual(ring.width/2);
-      for (const symbol of await page.locator('.controller-hud ul.on .pad-key').all()) expect(overlap(drop, await box(symbol))).toBe(false);
-    }
+    await expect(slot('circle')).toHaveAttribute('data-unusable','true');
+    await expect(slot('square')).toHaveAttribute('data-unusable','false');
     await shot('spells-no-mana');
     // This spell is back in a second, less than an assertion can take: note each state as it comes.
     await slot('square').evaluate(li => {

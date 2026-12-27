@@ -14,8 +14,9 @@ const USE_COOLDOWN_MS = 200;
  * the front of a container, equal stacks merge, a bag takes what is put on it.
  * Using a bag that is open closes its window instead (TFS `Actions::internalUseItem`),
  * and a use inside the cooldown of the one before gets no answer at all.
+ * `sendsStack`: the server names the stack position of a thing it adds to a tile (8.60).
  */
-export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }) {
+export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }, sendsStack = false) {
   const nested: Item[] = [{ id: LOOSE, count: 1 }];
   const pack: Item[] = [{ id: STACK, count: 40 }, { id: FOOD, count: 1 }, { id: BAG, count: 1, inside: nested }];
   const worn = new Map<number, Item>([[3, { id: BAG, count: 1, inside: pack }]]);
@@ -44,7 +45,8 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
   }
   function dropOn(item: Item): void {
     floor.unshift(item);
-    send(write(frame().u8(0x6a).pos(tile.x, tile.y, tile.z), item));
+    const w = frame().u8(0x6a).pos(tile.x, tile.y, tile.z);
+    send(write(sendsStack ? w.u8(1) : w, item));
   }
   /** The list and index (or worn slot) an address names. */
   function find(x: number, y: number, z: number, stack: number) {

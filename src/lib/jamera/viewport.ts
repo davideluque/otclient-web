@@ -1,6 +1,6 @@
 import { readPlayArea, type PlayArea } from '../safeArea';
 import type { Application } from 'pixi.js';
-import { setWorldTextScale } from '../render/worldText';
+import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
 
@@ -31,7 +31,7 @@ export const SPARE_TILES = 1;
 /** Columns across a landscape play area: 15, as in the classic client. */
 export const LANDSCAPE_PLAY_TILES_X = GUARANTEED_TILES_X - 2 * SPARE_TILES;
 
-/** Fired on window after the app-level handler resizes + rescales. */
+/** Fired on window after the app-level handler resizes + rescales, and when the text of the world changed its size. */
 export const VIEWPORT_EVENT = 'jamera:viewport';
 
 // The renderer, hit tests and drag previews share the same last-applied rectangle.
@@ -149,7 +149,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     app.canvas.style.left = `${left}px`;
     app.canvas.style.top = `${top}px`;
     app.stage.scale.set(zoom);
-    setWorldTextScale(zoom * app.renderer.resolution);
+    setWorldTextZoom(zoom, app.renderer.resolution);
     window.dispatchEvent(new Event(VIEWPORT_EVENT));
   };
 
@@ -182,6 +182,13 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   }
   if (pixelRatio) watchScreen();
 
+  // The unit of the interface follows the window and the chosen size. The style sheets know it, so it is measured.
+  const unit = document.createElement('div');
+  unit.className = 'world-unit';
+  const units = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(([entry]) => { if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT)); }) : null;
+  if (units) { document.body.appendChild(unit); units.observe(unit); }
+
   apply();
   // Cold-start fixes: iOS (Safari and installed PWAs) can report a
   // stale viewport for a while after load — URL-bar/status-bar layout
@@ -202,6 +209,8 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     for (const t of settleTimers) clearTimeout(t);
     window.removeEventListener('pointerdown', onFirstTouch);
     screenQuery?.removeEventListener('change', screenChanged);
+    units?.disconnect();
+    unit.remove();
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
     window.visualViewport?.removeEventListener('resize', schedule);

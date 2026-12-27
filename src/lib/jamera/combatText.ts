@@ -1,6 +1,6 @@
 import { Container, TextStyle, type Text } from 'pixi.js';
 import { tibiaColorToHex } from '../lighting';
-import { createWorldText } from '../render/worldText';
+import { createWorldText, WORLD_TEXT } from '../render/worldText';
 import { ANIMATED_TEXT_TTL_MS } from '../GameWorld';
 import type { GameWorld } from '../GameWorld';
 import { TILE_SIZE } from '../../constants';
@@ -90,10 +90,10 @@ export class CombatTextRenderer {
     if (!style) {
       style = new TextStyle({
         fontFamily: 'system-ui, sans-serif',
-        fontSize: 12,
+        fontSize: WORLD_TEXT.damage,
         fontWeight: 'bold',
         fill: tibiaColorToHex(color),
-        stroke: { color: '#000000', width: 2 },
+        stroke: { color: '#000000', width: 4 },
       });
       this.styles.set(color, style);
     }

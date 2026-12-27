@@ -1,11 +1,9 @@
-import { carriedItemUse } from './carriedItemUse';
-import { debugConsole } from '../debugConsole';
+import { carriedItemMenu, openCarried, type CarriedItemOptions } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
-import type { ThingRef } from './interactions';
+import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 
 /**
  * Feeds the inventory pane from live equipment packets, replacing #146's
@@ -23,23 +21,12 @@ export interface InventoryBindingHandle {
   destroy(): void;
 }
 
-export interface InventoryBindingOptions extends InventoryPaneOptions {
-  isContainer?: (itemId: number) => boolean;
+export interface InventoryBindingOptions extends InventoryPaneOptions, CarriedItemOptions {
   /**
    * A window number for a container about to be opened; `wornBackpack` when it is the worn backpack itself (#800).
    * Null when there is nothing to ask the server for.
    */
   nextContainerId?: (wornBackpack: boolean, itemId: number) => number | null;
-  /**
-   * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
-   * the tapped equipment slot as the 0x83 `from`. Absent (tests) the
-   * sheet omits Use with… — same convention as containerBinding.
-   */
-  armUseWith?: (from: ThingRef) => void;
-  /** Arms a trade offer; the next world creature tap chooses the partner. */
-  armTrade?: (from: ThingRef) => void;
-  /** Whether the .dat marks an item id Rotatable; absent (tests) hides Rotate. */
-  isRotatable?: (itemId: number) => boolean;
 }
 
 export function bindInventory(
@@ -47,7 +34,7 @@ export function bindInventory(
   parent: HTMLElement = document.body,
   opts: InventoryBindingOptions = {},
 ): InventoryBindingHandle {
-  const { armUseWith, armTrade, isRotatable, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
+  const { nextContainerId = () => 0 } = opts;
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
   const dispatcher = client.getDispatcher();
@@ -74,7 +61,7 @@ export function bindInventory(
   const ensurePane = (): InventoryPaneHandle => {
     if (!pane) {
       pane = createInventoryPane(parent, {
-        ...paneOpts,
+        ...opts,
         // The ✕ and the menu toggle flip the same flag (see statsBinding).
         onClose: () => {
           open = false;
@@ -83,57 +70,13 @@ export function bindInventory(
         onSlotTap: (wireSlot, itemId, count) => {
           sheet?.close();
           const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
-          const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
-          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, () => nextContainerId(backpack, itemId), count);
+          const backpack = wireSlot === PLAYER_BACKPACK_SLOT, windowId = () => nextContainerId(backpack, itemId);
           if (backpack) {
-            use?.onSelect();
+            openCarried(client, from, windowId);
             return;
           }
-          const actions: ActionSheetAction[] = [...(use ? [use] : []), {
-            // Targeting the backpack equipment slot puts the item
-            // inside the equipped backpack (queryDestination). The
-            // fromStackpos of an inventory thing is the slot number
-            // itself — the server's own encode mirror
-            // (Game::internalGetPosition) sets stackpos = pos.y.
-            label: 'Unequip → backpack',
-            onSelect: () => {
-              try {
-                client.send(protocol.actions.buildMoveThing(
-                  inventorySlotPosition(wireSlot), itemId, wireSlot,
-                  inventorySlotPosition(PLAYER_BACKPACK_SLOT), count ?? 1,
-                ));
-              } catch (e) {
-                debugConsole?.warn('[jamera] unequip send failed:', e instanceof Error ? e.message : e);
-              }
-            },
-          }];
-          if (armUseWith) {
-            actions.push({
-              // Same stackpos-is-the-slot rule as the unequip move above.
-              label: 'Use with…',
-              onSelect: () => armUseWith(from),
-            });
-          }
-          if (armTrade) {
-            actions.push({
-              label: 'Trade with…',
-              onSelect: () => armTrade(from),
-            });
-          }
-          if (isRotatable?.(itemId)) {
-            actions.push({
-              label: 'Rotate',
-              onSelect: () => {
-                try {
-                  client.send(protocol.actions.buildRotateItem(from.position, itemId, wireSlot));
-                } catch (e) {
-                  debugConsole?.warn('[jamera] rotate send failed:', e instanceof Error ? e.message : e);
-                }
-              },
-            });
-          }
           selectedSlot = wireSlot;
-          sheet = showActionSheet({ title: `#${itemId}`, parent, actions });
+          sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, { toBackpack: 'Unequip → backpack', windowId }), parent });
         },
       });
       pane.setVisible(open);

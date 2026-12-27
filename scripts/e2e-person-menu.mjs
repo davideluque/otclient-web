@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-// #976: a tap or a click on a player or an NPC opens their menu. A monster is attacked at once: e2e-creature-tap.mjs.
+// #976: a tap on a player or an NPC opens their menu, and so does the right mouse button on a player. A monster is attacked at once: e2e-creature-tap.mjs.
 
 const OPCODES = {say:0x96, trade:0x7d, follow:0xa2, attack:0xa1, walk:0x64};
 const FRIEND = 0x10000002, STACK = 114;
@@ -43,7 +43,11 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
         const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds();
         return {x:box.x + bounds.x + bounds.width / 2, y:box.y + bounds.y + bounds.height + 32 * app.stage.scale.x * .6};
       }, name).then(handle => handle.jsonValue());
-      if (touch) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+      if (touch) await page.touchscreen.tap(at.x, at.y); else if (name === 'Sam') { // The right button talks to an NPC at once.
+        await page.keyboard.down('Control');
+        await page.mouse.click(at.x, at.y);
+        await page.keyboard.up('Control');
+      } else await page.mouse.click(at.x, at.y, {button:'right'});
       await expect(sheet.locator('.title')).toHaveText(name);
       // The click that a browser adds after a tap chooses nothing.
       await page.waitForTimeout(400);
@@ -98,7 +102,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Sam stands three tiles away, too far to hear.
     fixture('fixture npc');
     await open('Sam');
-    await expect(sheet.locator('button')).toHaveText(['Talk','Follow','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(touch ? ['Talk','Follow','Look','Cancel'] : ['Look','Talk','Follow','Cancel']);
     await choose('Talk');
     await expect(page.getByText('Move closer to talk to Sam.')).toBeVisible();
     expect(packets('say').length).toBe(said);

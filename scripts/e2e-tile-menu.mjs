@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-// #976: everything a tile offers, for a finger that is held on it and for the right mouse button.
+// #976: everything a tile offers, for a finger that is held on it and for Ctrl + click.
 
 const LOOSE = 113, OPCODES = {move:0x78, use:0x82, look:0x8c, walk:0x64};
 
@@ -59,7 +59,15 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     /** Opens the menu there. With a finger it checks that the sheet is in reach and that lifting the finger chooses nothing. */
     const open = async (dx, dy) => {
       const at = await tile(dx, dy);
-      if (!touch) return page.mouse.click(at.x, at.y, {button:'right'});
+      if (!touch) {
+        await page.keyboard.down('Control');
+        await page.mouse.click(at.x, at.y);
+        await page.keyboard.up('Control');
+        // Small, with its corner at the mouse.
+        const box = await sheet.boundingBox();
+        expect([Math.abs(box.x - at.x), Math.abs(box.y - at.y)].every(far => far < 2)).toBe(true);
+        return;
+      }
       const before = acted();
       await finger('touchStart', at);
       await expect(sheet).toBeVisible();
@@ -119,8 +127,14 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await picture('three tiles below');
       await choose('Look');
     } else {
-      await choose('Open');
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      // As in Tibia: the right button does it at once, without the menu and without a step.
+      const door = await tile(1,0);
+      await page.mouse.click(door.x, door.y, {button:'right'});
       await expect.poll(() => packets('use').length).toBe(1);
+      await expect(sheet).toBeHidden();
+      expect(packets('walk')).toHaveLength(0);
       const at = await tile(0,0);
       await page.keyboard.down('Shift');
       await page.mouse.click(at.x, at.y);

@@ -26,6 +26,8 @@ export interface ActionSheetOptions {
   onClose?(): void;
   /** The finger that opened it: the sheet stays clear of it, and lifting it chooses nothing. `pointer` while it is still down. */
   finger?: { x: number; y: number; pointer?: number };
+  /** The mouse asked for it here: a small menu beside it, and the game stays bright. A TV keeps its box in the middle. */
+  mouse?: { x: number; y: number };
 }
 
 export interface ActionSheetHandle {
@@ -56,6 +58,11 @@ function ensureStyles(): void {
       right: auto; bottom: auto; left: 50%; top: 47%; transform: translate(-50%,-50%); width: min(94vw, calc(560*var(--gp-u))); max-height: 76vh;
       border-width: 2px; border-radius: calc(4*var(--px)); padding: calc(12*var(--gp-u)) calc(20*var(--gp-u));
     }
+    .action-sheet-backdrop.at-mouse { background: none; }
+    .action-sheet-backdrop.at-mouse .action-sheet.gp-panel {
+      right: auto; bottom: auto; transform: none; box-sizing: border-box; width: max-content; min-width: calc(150*var(--px)); max-width: calc(300*var(--px)); max-height: 96vh;
+      border-width: 2px; border-radius: calc(3*var(--px)); padding: calc(6*var(--px));
+    }
     .action-sheet .gp-title { flex: none; margin-bottom: calc(8*var(--px)); white-space: normal; }
     .action-sheet .note { flex: none; margin: 0 0 calc(12*var(--px)); line-height: 1.35; }
     .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 calc(6*var(--px)); }
@@ -64,6 +71,10 @@ function ensureStyles(): void {
     .action-sheet button.holding i { animation: action-hold linear both; }
     @keyframes action-hold { from { transform: scaleX(0) } to { transform: scaleX(1) } }
     .action-sheet .cancel { margin: 0; color: var(--gp-soft); }
+    .at-mouse .action-sheet .gp-title { margin: 0 calc(6*var(--px)) calc(4*var(--px)); font-size: 1em; }
+    .at-mouse .action-sheet button { min-height: calc(28*var(--px)); margin: 0; padding: 0 calc(8*var(--px)); border-color: transparent; background: none; text-align: left; }
+    .at-mouse .action-sheet button:hover { border-color: var(--gp-selected); background: var(--gp-selected-fill); }
+    .at-mouse .action-sheet .cancel { display: none; }
   `;
   document.head.appendChild(style);
 }
@@ -87,6 +98,13 @@ function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): () =
   const turned = (): void => { for (const side of Object.keys(at)) sheet.style[side as keyof typeof at] = ''; };
   window.addEventListener('resize', turned, { once: true });
   return () => window.removeEventListener('resize', turned);
+}
+
+/** Its corner at the mouse, or as near as the window allows. */
+function besideMouse(sheet: HTMLElement, { x, y }: { x: number; y: number }): void {
+  const { width, height } = sheet.getBoundingClientRect(), edge = 4;
+  sheet.style.left = `${Math.max(edge, Math.min(x, window.innerWidth - width - edge))}px`;
+  sheet.style.top = `${Math.max(edge, Math.min(y, window.innerHeight - height - edge))}px`;
 }
 
 /**
@@ -135,7 +153,9 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   ensureStyles();
 
   const backdrop = document.createElement('div');
-  backdrop.className = 'action-sheet-backdrop';
+  const { classList: page } = document.documentElement;
+  const mouse = page.contains('tv-layout') && !page.contains('computer') ? undefined : opts.mouse;
+  backdrop.className = 'action-sheet-backdrop' + (mouse ? ' at-mouse' : '');
   const sheet = document.createElement('div');
   sheet.className = 'action-sheet gp-panel';
   backdrop.appendChild(sheet);
@@ -174,6 +194,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   let stopClear = (): void => {};
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', close);
     stopGuard();
     stopClear();
     backdrop.remove();
@@ -223,7 +244,15 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     if (e.target === backdrop) close();
   });
 
+  // The right button closes it too. Windows sends the menu event of the press that opened it only now, so that one closes nothing.
+  backdrop.addEventListener('contextmenu', e => e.preventDefault());
+  backdrop.addEventListener('pointerdown', e => { if (e.button === 2 && e.target === backdrop) close(); });
+
   (opts.parent ?? document.body).appendChild(backdrop);
+  if (mouse) {
+    besideMouse(sheet, mouse);
+    window.addEventListener('resize', close); // Its place is gone.
+  }
   if (opts.finger) stopClear = keepClear(sheet, opts.finger);
   return { el: backdrop, close };
 }

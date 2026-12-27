@@ -93,10 +93,10 @@ export function creatureMenu(host: TileMenuHost, id: number, lookFirst = false):
   return { title: capital(name), actions: lookFirst ? [look, ...rest] : [...rest, look] };
 }
 
-/** For a tap or a click on a player or an NPC, and for a name in the Battle list. The right mouse button has Look first. */
+/** For a tap or a click on a player or an NPC, and for a name in the Battle list. A menu asked for with the mouse has Look first. */
 export function openCreatureMenu(host: TileMenuHost, id: number, press: TileMenuPress, lookFirst = false): ActionSheetHandle | null {
   const menu = creatureMenu(host, id, lookFirst);
-  return menu && showActionSheet({ ...menu, finger: press.by === 'finger' ? press : undefined });
+  return menu && showActionSheet({ ...menu, finger: press.by === 'finger' ? press : undefined, mouse: press.by === 'mouse' ? press : undefined });
 }
 
 /** What can be done with a tile, for the controller, touch and mouse alike: what is done most often comes first, Look last. */
@@ -145,12 +145,12 @@ export function openTileMenu(host: TileMenuHost, position: WirePosition, press: 
     move: interactions.armMove,
   });
   if (!actions.length) return null;
-  // The right mouse button has always been for looking: that stays one click away.
+  // Looking stays one click away for the mouse.
   if (press.by === 'mouse' && tile.canLook) actions.unshift(...actions.splice(-1));
   const thing = tile.useTarget?.thingId ?? interactions.floorItem(position)?.thingId ?? tile.lookTarget?.thingId;
   const name = tile.creatureId !== null ? world.getCreature(tile.creatureId)?.name : thing === undefined ? null : itemName(thing);
   return showActionSheet({
     title: name ? capital(name) : 'Tile actions',
-    actions, finger: press.by === 'finger' ? press : undefined,
+    actions, finger: press.by === 'finger' ? press : undefined, mouse: press.by === 'mouse' ? press : undefined,
   });
 }

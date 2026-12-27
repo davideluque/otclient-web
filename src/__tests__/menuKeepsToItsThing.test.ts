@@ -217,7 +217,9 @@ it.each(['touch', 'mouse'])('a press by %s that began as aiming does nothing whe
   vi.advanceTimersByTime(1000);
   press('pointerdown');
   release();
-  expect(t.attacked).toHaveBeenCalledExactlyOnceWith(0x40000001);
+  // A finger attacks, the left mouse button walks there.
+  expect(t.attacked.mock.calls).toEqual(by === 'touch' ? [[0x40000001]] : []);
+  expect(t.sent.map(([op]) => op)).toEqual(by === 'touch' ? [] : [0x64]);
   t.api.destroy();
 });
 

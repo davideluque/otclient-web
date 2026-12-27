@@ -77,6 +77,7 @@ import {
 import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
 import { bindDesktopShortcuts } from './desktopShortcuts';
+import { createMouseNotes } from './mouseNotes';
 import { createKeyboard } from '../keyboard';
 import { takesKeys } from '../typing';
 import type { Direction } from '../player';
@@ -1210,6 +1211,11 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
         onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
         onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
+        onTalk: (id) => { const npc = world.getCreature(id); if (npc) menuHost(client, world)?.people?.talk({ id, name: npc.name }); },
+        onMouseNote: createMouseNotes(text => teardownChat?.showGameMessage('statusSmall', text)),
+        onNoWay: () => teardownChat?.showGameMessage('statusSmall', 'There is no way.'),
+        onServerWalk: () => leaveRoute(selfPrewalk),
+        oneButton: tvMode,
         onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode

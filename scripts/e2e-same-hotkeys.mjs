@@ -62,3 +62,18 @@ test('the controller and the keyboard show the same hotkeys, also when it is con
   await expect(html).not.toHaveClass(/pad-input/);
   await expect.poll(() => shown(page)).toEqual([first]);
 });
+
+test.describe('on a phone', () => {
+  test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
+  test('the hotkeys stay where they are when a controller is used, at every size', async ({page}) => {
+    await play(page);
+    for (const [width,height] of [[844,390],[390,844],[320,640],[1180,820]]) {
+      await page.setViewportSize({width,height});
+      await page.touchscreen.tap(5,5);
+      await expect(page.locator('html')).not.toHaveClass(/pad-input/);
+      const [finger] = await shown(page);
+      await usePad(page);
+      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([finger]);
+    }
+  });
+});

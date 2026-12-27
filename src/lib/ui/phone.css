@@ -83,7 +83,7 @@ html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-hud-notes { to
 /* The phone's keyboard has the place of the controls. */
 html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing .controller-hud > ul, html.phone-typing .game-menu-btn, html.phone-typing .menu-quick-btn, html.phone-typing .chat-open-btn { visibility:hidden !important }
 /* The narrowest phones: the hotkeys leave room for the three buttons. */
-@media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) .touch-hotkeys { --pad-u:.565px } }
+@media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) { --touch-u:.565px } }
 /* The controller's buttons have the right side: the battle list goes to the left, under the bars. */
 html.pad-input:not(.tv-layout) .battle-list { top:var(--under-bars); max-height:none; right:auto; left:var(--hud-left) }
 html.pad-input.skills-open:not(.tv-layout) .battle-list { left:calc(var(--hud-left) + 190*var(--px) + 8px) }

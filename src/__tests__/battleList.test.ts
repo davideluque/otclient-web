@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBattleList, healthColor } from '../lib/battleList';
 import { bindBattleList } from '../lib/jamera/battleBinding';
+import { keepInView } from '../lib/ui/gamePanel';
 import { openCreatureMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameWorld } from '../lib/GameWorld';
@@ -45,6 +46,94 @@ describe('createBattleList', () => {
       expect(more.hidden).toBe(true);
     } finally { document.documentElement.classList.remove('pad-input'); vi.restoreAllMocks(); }
     list.destroy();
+  });
+
+  it('has a line under the rows with the number of the others, for a finger as well', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const entries = list.el.querySelector<HTMLElement>('.entries')!, rest = list.el.querySelector<HTMLElement>('.rest')!;
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return [...entries.children].indexOf(this) * 44; });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44);
+    const room = (rows: number) => Object.defineProperty(entries, 'clientHeight', {value: rows * 44, configurable: true});
+    const rats = (n: number) => Array.from({length: n}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false}));
+    try {
+      expect(rest.hidden).toBe(true);
+      room(4);
+      list.setEntries(rats(8));
+      expect([rest.hidden, rest.textContent, list.el.lastElementChild === rest]).toEqual([false, '+4', true]);
+      list.setEntries(rats(4));
+      expect(rest.hidden).toBe(true);
+      list.setEntries(rats(5));
+      expect(rest.textContent).toBe('+1');
+      // The chat opens and leaves room for three: the number follows without waiting for the next refresh.
+      room(3);
+      entries.dispatchEvent(new Event('scroll'));
+      expect(rest.textContent).toBe('+2');
+      list.setEntries([]);
+      expect(rest.hidden).toBe(true);
+    } finally { vi.restoreAllMocks(); list.destroy(); }
+  });
+
+  /** What the style sheets of a phone say (ui/phone.css). */
+  const onPhone = (rows: string, maxHeight: string) => vi.stubGlobal('getComputedStyle', () => ({
+    maxHeight, fontSize: '12px', getPropertyValue: (name: string) => name === '--rows' ? rows : name === '--whole-rows' ? '1' : '' }));
+
+  it('on a phone has fewer rows while the buttons of a party stand above them', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const lost = () => list.el.style.getPropertyValue('--rows-lost');
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.style.display === 'none' ? 0 : 30; });
+    try {
+      list.setInParty(true);
+      expect(lost()).toBe(''); // A TV and a computer have no number of rows.
+      list.setInParty(false);
+      onPhone('3', '173px');
+      list.setInParty(true);
+      expect(lost()).toBe('1');
+      list.setSharedExpLabel('Enable shared experience');
+      expect(lost()).toBe('1');
+      onPhone('3', '130px'); // Turned: the next refresh finds the new room.
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect(lost()).toBe('2');
+      const tight = () => list.el.classList.contains('tight');
+      expect(tight()).toBe(false);
+      onPhone('1', '110px'); // One row and one button: the switch for shared experience steps aside.
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect([tight(), lost()]).toEqual([true, '']);
+      list.setSharedExpLabel(null);
+      expect(tight()).toBe(false);
+      list.setInParty(false);
+      onPhone('3', '173px');
+      list.setEntries([{id: 1, name: 'Rat', healthPercent: 100, targeted: false}]);
+      expect(lost()).toBe('');
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); }
+  });
+
+  it('on a phone stops at whole rows, for the mark of a controller and for a finger', () => {
+    vi.useFakeTimers();
+    const list = createBattleList({onSelect: vi.fn()});
+    const entries = list.el.querySelector<HTMLElement>('.entries')!;
+    const box = (top: number, height: number) => ({top, height, bottom: top + height} as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44);
+    try {
+      list.setEntries(Array.from({length: 8}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false})));
+      entries.getBoundingClientRect = () => box(0, 88);
+      const row = entries.children[1] as HTMLElement;
+      row.getBoundingClientRect = () => box(44 - entries.scrollTop, 44);
+      keepInView(entries, row);
+      expect(entries.scrollTop).toBe(22); // Elsewhere in the middle, between two halves.
+      onPhone('2', 'none');
+      keepInView(entries, row);
+      expect(entries.scrollTop).toBe(44);
+
+      const finger = [{identifier: 1}];
+      row.dispatchEvent(Object.assign(new Event('touchstart', {bubbles: true}), {changedTouches: finger, touches: finger}));
+      entries.scrollTop = 100;
+      entries.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(1000);
+      expect(entries.scrollTop).toBe(100); // Never under a finger.
+      row.dispatchEvent(Object.assign(new Event('touchend', {bubbles: true}), {changedTouches: finger, touches: []}));
+      vi.advanceTimersByTime(1000);
+      expect(entries.scrollTop).toBe(88);
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); vi.useRealTimers(); }
   });
 
   it('brings the target back into view for a controller when the creatures change places', () => {

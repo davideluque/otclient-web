@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test';
+import { dragAssets } from './mock-assets.mjs';
+
+// #1131: what only shows something never stands between the player and a tile. Above all the lines of the closed chat.
+
+const STACK = 114, OPCODES = {walk:0x64, move:0x78, step:0x65};
+/** What one can press. Everything else over the game only shows something. */
+const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.touch-hotkeys li,.touch-hotkeys button,.inventory-pane,.container-pane,.joystick,.combat-pad';
+
+for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () => {
+  test.use(touch ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
+
+  test('the tiles below the chat lines', async ({page}) => {
+    const sent = [];
+    let server, game;
+    await page.routeWebSocket(/\/game(\?|$)/, route => {
+      game = route;
+      server = route.connectToServer();
+      // Byte 2 of a frame is its opcode: the mock's 7.6 stream is not encrypted.
+      route.onMessage(message => {
+        if (Buffer.isBuffer(message)) sent.push(message);
+        server.send(message);
+      });
+    });
+    const packets = kind => sent.filter(message => message[2] === OPCODES[kind]);
+    const walks = () => sent.filter(message => message[2] >= 0x64 && message[2] <= 0x6d && message[2] !== 0x69).length;
+    const frame = (...bytes) => Buffer.from([bytes.length & 255, bytes.length >> 8, ...bytes]);
+    const text = (type, words) => game.send(frame(0xb4, type, words.length, 0, ...Buffer.from(words)));
+    await page.addInitScript(() => localStorage.setItem('jamera.chat.fades', 'off'));
+    for (const [name, body] of Object.entries(dragAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
+    await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('1');
+    await page.getByRole('button',{name:'Log in'}).click();
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId) && window.jameraPixi?.stage.children.length > 0);
+    const words = 'fixture inventory';
+    server.send(frame(0x96, 1, words.length, 0, ...Buffer.from(words)));
+    const lines = page.locator('.chat-glance-stack'), chat = page.locator('.quick-chat'), button = page.locator('.chat-open-btn'), sheet = page.locator('.action-sheet');
+    for (const n of [1,2,3,4,5]) text(0x14, 'Line ' + n + ' of what stands over the tiles there');
+    await expect(lines).toContainText('Line 5');
+
+    /** The middle of a tile that lies below the lines, and where that is on the map. */
+    const below = () => page.waitForFunction(() => {
+      const app = window.jameraPixi, world = window.jameraWorld;
+      let plate = null;
+      const find = node => { if (node.text === 'Trinity') plate = node; node.children?.forEach(find); };
+      find(app.stage);
+      if (!plate) return null;
+      const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds(), size = 32 * app.stage.scale.x;
+      const at = {x:box.x + bounds.x + bounds.width / 2, y:box.y + bounds.y + bounds.height + size * .6};
+      const row = document.querySelector('.chat-glance-stack').getBoundingClientRect(), covers = document.querySelector('.chat-open-btn').getBoundingClientRect();
+      // The middle if there is one, else a little off it: the lines are only a few pixels high on a phone.
+      for (const off of [0, -.3, .3]) for (let dy = 5; dy > -5; dy--) for (let dx = -2; dx > -8; dx--) {
+        const x = at.x + dx * size, y = at.y + (dy + off) * size;
+        const inside = r => x > r.left + 2 && x < r.right - 2 && y > r.top + 2 && y < r.bottom - 2;
+        if (inside(row) && !inside(covers) && world.getTile(world.playerX + dx, world.playerY + dy, world.playerZ)) return {x, y, tile:[world.playerX + dx, world.playerY + dy]};
+      }
+      return null;
+    }).then(handle => handle.jsonValue());
+    /** The walk is over when the player and the picture stand still. */
+    const still = async () => {
+      for (let last = '';;) {
+        await page.waitForTimeout(400);
+        const now = JSON.stringify(await below());
+        if (now === last) return JSON.parse(now);
+        last = now;
+      }
+    };
+
+    // Everything that can stand there at once: what one looked at, a short message, and the signs of what is wrong with one.
+    text(0x16, 'You see something that takes a whole line.');
+    text(0x17, 'Sorry, not possible.');
+    game.send(frame(0xa2, 0xff));
+    await expect(page.locator('.look-text .message')).toBeVisible();
+    await expect(page.locator('.status-bar .chip.on').first()).toBeVisible();
+    const between = await page.evaluate(pressable => {
+      const found = new Set(), canvas = window.jameraPixi.canvas;
+      for (let y = 4; y < innerHeight; y += 8) for (let x = 4; x < innerWidth; x += 8) {
+        const top = document.elementFromPoint(x, y);
+        if (top !== canvas && !top?.closest(pressable)) found.add(top?.className || top?.tagName);
+      }
+      return [...found];
+    }, PRESSABLE);
+    expect(between, 'lies between the player and a tile').toEqual([]);
+
+    let at = await still();
+    if (!touch) {
+      // A thing out of the bag onto such a tile.
+      await page.locator('.game-menu-btn').click();
+      await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).click();
+      await page.locator('.inventory-pane .slot').nth(2).click();
+      const pile = page.locator('.container-pane .cell.filled').first();
+      await expect(pile).toHaveText('40');
+      await pile.hover();
+      await page.mouse.down();
+      await page.mouse.move(at.x, at.y, {steps:6});
+      await page.mouse.up();
+      await expect.poll(() => packets('move').map(m => [m.readUInt16LE(8), m.readUInt16LE(11), m.readUInt16LE(13)])).toEqual([[STACK, ...at.tile]]);
+      await expect(chat).toBeHidden();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+    }
+
+    const steps = walks();
+    if (touch) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+    await expect.poll(walks).toBeGreaterThan(steps);
+    await expect(chat).toBeHidden();
+
+    at = await still();
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:at.x,y:at.y}]});
+      await expect(sheet).toBeVisible();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await sheet.getByRole('button',{name:'Cancel',exact:true}).tap();
+    } else {
+      await page.mouse.click(at.x, at.y, {button:'right'});
+      await expect(sheet).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+    await expect(sheet).toBeHidden();
+    await expect(chat).toBeHidden();
+
+    if (!touch) {
+      // The wheel did nothing there and still does nothing.
+      const before = sent.filter(message => message[2] !== 0x1e).length;
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(200);
+      expect(sent.filter(message => message[2] !== 0x1e)).toHaveLength(before);
+      expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0,0]);
+    }
+
+    // The button opens it, and so does Enter.
+    if (touch) await button.tap(); else await button.click();
+    await expect(chat).toBeVisible();
+    if (touch) {
+      // Upright the lines stand below the world, over no tile: there they still open the chat.
+      await button.tap();
+      await page.setViewportSize({width:390,height:844});
+      if (await chat.isVisible()) await button.tap();
+      await expect(chat).toBeHidden();
+      await lines.tap();
+      await expect(chat).toBeVisible();
+    } else {
+      await page.keyboard.press('Escape');
+      await expect(chat).toBeHidden();
+      await page.keyboard.press('Enter');
+      await expect(chat).toBeVisible();
+    }
+  });
+});

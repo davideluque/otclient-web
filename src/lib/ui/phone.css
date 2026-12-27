@@ -65,8 +65,8 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
 }
 /* Below the world everything stands on the colour of the panels. */
 html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }
-/* The last lines of the chat have their own place there: they cover nothing, so they stay. */
-html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-bottom) - var(--world-bottom) - 2px); max-height:none; padding:4px 8px; background:none; border:0; opacity:1; visibility:visible }
+/* The last lines of the chat have their own place there: they cover nothing, so they stay, and a tap on them opens the chat. */
+html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-bottom) - var(--world-bottom) - 2px); max-height:none; padding:4px 8px; background:none; border:0; opacity:1; visibility:visible; pointer-events:auto; cursor:pointer }
 html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-corner { top:calc(var(--world-bottom) - 104px) }

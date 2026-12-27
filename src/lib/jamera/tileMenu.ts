@@ -1,4 +1,6 @@
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import { holdText } from '../combat/playerAttack';
+import { LOSING_HOLD_MS } from '../holdTime';
 import type { GameWorld } from '../GameWorld';
 import type { WirePosition } from '../net/common/types';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
@@ -9,7 +11,7 @@ import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, t
 export interface TileMenuHost {
   world: GameWorld;
   interactions: InteractionsHandle;
-  combat: Pick<CombatBindingHandle, 'targetId' | 'attackTarget' | 'followTarget'>;
+  combat: Pick<CombatBindingHandle, 'targetId' | 'attackTarget' | 'followTarget' | 'attackNeeds' | 'fight'>;
   isMonster(id: number): boolean;
   party?: PartyHost;
   /** For touch and mouse; a controller talks in its own window. */
@@ -19,6 +21,8 @@ export interface TileMenuHost {
     talk(npc: { id: number; name: string }): void;
     message(name: string): void;
     trade(playerId: number, name: string): void;
+    /** The controller attacks a player with cross in the Battle list, not from here. */
+    attackInList?: boolean;
   };
 }
 
@@ -45,10 +49,12 @@ const entry = ({ interactions }: TileMenuHost, label: string, run: () => boolean
 function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
   const { world, combat, isMonster, party, people } = host;
   const entries: ActionSheetAction[] = [];
-  const still = (): boolean => inSight(world, id);
+  const creature = world.getCreature(id), name = creature?.name;
+  // An id can go to another player: only the one the menu names is meant.
+  const still = (): boolean => inSight(world, id) && (!people?.isPlayer(id) || world.getCreature(id)?.name === name);
   const person = (label: string, run: () => void) => entries.push(entry(host, label, () => { if (!still()) return false; run(); return true; }));
-  if (isMonster(id)) {
-    const stop = combat.targetId === id;
+  const stop = combat.targetId === id;
+  if (isMonster(id) || stop && people?.isPlayer(id)) {
     entries.push(entry(host, stop ? 'Stop attack' : 'Attack', () => {
       // attackTarget toggles: read the attack state now, so Stop only stops and Attack only starts.
       if ((combat.targetId === id) !== stop) return true;
@@ -57,7 +63,6 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
       return true;
     }));
   }
-  const creature = world.getCreature(id);
   if (creature && people?.isNpc(id)) person('Talk', () => people.talk({ id, name: creature.name }));
   entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
   if (party && creature) {
@@ -69,21 +74,28 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
     person('Trade…', () => people.trade(id, creature.name));
     // A message also reaches somebody who has left.
     entries.push({ label: 'Message', onSelect: () => people.message(creature.name) });
+    // Never first, and never for friends (#946).
+    const needs = stop || people.attackInList ? 'never' : combat.attackNeeds(id);
+    if (needs !== 'never') {
+      const held = needs === 'hold';
+      entries.push({ ...entry(host, 'Attack', () => still() && combat.fight(id, held)), ...(held && { hold: { ms: LOSING_HOLD_MS, text: holdText } }) });
+    }
   }
   return entries;
 }
 
 /** The menu of a creature, wherever it is opened from (the map, a list); null once it is gone. */
-export function creatureMenu(host: TileMenuHost, id: number): { title: string; actions: ActionSheetAction[] } | null {
+export function creatureMenu(host: TileMenuHost, id: number, lookFirst = false): { title: string; actions: ActionSheetAction[] } | null {
   const { world, interactions } = host;
   const name = world.getCreature(id)?.name;
   if (name === undefined) return null;
-  return { title: capital(name), actions: [...creatureEntries(host, id), entry(host, 'Look', () => interactions.lookAtCreature(id))] };
+  const look = entry(host, 'Look', () => interactions.lookAtCreature(id)), rest = creatureEntries(host, id);
+  return { title: capital(name), actions: lookFirst ? [look, ...rest] : [...rest, look] };
 }
 
-/** For a tap or a click on a player or an NPC. */
-export function openCreatureMenu(host: TileMenuHost, id: number, press: TileMenuPress): ActionSheetHandle | null {
-  const menu = creatureMenu(host, id);
+/** For a tap or a click on a player or an NPC, and for a name in the Battle list. The right mouse button has Look first. */
+export function openCreatureMenu(host: TileMenuHost, id: number, press: TileMenuPress, lookFirst = false): ActionSheetHandle | null {
+  const menu = creatureMenu(host, id, lookFirst);
   return menu && showActionSheet({ ...menu, finger: press.by === 'finger' ? press : undefined });
 }
 

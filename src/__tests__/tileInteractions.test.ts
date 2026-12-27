@@ -16,7 +16,7 @@ const empty = {x:50, y:51, z:7};
 const far = {x:56, y:50, z:7};
 const creature = {id:4001} as MapCreature;
 const from = {position:inventorySlotPosition(5), thingId:2270, stackPos:5};
-function setup(itemId: number, attr: number) {
+function setup(itemId: number, attr: number, fixed = false) {
   const item = {id:itemId, count:4};
   const tile: MapTile = {...pos, items:[item], creatures:[creature], things:[
     {kind:'item', item}, {kind:'creature', creature},
@@ -31,7 +31,8 @@ function setup(itemId: number, attr: number) {
     y === pos.y && z === pos.z && (x === pos.x || x === far.x) ? tile : undefined);
   vi.spyOn(world, 'getCreature').mockImplementation(id =>
     id === creature.id ? {...creature, ...pos} as WorldCreature : undefined);
-  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true]])} as ThingType]]);
+  // Something fixed lies below a creature, something loose above it.
+  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true],...(fixed ? [[DatAttr.OnBottom,true]] as [DatAttr,true][] : [])])} as ThingType]]);
   world.setDatIndex(datIndex);
   const sent: number[][] = [];
   const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
@@ -76,7 +77,7 @@ describe('tile interaction entry points', () => {
   });
 
   it('looks at the top thing and resolves a specific creature on its current stack', () => {
-    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse);
+    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse,true);
     expect(api.lookAtTile(pos)).toBe(true);
     expect(sent[0]).toEqual([...protocol.actions.buildLookAt(pos,creature.id,1).toUint8Array()]);
     for (const target of ['tile','creature']) {

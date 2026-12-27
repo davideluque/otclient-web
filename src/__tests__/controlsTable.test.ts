@@ -11,7 +11,7 @@ import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
 import { controlName, controlsPage } from './helpers/controlsPage';
 import { lootPadIn } from './helpers/lootPad';
-import { door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
+import { ANNA, door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
 
 const everyWith: With[] = ['', 'l1', 'l2', 'l1+l2'];
 /** All there is on a controller; the D-pad and each stick count as one. */
@@ -117,7 +117,7 @@ function runs(button: string, held: With, now: Set<string>, long: boolean): stri
 
 describe('the buttons do what the table says', () => {
   // An item is selected or not, so these two are never true together.
-  const plain = subsets(['fight', 'items', 'bodies', 'kill']).filter(now => !now.has('items') || !now.has('bodies'));
+  const plain = subsets(['list', 'fight', 'items', 'bodies', 'kill']).filter(now => !now.has('items') || !now.has('bodies'));
   it.each(controlTable.controls.map(control => [controlName(control), control] as const))('%s', (_name, control) => {
     for (const button of control.buttons) for (const held of control.with) {
       if (held.split('+').includes(button)) continue;
@@ -179,9 +179,9 @@ describe('the buttons do what the table says', () => {
 });
 
 /** The situations around the character, made on the map. `pane` needs a screen: scripts/e2e-tv-hud.mjs tries that one. */
-const around = ['way', 'fight', 'kill', 'monster', 'thing', 'far'];
-/** Without a monster anywhere there is no fight here. */
-const possible = subsets(around).filter(now => !now.has('fight') || now.has('monster') || now.has('far'));
+const around = ['way', 'fight', 'kill', 'monster', 'thing', 'far', 'somebody'];
+/** Without a monster anywhere there is no fight here, and a monster is somebody. */
+const possible = subsets(around).filter(now => (!now.has('fight') || now.has('monster') || now.has('far')) && (now.has('somebody') || !now.has('monster') && !now.has('far')));
 function meet(now: Set<string>) {
   const tiles: Record<string, Partial<TileActions>> = {};
   if (now.has('way')) tiles['100,100'] = ladder();
@@ -190,6 +190,8 @@ function meet(now: Set<string>) {
   const [rat, wolf] = t.creatures;
   if (!now.has('fight')) rat.x = 98; // Two tiles away and calm; else right beside you.
   const there = [...now.has('monster') ? [rat] : [], ...now.has('far') ? [Object.assign(wolf, { x: 95 })] : []];
+  // Without a monster it is a player, where no button reaches them.
+  if (now.has('somebody') && !there.length) there.push(Object.assign(wolf, { id: ANNA, name: 'Anna', x: 95 }));
   t.creatures.splice(0, 2, ...there);
   t.world.creatureRevision++;
   if (now.has('kill')) {
@@ -202,6 +204,7 @@ function meet(now: Set<string>) {
   const cast = vi.spyOn(t.combat, 'cast');
   return { ...t, did(): string {
     const { climbed, combat, interactions } = t;
+    if (document.querySelector('.battle-pick')) return 'battle-list';
     if (document.querySelector('.action-sheet')) return 'tile-menu';
     if (climbed.length) return climbed[0] === '100,100,7' ? 'climb' : 'use';
     if (vi.mocked(interactions.openThing).mock.calls.length) return 'loot';

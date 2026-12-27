@@ -13,8 +13,6 @@ export interface MinimapOptions {
   tileColor(x: number, y: number, z: number): number | null;
   /** Current center (the player). */
   getCenter(): { x: number; y: number; z: number };
-  /** Half-extent in tiles around the center (default 28). */
-  radius?: number;
   /** Called when the corner \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -24,6 +22,10 @@ export interface MinimapHandle {
   /** Repaint from the current world state. */
   refresh(): void;
   setVisible(visible: boolean): void;
+  /** Tiles from the player to the edge of the picture. */
+  readonly radius: number;
+  /** A step nearer (1) or further away (-1); it stays so on this device. */
+  zoom(by: 1 | -1): void;
   destroy(): void;
 }
 
@@ -37,6 +39,17 @@ export function minimapIndexToRgb(index: number): number {
   const g = Math.floor(i / 6) % 6 * 51;
   const b = (i % 6) * 51;
   return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * From near to far, in tiles to each side. The widest is 127 pixels: from 128 x 129
+ * on, Chromium 79 draws on the graphics card, where each repaint waits for the world.
+ */
+const RADII = [10, 14, 20, 28, 40, 56, 63];
+const USUAL = 28;
+const zoomKey = 'jamera.minimap.radius';
+function savedRadius(): number {
+  try { return RADII.find(radius => radius === Number(localStorage.getItem(zoomKey))) ?? USUAL; } catch { return USUAL; }
 }
 
 const STYLE_ID = 'minimap-style';
@@ -78,14 +91,11 @@ function ensureStyles(): void {
 
 export function createMinimap(opts: MinimapOptions, parent: HTMLElement = document.body): MinimapHandle {
   ensureStyles();
-  const radius = opts.radius ?? 28;
-  const side = 2 * radius + 1;
+  let radius = savedRadius(), side = 2 * radius + 1;
 
   const el = document.createElement('div');
   el.className = 'minimap';
   const canvas = document.createElement('canvas');
-  canvas.width = side;
-  canvas.height = side;
   // Render 1px per tile, upscale via CSS (pixelated) — the ImageData
   // stays tiny regardless of the on-screen size.
   el.appendChild(canvas);
@@ -102,7 +112,13 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   // shares the GPU with the WebGL world, and Chrome may block the page until
   // all queued world frames finish before it accepts the next canvas frame.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const image = ctx ? ctx.createImageData(side, side) : null;
+  let image: ImageData | null = null;
+  function measure(): void {
+    side = 2 * radius + 1;
+    canvas.width = canvas.height = side;
+    image = ctx?.createImageData(side, side) ?? null;
+  }
+  measure();
 
   const refresh = (): void => {
     if (!ctx || !image) return;
@@ -120,10 +136,28 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
       }
     }
     // Player dot: white with a dark outline so it reads on any ground.
-    const center = (radius * side + radius) * 4;
-    px[center] = 255; px[center + 1] = 255; px[center + 2] = 255;
+    // Zoomed far out a tile is less than a pixel wide on a phone: three by three then.
+    const reach = radius >= 40 ? 1 : 0;
+    for (let y = radius - reach; y <= radius + reach; y++) for (let x = radius - reach; x <= radius + reach; x++) px.fill(255, (y * side + x) * 4, (y * side + x) * 4 + 3);
     ctx.putImageData(image, 0, 0);
   };
+
+  function zoom(by: 1 | -1): void {
+    const next = RADII[RADII.indexOf(radius) - by];
+    if (!next) return;
+    radius = next;
+    try { localStorage.setItem(zoomKey, String(radius)); } catch { /* This session only. */ }
+    measure();
+    refresh();
+  }
+  // By distance, as on the large map: a trackpad sends many small turns.
+  let turned = 0;
+  el.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY) return; // The browser's own zoom, and turns to the side.
+    event.preventDefault();
+    turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
+    for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) zoom(turned < 0 ? 1 : -1);
+  }, { passive: false });
 
   function setVisible(visible: boolean) {
     el.style.display = visible ? 'block' : 'none';
@@ -137,6 +171,8 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     el,
     refresh,
     setVisible,
+    get radius() { return radius; },
+    zoom,
     destroy: () => { el.remove(); },
   };
 }

@@ -42,7 +42,7 @@ it('takes the focus from the settings behind it, and a click on its hint closes 
   behind.focus();
   const tester = open(behind);
   expect(tester.el.contains(document.activeElement)).toBe(true);
-  tester.el.querySelector<HTMLElement>('.gp-hints span:not(.gp-key)')!.click();
+  tester.el.querySelector<HTMLElement>('.gp-hint > :not(.gp-key)')!.click();
   expect(tester.el.isConnected).toBe(false);
   expect(document.activeElement).toBe(behind);
 });

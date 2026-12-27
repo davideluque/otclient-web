@@ -4,6 +4,7 @@ import type { GameWorld } from '../lib/GameWorld';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import { creatureMenu, openCreatureMenu, openTileMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import type { PartyHost } from '../lib/partyActions';
+import type { AttackNeeds } from '../lib/combat/playerAttack';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -23,7 +24,7 @@ function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
   };
   const creature = { id: tile.creatureId, name: 'cave rat', z: 7, health: 100 };
   const world = { playerZ: 7, getCreature: () => creature, canSee: () => true } as unknown as GameWorld;
-  const combat = { targetId: 0, attackTarget: vi.fn(), followTarget: vi.fn(() => true) };
+  const combat = { targetId: 0, attackTarget: vi.fn(), followTarget: vi.fn(() => true), attackNeeds: vi.fn((): AttackNeeds => 'hold'), fight: vi.fn(() => true) };
   const party = { party: { buildInvite: (id: number) => ['invite', id] }, isPlayerId: (id: number) => id === FRIEND, selfShield: () => undefined, send: vi.fn() };
   const host: TileMenuHost = { world, interactions: interactions as unknown as InteractionsHandle, combat, isMonster: id => id === RAT, party: party as unknown as PartyHost };
   const sheet = openTileMenu(host, at, { by, x: 1, y: 1 }, id => id === 8 ? 'dead rat' : null);
@@ -54,7 +55,7 @@ it('offers only what goes there, and no menu where nothing does', () => {
   expect(document.querySelector('.action-sheet')).toBeNull();
 });
 
-it('attacks only monsters; players get Follow and party', () => {
+it('with a controller attacks only monsters here; players get Follow and party', () => {
   expect(setup({ creatureId: RAT, canLook: true }).labels).toEqual(['Attack', 'Follow', 'Look']);
   document.body.replaceChildren();
   expect(setup({ creatureId: SAM, canLook: true }).labels).toEqual(['Follow', 'Look']);
@@ -63,12 +64,13 @@ it('attacks only monsters; players get Follow and party', () => {
   expect(friend.labels).toEqual(['Follow', 'Invite to party', 'Look']);
   friend.choose('Invite to party');
   expect(friend.party.send).toHaveBeenCalledWith(['invite', FRIEND]);
-  // An attack on a player is never offered here.
+  // With a controller a player is attacked from the Battle list.
   expect(friend.labels.join()).not.toContain('ttack');
 });
 
 it('gives a player and an NPC what goes with people, also from their tile', () => {
-  const { host, creature } = setup({ creatureId: FRIEND, canLook: true });
+  const { host, creature, combat } = setup({ creatureId: FRIEND, canLook: true });
+  combat.attackNeeds.mockReturnValue('never');
   document.body.replaceChildren();
   const people = { isNpc: (id: number) => id === SAM, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
   const labels = (id: number) => creatureMenu({ ...host, people }, id)!.actions.map(action => action.label);
@@ -106,6 +108,21 @@ it('means the creature it was opened on, also after a step, but not on another f
   expect(gone.combat.followTarget).not.toHaveBeenCalled();
 });
 
+it('means the player by name: somebody else with the same id is too late', () => {
+  const { host, combat, interactions, creature } = setup({ creatureId: FRIEND, canLook: true });
+  document.body.replaceChildren();
+  const people = { isNpc: () => false, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
+  combat.attackNeeds.mockReturnValue('press');
+  for (const label of ['Attack', 'Follow', 'Trade…']) {
+    creature.name = 'Anna';
+    const menu = creatureMenu({ ...host, people }, FRIEND)!;
+    creature.name = 'Ben';
+    menu.actions.find(action => action.label === label)!.onSelect();
+  }
+  expect([combat.fight, combat.followTarget, people.trade].map(run => run.mock.calls.length)).toEqual([0, 0, 0]);
+  expect(interactions.tooLate).toHaveBeenCalledTimes(3);
+});
+
 it('never stops an attack that began while the menu was open', () => {
   const t = setup({ creatureId: RAT });
   t.combat.targetId = RAT;
@@ -133,4 +150,42 @@ it('picks up and moves the whole pile it was opened on', () => {
   const moving = setup(everything);
   moving.choose('Move');
   expect(moving.interactions.armMove).toHaveBeenCalledExactlyOnceWith(moving.item);
+});
+
+it('offers an attack on a player on its own, never first, held while secure mode protects them', () => {
+  vi.useFakeTimers();
+  const { host, combat, interactions } = setup({ creatureId: FRIEND, canLook: true });
+  document.body.replaceChildren();
+  const people = { isNpc: (id: number) => id === SAM, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
+  const open = (lookFirst = false) => {
+    openCreatureMenu({ ...host, people }, FRIEND, { by: 'mouse', x: 1, y: 1 }, lookFirst);
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet .gp-list button')];
+    return { labels: buttons.map(button => button.textContent), attack: buttons.find(button => button.textContent === 'Attack')! };
+  };
+  const shown = open();
+  expect(shown.labels).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look']);
+  shown.attack.dispatchEvent(new PointerEvent('pointerdown'));
+  vi.advanceTimersByTime(900);
+  shown.attack.dispatchEvent(new PointerEvent('pointerup'));
+  shown.attack.click();
+  vi.advanceTimersByTime(5000);
+  expect(combat.fight).not.toHaveBeenCalled();
+  expect(shown.attack.textContent).toContain('Hold to attack');
+  shown.attack.dispatchEvent(new PointerEvent('pointerdown'));
+  vi.advanceTimersByTime(1000);
+  expect(combat.fight).toHaveBeenCalledExactlyOnceWith(FRIEND, true);
+  expect(document.querySelector('.action-sheet')).toBeNull();
+
+  combat.attackNeeds.mockReturnValue('press'); // They attacked me first, or secure mode is off.
+  open().attack.click();
+  expect(combat.fight).toHaveBeenLastCalledWith(FRIEND, false);
+  expect(open(true).labels).toEqual(['Look', 'Follow', 'Invite to party', 'Trade…', 'Message', 'Attack']);
+  document.body.replaceChildren();
+  combat.attackNeeds.mockReturnValue('never');
+  expect(open().labels).not.toContain('Attack');
+  document.body.replaceChildren();
+  combat.targetId = FRIEND;
+  expect(open().labels[0]).toBe('Stop attack');
+  expect(interactions.tooLate).not.toHaveBeenCalled();
+  vi.useRealTimers();
 });

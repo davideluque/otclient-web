@@ -112,7 +112,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     }))).toEqual([[4000,true],[4000,true],[4000,true]]);
     await shot('spells-cooling');
     await press(page,L2);
-    await expect(page.locator('.controller-hud-empty')).toHaveText('No hotkeys here yet. Options → Hotkeys');
+    await expect(page.locator('.controller-hud ul.on li[data-empty=true]')).toHaveCount(6);
+    await expect(page.locator('.controller-hud')).not.toContainText('No hotkeys');
     await shot('spells-empty-set');
     await press(page,L2,false);
   });
@@ -202,8 +203,10 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
   const hud = page.locator('.controller-hud');
   for (const [width,height] of [[844,390],[390,844]]) {
     await page.setViewportSize({width,height});
-    await press(page,L1); await press(page,L2); // The empty set has a note.
-    const note = page.locator('.controller-hud-empty');
+    await press(page,L1); await press(page,L2);
+    // Nothing to say here right now: only its place counts.
+    const note = page.locator('.controller-world-action');
+    await note.evaluate(el => { el.textContent = 'This object is too heavy for you to carry.'; el.hidden = false; });
     await expect(note).toBeVisible();
     await page.waitForTimeout(300);
     await page.screenshot({path:info.outputPath('phone-pad-' + width + '.png')});
@@ -511,7 +514,9 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
     const before = await said();
     await toggle(true);
     await expect(pane.locator('button:not(.entry):visible')).toHaveCount(0); // No ✕ to click with a controller.
-    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    // The battle list says nothing about its button (#948).
+    const says = expect(page.locator('.controller-hud'));
+    await (name === 'Skills' ? says : says.not).toContainText('○ Close');
     await tap(page,1);
     await expect(pane).toBeHidden();
     await settle();
@@ -528,7 +533,7 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
     await toggle(false);
     // So does walking with a keyboard or the remote.
     await toggle(true);
-    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    await (name === 'Skills' ? says : says.not).toContainText('○ Close');
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.controller-hud')).not.toContainText('○ Close');
     await toggle(false);

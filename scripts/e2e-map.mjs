@@ -48,8 +48,8 @@ test('the controller opens the map, moves it, changes floor and walks to a place
 
   await tap(page,L1);
   await expect(map.locator('.gp-amount')).toHaveText('Floor +1');
-  await tap(page,R1);
-  await tap(page,R1);
+  await tap(page,L2);
+  await tap(page,L2);
   await expect(map.locator('.gp-amount')).toHaveText('Floor −1');
   await tap(page,X);
   await expect(note).toHaveText('That is on another floor.');
@@ -68,9 +68,9 @@ test('the controller opens the map, moves it, changes floor and walks to a place
   await tap(page,X);
   await expect(note).toHaveText('You are already here.');
 
-  // A little to the right, as near as the triggers let you look.
-  for (let i=0; i<6; i++) await tap(page,R2);
-  await tap(page,L2);
+  // A little to the right, as near as R1 lets you look.
+  for (let i=0; i<6; i++) await tap(page,R1);
+  await tap(page,R2);
   const before = await at(page);
   // On a slow machine a short push may not reach the next tile yet.
   await expect(async () => {

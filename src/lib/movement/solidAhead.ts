@@ -22,8 +22,10 @@ export interface SolidAheadView {
 }
 
 export function looksSolid({ world, dat, floorChangeIds, now }: SolidAheadView, to: { x: number; y: number; z: number }): boolean {
-  const tile = dat && world.getTile(to.x, to.y, to.z);
-  if (!tile) return false;
+  if (!dat) return false;
+  const tile = world.getTile(to.x, to.y, to.z);
+  // The server has shown all places in view: one without a tile is empty.
+  if (!tile) return world.canSee(to);
   if (tile.items.some(({ id }) => !floorChangeIds?.has(id) && dat.get(id)?.attrs.has(DatAttr.NotWalkable))) return true;
   // Every server refuses a tile without ground. A hole leads on, and a thing without data may be one.
   if (!tile.items.some(({ id }) => floorChangeIds?.has(id) || (dat.get(id)?.attrs.has(DatAttr.Ground) ?? true))) return true;
@@ -43,10 +45,11 @@ export interface SolidAhead {
 /**
  * `looksSolid`, and the last tile that the server refused although it looks free: a door for others, the edge of
  * a protection zone, a creature that has just come. Held on, the steps after the first are not drawn either (#949).
- * It is forgotten as soon as something changes there, or once the character stands on it.
+ * It is forgotten as soon as something changes there, and with every step of the character: a tile that it has
+ * crossed looks the same afterwards.
  */
 export function createSolidAhead(view: () => SolidAheadView): SolidAhead {
-  let last: { key: string; content: string } | null = null;
+  let last: { key: string; content: string; steps: number } | null = null;
   const keyOf = ({ x, y, z }: { x: number; y: number; z: number }): string => `${x},${y},${z}`;
   const contentOf = (world: GameWorld, { x, y, z }: { x: number; y: number; z: number }): string => {
     const tile = world.getTile(x, y, z);
@@ -56,11 +59,14 @@ export function createSolidAhead(view: () => SolidAheadView): SolidAhead {
     solid: to => {
       const now = view();
       if (last?.key === keyOf(to)) {
-        if (last.content === contentOf(now.world, to)) return true;
+        if (last.steps === now.world.selfSteps && last.content === contentOf(now.world, to)) return true;
         last = null;
       }
       return looksSolid(now, to);
     },
-    refused: to => { last = { key: keyOf(to), content: contentOf(view().world, to) }; },
+    refused: to => {
+      const { world } = view();
+      last = { key: keyOf(to), content: contentOf(world, to), steps: world.selfSteps };
+    },
   };
 }

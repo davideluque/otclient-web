@@ -622,7 +622,7 @@ describe('walking into something solid (#849)', () => {
         send(packet);
         const op = sent[sent.length - 1];
         if (op === ClientOp.TurnEast) setTimeout(() => { facing = Direction.East; }, 50);
-        else if (refuse()) setTimeout(() => walker.cancel(facing as WalkDirection), 50);
+        else if (refuse()) setTimeout(() => walker.cancel(facing as WalkDirection, true), 50);
         return true;
       }) as typeof client.send;
       const walker = createWalkController({
@@ -653,12 +653,24 @@ describe('walking into something solid (#849)', () => {
         // One packet: the first step is made, the second refused.
         world.playerX++;
         world.selfSteps++;
-        walker.cancel(Direction.East);
+        walker.cancel(Direction.East, true);
         expect(refusals).toEqual([{ x: 102, y: 100, z: 7 }]);
         // Nothing is out any more: this one ended a route or a chase.
-        walker.cancel(Direction.East);
+        walker.cancel(Direction.East, true);
         expect(refusals).toHaveLength(1);
       } finally { walker.destroy(); }
+    });
+
+    it('says nothing about the tile when the cancel only ended a route, or the character may not move', () => {
+      const t = refusing(() => false);
+      try {
+        vi.advanceTimersByTime(100); // The first step is out: on the server it ends a tap-to-walk route.
+        t.walker.cancel(Direction.South);
+        expect(t.refusals).toEqual([]);
+        vi.advanceTimersByTime(1000);
+        expect(t.drawn.length).toBeGreaterThan(1);
+        expect(t.drawn).not.toContain(false);
+      } finally { t.walker.destroy(); }
     });
   });
 

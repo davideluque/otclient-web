@@ -1524,7 +1524,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // the server already confirmed keeps playing, since 0xB5 also aborts
   // routes and a jump back would move the camera (#688 review).
   world.onCancelWalk = (dir) => {
-    walker.cancel(dir as WalkDirection);
+    walker.cancel(dir as WalkDirection, teardownChat?.afterSmallStatus());
     cancelPrewalk(selfPrewalk);
     mapWalk?.refused(); // Last: it may send a new route, with steps of its own to show.
   };

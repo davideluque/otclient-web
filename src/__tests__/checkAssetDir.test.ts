@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assetProblems } from '../../scripts/check-asset-dir';
+import { assetGaps, assetProblems } from '../../scripts/check-asset-dir';
 
 describe('asset directory check before a deploy', () => {
   let dir: string;
@@ -21,6 +22,30 @@ describe('asset directory check before a deploy', () => {
     manifest(converted);
     for (const name of [converted.things, converted.items, converted.sheets.files[0]]) put(name);
     expect(assetProblems(dir, '860')).toEqual([]);
+  });
+
+  it('says when a set cannot climb with a rope, without refusing it', () => {
+    manifest(converted);
+    for (const name of [converted.things, converted.sheets.files[0]]) put(name);
+    const items = (more: object) => put(converted.items, JSON.stringify({ format: 'otc-web-items-1', names: {}, ...more }));
+    for (const [old, lacks] of [[{}, 'no rope spots and no ropes,'], [{ ropeSpots: [], ropes: [3003] }, 'no rope spots,'], [{ ropeSpots: [386], ropes: [] }, 'no ropes,']] as const) {
+      items(old);
+      expect(assetProblems(dir, '860')).toEqual([]);
+      expect(assetGaps(dir)).toEqual([expect.stringContaining('knows ' + lacks)]);
+    }
+    for (const broken of ['x', 'null', '{"ropeSpots":[386],"ropes":[3003]}']) {
+      put(converted.items, broken);
+      expect(assetGaps(dir)).toEqual([expect.stringContaining('is no items file')]);
+    }
+    items({ ropeSpots: [386, [21965, 21968]], ropes: [3003] });
+    expect(assetGaps(dir)).toEqual([]);
+    // As on a server, where the folder "current" is a link.
+    mkdirSync(join(dir, 'release'));
+    copyFileSync('scripts/check-asset-dir.ts', join(dir, 'release/check-asset-dir.ts'));
+    symlinkSync(join(dir, 'release'), join(dir, 'current'));
+    expect(execFileSync(process.execPath, [join(dir, 'current/check-asset-dir.ts'), dir, '860'], { encoding: 'utf8' })).toContain('Good.');
+    manifest({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } });
+    expect(assetGaps(dir)).toEqual([]);
   });
 
   it('refuses a missing manifest and one without files', () => {

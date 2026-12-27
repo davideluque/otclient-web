@@ -8,7 +8,7 @@
  * walking the player — same reason the other overlays are DOM.
  */
 
-import type { OpenContainer } from './containers';
+import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
 import { onSecondPress, type SecondPress } from './ui/secondPress';
@@ -144,7 +144,7 @@ export function createContainerPane(
     return cell;
   };
 
-  const renderWindow = (container: OpenContainer): HTMLElement => {
+  const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
     win.dataset.containerId = String(container.id);
@@ -152,7 +152,7 @@ export function createContainerPane(
     head.className = 'head';
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = container.name;
+    name.textContent = title;
     head.appendChild(name);
     if (container.hasParent) {
       head.appendChild(headerButton('⬆', 'Up', () => opts.onUp?.(container.id)));
@@ -186,7 +186,8 @@ export function createContainerPane(
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop;
       clearWindowDrags();
-      el.replaceChildren(...sorted.map(renderWindow));
+      const names = windowNames(sorted);
+      el.replaceChildren(...sorted.map(container => renderWindow(container, names.get(container.id)!)));
       el.style.display = sorted.length > 0 ? 'flex' : 'none';
       el.scrollTop = scrollTop;
     },

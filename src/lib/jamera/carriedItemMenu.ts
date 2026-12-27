@@ -31,12 +31,16 @@ export interface CarriedPlace {
   isWorn?(slot: number): boolean;
   /** The tile under the player, read when Drop is selected. */
   playerPosition?(): WirePosition;
-  /** The open bags it can go to, asked for when the menu opens. `here`: it lies in this one. */
-  bags?(): readonly { id: number; name: string; here: boolean }[];
+  /** The open bags it can go to, asked for when the menu opens. `here`: it lies in this one. `open`: its window is still that bag's. */
+  bags?(): readonly { id: number; name: string; here: boolean; open(): boolean }[];
   /** Shows a second menu in the place of this one. */
   show?(menu: CarriedMenu): void;
 }
 export type CarriedMenu = Pick<ActionSheetOptions, 'title' | 'actions' | 'amount'>;
+
+/** How many pieces a move takes: a vial has a number too, for what it holds. */
+export const piecesOf = ({ isStackable }: Pick<CarriedItemOptions, 'isStackable'>, id: number, count: number | undefined): number =>
+  isStackable?.(id) === false ? 1 : Math.max(1, count ?? 1);
 
 /** Puts it into the worn backpack: a move to its slot goes inside. */
 export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): void {
@@ -69,7 +73,8 @@ export function carriedItemMenu(
     isContainer: () => false, needsTarget: () => false, useVerb: () => null, wornIn: () => null, nameOf: () => null, ...opts,
   };
   const send = sendOf(client);
-  const moveTo = (to: WirePosition, amount = count) => send(actions.buildMoveThing(position, id, stackPos, to, amount));
+  const pieces = piecesOf(opts, id, count);
+  const moveTo = (to: WirePosition, amount = pieces) => send(actions.buildMoveThing(position, id, stackPos, to, amount));
 
   const run = {
     use: () => openCarried(client, from, kinds.isContainer(id) ? place.windowId : () => 0),
@@ -93,10 +98,10 @@ export function carriedItemMenu(
   } });
   const bags = place.bags?.() ?? [];
   const toBags = (amount: () => number): ActionSheetAction[] => bags.filter(bag => !bag.here).map(bag =>
-    ({ label: 'Move to ' + bag.name, onSelect: () => moveTo(containerSlotPosition(bag.id, ANY_SLOT), amount()) }));
+    ({ label: 'Move to ' + bag.name, onSelect: () => { if (bag.open()) moveTo(containerSlotPosition(bag.id, ANY_SLOT), amount()); } }));
   const toBackpack = (amount: () => number): ActionSheetAction[] =>
     place.toBackpack === null ? [] : [{ label: place.toBackpack, onSelect: () => takeIntoBackpack(client, from, amount()) }];
-  list.push(...toBackpack(() => count), ...toBags(() => count), ...rare);
+  list.push(...toBackpack(() => pieces), ...toBags(() => pieces), ...rare);
   if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition()) });
   const { show } = place;
   if (show && count > 1 && opts.isStackable?.(id)) list.push({ label: 'Only a part…', onSelect: () => {
@@ -106,7 +111,7 @@ export function carriedItemMenu(
       title: itemTitle(kinds, id), amount: { value: amount, max: count - 1, changed: value => { amount = value; } },
       actions: [
         ...toBackpack(() => amount), ...toBags(() => amount),
-        ...here ? [{ label: 'A pile of its own, here', onSelect: () => moveTo(containerSlotPosition(here.id, ANY_SLOT), amount) }] : [],
+        ...here ? [{ label: 'A pile of its own, here', onSelect: () => { if (here.open()) moveTo(containerSlotPosition(here.id, ANY_SLOT), amount); } }] : [],
         ...playerPosition ? [{ label: 'Drop', onSelect: () => moveTo(playerPosition(), amount) }] : [],
       ],
     });

@@ -106,13 +106,28 @@ it('changes coins by using them on themselves where the server wants that', () =
   expect(change(3031, 100)).toEqual({ label: 'Use', sent: [['use', position, 3031, 2, 0]] });
 });
 
-const bags = () => [{ id: 0, name: 'Backpack', here: true }, { id: 1, name: 'Locker', here: false }];
+const open = () => true;
+const bags = () => [{ id: 0, name: 'Backpack', here: true, open }, { id: 1, name: 'Locker', here: false, open }];
 it('moves an item to another open bag or the depot', () => {
   const t = setup(SWORD, 1, {}, { toBackpack: null, bags });
   expect(t.labels).toEqual(['Wear', 'Move to Locker', 'Use with…', 'Drop', 'Trade with…', 'Look']);
   t.choose('Move to Locker');
   // 255 is "wherever there is room".
   expect(t.sent).toEqual([['move', position, SWORD, 2, { x: 0xffff, y: 0x41, z: 255 }, 1]]);
+});
+
+it('moves nothing into a window that has become another bag', () => {
+  const t = setup(SWORD, 1, {}, { bags: () => bags().map(bag => ({ ...bag, open: () => false })) });
+  t.choose('Move to Locker');
+  expect(t.sent).toEqual([]);
+});
+
+it('moves one vial, whatever its number says it holds', () => {
+  for (const holds of [0, 7]) {
+    const t = setup(POTION, holds, { isStackable: () => false });
+    t.choose('Loot');
+    expect(t.sent).toEqual([['move', position, POTION, 2, slot(3), 1]]);
+  }
 });
 
 it('splits a pile: first how many, then where to', () => {

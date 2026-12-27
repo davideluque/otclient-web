@@ -69,6 +69,8 @@ function ensureStyles(): void {
     .game-message-overlay .info { color: #7dff7d; }
     /* The game's own longer notes stand nowhere else, so they are shown in full. */
     .game-message-overlay .message.long { white-space: normal; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    /* Over a long green text its own ground keeps it readable. */
+    .game-message-overlay .message.over { background: rgba(0,0,0,.88); }
     .game-message-overlay .message.important { border: 1px solid var(--gp-gold); background: rgba(0,0,0,0.8); }
     @keyframes game-message-in { from { opacity: 0; transform: translateY(calc(4*var(--px))); } }
   `;
@@ -99,7 +101,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   const look = document.createElement('div');
   look.className = 'look-text';
   look.setAttribute('aria-live', 'polite');
-  parent.append(el, look);
+  parent.append(look, el); // Short news stands on a long text, never under it.
   let lookTimer: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = '';
@@ -156,6 +158,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     message.textContent = text;
     look.replaceChildren(message);
     fit(message);
+    if (el.firstElementChild) place(el.firstElementChild);
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => { look.replaceChildren(); }, readingTime(text));
   }
@@ -179,6 +182,8 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       .filter(other => getComputedStyle(other).visibility !== 'hidden' && overlap(box, other.getBoundingClientRect()));
     const up = Math.round(box.bottom - Math.min(...under.map(other => other.getBoundingClientRect().top))) + 8;
     if (under.length && up > 0) el.style.margin = `${-up}px 0 ${up}px`;
+    const read = look.querySelector('.message');
+    message.classList.toggle('over', !!read && overlap(message.getBoundingClientRect(), read.getBoundingClientRect()));
   }
 
   function draw(messageClass: TextMessageKind, text: string): void {

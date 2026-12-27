@@ -149,6 +149,19 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
+  it('gives short news its own ground on a long green text, whichever comes first (#952)', () => {
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 10, top: 0, bottom: 10 } as DOMRect);
+    const overlay = createGameMessageOverlay(), over = () => overlay.el.querySelector('.message')!.classList.contains('over');
+    expect(overlay.look.compareDocumentPosition(overlay.el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Drawn later, so on top.
+    overlay.show('statusSmall', 'There is no way.');
+    expect(over()).toBe(false);
+    overlay.show('infoDescription', 'You see a book.\nYou read: ' + 'a '.repeat(300));
+    expect(over()).toBe(true);
+    overlay.show('statusSmall', 'Sorry, not possible.');
+    expect(over()).toBe(true);
+    rects.mockRestore(); overlay.destroy();
+  });
+
   it('shows the game\'s own longer notes in full', () => {
     const overlay = createGameMessageOverlay();
     overlay.show('consoleOrange', 'Full screen was refused by the browser. Press F11 or use the menu of the browser.');

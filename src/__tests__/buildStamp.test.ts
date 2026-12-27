@@ -13,10 +13,10 @@ it('says when the build was made, in the time of the player, and the short commi
   expect(line.endsWith(' · 01234567')).toBe(true);
 });
 
-it('is the last line of Advanced, only in a build with a stamp', () => {
+it('is a line of Advanced, only in a build with a stamp', () => {
   expect(buildFact()).toEqual([]);
   const meta = document.head.appendChild(document.createElement('meta'));
   meta.name = 'tv-build';
   meta.content = '0123456789ab · 2026-12-25T12:34:56.789Z';
-  expect(buildFact()).toMatchObject([{ section: 'Advanced', last: true }]);
+  expect(buildFact()).toMatchObject([{ section: 'Advanced' }]);
 });

@@ -387,7 +387,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await expect(page.locator('.touch-hotkeys')).toBeHidden();
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  // Settings opens on the first setting of Combat.
+  // Settings opens on the first setting of Gameplay.
   const stance = page.getByRole('group',{name:'Fighting style'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
   await tapStick(page,15);

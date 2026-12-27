@@ -159,6 +159,13 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .no-pad .pad-column { width:auto; margin:8px 0 0 }
 .no-pad .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
 .no-pad .pad-card { min-height:0 }
+/* A phone on its side: the chosen button stands beside the six, not below them where it would be cut off. */
+@media (orientation:landscape) and (max-height:499px) {
+  [data-pad-dialog].pad-hotkeys.no-pad { width:min(94vw,860px) }
+  .no-pad .pad-page { display:flex; align-items:flex-start }
+  .no-pad .pad-map { flex:1 1 58% }
+  .no-pad .pad-column { flex:1 1 42%; min-width:0; margin:0 0 0 12px }
+}
 @media (pointer:coarse) { .no-pad .pad-set { min-width:44px; min-height:44px } .no-pad .pad-spot { min-height:48px } .no-pad .pad-column .gp-button { min-height:44px } }
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }
@@ -216,7 +223,10 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 /* The inventory screen (#749): what you wear, what lies around you and the open bags side by side, low enough for
    the status above it (#775). The squares shrink when more bags are open than fit. --inv-columns: inventoryScreen.ts. */
 .inventory-open .container-pane, .inventory-open .inventory-pane { display:none !important }
-.inventory-open .game-message-overlay { z-index:61 }
+.inventory-open .game-message-overlay, .inventory-open .look-text { z-index:61 }
+/* Low, over the line of the buttons: the items stay in view. */
+html.inventory-open .look-text.look-text { top:auto; bottom:calc(max(var(--game-inset-bottom,0px),12*var(--gp-u))); transform:translateX(-50%) }
+html.inventory-open .look-text.look-text .message { --most:34vh; background:rgba(0,0,0,.88) }
 .inventory-screen { z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); max-width:min(calc(1152*var(--gp-u)),96vw); max-height:90vh }
 .inv-body { display:flex; min-height:0; margin-top:calc(10*var(--gp-u)); outline:none }
 .inv-own { display:flex; flex:none }

@@ -255,31 +255,31 @@ export function bindMapStorage(world: string, map: ExploredMap) {
   }
 
   function erase(db: IDBDatabase) {
-    return new Promise<void>(resolve => {
+    return new Promise<boolean>(resolve => {
       try {
         const tx = db.transaction('chunks','readwrite'), store = tx.objectStore('chunks');
-        tx.oncomplete = () => { disabled = false; resolve(); };
-        tx.onabort = () => { disabled = true; resolve(); };
+        tx.oncomplete = () => { disabled = false; resolve(true); };
+        tx.onabort = () => { disabled = true; resolve(false); };
         // Markers are only compared for equality, so a timestamp needs no read of the old one.
         epoch = Math.max(Date.now(),epoch+1);
         store.put(epoch,epochKey);
         store.delete(IDBKeyRange.bound([world,0],[world,Number.MAX_SAFE_INTEGER]));
         tx.commit?.();
-      } catch { disabled = true; resolve(); }
+      } catch { disabled = true; resolve(false); }
     });
   }
 
-  function forget() {
+  /** False when what is stored could not be removed. Without a database nothing is stored. */
+  function forget(): Promise<boolean> {
     generation++;
     map.clear();
     requested.clear(); settled.clear();
     // The player may reload or close straight after forgetting, which drops anything still queued
     // behind a promise. With the database open, hand the whole delete to IndexedDB before returning;
     // it runs after any write transaction already created, and queued flushes skip on `generation`.
-    serial = opened
-      ? Promise.all([serial,erase(opened)]).then(() => {})
-      : serial.then(async () => { const db = await database; if (db) await erase(db); });
-    return serial;
+    const erased = opened ? erase(opened) : serial.then(async () => { const db = await database; return !db || erase(db); });
+    serial = Promise.all([serial,erased]).then(() => {});
+    return erased;
   }
 
   /** Unmark chunks the map dropped so they can be read back when the player returns. */

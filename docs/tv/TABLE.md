@@ -1,6 +1,6 @@
 # The table of all controls
 
-Made from `src/lib/controls/controller.json`. Change that file, not this page, and run `npx vitest run controlsTable -u`.
+Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.
 For playing, [All buttons on one page](BUTTONS.md) is easier to read.
 
 **What saves a life comes first, then the fight, then the rest.**
@@ -102,29 +102,33 @@ Circle goes back wherever there is something to go back from.
 
 ### □
 
-A hotkey at once, except while you choose somebody in the Battle list. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
 | The Battle list has the D-pad, after holding R3 | Everything else you can do with the chosen one | – |
+| Bodies are open and an item is selected | Drop the selected item on the floor | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Six hotkeys on the pad
 - 2026-12-27, #1038: Opens the menu of who is chosen in the Battle list
+- 2026-12-27, #1051: Drops the selected item of a body
 
 ### △
 
-A hotkey at once, except while you choose somebody in the Battle list. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
 | The Battle list has the D-pad, after holding R3 | Everything you can do on the tile in front of you or under you | – |
+| Bodies are open and an item is selected | Use the selected item where it lies, for example eat it | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Six hotkeys on the pad
 - 2026-12-27, #1038: Leads from the Battle list to the menu of the tile
+- 2026-12-27, #1051: Uses the selected item in a body
 
 ### R1 R2
 
@@ -277,3 +281,19 @@ Always the way to the menu and back to the game.
 | Otherwise | Game menu | – |
 
 - 2026-11-28, #427: Opens the menu, and closes everything
+
+## The keyboard
+
+While somebody types, or a window is open, every key belongs to that. The numbers and letters count by their place on the keyboard, so they are the same keys on a French or a German one. Ctrl, Cmd and Alt belong to the browser, except Ctrl with an arrow.
+
+| Key | What it does | Why | Since |
+|---|---|---|---|
+| Arrows or WASD | Walk | WASD leaves the right hand for the mouse. That is why no hotkey is on these letters. | 2026-05-14, #77: Walk |
+| Numpad 7 9 1 3 | Walk diagonally | The corners of the number block walk diagonally as in the original game, and 8, 6, 2 and 4 straight. Its numbers are no hotkeys. | 2026-12-11, #654: Walk diagonally |
+| Ctrl + arrow | Turn in place | As in the original game. An attack that goes forward needs the right direction. | 2026-11-28, #429: Turn in place |
+| 1–6 | Your hotkeys, as on the round buttons (F1–F6 too) | The numbers lie beside WASD, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. | 2026-11-28, #430: F1 to F6 cast the hotkeys<br>2026-12-27, #1045: 1 to 6 as well, in the order of the round buttons: healing, attack, light |
+| Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
+| Q | Next set of hotkeys | Beside W, and in no other use. Pressed by accident it changes nothing for somebody with only one filled set. Everybody else sees at once which set is on. | 2026-12-27, #1045: The next set |
+| Enter | Open chat | As in the original game and nearly every other one. | 2026-11-28, #430: Opens the chat |
+| Esc | Stop attacking, following and walking | It closes an open window first, and only without one it stops everything. | 2026-12-10, #643: Stops everything<br>2026-12-13, #663: Closing a window with it no longer stops the attack |
+| F10 | Show controls | F11 and F12 belong to the browser, F1 to F6 are hotkeys. | 2026-11-28, #430: Shows all keys |

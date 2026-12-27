@@ -169,6 +169,24 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
   });
 }
 
+test('Esc on a computer goes one step back on the Hotkeys page, and then closes it', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await enterGame(page,false);
+  const hotkeys = page.getByRole('dialog',{name:'Hotkeys',exact:true}), panel = page.locator('.pad-editor');
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Hotkeys',exact:true}).click();
+  await expect(hotkeys).toBeVisible();
+  await page.locator('.pad-spot').nth(2).click();
+  await page.getByRole('button',{name:'Change…'}).click();
+  await expect(page.getByRole('tab',{name:'Actions'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(hotkeys).toBeVisible();
+  // Also when the focus is outside, as a Mac's Safari leaves it after a click.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('the controller alone uses every screen behind Hotkeys at ' + width, async ({page}, info) => {
     test.setTimeout(360_000); // software rendering at 1920 takes over three minutes

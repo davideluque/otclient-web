@@ -10,7 +10,7 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
     // The number row by its place on the keyboard: without Shift a French one types & é " there.
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6':
     case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code.slice(-1)) - 1;
-    case 'KeyQ': return 'set';
+    case 'KeyR': return 'set';
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -47,7 +47,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

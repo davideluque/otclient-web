@@ -8,6 +8,7 @@ import type { ThingRef } from './interactions';
 import { createItemMoves, type ItemMoves, type ItemPlace, type SendMove } from './itemMoves';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
+import { createBodyRow, type BodyRowHandle } from '../bodyRow';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { itemAmount } from '../items/itemAmount';
@@ -41,6 +42,8 @@ export interface ContainerBindingHandle {
   refused(): void;
   /** Windows that are drawn somewhere else, by number. */
   leaveOut(ids: ReadonlySet<number>): void;
+  /** Draws everything again, after `byFinger` has changed. */
+  redraw(): void;
   destroy(): void;
 }
 
@@ -60,9 +63,14 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isBody?: (itemId: number) => boolean | null;
   /** Whether a kind of thing is a quiver, which is worn too but is not the backpack. */
   isQuiver?: (itemId: number) => boolean;
+  /** Whether a finger plays, on a phone: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
+  byFinger?: () => boolean;
   /** Something that was to be moved is gone, or has nowhere to go. */
   onLost?: () => void;
 }
+
+/** An empty body stays this long in the row: one sees that it is empty, and a tap too many does not reach the game below. */
+const EMPTY_MS = 900;
 
 /**
  * Routes the five server container packets (0x6E–0x72) into a
@@ -83,11 +91,34 @@ export function bindContainers(
   const op = protocol.serverOpcodes;
   const manager = new ContainerManager();
 
-  let pane: ContainerPaneHandle | null = null;
+  let pane: ContainerPaneHandle | null = null, row: BodyRowHandle | null = null;
   let unsubscribe: (() => void) | null = null, stopKept: (() => void) | null = null;
   let elsewhere: ReadonlySet<number> = new Set();
   const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
-  const drawPane = () => pane?.update(drawn());
+  /** The windows in the low row for a finger. */
+  let low: ReadonlySet<number> = new Set();
+  /** A body, or a bag in one. Where nobody knows what is around a bag, it stays where the window with its number was. */
+  const isLow = ({ id, itemId, hasParent, onFloor }: OpenContainer): boolean => opts.isBody?.(itemId) === true
+    || hasParent && (onFloor?.outermost === undefined ? low.has(id) : opts.isBody?.(onFloor.outermost) === true);
+  const emptied = new Map<OpenContainer, ReturnType<typeof setTimeout>>();
+  const closeEmpty = (body: OpenContainer): void => {
+    if (body.items.length || body.hasParent) {
+      clearTimeout(emptied.get(body));
+      emptied.delete(body);
+    } else if (!emptied.has(body)) {
+      emptied.set(body, setTimeout(() => {
+        emptied.delete(body);
+        if (low.has(body.id) && isOpen(body)) requestClose(body.id);
+      }, EMPTY_MS));
+    }
+  };
+  const drawPane = () => {
+    const all = drawn(), names = windowNames(all), bodies = opts.byFinger?.() ? all.filter(isLow) : [];
+    low = new Set(bodies.map(({ id }) => id));
+    row?.update(bodies, names);
+    pane?.update(all.filter(({ id }) => !low.has(id)), names);
+    bodies.forEach(closeEmpty);
+  };
   let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null, sheetBags = '';
   const closeSheet = (): void => {
     sheet?.close();
@@ -203,7 +234,7 @@ export function bindContainers(
   const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
   const tapItem = (cid: number, slot: number, item: MapTileItem, press: Press | null): void => {
     if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
-    if (isBody(cid) && !opts.isAiming?.()) take(item); else openMenu(item, answers(cid, slot, item, press).menu, press);
+    if ((isBody(cid) || low.has(cid)) && !opts.isAiming?.()) take(item); else openMenu(item, answers(cid, slot, item, press).menu, press);
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
@@ -211,18 +242,23 @@ export function bindContainers(
     if (send(protocol.containers.buildClose(id))) manager.markClosing(id);
   };
   if (parent) {
-    pane = createContainerPane(parent, {
+    const inWindows: ContainerPaneOptions = {
       renderThumb: opts.renderThumb,
       onClose: requestClose,
       onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); },
       onItemTap: tapItem,
-      onItemHold: (cid, slot, item, press) => openMenu(item, answers(cid, slot, item, press).menu, press, true),
+      onItemHold: (cid, slot, item, press) => {
+        // The window can close while the finger is still down.
+        if (placeIn(manager.shown.filter(isOpen), item)) openMenu(item, answers(cid, slot, item, press).menu, press, true);
+      },
       onItemMouse: opts.oneButton ? undefined : (cid, slot, item, press, event) => {
         const at = { by: 'mouse', x: event.clientX, y: event.clientY } as const, all = answers(cid, slot, item, at);
         mouseOnItem(press, event, opts, all, () => tapItem(cid, slot, item, at), () => openMenu(item, all.menu, at));
       },
       note: ({ id }) => !isBody(id) ? null : (window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' to take, hold for more',
-    });
+    };
+    pane = createContainerPane(parent, inWindows);
+    row = createBodyRow(parent, inWindows);
     unsubscribe = manager.subscribe(() => {
       drawPane();
       // What the menu does follows its thing to a new place. Changed, gone or behind a closed window, it is not the thing that was tapped.
@@ -277,10 +313,12 @@ export function bindContainers(
       elsewhere = ids;
       drawPane();
     },
+    redraw: drawPane,
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
       moves.stop();
       leftovers?.stop();
+      emptied.forEach(clearTimeout);
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);
       dispatcher.off(op.ContainerAddItem);
@@ -292,6 +330,7 @@ export function bindContainers(
       stopKept?.();
       closeSheet();
       pane?.destroy();
+      row?.destroy();
       manager.clear();
     },
   };

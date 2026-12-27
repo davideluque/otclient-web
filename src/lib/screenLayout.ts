@@ -16,6 +16,8 @@ const roomy = window.matchMedia('(min-width:900px) and (min-height:500px)');
 const finger = window.matchMedia('(pointer:coarse)');
 /** Phones, tablets and very small windows have one view of their own, without a choice of size. */
 export const hasSizes = (): boolean => roomy.matches && !finger.matches;
+/** A finger plays, not a mouse. */
+export const isFinger = (): boolean => finger.matches;
 export function onRoomChange(changed: () => void): void {
   for (const query of [roomy, finger]) query.addEventListener?.('change', changed);
 }

@@ -107,7 +107,7 @@ import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
-  hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
+  hasSizes, interfaceSizeSetting, isBigScreen, isFinger, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
@@ -155,6 +155,10 @@ function changeInterfaceSize(size: InterfaceSize) {
 }
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
+// With a mouse a body has a window, with a finger a row, and the controller has a row of its own.
+const redrawBodies = () => teardownContainers?.redraw();
+onRoomChange(redrawBodies);
+document.addEventListener('pad-input-changed', redrawBodies);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -634,6 +638,7 @@ const login = mountLoginScreen(root, {
       isWorn: slot => teardownInventory?.items.has(slot) === true,
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
+      byFinger: () => !tvMode && isFinger() && !document.documentElement.classList.contains('pad-input'),
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
     });

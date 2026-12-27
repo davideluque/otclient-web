@@ -65,7 +65,7 @@ for (const [way, use] of Object.entries({ mouse: {viewport:{width:1280,height:72
       await page.waitForTimeout(400); // Lifting the finger chooses nothing.
       await sheet.getByRole('button',{name:'Open',exact:true}).tap();
     };
-    const pane = page.locator('.container-pane'), name = pane.locator('.name'), up = pane.getByRole('button',{name:'Up',exact:true});
+    const pane = page.locator(touch ? '.body-row' : '.container-pane'), name = pane.locator('.name'), up = pane.getByRole('button',{name:'Up',exact:true});
     const cells = pane.locator('.cell.filled');
     await open(await tileAt(page, 0, 0));
     await expect(cells).toHaveCount(3);

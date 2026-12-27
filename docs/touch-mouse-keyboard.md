@@ -17,7 +17,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | **Ctrl + click** it (or Cmd) |
 | Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or **Ctrl + click** it, then **Move** and click the place |
-| Take a thing from a dead body, the whole pile | Tap it | Click it |
+| Take a thing from a dead body, the whole pile | Tap it. Swipe the row sideways when there are more | Click it |
 | Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it, then **Open**, **Eat**, **Use with…** | Right-click it |
 | See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. In a dead body or on your backpack, hold a finger on it | **Ctrl + click** it (or Cmd), or just click it. In a dead body or on your backpack, only with Ctrl, or hold the left button on it |
 | Move a thing to another open bag or the depot | Open its menu, then **Move to …** | Drag it there, or the same as with touch |
@@ -32,6 +32,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
 
 The mouse works as in Tibia: the left button only walks, the right one uses. A right click on something farther away walks there first; going elsewhere meanwhile calls it off. When the game does not know what a thing in a bag is good for, a right click opens its menu. **Alt + click** is for monsters and does nothing to a thing in a bag. A right click on a player opens their menu and never attacks. The pointer of an LG TV has no right button, so a click there does what a tap does.
+
+On a phone a dead body is one low row. Upright it stands where the last chat lines stand, and they come back when it closes. Sideways it stands between the joystick and the hotkeys, two bodies side by side. An empty row closes by itself, and ✕ closes all bodies in it. A bag in a body opens in the same row: a tap takes from it too, and ‹ leads back. While you write in the chat, the keyboard hides the row.
 
 Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
 

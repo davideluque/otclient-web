@@ -11,7 +11,10 @@ const SETTLE_MS = 300;
 const RECALL_MS = 2500;
 /** The server answers well within this, or not at all. */
 const ANSWER_MS = 5000;
-/** Many uses change nothing in the body, so no answer comes: after this the next press has its turn. */
+/**
+ * Many uses change nothing in the body, so no answer comes. After this, or three times as long as the server last
+ * took on a slow connection, the next press counts again.
+ */
 const USE_MS = 1000;
 /** A press that comes while the first body is still opening waits this long for something to take. */
 const OPENING_MS = 1000;
@@ -94,6 +97,8 @@ export function createLooting(host: LootingHost) {
   let sentAt: number | null = null;
   /** The place in its body the first one was sent with. */
   let sentFrom = 0;
+  /** How long the server took for its last answer. */
+  let answerTook = 0;
   let fighting = false;
   let calmSince = -Infinity;
   let health = 1;
@@ -215,6 +220,7 @@ export function createLooting(host: LootingHost) {
       window.open = current;
       dirty = true;
       if (!before) {
+        answerTook = now - window.askedAt;
         window.filled = current.items.length > 0;
         window.emptySince = now;
         continue;
@@ -309,7 +315,10 @@ export function createLooting(host: LootingHost) {
         else if (window.open && !window.filled && !window.open.items.length && now - window.emptySince >= EMPTY_MS) shut(window, true);
       }
       unwanted = unwanted.filter(other => now < other.until);
-      if (sentAt !== null && takes[0]?.does === 'use') { if (now - sentAt >= USE_MS) { takes.shift(); sentAt = null; } }
+      if (sentAt !== null && takes[0]?.does === 'use') {
+        // What waited behind it goes as well: where the items lie by now is not known.
+        if (now - sentAt >= Math.min(ANSWER_MS, Math.max(USE_MS, 3 * answerTook))) stopTaking();
+      }
       else if (sentAt !== null && now - sentAt >= ANSWER_MS) { stopTaking(); host.notice('The server did not answer.'); }
       openNext(now);
       sendTake(now);

@@ -441,16 +441,29 @@ it('eats one after the other, each press after the answer to the last one', () =
   expect([t.item, t.notices]).toEqual([SWORD, []]);
 });
 
-it('goes on after a second when a use changes nothing in the body', () => {
+it('forgets what waited behind a use that changes nothing, and takes new presses after a second', () => {
   const t = setup();
   t.kill(101, [GOLD, 1], [SWORD]);
   t.frame(400);
   t.looting.loot(now); t.answer();
   t.looting.take(now, 'use'); t.looting.take(now, 'drop');
-  t.frame(900);
-  expect(t.drops).toHaveLength(0);
-  t.frame(200);
-  expect([t.drops.length, t.notices]).toEqual([1, []]);
+  t.frame(1100);
+  expect([t.drops.length, t.notices, t.item]).toEqual([0, [], GOLD]);
+  t.looting.take(now, 'drop');
+  expect(t.drops.map(({ index }) => index)).toEqual([0]);
+});
+
+it('never drops the second of two like items when the first was used on a slow connection', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 1], [GOLD, 1], [SWORD]);
+  t.frame(400);
+  t.looting.loot(now); t.frame(900); t.answer(); // The server takes almost a second.
+  t.looting.take(now, 'use');
+  t.frame(500); t.looting.take(now, 'drop');
+  t.frame(1200); // More than the usual second, and the answer is still on its way.
+  expect(t.drops).toEqual([]);
+  t.containers.removeItem(0, 0); // The first one is used up: the drop was meant for it.
+  expect([t.uses.length, t.drops.length, t.item]).toEqual([1, 0, GOLD]);
 });
 
 it('uses and drops nothing that still waits when a fight begins', () => {

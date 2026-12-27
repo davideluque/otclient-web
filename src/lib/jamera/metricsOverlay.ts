@@ -28,7 +28,10 @@ export interface MetricsOverlayHandle {
 const ROLLING = 20;
 
 /** On the big screen it stands under the map: the battle list makes room (tv.css). */
-const markShown = (on: boolean): void => { document.documentElement.classList.toggle('metrics-shown', on); };
+const markShown = (on: boolean, line = false): void => {
+  document.documentElement.classList.toggle('metrics-shown', on);
+  document.documentElement.classList.toggle('metrics-line', on && line);
+};
 
 class Rolling {
   private values: number[] = [];
@@ -111,7 +114,7 @@ export function createSimpleMetrics(parent: HTMLElement = document.body, device?
   el.className = 'game-metrics simple';
   el.textContent = '— FPS · Ping —';
   parent.appendChild(el);
-  markShown(true);
+  markShown(true, true);
   const lag = createLagReadout();
   setMetricsSink(lag);
   const busyLabel = device ? `${device} busy` : 'Busy';

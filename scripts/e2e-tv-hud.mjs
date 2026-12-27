@@ -277,6 +277,67 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
   }
 });
 
+const LONG_LINE = '60 FPS · Ping ~124–1280 ms · Busy 12–140 ms';
+/** Right under the map, and no wider, however long the line is. */
+async function lineUnderMap(page) {
+  const line = page.locator('.game-metrics');
+  await expect(line).toBeVisible();
+  for (const text of [null, LONG_LINE]) {
+    if (text) await line.evaluate((el, words) => { el.textContent = words; }, text);
+    const under = await box(line), map = await box(page.locator('.minimap'));
+    expect(under.y).toBeGreaterThanOrEqual(map.y + map.height);
+    expect(Math.abs(under.x + under.width - map.x - map.width)).toBeLessThan(2);
+    expect(under.x).toBeGreaterThanOrEqual(map.x - 1);
+  }
+}
+const withMetrics = page => page.addInitScript(() => { localStorage.setItem('jamera.settings.v1.device.showMetrics', 'true'); });
+
+test('frame rate and ping belong to the small map with a controller', async ({page}, info) => {
+  await withMetrics(page);
+  await enter(page,1280,720);
+  await lineUnderMap(page);
+  await page.screenshot({path:info.outputPath('fps-line-tv.png')});
+  await page.setViewportSize({width:560,height:800}); // Here the map is lower.
+  // The margins of the TV follow the page a moment later.
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--game-inset-right'))).toBe('28px');
+  await lineUnderMap(page);
+});
+
+test('frame rate and ping belong to the small map, or stand beside the menu button without it', async ({page}, info) => {
+  await withMetrics(page);
+  await enter(page,1280,720,'tv=0');
+  const line = page.locator('.game-metrics'), menu = await box(page.locator('.game-menu-btn')), map = await box(page.locator('.minimap'));
+  expect(Math.abs(map.y - menu.y)).toBeLessThan(2);
+  expect(map.x + map.width).toBeLessThanOrEqual(menu.x);
+  await lineUnderMap(page);
+  await page.screenshot({path:info.outputPath('fps-line-map.png')});
+  await page.locator('.minimap .close-btn').click();
+  await expect(page.locator('.minimap')).toBeHidden();
+  const b = await box(line);
+  expect(Math.abs(b.y + b.height / 2 - menu.y - menu.height / 2)).toBeLessThan(3);
+  expect(b.x + b.width).toBeLessThanOrEqual(menu.x);
+  expect(menu.x - b.x - b.width).toBeLessThan(20);
+  // As wide as it gets, it covers neither the bars nor the battle list.
+  if (!await page.locator('.battle-list').isVisible()) {
+    await page.locator('.game-menu-btn').click();
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Battle',exact:true}).click();
+  }
+  await expect(page.locator('.battle-list')).toBeVisible();
+  await expect(line).toBeVisible(); // The menu hides it, and gives it back a moment after it closes.
+  await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
+  for (const other of ['.hud','.battle-list']) expect(overlap(await box(line), await box(page.locator(other))), other).toBe(false);
+  await page.screenshot({path:info.outputPath('fps-line.png')});
+  // A popup, which stands at the top while Skills is open, leaves it free too.
+  await openMenu(page);
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Character',exact:true}).click();
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Skills',exact:true}).click();
+  await expect(page.locator('.skill-pane')).toBeVisible();
+  await page.evaluate(async () => (await import('/src/lib/ui/popup.ts')).showPopup('Connect it again and press a button, or go on with mouse and keyboard.',{ms:60_000}));
+  await expect(line).toBeVisible();
+  await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
+  for (const other of ['.game-metrics','.battle-list']) expect(overlap(await box(page.locator('.gp-popup')), await box(page.locator(other))), other).toBe(false);
+});
+
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test('the chat stays in view, small and off the fight, and fades only when asked to at ' + width, async ({page}, info) => {
     await enter(page,width,height);

@@ -1,4 +1,5 @@
 import { createLagReadout } from './lagReadout';
+import { deviceSetting } from '../deviceSettings';
 import { setMetricsSink, type MetricName } from './metrics';
 
 /**
@@ -102,8 +103,8 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
 }
 
 /**
- * The player's readout (Settings), in the game's own style: pictures per second, the way to the server and back,
- * and how long this device leaves things waiting. `device` says whose "busy" it is.
+ * The player's readout (Settings), in the game's own style: pictures per second, the way to the server and back.
+ * For testers also how long this device leaves things waiting (#961). `device` says whose "busy" it is.
  */
 export function createSimpleMetrics(parent: HTMLElement = document.body, device?: 'TV'): MetricsOverlayHandle {
   const el = document.createElement('div');
@@ -119,7 +120,7 @@ export function createSimpleMetrics(parent: HTMLElement = document.body, device?
     frames++;
     const now = performance.now();
     if (now - since >= 1000) {
-      const busy = lag.busy();
+      const busy = deviceSetting('showBusy') ? lag.busy() : null;
       const text = `${Math.round(frames * 1000 / (now - since))} FPS · Ping ${lag.ping()}${busy === null ? '' : ` · ${busyLabel} ${busy}`}`;
       if (text !== el.textContent) el.textContent = text;
       frames = 0; since = now;

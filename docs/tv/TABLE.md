@@ -102,29 +102,33 @@ Circle goes back wherever there is something to go back from.
 
 ### □
 
-A hotkey at once, except while you choose somebody in the Battle list. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
 | The Battle list has the D-pad, after holding R3 | Everything else you can do with the chosen one | – |
+| Bodies are open and an item is selected | Drop the selected item on the floor | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Six hotkeys on the pad
 - 2026-12-27, #1038: Opens the menu of who is chosen in the Battle list
+- 2026-12-27, #1051: Drops the selected item of a body
 
 ### △
 
-A hotkey at once, except while you choose somebody in the Battle list. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | – |
 | The Battle list has the D-pad, after holding R3 | Everything you can do on the tile in front of you or under you | – |
+| Bodies are open and an item is selected | Use the selected item where it lies, for example eat it | – |
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Six hotkeys on the pad
 - 2026-12-27, #1038: Leads from the Battle list to the menu of the tile
+- 2026-12-27, #1051: Uses the selected item in a body
 
 ### R1 R2
 

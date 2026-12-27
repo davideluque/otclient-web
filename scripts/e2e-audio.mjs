@@ -65,11 +65,11 @@ const streamFor = mood => request => {
 test('music stays unloaded while it is off, and its volume switches it on',async({page}) => {
   const requests = [];
   page.on('request',req => { if (/\/(?:src\/lib\/audio|audio)\//.test(new URL(req.url()).pathname)) requests.push(req.url()); });
-  await page.addInitScript(() => { if (!localStorage.getItem('jamera.audio.v1')) localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true})); });
+  await page.addInitScript(() => { if (!localStorage.getItem('jamera.audio.v2')) localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true})); });
   await login(page,'1',0);
   await pageDelay(page,3300);
   expect(requests).toEqual([]);
-  await page.evaluate(() => localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:4,mute:true})));
+  await page.evaluate(() => localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:4,mute:true})));
   await login(page,'1',1);
   await pageDelay(page,3300);
   expect(requests).toEqual([]);
@@ -82,7 +82,7 @@ test('music stays unloaded while it is off, and its volume switches it on',async
   await volume.focus();
   await page.keyboard.press('ArrowRight');
   await expect(volume).toHaveValue('13');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.audio.v1')))).toEqual({music:13,effects:4,mute:false});
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.audio.v2')))).toEqual({music:13,effects:4,mute:false});
   await expect(page.getByRole('switch',{name:'Play music',exact:true})).toHaveAttribute('aria-checked','true');
   await expect.poll(() => requests.length).toBeGreaterThan(0);
 });
@@ -105,7 +105,7 @@ test('the music volume in Settings is the volume of the audio element',async({pa
   await expect(page.getByRole('slider')).toHaveCount(1); // No effects volume while nothing uses it.
   for (const value of ['100','50','10']) {
     await page.getByRole('slider',{name:'Music volume'}).fill(value);
-    await expect.poll(() => page.evaluate(() => window.music.volume)).toBeCloseTo(value/100);
+    await expect.poll(() => page.evaluate(() => window.music.volume)).toBeCloseTo((value/100) ** 1.661) /* 50% sounds like half (#964) */;
   }
   expect(await page.evaluate(() => window.sources)).toBe(0);
   // #906: what plays is told whatever is selected.

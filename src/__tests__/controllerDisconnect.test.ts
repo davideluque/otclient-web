@@ -103,6 +103,21 @@ it('a paused or forgotten pad gives the menu button back until it works again (#
   expect(playing()).toBe(true);
 });
 
+it('starts the calibration at the next press after the controller was forgotten, not at the one still held (#962)', () => {
+  const connected = pad();
+  const press = (on: boolean) => { connected.buttons[0] = {pressed:on, value:Number(on)}; };
+  press(true);
+  const tick = harness(() => [connected]);
+  controller = mountController(true, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  tick(0);
+  controller.forgetCurrent();
+  tick(20);
+  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+  press(false); tick(40);
+  press(true); tick(60);
+  expect(document.querySelector('[data-pad-dialog]')).not.toBeNull();
+});
+
 it('only a connected pad in use takes the menu button and equipment off the screen (#693)', () => {
   let connected: unknown[] = [];
   const tick = harness(() => connected);

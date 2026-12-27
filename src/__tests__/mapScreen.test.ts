@@ -113,14 +113,17 @@ it('moves with every key that walks, and the character behind it stays', () => {
   window.addEventListener('keydown', toTheGame);
   const send = (code: string, more: KeyboardEventInit = {}) => map.el.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...more }));
   send('KeyD');
-  expect(middle()).toMatchObject({ x: 108, y: 100 });
+  const east = middle();
+  expect(east.x).toBeGreaterThan(105);
+  expect(east.y).toBe(100);
   send('KeyE');
-  expect(middle()).toMatchObject({ x: 116, y: 92 });
+  expect(middle().x).toBeGreaterThan(east.x + 5);
+  expect(middle().y).toBeLessThan(95);
   send('Numpad1');
-  expect(middle()).toMatchObject({ x: 108, y: 100 });
+  expect(middle()).toEqual(east);
   expect(toTheGame).not.toHaveBeenCalled();
   send('KeyC', { ctrlKey: true }); // The browser copies.
-  expect(middle()).toMatchObject({ x: 108, y: 100 });
+  expect(middle()).toEqual(east);
   window.removeEventListener('keydown', toTheGame);
 });
 

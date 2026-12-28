@@ -1,18 +1,18 @@
 import { FIRST_SPELLS } from '../spells';
-import { firstBindings, hasOwnBindings, hasPresets, VOCATION_LEVEL } from './bindings';
+import { firstBindings, hasPresets, VOCATION_LEVEL } from './bindings';
 import { hotkeyName } from './hotkeyArt';
 import { loadVocation, type HotkeyOwner } from './hotkeyOwner';
 import { createPresets } from './presets';
 
 /** The hotkeys of the character in the game: one place for the controller, the keys, the mouse and a finger. */
 function createCharacterHotkeys() {
-  const words: string[] = [], repeat: boolean[] = [];
-  const presets = createPresets(words, repeat);
+  const presets = createPresets();
+  const { words, repeat } = presets;
   let owner: HotkeyOwner | null = null;
   /** In this session: a beginner was seen, and the first spells of the vocation were given. Holds also where nothing can be saved. */
   let levelSeen = false, learned = false;
   /** Whether this character still has to get the first spells of its vocation. */
-  const waits = (): boolean => !learned && !!owner && (owner.level() ?? 0) >= VOCATION_LEVEL && (presets.beginner || !hasOwnBindings(owner.id));
+  const waits = (): boolean => !learned && !!owner && (owner.level() ?? 0) >= VOCATION_LEVEL && (presets.beginner || !hasPresets(owner.id));
   function learn(): string | null {
     const vocation = loadVocation(owner);
     if (!FIRST_SPELLS || !vocation || vocation === 'none') return null;
@@ -44,7 +44,7 @@ function createCharacterHotkeys() {
     level(level: number): string | null {
       if (!owner || !FIRST_SPELLS) return null;
       if (level >= VOCATION_LEVEL) return waits() ? learn() : null;
-      if (levelSeen || hasOwnBindings(owner.id)) return null;
+      if (levelSeen || hasPresets(owner.id)) return null;
       levelSeen = true;
       words.splice(0, words.length, ...firstBindings(FIRST_SPELLS.none));
       presets.begin();

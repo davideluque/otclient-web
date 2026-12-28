@@ -166,7 +166,7 @@ test('calibrating an unknown controller asks first, and a held button gets out o
   await page.waitForTimeout(200);
   await tap(page,5);
   await expect(wizard).toContainText('Press any button to start');
-  expect(await page.evaluate(() => localStorage.getItem('jamera.pad.Unknown pad'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('otclient.pad.Unknown pad'))).toBeNull();
 });
 
 test('How are you playing: a fixed choice wins, with and without a controller', async ({page}) => {

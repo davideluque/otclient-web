@@ -30,8 +30,6 @@ function run(ms: number) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'performance'] });
-  // Left by an earlier version (the removed "Walk diagonally with the right stick").
-  localStorage.setItem('jamera.controller.bendWalk', 'true');
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   vi.stubGlobal('navigator', { getGamepads: () => [pad] });
@@ -98,7 +96,7 @@ describe('L2 + right stick from the pad to the server', () => {
     expect(sent[sent.length - 1]).toBe(ClientOp.MoveNorth);
   });
 
-  it('without L2 the saved value of the old setting bends nothing', () => {
+  it('without L2 the right stick does not bend a walk', () => {
     pad.axes[1] = -1; stick(1, 0); run(1000);
     expect(new Set(sent)).toEqual(new Set([ClientOp.MoveNorth]));
   });

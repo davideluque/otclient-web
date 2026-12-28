@@ -18,7 +18,7 @@ const groups: readonly { id: Group; label: string }[] = [
 ];
 const isSpells = (group: Group): group is SpellGroup => group !== 'actions' && group !== 'custom';
 
-const groupKey = 'jamera.hotkeyGroup';
+const groupKey = 'otclient.hotkeyGroup';
 function lastGroup(): Group {
   try { return groups.find(({ id }) => id === localStorage.getItem(groupKey))?.id ?? 'attack'; } catch { return 'attack'; }
 }

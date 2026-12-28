@@ -1,4 +1,4 @@
-const key = 'jamera.pad.phrases';
+const key = 'otclient.pad.phrases';
 
 /** The words players say most, for the first row of the controller's keyboard in a chat. */
 export const quickWords = ['hi', 'bye', 'yes', 'no', 'thanks', '?', 'ok', 'sorry', 'lol', 'gz', 'wait', 'help', 'trade'];

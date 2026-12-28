@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
 import { mountController } from '../lib/gamepad/runtime';
-import { saveBindings, loadBindings, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
 import { sayHotkey } from '../lib/hotkey';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { Direction } from '../lib/player';
@@ -27,7 +27,7 @@ function setup(binding = 'exori flam') {
   const pad = {index:0, id:'DualSense (Vendor: 054c Product: 0ce6)', mapping:'standard', connected:true, axes:[0,0,0,0],
     buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
   vi.stubGlobal('navigator',{getGamepads:() => [pad]});
-  const words = loadBindings(); words[0] = binding; saveBindings(words);
+  const presets = createPresets(); presets.words[0] = binding; presets.save();
   const turn = vi.fn(), say = vi.fn();
   const control = controller = mountController(false, vi.fn(), say, vi.fn(), turn, vi.fn());
   const combat = {targetId:0, cooldownUntil:() => 0, attackNextMonster:vi.fn(), manaCost:() => 0, cast:vi.fn()};
@@ -40,7 +40,7 @@ function setup(binding = 'exori flam') {
 }
 
 it('checks a custom strike once, facing the stick, and never says a refused cast', () => {
-  saveRepeatSlots(Array(24).fill(true));
+  const presets = createPresets(); presets.repeat.fill(true); presets.save();
   const t = setup(sayHotkey('Fire', 'exori flam'));
   t.combat.cast.mockReturnValue(false);
   t.pad.axes = [1,0,0,1];
@@ -96,7 +96,7 @@ it('standing still: a turn, then the strike on a later frame, before the world s
 
 it('a button held while the preset changes casts nothing of the new one until it is pressed again (#966)', () => {
   const [, ...none] = Array<string>(24).fill(''), on = Array(24).fill(true);
-  localStorage.setItem('jamera.controllerPresets', JSON.stringify({ active: 0, list: [
+  localStorage.setItem('otclient.controllerPresets', JSON.stringify({ active: 0, list: [
     { name: 'Hunting', words: ['exori flam', ...none], repeat: on }, { name: 'Boss', words: ['exori vis', ...none], repeat: on },
   ].map(one => ({ ...one, words: one.words.map((word, i) => i === 6 ? one.words[0] : word) })) }));
   const t = setup();

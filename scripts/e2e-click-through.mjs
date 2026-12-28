@@ -26,7 +26,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     const walks = () => sent.filter(message => message[2] >= 0x64 && message[2] <= 0x6d && message[2] !== 0x69).length;
     const frame = (...bytes) => Buffer.from([bytes.length & 255, bytes.length >> 8, ...bytes]);
     const text = (type, words) => game.send(frame(0xb4, type, words.length, 0, ...Buffer.from(words)));
-    await page.addInitScript(() => localStorage.setItem('jamera.chat.fades', 'off'));
+    await page.addInitScript(() => localStorage.setItem('otclient.chat.fades', 'off'));
     for (const [name, body] of Object.entries(dragAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
     await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');

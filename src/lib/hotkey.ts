@@ -1,7 +1,7 @@
 import { spellByWords, type SpellDef } from './spells';
 
 /**
- * What one button does, kept as text, so that hotkeys saved long ago stay valid:
+ * What one button does, kept as text:
  *
  *   exura                 a spell
  *   exura sio "Friend"    a spell with the word it needs, as the server hears it

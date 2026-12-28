@@ -87,6 +87,6 @@ it('keeps the chosen time and ignores one that is not a choice', () => {
   expect(loadHoldMs()).toBe(DEFAULT_HOLD_MS);
   saveHoldMs(300);
   expect(loadHoldMs()).toBe(300);
-  localStorage.setItem('jamera.pad.holdMs', '7');
+  localStorage.setItem('otclient.pad.holdMs', '7');
   expect(loadHoldMs()).toBe(DEFAULT_HOLD_MS);
 });

@@ -67,35 +67,27 @@ it('marks a hotkey this character cannot use, and keeps it', async () => {
   editor.close();
 });
 
-it('saves hotkeys per character, starting from what the device had', async () => {
-  const { loadBindings, saveBindings } = await import('../lib/gamepad/bindings');
-  const old = Array<string>(24).fill('');
-  old[0] = 'exura';
-  saveBindings(old);
-  const mine = loadBindings('860/One');
-  expect(mine[0]).toBe('exura');
-  mine[0] = 'exori';
-  saveBindings(mine, '860/One');
-  expect(loadBindings('860/One')[0]).toBe('exori');
-  expect(loadBindings('860/Two')[0]).toBe('exura');
-});
-
-it('uses old character settings until each server saves its own', async () => {
+it('keeps hotkeys, repeats and vocation separate for the same character on two servers', async () => {
   const { hotkeyOwnerId } = await import('../lib/hotkeyStorage');
-  const { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } = await import('../lib/gamepad/bindings');
+  const { createPresets } = await import('../lib/gamepad/presets');
   const { loadVocation, saveVocation } = await import('../lib/gamepad/hotkeyOwner');
   const character = { worldName: 'World', name: 'One' };
   const live = { ...owner('One'), id: hotkeyOwnerId('live', '860', character) };
   const local = { ...owner('One'), id: hotkeyOwnerId('local', '860', character) };
-  const old = '860/World/One';
-  saveBindings(Array(24).fill('exori'), old);
-  saveRepeatSlots(Array(24).fill(true), old);
-  localStorage.setItem('jamera.vocation:' + old, 'druid');
+  const presets = createPresets();
+  presets.load(local.id);
+  presets.words[0] = 'exori';
+  presets.repeat[0] = true;
+  presets.save();
+  saveVocation(local, 'druid');
+  expect(localStorage.getItem('otclient.vocation:' + local.id)).toBe('druid');
 
-  const settings = (who: HotkeyOwner) => [loadBindings(who.id)[0], loadRepeatSlots(who.id)[0], loadVocation(who)];
-  expect(settings(live)).toEqual(['exori', true, 'druid']);
-  saveBindings(Array(24).fill('exura'), live.id);
-  saveRepeatSlots(Array(24).fill(false), live.id);
+  const settings = (who: HotkeyOwner) => {
+    presets.load(who.id);
+    return [presets.words[0], presets.repeat[0], loadVocation(who)];
+  };
+  expect(settings(live)).toEqual(['exura', false, null]);
+  presets.save();
   saveVocation(live, 'knight');
   expect(settings(local)).toEqual(['exori', true, 'druid']);
   expect(settings(live)).toEqual(['exura', false, 'knight']);

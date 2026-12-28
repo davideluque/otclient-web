@@ -10,7 +10,7 @@ import type { Explained, SettingsChoice } from './settingsPane';
 export const INTERFACE_SIZES = ['small', 'medium', 'large'] as const;
 export type InterfaceSize = typeof INTERFACE_SIZES[number];
 export const DEFAULT_INTERFACE_SIZE: InterfaceSize = 'medium';
-const SIZE_KEY = 'jamera.display.size';
+const SIZE_KEY = 'otclient.display.size';
 /** From here on a window has room for the controller's own layout (the style sheets use the same numbers). */
 const roomy = window.matchMedia('(min-width:900px) and (min-height:500px)');
 const finger = window.matchMedia('(pointer:coarse)');

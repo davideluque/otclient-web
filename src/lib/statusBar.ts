@@ -37,7 +37,7 @@ export const NAME_MS = 2000;
 const NAME_FADE_MS = 300;
 /** The dove comes and goes with every step into a town, so soon everybody knows it: then it needs no name (#954). */
 const DOVE_NAMED = 3;
-const doveKey = 'jamera.doveNamed';
+const doveKey = 'otclient.doveNamed';
 let doveNamed = 0; // For a browser that saves nothing, or has no room left.
 function namesDove(): boolean {
   let seen = doveNamed;

@@ -27,7 +27,7 @@ for (const input of ['controller','keyboard','touch']) {
       });
       const pad = input==='controller';
       if (pad) await page.addInitScript(fakeController);
-      await page.addInitScript(()=>localStorage.setItem('jamera.combatModes',JSON.stringify({fightMode:2,chase:true,secure:true})));
+      await page.addInitScript(()=>localStorage.setItem('otclient.combatModes',JSON.stringify({fightMode:2,chase:true,secure:true})));
       for(const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
       await page.goto('/play.html?tv='+(pad?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
       if (pad) {await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);await tap(page,9);}

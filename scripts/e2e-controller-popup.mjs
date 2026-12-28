@@ -12,7 +12,7 @@ async function open(page, size, setup = () => {}) {
   await page.addInitScript(fakeController);
   await page.addInitScript(size => {
     window.testPad.connected = false;
-    localStorage.setItem('jamera.display.size',size);
+    localStorage.setItem('otclient.display.size',size);
   }, size);
   await page.addInitScript(setup);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
@@ -179,7 +179,7 @@ test.describe('on a phone', () => {
 
 for (const side of ['left', 'right']) test('the popup leaves the skills, a battle list and the frame rate in view: ' + side, async ({page}, info) => {
   await page.setViewportSize({width:1280,height:720});
-  await page.addInitScript(side => { localStorage.setItem('jamera.battle.side',side); localStorage.setItem('jamera.settings.v1.device.showMetrics','true'); }, side);
+  await page.addInitScript(side => { localStorage.setItem('otclient.battle.side',side); localStorage.setItem('otclient.settings.device.showMetrics','true'); }, side);
   await open(page,'large');
   // It starts on the login page and is still there in the game.
   await connect(page);

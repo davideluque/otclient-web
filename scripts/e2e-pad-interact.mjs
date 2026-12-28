@@ -302,7 +302,7 @@ const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done,
 }), button);
 
 test('letting go during the ring still uses the door and cancels other holds', async ({page}, info) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000')); // Time to let go, also on a slow machine.
+  await page.addInitScript(() => localStorage.setItem('otclient.pad.holdMs', '1000')); // Time to let go, also on a slow machine.
   await enter(page,1920,1080,'fixture world use');
   await face(page,1);
   await expect(line(page)).toHaveText('R3 · Open');
@@ -332,7 +332,7 @@ test('letting go during the ring still uses the door and cancels other holds', a
 
 for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
   test('R3 and the held touchpad both say their whole text beside each other, also with a long name, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
-    await page.addInitScript(() => { localStorage.setItem('jamera.pad.holdMs', '1000'); localStorage.setItem('jamera.controller.attackTip', 'seen'); localStorage.setItem('jamera.controller.spellSetsTip', 'seen'); });
+    await page.addInitScript(() => { localStorage.setItem('otclient.pad.holdMs', '1000'); localStorage.setItem('otclient.controller.attackTip', 'seen'); localStorage.setItem('otclient.controller.spellSetsTip', 'seen'); });
     await enter(page,width,height,'fixture world use');
     await page.evaluate(size => {
       document.documentElement.dataset.uiSize = size;
@@ -366,7 +366,7 @@ for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
 for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium'],[580,900,'medium'],[640,360,'medium']]) {
   const upright = width < height;
   test('the touchpad says what holding it does beside the line of R3, which stays where it is, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
-    await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
+    await page.addInitScript(() => localStorage.setItem('otclient.pad.holdMs', '1000'));
     await enter(page,width,height,'fixture world use');
     await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
     await face(page,1);

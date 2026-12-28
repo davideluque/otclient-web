@@ -12,7 +12,7 @@ const N = Direction.North, E = Direction.East, S = Direction.South, W = Directio
 type Stick = [number, number];
 
 /** Drives mapFrame one frame at a time with buttons, the right stick and the left stick. `clock.now` is the time. */
-function pad(gestures = defaultGestures(false), clock = { now: 0 }) {
+function pad(gestures = defaultGestures(), clock = { now: 0 }) {
   let state = mapFrame(idle(), { pressed: new Set(), left: [0, 0], right: [0, 0] }, 'game', [], 0, undefined, gestures);
   return (buttons: Button[], right: Stick = [0, 0], left: Stick = [0, 0], mode: Mode = 'game', words: string[] = []) => {
     state = mapFrame(state, { pressed: new Set(buttons), left, right }, mode, words, clock.now, undefined, gestures);
@@ -298,7 +298,7 @@ describe('each stick has one job (#705)', () => {
   });
 
   it('a right stick bound to another job keeps it while walking', () => {
-    const gestures = defaultGestures(false);
+    const gestures = defaultGestures();
     gestures.stickEast = { press: 'exura', hold: '' };
     const frame = pad(gestures);
     frame(['up']);
@@ -485,7 +485,7 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
   });
 
   it('works when the stick is bound to spells, and casts none of them', () => {
-    const gestures = defaultGestures(false);
+    const gestures = defaultGestures();
     gestures.stickNorth = { press: 'exura', hold: 'exura gran' };
     gestures.stickEast = { press: 'exura', hold: '' };
     const clock = { now: 0 }, frame = pad(gestures, clock);
@@ -503,7 +503,7 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
   });
 
   it('a push that already cast its spell does not become a diagonal as well', () => {
-    const gestures = defaultGestures(false);
+    const gestures = defaultGestures();
     gestures.stickEast = { press: 'exura', hold: '' };
     const clock = { now: 0 }, frame = pad(gestures, clock);
     expect(frame([], polar(60)).actions).toEqual([{ cast: 'exura' }]);
@@ -516,7 +516,7 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
   });
 
   it.each(['l2', 'r3'] as const)('%s taking the push cancels the binding it was holding for', button => {
-    const gestures = defaultGestures(false);
+    const gestures = defaultGestures();
     gestures.r3 = { press: '', hold: '' };
     gestures.stickEast = { press: 'exura', hold: 'exura gran' };
     const clock = { now: 0 }, frame = pad(gestures, clock);

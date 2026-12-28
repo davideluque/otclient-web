@@ -42,7 +42,7 @@ describe('brightness preference', () => {
   });
 
   it('ignores garbage in storage', () => {
-    localStorage.setItem('jamera.brightness', 'potato');
+    localStorage.setItem('otclient.brightness', 'potato');
     expect(loadBrightness()).toBe(80);
   });
 });

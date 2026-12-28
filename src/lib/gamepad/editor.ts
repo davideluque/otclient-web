@@ -106,8 +106,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     });
     close.dataset.padBack = '';
   }
-  const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add(),
-    without: all.without, putFirst: all.putFirst, dropFirst: all.dropFirst });
+  const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add() });
   /** The name of the preset in use, and taking it away. */
   function presetView() {
     if (!presets) return;

@@ -23,7 +23,7 @@ test('exploration returns outside the fresh map, then the player can forget it',
   const storedEast = () => page.evaluate(async () => {
     const {decodeChunk} = await import('/src/lib/exploredMap.ts');
     return new Promise(resolve => {
-      const open = indexedDB.open('jamera-explored-map');
+      const open = indexedDB.open('otclient-explored-map');
       open.onsuccess = () => {
         const db = open.result;
         if (!db.objectStoreNames.contains('chunks')) { db.close(); resolve({}); return; }
@@ -82,7 +82,7 @@ test('exploration returns outside the fresh map, then the player can forget it',
   const stored = await page.evaluate(async () => {
     const {decodeChunk} = await import('/src/lib/exploredMap.ts');
     return new Promise(resolve => {
-      const open = indexedDB.open('jamera-explored-map');
+      const open = indexedDB.open('otclient-explored-map');
       open.onsuccess = () => {
         const db = open.result;
         const store = db.transaction('chunks').objectStore('chunks');

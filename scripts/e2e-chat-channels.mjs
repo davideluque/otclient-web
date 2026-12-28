@@ -149,7 +149,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const errors = watchErrors(page);
     await page.setViewportSize({ width, height });
     await page.addInitScript(fakeController);
-    await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases', JSON.stringify(['Follow me, please', 'Selling a sword, 90 gold', 'Anyone for a hunt? The bridge north of town is full of trolls again'])));
+    await page.addInitScript(() => localStorage.setItem('otclient.pad.phrases', JSON.stringify(['Follow me, please', 'Selling a sword, 90 gold', 'Anyone for a hunt? The bridge north of town is full of trolls again'])));
     await login76(page, '&tv=1');
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page, 9);

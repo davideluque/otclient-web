@@ -1,4 +1,4 @@
-const SCREEN_AWAKE_KEY = 'jamera.keepScreenAwake';
+const SCREEN_AWAKE_KEY = 'otclient.keepScreenAwake';
 
 import { debugConsole } from '../debugConsole';
 export interface ScreenWakeLockHandle {

@@ -11,7 +11,7 @@ const TEXTS: Record<MouseNote, string> = {
   attack: 'Right click attacks.',
   talk: 'Right click talks.',
 };
-const KEY = 'jamera.mouseNotes.v1';
+const KEY = 'otclient.mouseNotes';
 const TIMES = 3;
 
 export function createMouseNotes(show: (text: string) => void): (note: MouseNote) => boolean {

@@ -26,8 +26,7 @@ export function controlsPage(table: ControlTable, keyboard: { rule: string; keys
     '**' + table.rule + '**', '',
     table.holding, '',
     `R2 counts at ${trigger.press * 100}% travel and resets below ${trigger.release * 100}%. ${pads.digital}`, '',
-    pads.noTouchpad, '', pads.classic, '',
-    ...controls.flatMap(control => control.classic ? [`- ${controlName(control)} · ${job(control.classic.press)}`] : []), '',
+    pads.noTouchpad, '',
     '## Starting hotkeys', '',
     'The six shared places, before any controller assignment, are ' + table.hotkeys.base.join(', ') + '.', '',
     ...Object.entries(table.hotkeys.layers).flatMap(([held, set]) => Object.entries(set).map(([key, binding]) =>

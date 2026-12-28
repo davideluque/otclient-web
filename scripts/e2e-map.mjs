@@ -142,7 +142,7 @@ test('a held cross marks a place for this character, also after the map closed',
   const map = page.getByRole('dialog',{name:'Map'}), editor = page.locator('.marker-editor');
   const openMap = async () => { await tap(page,OPTIONS); await select(page,'.game-menu-pane','Map'); await expect(map).toBeVisible(); };
   const holdCross = async () => { await press(page,X); await expect(editor).toBeVisible(); await press(page,X,false); };
-  const saved = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('jamera.map.markers:')).map(key => [key.split('/').pop(), JSON.parse(localStorage.getItem(key))]));
+  const saved = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('otclient.map.markers:')).map(key => [key.split('/').pop(), JSON.parse(localStorage.getItem(key))]));
   await openMap();
   await holdCross();
   await expect(editor.getByRole('heading')).toHaveText('New marker');

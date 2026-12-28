@@ -13,7 +13,5 @@ export interface Defaults {
     loot: LootButton;
   };
   gestures: Record<string, PressAndHold>;
-  /** With "Classic sticks" these come instead. */
-  classic: Record<string, PressAndHold>;
 }
 export const controllerDefaults = defaults as Defaults;

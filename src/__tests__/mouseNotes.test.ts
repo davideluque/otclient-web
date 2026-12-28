@@ -15,8 +15,8 @@ it('says each thing three times on a device, then never again', () => {
 });
 
 it('goes on without a place to remember, or with nonsense there', () => {
-  localStorage.setItem('jamera.mouseNotes.v1', 'null');
+  localStorage.setItem('otclient.mouseNotes', 'null');
   expect(createMouseNotes(() => {})('talk')).toBe(true);
-  localStorage.setItem('jamera.mouseNotes.v1', '{oops');
+  localStorage.setItem('otclient.mouseNotes', '{oops');
   expect(createMouseNotes(() => {})('talk')).toBe(true);
 });

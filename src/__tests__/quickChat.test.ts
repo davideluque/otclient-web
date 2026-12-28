@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountController } from '../lib/gamepad/runtime';
-import { saveBindings } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
 import { nearbyNpc, openQuickPhrases } from '../lib/gamepad/phrases';
 import { closeDialog, focusAction, padInputTo } from '../lib/gamepad/focus';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
@@ -44,7 +44,7 @@ it('finds the closest NPC within two tiles on the same floor', () => {
 });
 
 it('lists NPC phrases first and keeps the dialog open for a conversation', () => {
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['buy rope']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['buy rope']));
   const say = vi.fn();
   openQuickPhrases(say, 'Merchant');
   expect(document.querySelector('h2')?.textContent).toBe('Talk to Merchant');
@@ -59,7 +59,7 @@ it('lists NPC phrases first and keeps the dialog open for a conversation', () =>
 });
 
 it('says the words for an NPC to the NPC alone, and phrases of the player\'s own to everybody', () => {
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['follow me']));
   const say = vi.fn(), tell = vi.fn();
   openQuickPhrases(say, 'Merchant', tell);
   find('yes').click();
@@ -80,9 +80,10 @@ it('opens the quick phrases from a bound controller button with the nearby NPC',
   const pad = {index:0, id:'Test', mapping:'standard', connected:true, axes:[0,0,0,0],
     buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
   vi.stubGlobal('navigator',{getGamepads:() => [pad]});
-  const bindings = Array<string>(24).fill('');
-  bindings[0] = 'action:quick-chat';
-  saveBindings(bindings);
+  const presets = createPresets();
+  presets.words.fill('');
+  presets.words[0] = 'action:quick-chat';
+  presets.save();
   controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   controller.enter({cooldownUntil:() => 0, manaCost:() => 0, cast:vi.fn()} as unknown as CombatBindingHandle);
   controller.bindChat(world([{id:0x80000001, name:'Merchant', x:101, y:100, z:7}]), isNpc);
@@ -106,11 +107,11 @@ it('says or keeps something else, and takes a phrase of your own away again', ()
   find('Save').click();
   expect(field.value).toBe('');
   expect(document.activeElement?.textContent).toBe('follow me');
-  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual(['follow me']);
+  expect(JSON.parse(localStorage.getItem('otclient.pad.phrases')!)).toEqual(['follow me']);
   expect(document.querySelector('.gp-hints')?.textContent).toContain('Remove');
   const bar = document.querySelector<HTMLElement>('.phrase-bar')!;
   expect(padInputTo(bar, 'triangle')).toBe(true); // △ on the controller.
-  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual([]);
+  expect(JSON.parse(localStorage.getItem('otclient.pad.phrases')!)).toEqual([]);
   expect(field.value).toBe('follow me'); // Save would bring it back.
   expect(find('Remove').hidden).toBe(true);
   find('Say').click();
@@ -123,7 +124,7 @@ it('says or keeps something else, and takes a phrase of your own away again', ()
 
 it('lets a finger change a phrase without saying it', () => {
   const say = vi.fn();
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['follow me']));
   openQuickPhrases(say, null);
   find('Edit').click();
   expect(find('Edit').getAttribute('aria-pressed')).toBe('true');
@@ -137,14 +138,14 @@ it('lets a finger change a phrase without saying it', () => {
 
 it('leaves Edit when the controller returns so Cross says the saved phrase', () => {
   const say = vi.fn();
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['follow me']));
   openQuickPhrases(say, null);
   find('Edit').click();
   const bar = usePad();
   find('follow me').focus();
   focusAction(bar, 'activate');
   expect(say).toHaveBeenCalledExactlyOnceWith('follow me');
-  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual(['follow me']);
+  expect(JSON.parse(localStorage.getItem('otclient.pad.phrases')!)).toEqual(['follow me']);
 });
 
 it.each(['Say', 'Save'])('selects the empty field safely after %s with the pad and focuses it directly with a mouse', label => {
@@ -163,7 +164,7 @@ it.each(['Say', 'Save'])('selects the empty field safely after %s with the pad a
 });
 
 it('goes through long phrases with the D-pad and stays in their row', () => {
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['a very long phrase', 'another long phrase']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['a very long phrase', 'another long phrase']));
   openQuickPhrases(vi.fn(), null);
   // Two phrases as wide as the panel; Save lies right under the first one's end.
   const box = (left: number, top: number, width: number) => () => ({ left, top, width, height: 40, right: left + width, bottom: top + 40, x: left, y: top }) as DOMRect;

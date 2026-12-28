@@ -826,7 +826,7 @@ const login = mountLoginScreen(root, {
         max: 100,
         step: 5,
         unit: '%',
-        // What is saved is how dark a night may get, so a choice from before looks the same (#963).
+        // In Follow mode we save how dark a night may get.
         get: () => loadLightMode() === 'follow' ? 100 - loadBrightness() : loadBrightness(),
         set: (pct) => {
           saveBrightness(loadLightMode() === 'follow' ? 100 - pct : pct);

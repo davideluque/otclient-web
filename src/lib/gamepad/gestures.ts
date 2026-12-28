@@ -38,11 +38,11 @@ export function gestureLabel(gesture: Gesture): string {
 }
 export interface GestureBinding { press: string; hold: string }
 export type GestureBindings = Record<Gesture,GestureBinding>;
-export function defaultGestures(classic: boolean): GestureBindings {
+export function defaultGestures(): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
-  const chosen = {...controllerDefaults.gestures, ...classic ? controllerDefaults.classic : {}};
+  const chosen = controllerDefaults.gestures;
   for (const key of gestureNames) if (chosen[key]) result[key] = {...chosen[key]};
   return result;
 }

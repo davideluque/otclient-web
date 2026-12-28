@@ -25,13 +25,13 @@ import { assetFilename, identifyAsset } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
 
-const DB_NAME = 'otclient-web-assets';
+const DB_NAME = 'otclient-assets';
 const STORE = 'versions';
 const DB_VERSION = 1;
 
 // localStorage marker: "a bundle for <version> was cached at some point".
 // Deliberately not in IDB itself — it has to survive the IDB being evicted.
-const MARKER_PREFIX = 'otclient-web-assets-cached:';
+const MARKER_PREFIX = 'otclient.assets.cached:';
 
 export type CachePutResult =
   | { ok: true; firstWrite: boolean }

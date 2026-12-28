@@ -20,7 +20,7 @@ it('manual input suppresses chase on the wire and preserves the preference throu
     expect(packets.map(p=>p[2])).toEqual([0,1,0]);
     expect(modes.modes.state.chase).toBe(false);
     modes.update({fightMode:3});
-    expect(JSON.parse(localStorage.getItem('jamera.combatModes')!).chase).toBe(true);
+    expect(JSON.parse(localStorage.getItem('otclient.combatModes')!).chase).toBe(true);
     modes.deliberateTarget();
     expect(packets.at(-1)?.[2]).toBe(0);
     modes.manualDirection(false,true);
@@ -51,7 +51,7 @@ it('reads the current input before automatic targeting and both explicit chase c
     modes.update({ chase: true });
     modes.update({ chase: true });
     expect(packets.slice(2).every(p => p[2] === 0)).toBe(true);
-    expect(JSON.parse(localStorage.getItem('jamera.combatModes')!).chase).toBe(true);
+    expect(JSON.parse(localStorage.getItem('otclient.combatModes')!).chase).toBe(true);
     holding = false;
     modes.manualDirection(false, true);
     modes.deliberateTarget();

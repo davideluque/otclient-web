@@ -22,7 +22,7 @@ export const GLANCE_IDLE_MS = 8000;
 /** Older speech does not come back beside a new line. */
 const CONVERSATION_MS = 60_000;
 
-const FADES_KEY = 'jamera.chat.fades';
+const FADES_KEY = 'otclient.chat.fades';
 const root = document.documentElement;
 /** Settings → Display → Keep chat in view (#808). Until the player chooses, a big screen keeps it and a phone, where it covers the game, does not. */
 export const chatStaysInView = (): boolean => root.classList.contains('chat-stays') || !root.classList.contains('chat-fades') && isBigScreen();

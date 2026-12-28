@@ -125,8 +125,6 @@ test('L2 and a flick of the right stick is exactly one diagonal step', async ({p
 });
 
 test('holding L2 and the right stick keeps walking diagonally, and the right stick alone only turns', async ({page}) => {
-  // Left by an earlier version: the removed setting must not bend a walk.
-  await page.addInitScript(() => localStorage.setItem('jamera.controller.bendWalk', 'true'));
   await enterWorld(page);
   // It wins over a left stick that points elsewhere.
   await setPad(page, {l2:true, left:[0, -1]});

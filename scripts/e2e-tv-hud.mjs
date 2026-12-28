@@ -4,7 +4,7 @@
 // What the server would say is written straight into the game socket, so each state is exact.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, openPhrases, press, select, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, openPhrases, press, select, tap, saveHotkeys} from './controller-flow.mjs';
 
 const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
 const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
@@ -24,15 +24,15 @@ async function hear(page, ...payload) {
 async function enter(page, width, height, query = 'tv=1') {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
-  await page.addInitScript(words => {
-    localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
-    localStorage.setItem('jamera.controller.spellSetsTip', 'seen');
-    localStorage.setItem('jamera.controller.attackTip', 'seen');
+  await page.addInitScript(saveHotkeys, {words:spells});
+  await page.addInitScript(() => {
+    localStorage.setItem('otclient.controller.spellSetsTip', 'seen');
+    localStorage.setItem('otclient.controller.attackTip', 'seen');
     const Pad = window.WebSocket;
     window.WebSocket = class extends Pad {
       constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
     };
-  }, spells);
+  });
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?' + query + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   if (query === 'tv=1') {
@@ -231,7 +231,7 @@ test('mouse play has the arrangement of the TV, without its margins and with a m
 });
 
 for (const size of ['medium','large']) test('the open chat leaves what is happening to the character in view, in ' + size, async ({page}, info) => {
-  await page.addInitScript(value => { localStorage.setItem('jamera.display.size', value); }, size);
+  await page.addInitScript(value => { localStorage.setItem('otclient.display.size', value); }, size);
   await enter(page,1280,720,'tv=0');
   await hear(page, 0xa2, 255); // Everything at once.
   const chips = page.locator('.status-bar .chip.on'), quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
@@ -283,7 +283,7 @@ async function lineUnderMap(page) {
     expect(under.x).toBeGreaterThanOrEqual(map.x - 1);
   }
 }
-const withMetrics = page => page.addInitScript(() => { localStorage.setItem('jamera.settings.v1.device.showMetrics', 'true'); });
+const withMetrics = page => page.addInitScript(() => { localStorage.setItem('otclient.settings.device.showMetrics', 'true'); });
 
 test('frame rate and ping belong to the small map with a controller', async ({page}, info) => {
   await withMetrics(page);
@@ -605,7 +605,7 @@ for (const [width,height,size] of [[1280,720,15],[390,844,14],[844,390,14]]) {
 }
 
 test('on a phone held sideways the skills, the conditions and the chat stand below each other', async ({page}, info) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
+  await page.addInitScript(() => localStorage.setItem('otclient.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
   await enter(page,844,390,'tv=0');
   await hear(page, ...stats({hp:1185, max:1185, mana:850, maxMana:900}));
   await hear(page, 0xa1, 12,5, 11,5, 71,40, 10,0, 14,0, 68,20, 10,0);
@@ -620,7 +620,7 @@ test('on a phone held sideways the skills, the conditions and the chat stand bel
 });
 
 test('two skills and the capacity stand in a line under the bars', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
+  await page.addInitScript(() => localStorage.setItem('otclient.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
   await enter(page,1280,720);
   await hear(page, ...stats({hp:1185, max:1185, mana:850, maxMana:900}));
   await hear(page, 0xa1, 12,5, 11,5, 71,40, 10,0, 14,0, 68,20, 10,0); // Magic level 2: no mage.
@@ -732,7 +732,7 @@ test('the spell buttons stay under the minimap in a wide, low window', async ({p
 
 test('quick phrase editing fits a phone after switching to the mouse', async ({page}) => {
   await enter(page,390,844,'gamepad=1');
-  await page.evaluate(() => localStorage.setItem('jamera.pad.phrases', JSON.stringify(['go', 'wait for me at the bank'])));
+  await page.evaluate(() => localStorage.setItem('otclient.pad.phrases', JSON.stringify(['go', 'wait for me at the bank'])));
   await tap(page,1);
   await openPhrases(page);
   await page.mouse.move(10,10);

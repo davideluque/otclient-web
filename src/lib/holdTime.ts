@@ -10,7 +10,7 @@ export const RING_MS = 200;
 export const LOSING_HOLD_MS = 1000;
 export const HOLD_CHOICES = [300, 500, 700, 1000] as const;
 export const DEFAULT_HOLD_MS = 500;
-const KEY = 'jamera.pad.holdMs';
+const KEY = 'otclient.pad.holdMs';
 
 export function loadHoldMs(): number {
   try {

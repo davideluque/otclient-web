@@ -157,19 +157,15 @@ it('rejects duplicate controls without advancing', () => {
   expect(document.body.textContent).toContain('2 of 25');
 });
 
-it('reads old profiles without a touchpad and leaves the system button unbound', () => {
+it('rejects an incomplete profile and leaves the system button unbound', () => {
   const {pad} = setup();
   const raw = {...pad, axes:[0,0,0,0], buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
-  const {touchpad: standardTouch, ...old} = standardProfile();
-  expect(standardTouch).toEqual({button:17});
-  localStorage.setItem('jamera.pad.' + raw.id,JSON.stringify(old));
-  const saved = loadProfile(raw);
-  expect(saved?.touchpad).toBeNull();
+  localStorage.setItem('otclient.pad.' + raw.id,JSON.stringify({...standardProfile(), touchpad: undefined}));
+  expect(loadProfile(raw)).toBeNull();
   raw.buttons[16].pressed = true;
   expect(normalize(raw,standardProfile()).pressed.size).toBe(0);
   raw.buttons[17].pressed = true;
   expect(normalize(raw,standardProfile()).pressed).toEqual(new Set(['touchpad']));
-  expect(normalize(raw,saved!).pressed.size).toBe(0);
 });
 
 it('takes a trigger that was never moved for let go, also where it rests at -1', () => {

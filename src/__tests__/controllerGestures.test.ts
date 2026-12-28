@@ -3,8 +3,8 @@ import { gestureFrame, defaultGestures, pollGesture } from '../lib/gamepad/gestu
 import { DEFAULT_HOLD_MS, RING_MS } from '../lib/holdTime';
 import type { Snapshot, Button } from '../lib/gamepad/mapping';
 
-function driver(classic = false) {
-  const bindings = defaultGestures(classic);
+function driver() {
+  const bindings = defaultGestures();
   let state: ReturnType<typeof gestureFrame> | undefined;
   function frame(time: number, pressed: Button[] = [], right: Snapshot['right'] = [0,0], enabled = true) {
     state = gestureFrame(state, {pressed:new Set(pressed), left:[0,0], right}, enabled, bindings, time);
@@ -45,13 +45,6 @@ it('cancels an armed hold across a menu change, modifier change or disconnect', 
   expect(reconnected(800)).toEqual([]);
 });
 
-it('classic sticks select and stop immediately on their previous physical buttons', () => {
-  const {frame} = driver(true);
-  expect(frame(0,['r3'])).toEqual(['action:next']);
-  expect(frame(60,['r3'])).toEqual([]);
-  expect(frame(130,['l3'])).toEqual(['action:stop']);
-});
-
 it('fires right stick actions once per cardinal change, and requires release after UI use', () => {
   const {bindings, frame} = driver();
   bindings.stickEast.press = 'action:next';
@@ -77,18 +70,18 @@ it('supports the optional touchpad and L1 chords without an extra unmodified pre
 });
 
 it('opens the inventory with a short touchpad press and the map by holding it', () => {
-  for (const classic of [false,true]) {
-    const {frame} = driver(classic);
-    expect(frame(0,['touchpad'])).toEqual([]);
-    expect(frame(100)).toEqual(['action:inventory']);
-    frame(200,['touchpad']);
-    expect(frame(700,['touchpad'])).toEqual(['action:map']);
-    expect(frame(900)).toEqual([]);
-  }
+  const {frame} = driver();
+  expect(frame(0,['touchpad'])).toEqual([]);
+  expect(frame(100)).toEqual(['action:inventory']);
+  frame(200,['touchpad']);
+  expect(frame(700,['touchpad'])).toEqual(['action:map']);
+  expect(frame(900)).toEqual([]);
 });
 
-it('The R3-picks-the-target layout preserves targeting on modifier layers and stop wins simultaneous stick clicks', () => {
-  const {frame}=driver(true);
+it('keeps assigned stick presses on modifier layers and lets stop win simultaneous clicks', () => {
+  const {bindings, frame} = driver();
+  bindings.r3 = {press:'action:next', hold:''};
+  bindings.l3 = {press:'action:stop', hold:''};
   expect(frame(10,['l1','r3'])).toEqual(['action:next']);
   frame(20);
   expect(frame(30,['l1','l2','l3'])).toEqual(['action:stop']);

@@ -15,8 +15,8 @@ async function open(page, saved = {}) {
   await page.addInitScript(fakeController);
   await page.addInitScript(values => {
     window.testPad.connected = false;
-    if (sessionStorage.opened) return;
-    sessionStorage.opened = '1';
+    if (sessionStorage.getItem('otclient.opened')) return;
+    sessionStorage.setItem('otclient.opened','1');
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
   }, saved);
@@ -57,7 +57,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
   test('interface size ' + size + ' at ' + width + ': the controller and the mouse move nothing', async ({page}, info) => {
     const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
     await page.setViewportSize({width,height});
-    await open(page,{'jamera.display.size':size});
+    await open(page,{'otclient.display.size':size});
     await expect.poll(() => uiSize(page)).toBe(size);
     await expect(page.locator('html.tv-layout')).toHaveCount(1);
     const login = await places(page,onLogin);
@@ -119,7 +119,7 @@ test('interface size: each step is larger than the one before', async ({page}) =
 
 for (const [width, height] of [[375,667], [844,390]]) test('a small window of ' + width + ' has its own view, without a choice of size', async ({page}) => {
   await page.setViewportSize({width,height});
-  await open(page,{'jamera.display.size':'large'});
+  await open(page,{'otclient.display.size':'large'});
   await expect.poll(() => uiSize(page)).toBe(undefined);
   await expect(page.locator('html.tv-layout')).toHaveCount(0);
   await cog(page).click();
@@ -138,7 +138,7 @@ for (const [width, height] of [[375,667], [844,390]]) test('a small window of ' 
 
 for (const [width, height] of [[960,540], [1100,700], [1280,720], [1920,1080]]) test('a full battle list leaves the hotkeys free at Large and ' + width, async ({page}, info) => {
   await page.setViewportSize({width,height});
-  await open(page,{'jamera.display.size':'large'});
+  await open(page,{'otclient.display.size':'large'});
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.keyboard.press('Enter');
@@ -257,7 +257,7 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
 
 for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in a window of ' + width + ' by ' + height + ' keeps the panes off the character and the bars', async ({page}) => {
   await page.setViewportSize({width,height});
-  await open(page,{'jamera.display.size':'large'});
+  await open(page,{'otclient.display.size':'large'});
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.keyboard.press('Enter');

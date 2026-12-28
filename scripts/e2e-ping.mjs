@@ -15,8 +15,8 @@ async function numbers(page) {
 
 async function enter(page, extra = '') {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file, r => r.fulfill({ body }));
-  await page.addInitScript(() => localStorage.setItem('jamera.settings.v1.device.showMetrics', 'true'));
-  await page.addInitScript(() => localStorage.setItem('jamera.settings.v1.device.showBusy', 'true'));
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.showMetrics', 'true'));
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.showBusy', 'true'));
   await page.goto(`/play.html?autologin=0&telemetry=0&proxy=${PROXY}${extra}`);
   await page.getByLabel('Account number', { exact: true }).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');

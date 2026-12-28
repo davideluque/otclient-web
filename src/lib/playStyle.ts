@@ -19,7 +19,7 @@ const SHOWS: Record<PlayStyle, { pad: boolean | null; joystick: boolean | null }
   phone: { pad: false, joystick: true },
   'phone-controller': { pad: true, joystick: true },
 };
-const KEY = 'jamera.play.style';
+const KEY = 'otclient.play.style';
 const listeners = new Set<() => void>();
 
 function saved(): PlayStyle {

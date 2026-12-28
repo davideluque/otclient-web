@@ -98,18 +98,16 @@ it('primes the reusable media element inside the enabling input handler',() => {
   } finally {settings.destroy();}
 });
 
-it('keeps a volume from before as loud as it was', () => {
-  localStorage.setItem('jamera.audio.v1',JSON.stringify({music:50,effects:0,mute:true}));
+it('ignores a saved volume outside the slider range', () => {
+  localStorage.setItem('otclient.audio',JSON.stringify({music:101,effects:0,mute:true}));
   const settings = bindSoundSettings(false,position,world);
   try {
-    const music = settings.entries.find(item => item.label === 'Music volume');
-    if (music?.kind !== 'slider') throw Error('Missing');
-    expect(strengthOf(music.get())).toBeCloseTo(.5,1);
+    expect(settings.music.get()).toBe(true);
   } finally {settings.destroy();}
 });
 
 it('stays silent while muted, and moving the music volume switches it on',async () => {
-  localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true}));
+  localStorage.setItem('otclient.audio',JSON.stringify({music:12,effects:0,mute:true}));
   const settings = bindSoundSettings(false,position,world);
   try {
     const slider = (label:string) => {
@@ -120,11 +118,11 @@ it('stays silent while muted, and moving the music volume switches it on',async 
     slider('Effects volume').set(40);
     slider('Music volume').set(0);
     await vi.advanceTimersByTimeAsync(3200);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v2')!)).toEqual({music:0,effects:40,mute:true});
+    expect(JSON.parse(localStorage.getItem('otclient.audio')!)).toEqual({music:0,effects:40,mute:true});
     expect(channels).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
     slider('Music volume').set(30);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v2')!)).toEqual({music:30,effects:40,mute:false});
+    expect(JSON.parse(localStorage.getItem('otclient.audio')!)).toEqual({music:30,effects:40,mute:false});
     expect(channels).toHaveLength(1);
   } finally {settings.destroy();}
 });
@@ -271,7 +269,7 @@ it('leaves time to sign in before it tells it on the login page, and takes it ba
 
 it.each(['a click before it was told','music off'])('says nothing after %s',async how => {
   vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
-  if (how === 'music off') localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true}));
+  if (how === 'music off') localStorage.setItem('otclient.audio',JSON.stringify({music:12,effects:0,mute:true}));
   const {press} = safari();
   const settings = bindSoundSettings(false,() => null,world);
   try {

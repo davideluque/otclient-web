@@ -1,21 +1,19 @@
 import { controllerDefaults } from '../controls/defaults';
 import { layerButtons } from './buttonNames';
 import { isReady, parseHotkey } from '../hotkey';
-import { readHotkeySetting } from '../hotkeyStorage';
 import type { FirstSpells } from '../spells';
 import { namedAction } from './actions';
 import { lootButtons, slots, type LootButton } from './mapping';
 
 /** Four layers of six slots. Names come from buttonNames: slotNames() and layerNames(). */
 export const LAYER_COUNT = 4;
-const key = 'jamera.controllerSpells';
-const repeatKey = 'jamera.controllerRepeat';
-export const presetsKey = 'jamera.controllerPresets';
-const lootKey = 'jamera.controllerLoot';
-/** Each character has its own; what this device saved before that is where a new one starts. */
+export const presetsKey = 'otclient.controllerPresets';
+const lootKey = 'otclient.controllerLoot';
+/** Each character starts with the device settings and saves its own. */
 export const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
 export function saved(base: string, who?: string): unknown {
-  return JSON.parse(who && readHotkeySetting(base, who) || (localStorage.getItem(base) ?? 'null'));
+  const own = who ? localStorage.getItem(keyOf(base, who)) : null;
+  return JSON.parse(own ?? localStorage.getItem(base) ?? 'null');
 }
 
 /** A hotkey as it can be used, or '' for one that cannot work: a retired action, a spell without the name it needs. */
@@ -28,11 +26,7 @@ export function validBinding(value: unknown): string {
 }
 const defaults = controllerDefaults.hotkeys;
 const modified = layerButtons.slice(1).flatMap(held => slots.map(button => defaults.layers[held.join('+')]?.[button] ?? ''));
-export function loadBindings(who?: string): string[] {
-  try {
-    const value = saved(key, who);
-    if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
-  } catch { /* Then the ones everybody starts with. */ }
+export function defaultBindings(): string[] {
   return [...defaults.base, ...modified].map(validBinding);
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
@@ -42,25 +36,7 @@ export function firstBindings(spells: FirstSpells): string[] {
   return [...slots.map(button => spells[defaults.first[button]] ?? ''), ...modified];
 }
 export function hasPresets(who: string): boolean {
-  try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }
-}
-export function hasOwnBindings(who: string): boolean {
-  try { return hasPresets(who) || readHotkeySetting(key, who) !== null; } catch { return true; }
-}
-export function saveBindings(value: string[], who?: string): void {
-  try { localStorage.setItem(keyOf(key, who), JSON.stringify(value)); } catch { /* In-memory bindings survive this session. */ }
-}
-
-export function loadRepeatSlots(who?: string): boolean[] {
-  const count = LAYER_COUNT * slots.length;
-  try {
-    const values = saved(repeatKey, who);
-    if (Array.isArray(values) && values.length === count && values.every(v => typeof v === 'boolean')) return values;
-  } catch { /* Old profiles and unavailable storage default to edge-triggered casting. */ }
-  return Array<boolean>(count).fill(false);
-}
-export function saveRepeatSlots(values: readonly boolean[], who?: string): void {
-  try { localStorage.setItem(keyOf(repeatKey, who),JSON.stringify(values)); } catch { /* Keep the session preference. */ }
+  try { return localStorage.getItem(keyOf(presetsKey, who)) !== null; } catch { return true; }
 }
 
 /** The button that opens the bodies and takes from them (#766). */

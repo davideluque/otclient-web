@@ -1,5 +1,4 @@
 import { parseHotkey } from '../hotkey';
-import { readHotkeySetting } from '../hotkeyStorage';
 import { SPELLS, type SpellDef, type Vocation } from '../spells';
 import { namedAction } from './actions';
 
@@ -24,7 +23,7 @@ export const vocationName = (vocation: Vocation): string => vocationNames[vocati
 export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Vocation[])
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
-const key = 'jamera.vocation';
+const key = 'otclient.vocation';
 /** Holds the answer also where nothing can be saved, and spares reading it for every picture. */
 const answers = new Map<string, Vocation | null>();
 /** The server never says it, so the player is asked once. */
@@ -33,7 +32,7 @@ export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   let vocation = answers.get(owner.id);
   if (vocation !== undefined) return vocation;
   try {
-    const saved = readHotkeySetting(key, owner.id);
+    const saved = localStorage.getItem(key + ':' + owner.id);
     vocation = vocations.find(one => one === saved) ?? null;
   } catch { vocation = null; }
   answers.set(owner.id, vocation);

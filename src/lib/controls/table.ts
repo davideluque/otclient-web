@@ -16,7 +16,6 @@ export interface Control {
   hold: Cells | 'once' | 'goes on';
   /** What a player can change in Hotkeys: the game starts with this, from defaults.json. */
   default?: PressAndHold & { gesture: string };
-  classic?: PressAndHold;
   why: string;
   history: { date: string; pr: number; what: string }[];
 }
@@ -31,18 +30,18 @@ export interface ControlTable {
   holding: string;
   trigger: Defaults['trigger'];
   hotkeys: Defaults['hotkeys'];
-  pads: { classic: string; noTouchpad: string; digital: string };
+  pads: { noTouchpad: string; digital: string };
   panels: Record<string, PanelControls>;
   situations: { id: string; name: string; why: string }[];
   /** `runs`: how the game calls it. */
   actions: Record<string, { name: string; runs: string }>;
   controls: Control[];
 }
-const { trigger, hotkeys, gestures, classic } = controllerDefaults;
+const { trigger, hotkeys, gestures } = controllerDefaults;
 export const controlTable = {
   ...table, trigger, hotkeys,
   controls: table.controls.map((control: { gesture?: string }) => !control.gesture ? control
-    : { ...control, default: { gesture: control.gesture, ...gestures[control.gesture] ?? { press: 'turn', hold: '' } }, classic: classic[control.gesture] }),
+    : { ...control, default: { gesture: control.gesture, ...gestures[control.gesture] ?? { press: 'turn', hold: '' } } }),
 } as unknown as ControlTable;
 
 /** One line of the keyboard. `keys` are places on the keyboard (KeyboardEvent.code), after what is held with them: `shift+KeyW`. */

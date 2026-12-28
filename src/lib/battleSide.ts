@@ -1,7 +1,7 @@
 import { isBigScreen } from './screenLayout';
 import type { Explained, SettingsChoice } from './settingsPane';
 
-const KEY = 'jamera.battle.side';
+const KEY = 'otclient.battle.side';
 
 /** Settings → Display → Battle list: under the map, or under the bars at the left (#897). Placed by tv.css. */
 export function battleSideSetting(): Explained<SettingsChoice> {

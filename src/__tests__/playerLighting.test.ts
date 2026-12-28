@@ -38,18 +38,17 @@ it.each([40,250])('follows the server palette at adjustable strength at level %i
   }
 });
 
-it('migrates dimmed daylight to fixed mode and preserves an explicit follow choice', () => {
+it('ignores an unknown light mode and remembers an explicit choice', () => {
+  localStorage.setItem('otclient.lightMode','unknown');
   expect(loadLightMode()).toBe('follow');
-  localStorage.setItem('jamera.brightness','35');
+  saveLightMode('fixed');
   resetBrightnessCache();
   expect(loadLightMode()).toBe('fixed');
-  saveLightMode('follow');
-  resetBrightnessCache();
-  expect(loadLightMode()).toBe('follow');
 });
 
 it('remembers follow mode when the first change is a slider edit', () => {
   saveBrightness(50);
+  expect(localStorage.getItem('otclient.lightMode')).toBeNull();
   resetBrightnessCache();
   expect(loadLightMode()).toBe('follow');
 });

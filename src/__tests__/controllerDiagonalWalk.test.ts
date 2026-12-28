@@ -61,6 +61,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Seen first in the browser tests: with 60 pictures a second about every third press of one frame was lost.
+describe('a short press of the D-pad', () => {
+  const RIGHT = 15, DOWN = 13;
+  /** One gamepad frame between two looks of the walk controller. */
+  const glimpse = () => { sample(); vi.advanceTimersByTime(5); };
+  beforeEach(() => { run(400); vi.advanceTimersToNextTimer(); });
+
+  it('between two looks of the walk controller is one step', () => {
+    button(RIGHT, true); glimpse();
+    button(RIGHT, false); glimpse();
+    expect(sent).toEqual([]);
+    run(2000);
+    expect(sent).toEqual([ClientOp.MoveEast]);
+  });
+
+  it('that only rolls through on the way to another direction adds no step', () => {
+    button(RIGHT, true); glimpse();
+    button(RIGHT, false); button(DOWN, true); run(100);
+    button(DOWN, false); run(2000);
+    expect(sent).toEqual([ClientOp.MoveSouth]);
+  });
+});
+
 describe('L2 + right stick from the pad to the server', () => {
   it('a flick is exactly one step, and letting go of L2 adds nothing', () => {
     button(L2, true); run(64);

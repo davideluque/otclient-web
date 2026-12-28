@@ -144,9 +144,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
   /** The last turn sent, until the world shows it: a strike right after it lands where the character will face. */
   let turnSent: { direction: Direction; until: number } | null = null;
-  // A flick can start and end between two looks of the walk controller: such a diagonal still owes its step.
-  let unseenDiagonal: WalkDirection | null = null;
-  let diagonalTaps: WalkDirection[] = [];
+  // A short press can start and end between two looks of the walk controller: it still owes its step.
+  let unseen: WalkDirection | null = null;
+  let taps: WalkDirection[] = [];
   const gestures = loadGestures();
   let state = idle();
   /** Buttons first pressed in a menu and not let go since. */
@@ -426,7 +426,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { releaseKeyboard(); clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; worldActions?.showButton(false); markPlaying(); }
+  function reset() { releaseKeyboard(); clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); taps = []; unseen = null; closeNewPane = null; state = idle(); dirty = true; worldActions?.showButton(false); markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -671,8 +671,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         && gestures[button].press === 'action:use'
         && Math.hypot(...(button === 'l3' ? snapshot.left : snapshot.right)) < STICK_REST);
     if (next.held !== state.held) {
-      if (unseenDiagonal !== null && next.mode === 'game') diagonalTaps.push(unseenDiagonal);
-      unseenDiagonal = next.held !== null && next.held >= 4 ? next.held : null;
+      // As with keys: a straight direction rolled through on the way to or from another one is no press of its own.
+      if (unseen !== null && next.mode === 'game' && (unseen >= 4 || next.held === null)) taps.push(unseen);
+      unseen = next.held !== null && (next.held >= 4 || state.held === null) ? next.held : null;
     }
     state = next;
     if (confirms && ui) {
@@ -973,11 +974,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       return mapFrame(state, normalize(pad,profile,state.pressed), mode, words, performance.now(), repeatSlots, gestures,
         lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs).held === dir;
     },
-    /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
+    /** Directions that came and went since the last call. Call it at every look at heldDirection. */
     takeTaps() {
-      const taps = diagonalTaps;
-      diagonalTaps = []; unseenDiagonal = null;
-      return taps;
+      const taken = taps;
+      taps = []; unseen = null;
+      return taken;
     },
     /**
      * The character's level, at the start and when it changes. A beginner without own hotkeys gets the two spells it

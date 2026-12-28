@@ -169,7 +169,7 @@ describe('a click on a player (#1127)', () => {
     expect(modes.modes.state.secure).toBe(true);
     for (let i = 0; i < 3; i++) combat.clickOn(ANNA);
     expect([sent, isOff(), combat.targetId, shown]).toEqual([[], false, 0, []]);
-    expect(said).toEqual(Array(3).fill('Turn off Secure mode in the Settings to attack a player.'));
+    expect(said).toEqual(Array(3).fill('Turn off Secure mode to attack a player.'));
   });
 
   it('attacks with secure mode off, and who attacked first, and again on the same one stops', () => {

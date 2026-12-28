@@ -852,6 +852,18 @@ describe('coming back', () => {
     expect(login).toHaveBeenCalledTimes(2);
   });
 
+  it('stops at the form when a try after the server was off is refused', async () => {
+    await firstTime(true);
+    state('disconnected');
+    vi.advanceTimersByTime(0);
+    vi.spyOn(GameClient.prototype, 'failure', 'get').mockReturnValue({ text: 'Too many failed logins.', refusal: 'blocked' });
+    state('disconnected');
+    expect(role('reconnect-panel').hidden).toBe(true);
+    const tries = login.mock.calls.length;
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(tries);
+  });
+
   it('tries again by itself while the server is off, then shows the characters', async () => {
     await firstTime(true);
     state('disconnected');

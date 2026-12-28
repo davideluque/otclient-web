@@ -59,8 +59,8 @@ export function reconnectDelay(failed: number): number {
 /** No new automatic attempt starts later than this after the drop. */
 export const RECONNECT_WINDOW_MS = 120_000;
 /**
- * One step of an attempt (account login, or game login) that takes longer has
- * hung. TFS itself waits up to 10 s for the old session to be saved.
+ * One step of a login (account, or game) that takes longer has hung; GameClient ends it.
+ * TFS itself waits up to 10 s for the old session to be saved.
  */
 export const ATTEMPT_TIMEOUT_MS = 15_000;
 /**
@@ -84,8 +84,6 @@ export interface ReconnectStatus {
 export interface ReconnectorOptions {
   /** Start one attempt. Its outcome arrives through entered(), failed() or cancel(). */
   attempt(): void;
-  /** Give up a hung attempt. This must lead to failed(). */
-  abort(): void;
   changed(status: ReconnectStatus): void;
   /** Milliseconds since the player last did something. */
   idleMs(): number;
@@ -143,15 +141,11 @@ export function createReconnector(options: ReconnectorOptions) {
     else begin();
   }
   function begin(): void {
+    clearTimeout(timer);
     phase = 'trying';
     stopped = null;
-    expectAnswer();
     changed();
     options.attempt();
-  }
-  function expectAnswer(): void {
-    clearTimeout(timer);
-    timer = setTimeout(options.abort, ATTEMPT_TIMEOUT_MS);
   }
 
   return {
@@ -196,19 +190,6 @@ export function createReconnector(options: ReconnectorOptions) {
       stopped = null;
       dueAt = notBefore;
       tick();
-    },
-    /** The attempt reached its next step: the server gets the full time again. */
-    progress(): void {
-      if (phase !== 'trying') return;
-      expectAnswer();
-      // Back from the waiting list, whose Cancel button is gone now.
-      changed();
-    },
-    /** The attempt is in the server's waiting list, which has its own countdown. */
-    queued(): void {
-      if (phase !== 'trying') return;
-      clearTimeout(timer);
-      changed();
     },
     /** Report the status again: the page's wording depends on more than this. */
     refresh(): void { if (phase !== 'idle') changed(); },

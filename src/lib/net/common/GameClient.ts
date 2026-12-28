@@ -7,7 +7,7 @@ import { generateXteaKey, type XteaKey } from './xtea';
 import type { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
 import { spanBegin, spanEnd } from '../../frameSpans';
-import { describeClose, type ConnectionFailure } from './reconnect';
+import { ATTEMPT_TIMEOUT_MS, describeClose, type ConnectionFailure } from './reconnect';
 import type {
   GameProtocol,
   CharacterInfo,
@@ -56,9 +56,8 @@ export class GameClient {
   private password = '';
   private lastFailure: ConnectionFailure | null = null;
   private lastAction = 0;
-  /** This server has pinged, now or in an earlier session. Not forgotten: a line can die again before the first ping. */
-  private serverPings = false;
   private silenceTimer: ReturnType<typeof setInterval> | undefined;
+  private answerTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
     this.proxyUrl = proxyUrl;
@@ -77,7 +76,6 @@ export class GameClient {
     // decisions (which packets to skip vs render) belong to consumers,
     // not this protocol-level client.
     this.dispatcher.on(this.protocol.serverOpcodes.Ping, () => {
-      this.serverPings = true;
       this.sendPong();
       if (this.gameConn) this.proxyProbe?.heardPing(this.gameConn.streamPosition);
     });
@@ -447,8 +445,8 @@ export class GameClient {
   }
 
   /**
-   * A broken link closes no socket for minutes. Once the server has shown that
-   * it pings, a long enough silence ends the session here.
+   * A broken link closes no socket for minutes. Where the server is known to
+   * ping, a long enough silence ends the session here, from its first moment on.
    */
   private watchSilence(): void {
     clearInterval(this.silenceTimer);
@@ -457,13 +455,25 @@ export class GameClient {
     if (this.state !== 'in_game' || timeout === undefined || !conn) return;
     let quiet = 0;
     this.silenceTimer = setInterval(() => {
-      quiet = conn.takeHeard() || !this.serverPings ? 0 : quiet + 1;
+      quiet = conn.takeHeard() ? 0 : quiet + 1;
       if (quiet < SILENCE_CHECKS) return;
       conn.disconnect();
       this.lastFailure = { text: 'The server stopped answering.' };
       this.setState('disconnected');
       this.events.onDisconnect?.();
     }, timeout / SILENCE_CHECKS);
+  }
+
+  /** Nor does it tell a login: without the character list, or the first picture of the game, by then it has hung. */
+  private limitLogin(): void {
+    clearTimeout(this.answerTimer);
+    if (this.state !== 'logging_in' && this.state !== 'entering_game') return;
+    this.answerTimer = setTimeout(() => {
+      recordFailure('Connection unavailable');
+      this.loginConn.disconnect();
+      this.gameConn?.disconnect();
+      this.fail({ text: 'The server does not answer.', refusal: 'later' });
+    }, ATTEMPT_TIMEOUT_MS);
   }
 
   private setState(state: GameClientState): void {
@@ -473,6 +483,7 @@ export class GameClient {
     if (state === 'disconnected') this.password = '';
     this.state = state;
     this.watchSilence();
+    this.limitLogin();
     this.events.onStateChange?.(state);
   }
 }

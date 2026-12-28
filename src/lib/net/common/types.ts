@@ -290,8 +290,8 @@ export interface ProtocolConfig {
   gameChallenge?: boolean;
   /**
    * Treat the game connection as dead after this long without a single byte.
-   * Only for servers that ping on a schedule: GameClient applies it from the
-   * first ping of a session on. Undefined: wait for the socket to close.
+   * Only for servers that ping on a schedule. Undefined: wait for the socket
+   * to close.
    */
   silenceTimeoutMs?: number;
   /**

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ATTEMPT_TIMEOUT_MS, AWAY_MS, createReconnector, describeClose, reconnectDelay, type ReconnectStatus,
+  AWAY_MS, createReconnector, describeClose, reconnectDelay, type ReconnectStatus,
 } from '../lib/net/common/reconnect';
 
 it('tries at once, every 8 seconds during a restart, and then every 15', () => {
@@ -26,11 +26,10 @@ describe('createReconnector', () => {
   let idle = 0;
   let status: ReconnectStatus;
   const attempt = vi.fn();
-  const abort = vi.fn();
   function make() {
-    return createReconnector({ attempt, abort, changed: (next) => { status = next; }, idleMs: () => idle });
+    return createReconnector({ attempt, changed: (next) => { status = next; }, idleMs: () => idle });
   }
-  beforeEach(() => { vi.useFakeTimers(); idle = 0; attempt.mockReset(); abort.mockReset(); });
+  beforeEach(() => { vi.useFakeTimers(); idle = 0; attempt.mockReset(); });
   afterEach(() => { vi.useRealTimers(); });
 
   it('starts after the drop is handled, counts down, and stops after about two minutes', () => {
@@ -168,21 +167,6 @@ describe('createReconnector', () => {
     expect(attempt).toHaveBeenCalledTimes(3);
   });
 
-  it('gives up a hung attempt, but not one in the waiting list', () => {
-    const r = make();
-    r.lost(); vi.advanceTimersByTime(0);
-    vi.advanceTimersByTime(ATTEMPT_TIMEOUT_MS - 1);
-    r.progress();
-    vi.advanceTimersByTime(ATTEMPT_TIMEOUT_MS - 1);
-    expect(abort).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(abort).toHaveBeenCalledTimes(1);
-    r.failed(); vi.advanceTimersByTime(1000);
-    r.queued();
-    vi.advanceTimersByTime(600_000);
-    expect(abort).toHaveBeenCalledTimes(1);
-  });
-
   it('cancel and entering the game stop every timer', () => {
     const r = make();
     r.lost(); r.cancel();
@@ -190,7 +174,7 @@ describe('createReconnector', () => {
     expect(attempt).not.toHaveBeenCalled();
     r.lost(); vi.advanceTimersByTime(0); r.entered();
     vi.advanceTimersByTime(60_000);
-    expect(abort).not.toHaveBeenCalled();
+    expect(attempt).toHaveBeenCalledTimes(1);
     expect(status.phase).toBe('idle');
   });
 });

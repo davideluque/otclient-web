@@ -82,6 +82,9 @@ test('the controller opens the map, moves it, changes floor and walks to a place
   }).toPass({timeout:30_000});
   await expect.poll(async () => (await at(page))[0]).toBeGreaterThan(before[0]);
 
+  // A press in the very frame a panel closes still belongs to that panel, and a slow machine draws few frames.
+  const closed = await page.evaluate(() => window.padPolls);
+  await page.waitForFunction(closed => window.padPolls >= closed + 2, closed);
   await press(page,TOUCHPAD);
   await expect(map).toBeVisible();
   await press(page,TOUCHPAD,false);

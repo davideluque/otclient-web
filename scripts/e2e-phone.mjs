@@ -60,7 +60,7 @@ for (const party of [false,true]) test('on a phone everything has its own place,
     await expect(chat).toBeVisible({visible:talk});
     // The new places come with the next frames, and on a slow machine a frame can take long.
     await page.waitForFunction(upright => document.documentElement.classList.contains('phone-upright') === upright, height > width);
-    await page.waitForTimeout(party ? 700 : 100); // With a party the rows are counted with the next refresh of the list, twice a second.
+    await page.waitForTimeout(700); // The rows are counted with the next refresh of the list, twice a second.
     // Two frames after a resize the world has its new place, and the battle list counts its rows again.
     await page.evaluate(() => new Promise(done => { let frames = 4; requestAnimationFrame(function next() { if (--frames) requestAnimationFrame(next); else done(); }); }));
     const found = await page.evaluate(([[left,right,top,bottom],talk,party]) => {

@@ -10,7 +10,7 @@ for (const input of ['controller','keyboard','touch']) {
   test.describe(input, () => {
     const phone = input === 'touch';
     test.use({viewport:phone ? {width:390,height:844} : {width:1280,height:720},hasTouch:phone,isMobile:phone});
-    test('a held direction wins over chase and the next deliberate target restores it',async ({page,context},info) => {
+    test('a held direction turns chase off, and it stays off for the next target',async ({page,context},info) => {
       const modes = [], attacks = [];
       const wire = [];
       page.on('websocket', socket => {
@@ -81,7 +81,7 @@ for (const input of ['controller','keyboard','touch']) {
         await expect.poll(()=>wire).toContain('east');
         expect(wire.indexOf('chase 0')).toBeGreaterThanOrEqual(0);
         expect(wire.indexOf('chase 0')).toBeLessThan(wire.indexOf('east'));
-        if (pad) await expect.poll(()=>page.evaluate(()=>window.shownGameMessages)).toContain('Chase paused while you walk.');
+        if (pad) await expect.poll(()=>page.evaluate(()=>window.shownGameMessages)).toContain('Walking turned chase off.');
         await page.waitForFunction(()=>window.jameraWorld.playerX>=102);
       } finally {
         if(pad) await page.evaluate(()=>{window.testPad.axes[0]=0;});
@@ -93,16 +93,18 @@ for (const input of ['controller','keyboard','touch']) {
       await page.waitForTimeout(1000);
       expect(await page.evaluate(()=>window.jameraWorld.playerX)).toBeGreaterThanOrEqual(fled);
       expect(modes.at(-1)).toBe(0);
+      const told=modes.length;
       await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(wolf);
-      await expect.poll(()=>modes.at(-1)).toBe(1);
+      await page.waitForTimeout(300);
+      expect(modes.slice(told)).toEqual([]);
       if (pad) {
         await press(page,10);
         try {await expect.poll(()=>attacks.at(-1)).toBe(0);}
         finally {await press(page,10,false);}
       } else await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(0);
-      expect(modes.at(-1)).toBe(0);
+      expect(modes.slice(told)).toEqual([]);
 
     });
   });

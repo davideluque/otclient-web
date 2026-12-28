@@ -1,79 +1,61 @@
 // @vitest-environment happy-dom
-import {expect, it} from 'vitest';
-import {bindCombatModes} from '../lib/jamera/combatModesBinding';
-import type {GameClient} from '../lib/net/common/GameClient';
-import {GameProtocol} from '../lib/net/7.6/GameProtocol';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { bindCombatModes } from '../lib/jamera/combatModesBinding';
+import type { GameClient } from '../lib/net/common/GameClient';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 
-it('manual input suppresses chase on the wire and preserves the preference through other mode changes', () => {
-  localStorage.clear();
-  const protocol = new GameProtocol();
-  const packets: number[][] = [];
-  const client = {
-    getProtocol:()=>protocol,
-    send:(p:{toUint8Array():Uint8Array})=>packets.push([...p.toUint8Array()]),
-  } as unknown as GameClient;
-  const modes = bindCombatModes(client);
-  try {
-    modes.update({chase:true});
-    modes.manualDirection(true,true);
-    modes.manualDirection(true,true);
-    expect(packets.map(p=>p[2])).toEqual([0,1,0]);
-    expect(modes.modes.state.chase).toBe(false);
-    modes.update({fightMode:3});
-    expect(JSON.parse(localStorage.getItem('otclient.combatModes')!).chase).toBe(true);
-    modes.deliberateTarget();
-    expect(packets.at(-1)?.[2]).toBe(0);
-    modes.manualDirection(false,true);
-    expect(packets.at(-1)?.[2]).toBe(1);
-    modes.stopChase();
-    expect(packets.at(-1)?.[2]).toBe(0);
-    modes.deliberateTarget();
-    expect(packets.at(-1)?.[2]).toBe(1);
-  } finally { localStorage.clear(); }
-});
+beforeEach(() => localStorage.clear());
+afterEach(() => localStorage.clear());
 
-it('reads the current input before automatic targeting and both explicit chase controls', () => {
-  localStorage.clear();
-  const protocol = new GameProtocol();
-  const packets: number[][] = [];
+function game(held = () => false) {
+  const protocol = new GameProtocol(), chase: number[] = [], told = vi.fn();
   const client = {
     getProtocol: () => protocol,
-    send: (p: {toUint8Array(): Uint8Array}) => packets.push([...p.toUint8Array()]),
+    send: (p: { toUint8Array(): Uint8Array }) => chase.push(p.toUint8Array()[2]),
   } as unknown as GameClient;
-  let holding = false;
-  const modes = bindCombatModes(client, undefined, () => holding);
-  try {
-    modes.update({ chase: true });
-    holding = true; // Stick changed this frame, before the movement timer.
-    modes.beforeTarget();
-    expect(packets.at(-1)?.[2]).toBe(0);
-    modes.deliberateTarget();
-    modes.update({ chase: true });
-    modes.update({ chase: true });
-    expect(packets.slice(2).every(p => p[2] === 0)).toBe(true);
-    expect(JSON.parse(localStorage.getItem('otclient.combatModes')!).chase).toBe(true);
-    holding = false;
-    modes.manualDirection(false, true);
-    modes.deliberateTarget();
-    expect(packets.at(-1)?.[2]).toBe(1);
-  } finally { localStorage.clear(); }
+  return { modes: bindCombatModes(client, told, held), chase, told };
+}
+const saved = () => JSON.parse(localStorage.getItem('otclient.combatModes')!).chase;
+
+it('goes off once when the player walks in a fight, and stays off until the player turns it on again', () => {
+  const { modes, chase, told } = game();
+  modes.update({ chase: true });
+  modes.manualDirection(true, false); // No fight: nothing to chase.
+  modes.manualDirection(false, true);
+  expect(chase).toEqual([0, 1]);
+  modes.manualDirection(true, true);
+  modes.manualDirection(true, true);
+  modes.manualDirection(false, true);
+  modes.beforeTarget(); // The next monster.
+  modes.update({ fightMode: 3 });
+  expect(chase).toEqual([0, 1, 0, 0]);
+  expect(told).toHaveBeenCalledOnce();
+  expect([modes.modes.state.chase, saved()]).toEqual([false, false]);
+  modes.update({ chase: true });
+  expect([chase.at(-1), saved()]).toEqual([1, true]);
 });
 
-it('counts only new walking intent while the manual override is in use', () => {
-  const client = { getProtocol: () => new GameProtocol(), send: () => {} } as unknown as GameClient;
+it('goes off before the attack when a direction is held already, and with a walk to a place', () => {
   let holding = true;
-  const modes = bindCombatModes(client, undefined, () => holding);
-  try {
-    const heldBeforeSelecting = modes.movementRevision;
-    modes.manualDirection(true, true);
-    expect(modes.movementRevision).toBe(heldBeforeSelecting);
-    holding = false;
-    modes.manualDirection(false, true);
-    modes.setOverrideEnabled(false);
-    const before = modes.movementRevision;
-    modes.manualRoute();
-    holding = true;
-    modes.manualDirection(true, true);
-    expect(modes.movementRevision).toBe(before);
-  } finally { localStorage.clear(); }
+  const { modes, chase } = game(() => holding);
+  modes.update({ chase: true });
+  modes.beforeTarget();
+  expect(chase.at(-1)).toBe(0);
+  holding = false;
+  modes.update({ chase: true });
+  modes.beforeTarget();
+  expect(chase.at(-1)).toBe(1);
+  modes.manualRoute();
+  expect(chase.at(-1)).toBe(0);
+});
+
+it('stays on while walking when the player switched that off', () => {
+  const { modes, chase, told } = game(() => true);
+  modes.setOverrideEnabled(false);
+  modes.update({ chase: true });
+  modes.manualDirection(true, true);
+  modes.beforeTarget();
+  modes.manualRoute();
+  expect(chase).toEqual([0, 1]);
+  expect(told).not.toHaveBeenCalled();
 });

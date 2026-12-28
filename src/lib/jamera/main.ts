@@ -550,7 +550,7 @@ const login = mountLoginScreen(root, {
     bindMovementInput(client, world);
     teardownCombat?.destroy();
     teardownCombatModes = bindCombatModes(client, () => {
-      teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
+      teardownChat?.showGameMessage('consoleOrange','Walking turned chase off.');
     }, () => readManualDirection() !== null, on => teardownStatus?.bar.setSecureOff(!on));
     teardownCombatModes.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
@@ -731,7 +731,7 @@ const login = mountLoginScreen(root, {
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
       ],
       {kind:'toggle', section:'Gameplay', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
-        hint:'Choose a target again to chase it.',
+        hint:'Chase stays off until you turn it on again.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {

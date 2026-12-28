@@ -59,7 +59,7 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
 }
 
 describe('combat buttons', () => {
-  it('switches once per press, follows Settings and shows when walking pauses the chase', () => {
+  it('switches once per press, follows Settings and shows when walking turns the chase off', () => {
     const { modes, sent } = game();
     const pair = createCombatButtons(modes);
     document.body.appendChild(pair.el);
@@ -81,7 +81,8 @@ describe('combat buttons', () => {
     expect(chase.innerHTML).toBe(standing);
     expect(chase.getAttribute('aria-pressed')).toBe('false');
     modes.manualDirection(false, true);
-    modes.deliberateTarget();
+    expect(chase.title).toMatch(/^Chase: off\. /);
+    modes.update({ chase: true });
     expect(chase.title).toMatch(/^Chase: on\. /);
     modes.update({ chase: false, secure: true });
     expect(chase.innerHTML).toBe(standing);

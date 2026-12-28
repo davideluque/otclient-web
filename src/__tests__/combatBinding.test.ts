@@ -190,7 +190,7 @@ describe('bindCombat', () => {
 
   describe('secure mode and a strike hotkey (#846)', () => {
     const ME = 1, BOT = 0x10000002, RAT = 0x40000001;
-    const modes = (secure: boolean) => ({ modes: { state: { chase: false, secure } }, beforeTarget() {}, deliberateTarget() {}, stopChase() {} });
+    const modes = (secure: boolean) => ({ modes: { state: { chase: false, secure } }, beforeTarget() {} });
     /** I face east; `ahead` stands on the tile in front. */
     function strikeAt(ahead: { id: number; name: string; skull?: 'Green' | 'White' }, secure = true, player = {}) {
       const { client, sent } = makeClient();
@@ -589,8 +589,6 @@ it.each([false, true])('rejects stale cancellation before attacking the chosen r
   registerWireSkips(dispatcher, client.getProtocol(), () => combat.confirmStop());
   const combat = bindCombat(client, world, false, {
     beforeTarget: () => sent.push([0xa0, 2, 0, 1]),
-    deliberateTarget: () => sent.push([0xa0, 2, 1, 1]),
-    stopChase: () => {},
   });
   combat.attackTarget(rat.id);
   combat.attackTarget(rat.id); // Again: stop.
@@ -602,7 +600,7 @@ it.each([false, true])('rejects stale cancellation before attacking the chosen r
   expect(sent.at(-1)).toEqual([0x97]);
   // One available channel, then a refusal of the newly accepted Wolf in a later frame.
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xab, 1, 5, 0, 1, 0, 65).buffer));
-  expect(sent.slice(-3)).toEqual([[0xa0, 2, 0, 1], [0xa1, 2, 0, 0, 64], [0xa0, 2, 1, 1]]);
+  expect(sent.slice(-2)).toEqual([[0xa0, 2, 0, 1], [0xa1, 2, 0, 0, 64]]);
   expect(combat.targetId).toBe(wolf.id);
   cancel();
   expect(combat.targetId).toBe(0);

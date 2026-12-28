@@ -89,7 +89,7 @@ const SAME_PRESS_MS = 400;
 const STOP_BARRIER_TIMEOUT_MS = 5000;
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
-  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void;
+  chase?: { readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void;
     readonly secureLifted?: boolean; liftSecure?(): boolean; restoreSecure?(): void },
   channelLists?: ChannelListRequests, movesOtherwise?: () => void, notice?: (text: string) => void): CombatBindingHandle {
   const protocol = client.getProtocol();
@@ -98,7 +98,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   let currentTarget = 0, targetName: string | undefined, followed = 0;
   let stopBeforeSelection = false;
   let awaitingChannelList = false;
-  let queuedTarget: { id: number; deliberate: boolean; chosen: boolean; movementRevision?: number } | null = null;
+  let queuedTarget: { id: number; chosen: boolean } | null = null;
   /** The player this fight is with while secure mode is off for it. */
   let foe = 0;
   const targetListeners: (() => void)[] = [];
@@ -232,12 +232,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (send(protocol.actions.buildAttack(0))) stopBeforeSelection = true;
   }
   /** `chosen`: the player meant exactly this one, so it need not be a monster. */
-  function submitTarget(id: number, deliberate: boolean, chosen = false): void {
+  function submitTarget(id: number, chosen = false): void {
     if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
     tookTurn(id);
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
-      queuedTarget = { id, deliberate, chosen, movementRevision: chase?.movementRevision };
+      queuedTarget = { id, chosen };
       if (!awaitingChannelList && requestBarrier()) {
         awaitingChannelList = true;
         stopBeforeSelection = false;
@@ -246,7 +246,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }
     chase?.beforeTarget();
     setFollowed(0); // The server drops it with the attack, not before: one that still waits may never be sent.
-    if (send(protocol.actions.buildAttack(id)) && deliberate) chase?.deliberateTarget();
+    send(protocol.actions.buildAttack(id));
     if (chase?.modes?.state.chase) movesOtherwise?.(); // The chase walks now.
   }
   // Without a shared queue the host calls confirmStop on every channel list.
@@ -272,7 +272,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (!queued) return;
     const valid = !turned() && battleCandidates(world, restrictTargets() && !queued.chosen ? protocol.creature.isMonsterId : undefined)
       .some(candidate => candidate.id === queued.id);
-    if (valid) submitTarget(queued.id, queued.deliberate && queued.movementRevision === chase?.movementRevision, queued.chosen);
+    if (valid) submitTarget(queued.id, queued.chosen);
     else setTarget(0);
   }
 
@@ -289,7 +289,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   const timer = setInterval(checkTarget, TARGET_CHECK_MS);
 
   const stopAttack = (): void => {
-    chase?.stopChase();
     if (currentTarget) sendStop();
     setTarget(0);
   };
@@ -311,7 +310,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }
     const include = restrictTargets() ? protocol.creature.isMonsterId : undefined;
     if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return false;
-    submitTarget(id, true);
+    submitTarget(id);
     return true;
   };
 
@@ -332,7 +331,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       toldAboutSkull();
     }
     // Already the target: with secure mode off again its blows go on.
-    if (currentTarget !== id) submitTarget(id, true, true);
+    if (currentTarget !== id) submitTarget(id, true);
     return true;
   };
 
@@ -342,7 +341,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   };
 
   const releaseAttack = (): void => {
-    chase?.stopChase();
     queuedTarget = null;
     setTarget(0);
     setFollowed(0);
@@ -405,8 +403,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
         turnsAt = performance.now();
       }
       if (next !== currentTarget) attackTarget(next);
-      else if (awaitingChannelList || stopBeforeSelection) submitTarget(next, true);
-      else chase?.deliberateTarget();
+      else if (awaitingChannelList || stopBeforeSelection) submitTarget(next);
     },
     destroy: () => {
       dispatcher.off(protocol.serverOpcodes.CancelTarget);

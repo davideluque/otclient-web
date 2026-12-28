@@ -5,7 +5,7 @@ import { bindControllerWorld } from '../lib/gamepad/worldControls';
 import type { GameWorld } from '../lib/GameWorld';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
-import type { Spot } from '../lib/gamepad/npcNearby';
+import type { Spot } from '../lib/npcNearby';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 

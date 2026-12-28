@@ -1,6 +1,6 @@
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { OpenContainer } from '../containers';
-import { COMBAT_MONSTER_RANGE } from '../gamepad/npcNearby';
+import { COMBAT_MONSTER_RANGE } from '../npcNearby';
 import type { TileChoice } from '../gamepad/worldAim';
 import { itemHotkeys } from '../items/hotkeyItems';
 import type { InteractionsHandle, TileActions } from '../jamera/interactions';

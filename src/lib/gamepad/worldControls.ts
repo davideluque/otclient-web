@@ -15,7 +15,7 @@ import { createWorldButton } from './worldButton';
 import { UNDER_BAR } from '../render/nameplate';
 import { hearingOf } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
-import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
+import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
 export interface TalkTarget { id: number; name: string }

@@ -5,7 +5,7 @@ import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog } from './focus';
 import { textEntry } from './textKeyboard';
 import { TALK_RANGE } from '../npcEarshot';
-import { promptRange } from './npcNearby';
+import { promptRange } from '../npcNearby';
 import type { TalkTarget } from './worldControls';
 
 /** One chat line as the conversation needs it (version-agnostic). */

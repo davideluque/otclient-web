@@ -28,3 +28,10 @@ export const fist = svg(`<g transform="translate(-2.5 1)">
     </g>
   </g>
   <path d="M16 .8V4.1M5.8 2.4L8 5.2M26.2 2.4L24 5.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></g>`);
+
+const blade = '<path fill="currentColor" d="M4 28l-1-2 6-6-4-4 2-2 4 3L24 4l6-2-2 6-13 13 3 4-2 2-4-4-6 6z"/>';
+const guard = '<path fill="currentColor" fill-rule="evenodd" d="M16 2l12 4v8q0 10-12 16Q4 24 4 14V6zm-1.6 5v4H9v3h5.4v9h3.2v-9H23v-3h-5.4V7z"/>';
+export const sword = svg(blade);
+export const shield = svg(guard);
+export const swordAndShield = svg('<g transform="translate(24 0) scale(-.8 .8)">' + blade
+  + '</g><g transform="translate(12 11) scale(.66)">' + guard + '</g>');

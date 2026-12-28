@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { bindControllerWorld } from '../lib/gamepad/worldControls';
 import type { GameWorld } from '../lib/GameWorld';
-import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
+import type { FloorItem, InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { Spot } from '../lib/npcNearby';
 
@@ -188,14 +188,30 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const openThing = vi.fn(() => true), tooLate = vi.fn();
   const containersOn = (position: {x:number; y:number; z:number}) => { const {use, useTarget, body} = describe(position);
     return [use === 'open' ? useTarget : null, body].flatMap(thing => thing ? [{...thing, position, item:{id:thing.thingId}}] : []); };
-  const interactions = { describeTile: describe, useTile, lookAtTile, containersOn, openThing, cancelArmed() {}, tooLate } as unknown as InteractionsHandle;
+  const moveFloorItem = vi.fn(() => true);
+  const floorItem = (position: FloorItem['position']) => ({ position, thingId: 99, item: { id: 99 }, count: 1, stackPos: 2 });
+  const interactions = { floorItem, moveFloorItem, describeTile: describe, useTile, lookAtTile, containersOn, openThing, cancelArmed() {}, tooLate } as unknown as InteractionsHandle;
   const combat = {attackTarget, targetId, nextMonster: () => null};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
     combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
-  return {controls, world, tiles, frame, at, useTile, lookAtTile, openThing, tooLate, attackTarget, combat};
+  return {controls, world, tiles, frame, at, moveFloorItem, useTile, lookAtTile, openThing, tooLate, attackTarget, combat};
 }
+
+it('offers the top item underfoot and on every surrounding tile in the same R3 menu', () => {
+  const tiles: Record<string, Partial<TileActions>> = {};
+  for (let x = 99; x <= 101; x++) for (let y = 99; y <= 101; y++) tiles[x + ',' + y] = { canPickUp: true };
+  const t = live(tiles);
+  for (const [label, x, y] of [['Pick up', 101, 100], ['Pick up underfoot', 100, 100], ['Pick up southwest', 99, 101]] as const) {
+    t.controls.options();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')];
+    expect(buttons.filter(b => b.textContent?.startsWith('Pick up'))).toHaveLength(9);
+    buttons.find(b => b.textContent === label)!.click();
+    expect(t.moveFloorItem).toHaveBeenLastCalledWith(expect.objectContaining({ position: { x, y, z: 7 }, stackPos: 2 }), { x: 0xffff, y: 3, z: 0 });
+  }
+  t.controls.destroy();
+});
 
 it('acts with the same decision the prompt names, for every kind of verb', () => {
   const cases: [Partial<TileActions>, string, 'useTile' | 'lookAtTile' | 'attackTarget'][] = [

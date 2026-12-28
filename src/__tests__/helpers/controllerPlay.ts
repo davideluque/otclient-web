@@ -55,7 +55,7 @@ export function play(start: Record<string, Partial<TileActions>>) {
   const control = controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   control.enter(combat);
   control.bindInventory({ client, containers: new ContainerManager(), equipment: new Map(), subscribeEquipment: () => () => {},
-    player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
+    player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }), renderThumb: () => null, capacity: () => null,
     isContainer: () => true, isStackable: () => false, wornIn: () => null, nameOf: () => null, useVerb: () => null, needsTarget: () => false,
     useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: () => true, leaveOut: () => {} });
   const root = new Container(), plates = new Map([SELF, RAT, WOLF].map(id => [id, new Container()]));

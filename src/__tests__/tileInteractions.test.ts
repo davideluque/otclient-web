@@ -43,7 +43,7 @@ function setup(itemId: number, attr: number, fixed = false) {
     datIndex, { onUseWith,
       useableIds: new Set(), moveableIds:new Set([itemId]), nextContainerId,
     });
-  return {onUseWith, api,sent,protocol,nextContainerId,tile};
+  return {onUseWith, api,sent,protocol,nextContainerId,tile,world};
 }
 const pickUp = (api: InteractionsHandle, at: typeof pos): boolean => {
   const item = api.floorItem(at);
@@ -114,6 +114,20 @@ describe('tile interaction entry points', () => {
     api.armUseWith(from);
     api.useWithBattleTarget(creature.id);
     expect(sent.every(packet => packet[0] !== 0x84 || packet === sent[0])).toBe(true);
+    api.destroy();
+  });
+
+  it.each(['pushed', 'covered'])('does not pick up another identical bag after being %s', change => {
+    const {api, tile, sent, world} = setup(1987, DatAttr.Container);
+    const bag = api.floorItem(pos)!;
+    if (change === 'pushed') world.playerX -= 2;
+    else {
+      const replacement = { ...bag.item };
+      tile.items.unshift(replacement);
+      tile.things.unshift({ kind: 'item', item: replacement });
+    }
+    expect(api.moveFloorItem(bag, inventorySlotPosition(PLAYER_BACKPACK_SLOT))).toBe(false);
+    expect(sent).toEqual([]);
     api.destroy();
   });
 

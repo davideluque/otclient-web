@@ -1367,7 +1367,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
               ...itemKinds, isStackable: isStackableItem,
-              floorItem: interactions.floorItem, armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
+              armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
               renderThumb,
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),

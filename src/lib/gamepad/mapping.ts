@@ -38,10 +38,10 @@ export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot ==
 export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
 export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
 export type Action = 'activate' | 'back' | 'menu' | 'letter' | NamedAction
-  | 'hold-cross' | 'hold-circle' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
+  | 'hold-cross' | 'hold-circle' | 'hold-square' | 'square' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
-  uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
+  uiPress?: Partial<Record<'cross'|'circle'|'square',GestureDown<string>>>;
   /** Presses that looted: nothing else until they are let go. */
   lootPresses?: ReadonlySet<Button>;
   /** Options read a letter. Other buttons keep working until it is released. */
@@ -227,10 +227,10 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: what looting takes over right now (#766). A press keeps the job the
  * button had when it went down, until it is let go.
- * `holds`: whether cross or circle has a second job when held in the panel in
+ * `holds`: whether a face button has a second job when held in the panel in
  * front (#832). Without one it acts on the press.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, letter = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle' | 'square') => boolean, letter = false): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -308,18 +308,21 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   // Moving on before the button is up: the press belongs to what was selected when it went down.
   let movedOn = false;
   const uiPresses: Action[] = [];
-  for (const button of mode === 'ui' ? ['circle','cross'] as const : []) {
+  for (const button of mode === 'ui' ? ['circle','cross','square'] as const : []) {
     const old = prev.uiPress?.[button], down = pressed.has(button);
     if (!down && !old) continue;
+    // Ordinary square presses still go straight to the panel.
+    if (button === 'square' && (!holds?.(button) || !old && prev.pressed.has(button))) continue;
     const hold = holds?.(button) ? 'hold-' + button : '';
-    const choice = {press:button === 'cross' ? 'activate' : 'back', hold}, key = 'ui:' + (hold || button);
+    const choice = {press:button === 'cross' ? 'activate' : button === 'circle' ? 'back' : 'square', hold}, key = 'ui:' + (hold || button);
     const moves = !!hold && !transition && !old?.finished && direction !== null && direction !== prev.direction;
     const since = old ?? {key, since:now, finished:false};
     const result = pollGesture(moves ? since : old,key,down && !moves,!transition,choice,now,holdMs);
     if (moves && down) uiPress[button] = {...since,finished:true}; else if (result.down) uiPress[button] = result.down;
     if (hold && result.down?.ring && !result.down.finished) holding.push({button, binding:hold, since:result.down.since});
-    // Circle is the careful one of the two: cross does nothing until it is pressed again.
-    if (uiPresses.length || button === 'cross' && uiPress.circle && !uiPress.circle.finished) {
+    // Never turn a direction or a second face button into an accidental drop.
+    if (uiPresses.length || button !== 'circle' && uiPress.circle && !uiPress.circle.finished
+      || button === 'square' && (moves || uiPress.cross)) {
       if (uiPress[button]) uiPress[button] = {...uiPress[button],finished:true};
     } else if (result.binding) { uiPresses.push(result.binding as Action); movedOn = moves; }
   }

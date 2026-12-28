@@ -114,7 +114,8 @@ test('controller: one circle closes a body in the inventory, and the next one op
     if (!round) { // The bag in it first: back to the body, not further.
       await tap(page,RIGHT); await tap(page,RIGHT); await tap(page,A);
       await expect(tab).toHaveText('Nested bag');
-      await expect(hints).toContainText('Back to Training corpse');
+      // The backpack kept its place. The outer window closed, so Up now asks the server for it.
+      await expect(hints).toContainText('Back to the outer bag');
       await tap(page,CIRCLE);
       await expect(tab).toHaveText('Training corpse');
     }
@@ -122,6 +123,6 @@ test('controller: one circle closes a body in the inventory, and the next one op
     await expect(screen).toHaveCount(0);
     await expect(page.locator('.loot-row .loot-item')).toHaveCount(0);
   }
-  expect(opcodes).not.toContain(UP);
+  expect(opcodes.filter(opcode => opcode === UP)).toHaveLength(1);
   expect(opcodes).toContain(USE);
 });

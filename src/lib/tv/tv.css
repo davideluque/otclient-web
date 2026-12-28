@@ -34,6 +34,7 @@ html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
 }
 .tv-layout [data-pad-dialog] {max-width:90vw}
 .tv-layout .inventory-screen,.tv-layout .outfit-dialog,.tv-layout [data-pad-dialog] {top:var(--panel-middle);max-height:var(--panel-room)}
+.tv-layout .inventory-screen {--room:var(--panel-room)}
 /* html: over the rules these panels bring along when they open. */
 html.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
 .tv-layout .trade-pane {top:max(18%,var(--below-status))}

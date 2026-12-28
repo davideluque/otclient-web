@@ -1,5 +1,5 @@
 import './combatButtons.css';
-import { chase, stand, hand, fist, loot } from './combatIcons';
+import { chase, stand, hand, fist, loot, sword, swordAndShield, shield } from './combatIcons';
 import type { GameWorld } from './GameWorld';
 import type { InteractionsHandle } from './jamera/interactions';
 import type { CombatModesState } from './combatModes';
@@ -17,8 +17,14 @@ export function toggleCombatMode(binding: CombatModesBindingHandle, mode: Mode, 
   if (announce) showPopup(label(mode, binding.modes.state[mode]), { ms: 1500 });
 }
 
-/** The same pair on the world and in the controller inventory. */
-export function createCombatButtons(binding: CombatModesBindingHandle) {
+const styles = [
+  [1, 'Full attack', 'You hit harder and block less.', sword],
+  [2, 'Balanced', 'You give equal weight to attack and defense.', swordAndShield],
+  [3, 'Full defense', 'You block more but deal less damage.', shield],
+] as const;
+
+/** Only the controller inventory includes the three fighting styles. */
+export function createCombatButtons(binding: CombatModesBindingHandle, withStyles = false) {
   const el = document.createElement('div');
   el.className = 'combat-buttons';
   function button(name: string, press: () => void) {
@@ -33,8 +39,16 @@ export function createCombatButtons(binding: CombatModesBindingHandle) {
     });
     return b;
   }
+  const choices = withStyles ? styles.map(([fightMode, name, hint, icon]) => {
+    const b = button('fight', () => binding.update({ fightMode }));
+    b.title = name + '. ' + hint;
+    b.setAttribute('aria-label', name);
+    b.innerHTML = icon;
+    return b;
+  }) : [];
   const follow = button('chase', () => toggleCombatMode(binding, 'chase'));
   const safe = button('secure', () => toggleCombatMode(binding, 'secure'));
+  const summary = withStyles ? document.createElement('small') : null;
   function draw(b: HTMLButtonElement, mode: Mode, on: boolean, hint: string, icon: string) {
     if (b.getAttribute('aria-pressed') === String(on)) return;
     b.setAttribute('aria-pressed', String(on));
@@ -43,12 +57,15 @@ export function createCombatButtons(binding: CombatModesBindingHandle) {
     b.innerHTML = icon;
   }
   function update(state: CombatModesState) {
+    choices.forEach((b, i) => b.setAttribute('aria-pressed', String(state.fightMode === styles[i][0])));
+    if (summary) summary.textContent = styles[state.fightMode - 1][1] + (state.chase ? ' · Chase' : ' · Stand')
+      + (state.secure ? ' · Secure mode on' : ' · Secure mode off');
     draw(follow, 'chase', state.chase, state.chase ? 'You follow your target.' : 'You do not follow your target.', state.chase ? chase : stand);
     draw(safe, 'secure', state.secure, state.secure ? 'You cannot attack an unmarked player directly.' : 'You can attack an unmarked player.', state.secure ? hand : fist);
   }
   update(binding.modes.state);
   const stop = binding.subscribe(update);
-  return { el, buttons: [follow, safe], button, destroy() { stop(); el.remove(); } };
+  return { el, buttons: [...choices, follow, safe], summary, button, destroy() { stop(); el.remove(); } };
 }
 
 /** On a computer the chat and its last lines start at the same height from the bottom. */

@@ -167,11 +167,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let aim: UseWithAim | null = null;
   let aimDone: (() => void) | null = null;
   let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2]; reach(): Reach } | null = null;
-  /** Aiming an item that still lies in a body: true while it is where it was. */
-  let lootAim: (() => boolean) | null = null;
+  /** Aiming from a body or the inventory: the original slot must still hold the item. */
+  let aimValid: (() => boolean) | null = null;
   function followAim() {
-    if (lootAim && !aimAt?.interactions.useWithArmed) lootAim = null;
-    if (lootAim && !lootAim()) { lootAim = null; aimAt?.interactions.cancelUseWith(); }
+    if (aimValid && !aimAt?.interactions.useWithArmed) aimValid = null;
+    if (aimValid && !aimValid()) { aimValid = null; aimAt?.interactions.cancelUseWith(); }
     aim?.update();
     moving?.update();
     if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
@@ -179,6 +179,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const { root, world, interactions } = aimAt;
     const item = interactions.useWithItem;
     aim = openUseWithAim(root, world, interactions, {
+      startOnSelf: !!aimDone, valid: aimValid,
       itemName: item === null ? null : inventoryHost?.nameOf(item) ?? null, targetId: combat?.targetId ?? 0,
       facing: world.getCreature(world.playerCreatureId)?.direction ?? null, reach: aimAt.reach, onClose: () => { aim = null; },
     });
@@ -205,7 +206,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (!inventoryHost) return;
     const host = inventoryHost;
     inventory = openInventoryScreen({ ...host, combatModes, offer, closed: () => { inventory = null; },
-      armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } }, start);
+      aimDrop(drop) {
+        if (!aimAt) { drop.done(null); return; }
+        const { root, world, interactions, reach } = aimAt;
+        aim = openUseWithAim(root, world, interactions, {
+          drop, reach, itemName: null, targetId: 0, facing: null, onClose: () => { aim = null; },
+        });
+        return aim.close;
+      },
+      armUseWith: (from, done, valid) => { host.armUseWith(from, done); aimDone = done; aimValid = valid ?? null; } }, start);
   }
   /**
    * Being attacked while talking or trading (#720 review): drop the amount
@@ -321,8 +330,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
     if (binding === 'action:battle' && !pick && !somebodyThere()) binding = 'action:tile-options';
-    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : parseHotkey(binding).item ? hotkeyName(binding) : gestureBinding(binding));
-    return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
+    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-square' ? 'Choose the place' : binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : parseHotkey(binding).item ? hotkeyName(binding) : gestureBinding(binding));
+    return {name: button === 'cross' || button === 'circle' || button === 'square' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
@@ -606,7 +615,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (circle && state.connected) { closeNewPane(); closeNewPane = null; swallowed = true; }
     }
     if (!snapshot?.pressed.has('circle')) swallowed = false;
-    const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
+    const holds = (button: 'cross' | 'circle' | 'square') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, options.letters?.ready());
@@ -616,6 +625,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (ui && next.mode === 'ui' && state.mode === 'ui' && next.uiPress?.cross && !state.pressed.has('cross')) {
       clearTimeout(enterTimer); // The TV's own Enter for this press came first: it may become a hold.
       ui.dispatchEvent(new Event('pad-press'));
+    }
+    if (ui && next.uiPress?.square && !state.pressed.has('square')) {
+      ui.dispatchEvent(new CustomEvent('pad-press', { detail: 'square' }));
     }
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
@@ -649,7 +661,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
-      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));
+      const button = panelButtons.find(key => !(key === 'square' && holds('square')) && next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));
       if (button) heldPanelButton = {button, repeatAt: now + 400};
       // Held since the page before, L2 only shows its set here.
       else if (heldPanelButton && (!next.pressed.has(heldPanelButton.button) || layered && layerButtons[3].includes(heldPanelButton.button))) heldPanelButton = null;
@@ -713,7 +725,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (ui?.dataset.padStick !== undefined) continue;
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
-      else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
+      else if (action === 'hold-cross' || action === 'hold-circle' || action === 'hold-square' || action === 'square') { if (ui) padInputTo(ui, action); }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
@@ -898,8 +910,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     else {
       // It is addressed by its place: gone or moved up by then, another item would be used.
       const { containers } = host;
-      host.armUseWith(from, () => { lootAim = null; });
-      lootAim = () => containers.get(id)?.items[index] === item && !containers.isClosing(id);
+      host.armUseWith(from, () => { aimValid = null; });
+      aimValid = () => containers.get(id)?.items[index] === item && !containers.isClosing(id);
     }
   }
   function bindLooting(host: InventoryHost, leaveOut: (ids: ReadonlySet<number>) => void) {
@@ -954,7 +966,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
     inventory?.close(); inventory = null; inventoryHost = null;
-    aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null;
+    aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null; aimValid = null;
     hud?.destroy(); hud = null; combat = null; combatModes = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);

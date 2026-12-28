@@ -59,7 +59,8 @@ After an unexpected connection loss the game goes back to the same character by 
 | ✕ on a player in the battle list | With secure mode off, or when they attacked you first, one press attacks. Otherwise hold ✕ for a second while the name fills up; a short press attacks nobody. Secure mode is then off **for this fight only**: a red fist stands in the row of conditions for as long as it is off. It comes back when the fight ends in any way: they are dead or out of sight, you stop, you choose somebody else, you die, you log out or the connection breaks. Your own choice in Settings is never changed. Members of your party and guild cannot be attacked here. |
 | Talking | If nothing is within reach, Use greets a more distant NPC within hearing. |
 | R2, R3, L3, Create, touchpad | Set a press and a hold in **Hotkeys**. **Reset** restores the button. Assign **Attack** or **Use** to any hotkey. |
-| Touchpad press, or L1 + Create | Open or close the **inventory**: equipment, the floor around you and every open container on one screen. L1 / R1 change the section, the D-pad moves between slots, L2 / R2 choose how many of a stack. Tap ✕ to use, eat, read or open the item. A potion, or a healing or antidote rune, goes to yourself at once; everything else that needs a target opens the crosshair, so an attack rune never hits you by one press. □ opens the crosshair for the potion too, to give it to a friend. Hold ✕ to pick it up; the cursor jumps to the likeliest place, so one more ✕ wears it, takes it off or loots it (on 7.6 servers you choose the equipment slot yourself: those game files do not say where an item is worn). △ lists everything you can do with it, with drop, back to the outer bag and close. Tap ○ to go one step back: it cancels a move, then goes back to the outer bag, then closes the screen with the bags it opened. A body or a bag on the floor has no outer bag: one ○ closes it together with the screen, and you can open the next one at once. Hold ○ to close all of that at once. A bag inside a bag opens in the place of the outer one, with both names above it; the first row leads back out, and an item put on that row goes into the outer bag. On a server with quivers (Canary), wear the quiver in the right hand. An arrow you pick up points to it, so one more ✕ fills it, and ✕ on the quiver opens it. The line under the bars shows how many arrows are left ("Ammo 50"). Saved layouts keep their own bindings; the menu's Inventory entry opens the same screen. |
+| Touchpad press, or L1 + Create | Open or close **Inventory**. The game menu opens the same screen. |
+| **Pick up** in the tile menu | Hold R3. If the battle list opens, press △ **This tile**. Pick up takes the top item into your backpack. For other tiles choose **Pick up underfoot** or the direction of the item, including diagonals. |
 | **Move** in the menu of the tile (hold R3, then △ when somebody is around) | For things that can be moved: the D-pad picks one of the tiles around it, ✕ moves it there, □ puts it in your backpack, ○ leaves it. |
 | Hold the touchpad, or **Map** in the game menu | Open the **large map** of everything you have explored. Both sticks and the D-pad move it, L1 / L2 go a floor up / down, R1 / R2 zoom in / out, Square (**Center**) goes back to you, and Cross walks to the place in the middle on your own floor. Hold Cross to set a marker there: choose a picture and write a few words. Hold Cross on a marker to edit it; Triangle deletes it there. Markers are saved on this device for each character. With a mouse, right-click sets a marker; with a finger, hold; on a keyboard, M. Moving yourself stops the walk. Circle or the touchpad closes the map. With a mouse: drag, scroll and click. Controllers without a touchpad use the menu, or **Map** assigned to any button in **Hotkeys**. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Hotkeys, to return to the game. |
@@ -71,6 +72,26 @@ After an unexpected connection loss the game goes back to the same character by 
 A control with only a press assignment fires immediately.
 
 **A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8, when you have a vocation, the first set also gets a potion on ○ if the button is free.
+
+### Inventory
+
+Equipment and **Fighting style** are on the left. Up to two bags fit beside them. A body or depot counts as a bag. Opening a third closes the oldest one except your main backpack.
+
+| Button | What it does |
+|---|---|
+| D-pad, L1 / R1 | Move between slots or jump to the previous or next section. |
+| L2 / R2 | Choose how much of a pile to move or drop. Without both triggers, use **More** to select one, half or all. |
+| Tap ✕ | **Open** a bag or **Use** the item. Eat food, put on equipment or move a worn item to the backpack. When the game files don't say where to wear it, use **More → Move** to choose a slot. In a trade, ✕ offers the item. |
+| ✕ for an item that needs a target | Tap to aim on the map, starting on yourself. Press ✕ again to use it on yourself, or move the crosshair with the D-pad and press ✕. L1 / R1 cycle through targets. Hold ✕ in the inventory to use it on yourself immediately. |
+| Tap □ | Drop the chosen amount under you. |
+| Hold □ | Choose a place on the map with the D-pad. ✕ drops the shown amount there. ○ returns to the same item and amount. |
+| △ **More** | Look, use with a target, put the item on a hotkey or move the chosen amount to a bag. **Move** lets you choose an exact slot with the D-pad and ✕. Put an item on the top row of an inner bag to move it to the outer one. |
+| ○ | Cancel a move, go back to the outer bag or close the inventory. Inside a bag or during a move, hold ○ to close in one step. |
+| ✕ on **Fighting style** | Choose **Full attack**, **Balanced** or **Full defense**, or switch **Chase** or **Secure mode**. A filled button is on. The gold frame shows where the cursor is. Settings uses the same choices. |
+
+On servers with quivers, wear the quiver in the right hand. ✕ opens it. The line under the bars shows how many arrows are left.
+
+### Item hotkeys
 
 In the inventory, select an item and choose **More → Put on a hotkey…**, then pick a button. Or open **Hotkeys → Change… → Items** for what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows the number left when known and dims when you run out.
 

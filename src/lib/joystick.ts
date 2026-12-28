@@ -1,4 +1,5 @@
 import { Direction } from './player';
+import type { WalkDirection } from './net/common/types';
 import type { Pixel } from './types';
 
 export interface JoystickHandle {
@@ -13,9 +14,9 @@ export interface JoystickHandle {
 export interface JoystickOptions {
   /** Where to attach the joystick DOM. Defaults to `document.body`. */
   parent?: HTMLElement;
-  /** Fires when the active cardinal direction changes. `null` means released
+  /** Fires when the active direction changes. `null` means released
    *  or inside the dead zone. */
-  onChange: (dir: Direction | null) => void;
+  onChange: (dir: WalkDirection | null) => void;
 }
 
 const BASE_SIZE_PX: Pixel = 120;
@@ -79,9 +80,23 @@ export function directionFromKnob(
   return candidate;
 }
 
+/** This far (degrees) off straight a push means the diagonal, and the diagonal lasts until this close to straight. */
+const SLANTED = 30, SLANTED_KEEP = 22;
+/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn, and no slow diagonal step (as CORNER_HOLD of the D-pad). */
+export const DIAGONAL_HOLD_MS = 100;
+
+/** The straight direction or the diagonal that a displacement means, with `current` walking already. */
+export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkDirection | null): WalkDirection | null {
+  const straight = directionFromKnob(dx, dy, radius, current !== null && current < 4 ? current as Direction : null);
+  if (straight === null) return null;
+  const ax = Math.abs(dx), ay = Math.abs(dy), off = Math.atan2(Math.min(ax, ay), Math.max(ax, ay)) * 180 / Math.PI;
+  const diagonal: WalkDirection = dy < 0 ? dx > 0 ? 4 : 7 : dx > 0 ? 5 : 6;
+  return off >= (diagonal === current ? SLANTED_KEEP : SLANTED) ? diagonal : straight;
+}
+
 /**
  * Create a virtual joystick overlay in the bottom-left of the parent. The
- * knob captures the pointer on touch/click and emits a cardinal direction
+ * knob captures the pointer on touch/click and emits one of eight directions
  * while held; releasing or returning to the dead zone emits `null`.
  *
  * Hidden by default — call `setVisible(true)` when orientation/UI rules say
@@ -128,13 +143,16 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
 
   let activePointerId: number | null = null;
   let baseRect: DOMRect | null = null;
-  let currentDir: Direction | null = null;
+  let currentDir: WalkDirection | null = null;
+  let slanted: WalkDirection | null = null, slantTimer: ReturnType<typeof setTimeout> | undefined;
 
   function setKnob(dx: Pixel, dy: Pixel) {
     knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
 
-  function emit(dir: Direction | null) {
+  function emit(dir: WalkDirection | null) {
+    clearTimeout(slantTimer);
+    slanted = null;
     if (dir === currentDir) return;
     currentDir = dir;
     opts.onChange(dir);
@@ -195,7 +213,13 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     const d = knobDelta(e);
     if (!d) return;
     setKnob(d.dx, d.dy);
-    emit(directionFromKnob(d.dx, d.dy, d.r, currentDir));
+    const dir = walkFromKnob(d.dx, d.dy, d.r, currentDir);
+    if (dir === null || dir < 4 || dir === currentDir) { emit(dir); return; }
+    // Until the diagonal has lasted long enough the walk goes on as it was.
+    if (dir === slanted) return;
+    clearTimeout(slantTimer);
+    slanted = dir;
+    slantTimer = setTimeout(() => emit(dir), DIAGONAL_HOLD_MS);
   }
 
   function onDown(e: PointerEvent) {

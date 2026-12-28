@@ -217,6 +217,16 @@ export function tooFarToTell({ activeChannelId, talk }: ChatManager, protocol: G
   return true;
 }
 
+/** The coloured words of an NPC say themselves when they are tapped or clicked, as in Tibia. */
+export function sayNpcWords(el: HTMLElement, chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn): void {
+  el.addEventListener('click', event => {
+    const word = (event.target as Element).closest('.npc-word')?.textContent;
+    if (!word) return;
+    event.stopPropagation(); // A tap on these lines opens the chat otherwise.
+    if (chatManager.talk.near.length) tellNpc(chatManager, protocol, sendPacket, word); else chatManager.talk.tooFar();
+  }, true);
+}
+
 /** Says it to the NPCs around and to nobody else, or aloud where the server knows no such thing. */
 export function tellNpc(chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn, text: string): void {
   const toNpc = protocol.chat.buildSayToNpc?.(text);

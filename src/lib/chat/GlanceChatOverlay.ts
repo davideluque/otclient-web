@@ -45,7 +45,8 @@ function ensureStyles(): void {
     /* Plain lines on a soft shade in the corner (#693, #808), a few rows high. The lines fill it from
        the bottom, and the first that does not fit whole wraps to a next column, out of sight.
        They only show something: a press goes to the tile below them (#1131). */
-    .chat-glance-stack { pointer-events: none;
+    .chat-glance-stack {
+      -webkit-tap-highlight-color: transparent; pointer-events: none;
       position: fixed; z-index: 19; display: flex; flex-direction: column-reverse; /* The newest line comes first. */ user-select: none;
       left: var(--glance-left); bottom: var(--glance-bottom); color: var(--gp-text);
       box-sizing: border-box; width: var(--glance-width); padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));

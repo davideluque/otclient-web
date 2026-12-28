@@ -84,7 +84,6 @@ import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createMouseNotes } from './mouseNotes';
 import { createKeyboard } from '../keyboard';
 import { takesKeys } from '../typing';
-import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
@@ -1562,7 +1561,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // A new session is a new link: its round trip is measured afresh.
   selfPrewalk.roundTrips = [];
 
-  let joystickDir: Direction | null = null;
+  let joystickDir: WalkDirection | null = null;
   const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });
   const joystickQuery = window.matchMedia('(pointer: coarse)');
   const applyJoystickVisibility = (): void => {

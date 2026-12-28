@@ -201,7 +201,8 @@ export function createLetters(host: LettersHost) {
       shown?.close(); shown = null;
     });
   }
-  function close(): void { hideHint(); shown?.close(); shown = null; postman.away(performance.now()); }
+  function closeLetter(): void { shown?.close(); shown = null; postman.away(performance.now()); }
+  function close(): void { hideHint(); closeLetter(); }
 
   function openMailbox(at = 0): void {
     mailbox?.destroy();
@@ -244,7 +245,9 @@ export function createLetters(host: LettersHost) {
     health(now: number, max: number): void {
       if (hp >= 0 && now < hp) {
         hurtAt = performance.now();
-        close();
+        closeLetter();
+        // How to fight back is for exactly this moment.
+        if (showing?.hint.id !== 'attack') hideHint();
         if (now > 0 && now <= max / 2) halfLost = true;
       }
       hp = now;

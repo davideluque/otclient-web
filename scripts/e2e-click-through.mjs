@@ -148,7 +148,8 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       // Upright the lines stand below the world, over no tile: there they still open the chat.
       await button.tap();
       await page.setViewportSize({width:390,height:844});
-      if (await chat.isVisible()) await button.tap();
+      await expect(chat).toBeVisible(); // It opens there by itself.
+      await button.tap();
       await expect(chat).toBeHidden();
       await lines.tap();
       await expect(chat).toBeVisible();

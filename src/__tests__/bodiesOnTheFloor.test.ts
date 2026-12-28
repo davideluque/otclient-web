@@ -49,10 +49,9 @@ describe.each([
       says(id, where);
       return id;
     };
-    /** Opens the bag in the first slot in the same window, as the menu does it. */
+    /** Opens the bag in the first slot in the same window. */
     const openInside = (id: number) => {
       document.querySelector<HTMLElement>(`[data-container-id="${id}"] .cell.filled`)!.click();
-      [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open')!.click();
     };
     return { ...binding, sent, says, closed, open, openInside, up: (id: number) => button(id, 'Up'), close: (id: number) => button(id, 'Close')!.click() };
   }

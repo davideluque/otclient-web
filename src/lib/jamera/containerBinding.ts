@@ -1,4 +1,4 @@
-import { carriedItemMenu, leftUses, mouseOnItem, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, mouseOnItem, pressUses, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -240,7 +240,7 @@ export function bindContainers(
     if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
     if ((isBody(cid) || low.has(cid)) && !opts.isAiming?.()) { take(item); return; }
     const all = answers(cid, slot, item, press);
-    if (press?.by === 'mouse' && leftUses(opts, all)) all.use!(); else openMenu(item, all.menu, press);
+    if (pressUses(opts, all, item.id, press)) all.use!(); else openMenu(item, all.menu, press);
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {

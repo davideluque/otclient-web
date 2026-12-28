@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 import { mockRsaKey } from './mock-rsa-key.mjs';
@@ -9,6 +10,16 @@ const mock860Ports = { OT_LOGIN_PORT: '27171', OT_GAME_PORT: '27172' };
 // Per-run RSA key: the 8.60 mock reads the private half, Vite gets the modulus.
 const rsaKey = mockRsaKey();
 const walkthroughTag = /@controller-walkthrough/;
+// How Chromium draws without a graphics card. Its own SwiftShader works everywhere. CI sets E2E_DRAW=mesa: Mesa draws
+// the same frame with a seventh of the processor time, and drawing was four fifths of it (scripts/README.md).
+const mesa = process.env.E2E_DRAW === 'mesa';
+if (mesa) {
+  const drivers = '/usr/share/vulkan/icd.d', name = readdirSync(drivers).find(file => file.startsWith('lvp_icd'));
+  if (!name) throw Error('E2E_DRAW=mesa needs the package mesa-vulkan-drivers');
+  process.env.VK_ICD_FILENAMES = resolve(drivers, name);
+}
+const drawing = mesa ? ['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--ignore-gpu-blocklist']
+  : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 
 export default defineConfig({
   testDir: '.',
@@ -37,7 +48,7 @@ export default defineConfig({
     browserName: process.env.E2E_BROWSER,
     launchOptions: {
       executablePath: process.env.PW_CHROME,
-      args: process.env.E2E_BROWSER ? [] : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+      args: process.env.E2E_BROWSER ? [] : drawing,
     },
   },
   webServer: [

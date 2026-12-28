@@ -125,6 +125,7 @@ for (const [fixture, verb, monster, tile] of [
   await expect(page.locator('.action-sheet, .battle-pick')).toHaveCount(0);
   await info.attach('after ' + verb, {body: await page.screenshot(), contentType: 'image/png'});
   if (fixture === 'dog') {
+    await page.waitForTimeout(650); // A second press on the same thing within 600 ms counts as a slip.
     await shortInteract(page);
     await expect(page.locator('.game-message-overlay .message')).toHaveText('It is locked.');
     await expect(line(page)).toHaveText('R3 · Open');

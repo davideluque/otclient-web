@@ -33,7 +33,8 @@ async function enter(page, width = 1280, height = 720) {
 /** One D-pad press a tile, so a slow machine never walks past `x`. */
 async function walkEastTo(page, x) {
   const at = () => page.evaluate(() => window.jameraWorld.playerX);
-  for (let from = await at(); from < x; from = await at()) {
+  for (let from = await at(), tries = 0; from < x; from = await at()) {
+    expect(++tries, 'presses to walk east').toBeLessThan(20);
     await tap(page, 15);
     // A press can fall in the frame in which the game takes over the controller: press again then.
     const moved = await page.waitForFunction(from => window.jameraWorld.playerX > from, from, {timeout:2500}).then(() => true, () => false);
@@ -122,6 +123,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator('.chat-glance-stack')).not.toContainText('Hello, Trinity!'); // said once, in the panel
 
   await choose(page, 'trade');
+  await page.waitForTimeout(300); // a press right after new answers is ignored
   // ✕ on trade: the shop opens with its first entry selected.
   await tap(page, 0);
   const shop = page.locator('.shop-pane');
@@ -186,6 +188,7 @@ test('a controller without L1, R1, L2 and R2 buys and sells in the shop (#781)',
   await r3(page);
   await expect(page.locator('.npc-talk')).toBeVisible();
   await choose(page, 'trade');
+  await page.waitForTimeout(300); // a press right after new answers is ignored
   await tap(page, 0);
   const shop = page.locator('.shop-pane');
   await expect(shop).toBeVisible();
@@ -296,6 +299,7 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await expect(page.locator('.npc-talk')).toBeVisible();
   await expect.poll(() => focused(page)).toBe('bags');
   await choose(page, 'trade');
+  await page.waitForTimeout(300); // a press right after new answers is ignored
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
   // Life and mana stay in view over the shop too (#775).

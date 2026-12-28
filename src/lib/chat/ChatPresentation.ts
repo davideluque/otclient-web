@@ -14,9 +14,9 @@ import { folds, hasChatStrip, loadStrip, saveStrip, shortWindow, showStrip } fro
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 import { paneSlot } from '../openPanes';
 
-/** An upright phone has a place of its own for the chat, so it is open there until the player hides it. Sideways it would cover the game. */
+/** An upright phone has a place of its own for the chat: opened there, it stays open until the player hides it. Before that its last lines are enough. */
 const UPRIGHT_KEY = 'otclient.chat.upright';
-const openUpright = (): boolean => { try { return localStorage.getItem(UPRIGHT_KEY) !== 'hidden'; } catch { return true; } };
+const openUpright = (): boolean => { try { return localStorage.getItem(UPRIGHT_KEY) === 'open'; } catch { return false; } };
 function rememberUpright(open: boolean): void {
   try { localStorage.setItem(UPRIGHT_KEY, open ? 'open' : 'hidden'); } catch { /* Session only. */ }
 }

@@ -44,7 +44,7 @@ export default defineConfig({
   outputDir: '../test-results',
   use: {
     baseURL,
-    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [lettersRead] }] },
+    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [lettersRead, { name: 'otclient.chat.upright', value: 'open' }] }] },
     viewport: { width: 1100, height: 700 },
     screenshot: 'only-on-failure',
     // E2E_BROWSER=webkit runs the same tests in Safari's engine.

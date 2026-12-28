@@ -145,7 +145,7 @@ test('one tap or click switches a combat mode without pressing the tile or takin
     expect(left.x + left.width).toBeLessThan(right.x);
     if (width > height) expect(right.x + right.width).toBeLessThan((await page.locator('.touch-hotkeys').boundingBox()).x);
     else {
-      expect(left.x).toBeLessThan(20);
+      expect(right.x + right.width).toBeGreaterThan(width - 20);
       expect(left.y + left.height).toBeLessThan(await page.evaluate(() => window.jameraPixi.canvas.getBoundingClientRect().bottom));
     }
     await chase.tap();
@@ -250,6 +250,32 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   expect(back.y).toBeLessThan(title.y + title.height);
   expect(back.height).toBeGreaterThanOrEqual(44);
   expect(back.x + back.width).toBeLessThanOrEqual(360);
+});
+
+test('a new player sees the last chat lines, and they stay; a tap on a channel only changes the channel',async({page}, info) => {
+  await page.addInitScript(() => localStorage.removeItem('otclient.chat.upright'));
+  const chat = page.locator('.quick-chat'), lines = page.locator('.chat-glance-stack');
+  for (const [width,height] of [[390,844],[844,390]]) {
+    await page.setViewportSize({width,height});
+    await play(page);
+    await page.evaluate(() => { for (const text of ['one','two','three']) window.jameraChat.manager.handleMessage({senderName:'Eldrin',messageType:'say',text,timestamp:Date.now()}); });
+    await expect(chat).toBeHidden();
+    await expect(lines).toContainText('three');
+    await lines.evaluate(el => el.classList.add('idle')); // As after a while without a new line.
+    await expect(lines).toHaveCSS('visibility','visible');
+    await expect(lines).toHaveCSS('opacity','1');
+    await page.screenshot({path:info.outputPath('new-player-' + width + '.png')});
+    await page.locator('.chat-open-btn').tap();
+    const tabs = chat.locator('.quick-chat-tabs button'), active = chat.locator('.quick-chat-tabs .active');
+    for (const writing of [false,true]) {
+      if (writing) await chat.getByRole('textbox',{name:'Chat message'}).tap();
+      for (const name of await tabs.allTextContents()) {
+        await tabs.filter({hasText:name}).tap();
+        await expect(active).toHaveText(name);
+        await expect(chat).toBeVisible();
+      }
+    }
+  }
 });
 
 test('upright the chat has its place below the game: write, hide it with one tap, turn the phone',async({page}) => {

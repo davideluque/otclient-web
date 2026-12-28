@@ -163,8 +163,7 @@ test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({
     await page.setViewportSize({ width, height });
     await expect.poll(async () => {
       const bag = await loot.boundingBox(), left = await chase.boundingBox(), right = await hand.boundingBox();
-      return bag && left && right && bag.width === 44 && bag.height === 44 && bag.y === left.y
-        && (width > height ? bag.x < left.x : bag.x > right.x);
+      return bag && left && right && bag.width === 44 && bag.height === 44 && bag.y === left.y && bag.x < left.x;
     }).toBe(true);
   }
   await page.keyboard.down('ArrowRight');

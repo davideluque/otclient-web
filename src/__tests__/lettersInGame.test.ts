@@ -197,10 +197,10 @@ it('waits eight seconds beside the same monster and takes down the hint when a w
   vi.advanceTimersByTime(250);
   expect(hint()).toBeNull();
   state.free = true;
-  state.fighting = true;
+  state.target = RAT;
   vi.advanceTimersByTime(21_000);
   expect(hint()).toBeNull();
-  state.fighting = false;
+  state.target = 0;
   vi.advanceTimersByTime(250);
   expect(hint()).toBeTruthy();
   vi.advanceTimersByTime(8000);

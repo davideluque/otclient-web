@@ -83,12 +83,21 @@ it('names the use and menu clicks of each mouse scheme, and Eat in the touch men
   }
 });
 
+it('stays quiet in a fight, except about attacking, and takes no notice of the sign that stays after it', () => {
+  for (const fight of [{ hurt: true }, { fighting: true, monster: true }]) {
+    expect(look({ ...moments.ladder, ...fight })).toBeNull();
+    expect(look({ ...rat, ...fight })?.hint.id).toBe('attack');
+    expect(look({ ...rat, ...fight, target: true })).toBeNull();
+  }
+  expect(look({ ...body, fighting: true })?.hint.id).toBe('loot');
+});
+
 it('interrupts even the third showing, without replacing it until the pause is over', () => {
   const box = createLetterBox(), hint = look(rat)!.hint, since = calm.now;
   const still = (change: Partial<HintFacts> = {}) => chooseHint({ ...calm, ...rat, ...change }, box.hints, 'keys', letterButtons('keys', [], null), false, { hint, since });
   for (let i = 0; i < 3; i++) box.shown('attack', since);
   expect(still({ now: since + 7999 })?.hint).toBe(hint);
-  for (const change of [{ now: since + 8000 }, { enemy: '', door: true }, { free: false }, { target: true }, { fighting: true }, { hurt: true }, { hp: 49 }]) {
+  for (const change of [{ now: since + 8000 }, { enemy: '', door: true }, { free: false }, { target: true }, { hp: 49 }]) {
     expect(still(change)).toBeNull();
   }
   box.hidden(since + 1000);

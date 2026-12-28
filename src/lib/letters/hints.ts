@@ -97,10 +97,13 @@ export interface Showing { hint: Hint; since: number }
 /** A hint keeps its turn while its reason lasts. Its last showing counts at the start. */
 export function chooseHint(facts: HintFacts, memory: HintMemory, way: Way, buttons: Buttons, classic: boolean, showing: Showing | null) {
   const { now, hp, maxHp } = facts;
-  if (!memory.enabled || facts.fighting || facts.target || facts.hurt || hp <= 0 || hp * 2 < maxHp) return null;
+  if (!memory.enabled || facts.target || hp <= 0 || hp * 2 < maxHp) return null;
+  // The server's sign for a fight stays for a minute, long after the last monster is gone.
+  const fight = facts.hurt || facts.fighting && facts.monster;
   if (showing ? now - showing.since >= SHOW_MS : now < memory.next) return null;
   const fits = (one: Hint) => !memory.done[one.id === 'no-rope' ? 'rope' : one.id]
     && (showing || (memory.counts[one.id] ?? 0) < 3)
+    && (!fight || one.id === 'attack') // Somebody who is attacked and does nothing needs it most.
     && now - (memory.lettersAt[one.letter] ?? -Infinity) >= AFTER_LETTER_MS
     && (!one.needs || buttons[one.needs] !== null) && one.when(facts);
   const hint = showing ? (fits(showing.hint) ? showing.hint : null) : HINTS.find(fits);

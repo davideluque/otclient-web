@@ -63,10 +63,10 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
       await expect(line).toHaveCount(0);
       await shot('03-expired');
 
-      // The next one is due while the server says we are fighting, even with no target.
+      // It comes back while the rat attacks us, and goes for the menu.
       await fight(true);
       await page.clock.fastForward(21_000);
-      await expect(line).toHaveCount(0);
+      await expect(line).toHaveText(words);
       await shot('04-fight');
       const button = page.locator('.game-menu-btn');
       const before = !tv && await button.screenshot();
@@ -100,6 +100,7 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
       await expect(menu).toBeHidden();
       if (!tv) expect(await button.screenshot()).toEqual(before);
       await shot('07-closed');
+      await page.clock.fastForward(21_000);
       await expect(line).toHaveText(words);
       await checkLine(line);
       expect(await line.boundingBox()).toEqual(first);

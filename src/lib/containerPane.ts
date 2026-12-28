@@ -216,12 +216,14 @@ export function createContainerPane(
       const sorted = [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
-      const scrollTop = el.scrollTop;
+      const scrollTop = el.scrollTop, scrolled = new Map([...el.querySelectorAll<HTMLElement>('.window')].map(win => [win.dataset.containerId, win.querySelector('.grid')!.scrollTop]));
       clearWindowDrags();
       const titles = names ?? windowNames(sorted);
       el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name)));
-      el.style.display = sorted.length > 0 ? 'flex' : 'none';
+      el.style.display = sorted.length > 0 ? '' : 'none';
       el.scrollTop = scrollTop;
+      // On a computer each bag scrolls by itself.
+      for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
     },
     destroy: () => {
       noteOpen([]);

@@ -95,11 +95,21 @@ html.computer:not(.pad-input).battle-left:not(.skills-open) .battle-list {max-he
 /* In a low world the list fits beside the map, as it does beside the frame rate. */
 html.computer:not(.pad-input).low-world:not(.no-minimap) .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
 html.computer:not(.pad-input) .skill-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 60*var(--gp-u))}
-html.computer:not(.pad-input) .container-pane {top:calc(.35*var(--world-bottom));max-height:calc(.55*var(--world-bottom))}
+/* Where a window stands at first: beside the character and never over the bars, also at 1440 x 900. In a small window it may cover something else.
+   Bags stand two in a column at the left edge, below the bars and above the buttons, and scroll by themselves. No column reaches the character. */
+html.computer:not(.pad-input) .container-pane {--half:calc((var(--above-strip) - var(--under-bars) - 56*var(--gp-u) - 8*var(--px)) / 2);--cell:clamp(34*var(--px),calc((var(--half) - 68*var(--px)) / 5),46*var(--px));
+  top:var(--under-bars);max-width:calc(var(--player-x) - .5*var(--world-tile) - 24*var(--px));max-height:none;overflow-x:auto;
+  display:grid;grid-auto-flow:column;grid-template-rows:auto auto;gap:calc(8*var(--px));align-items:start;align-content:start}
+html.computer:not(.pad-input) .container-pane > * + * {margin-top:0}
+html.computer:not(.pad-input) .container-pane .window {box-sizing:border-box;max-height:var(--half);display:flex;flex-direction:column}
+html.computer:not(.pad-input) .container-pane .grid {grid-template-columns:repeat(4,var(--cell));grid-auto-rows:var(--cell);overflow-y:auto}
+html.computer:not(.pad-input) .trade-pane {left:calc(20*var(--gp-u));transform:none}
+html.computer:not(.pad-input) .vip-list.gp-shade {justify-content:flex-start;align-items:flex-start;padding-left:calc(20*var(--gp-u))}
+html.computer:not(.pad-input) .text-window.gp-shade {--card-room:calc(var(--above-strip) - var(--below-character));--below-character:calc(var(--player-y) + .5*var(--world-tile) + 12*var(--gp-u));align-items:flex-start;padding-top:var(--below-character)}
 html.computer:not(.pad-input) .keyboard-controls {--gp-u:min(var(--list-u),var(--above-strip) / 620);top:var(--player-y)!important;max-height:var(--above-strip);overflow-y:auto}
 html.computer:not(.pad-input) .game-message-overlay {overflow:hidden}
 html.computer:not(.pad-input) .picture-progress {bottom:calc(var(--strip-space) + .25*var(--world-bottom))!important}
-html.computer:not(.pad-input) .inventory-pane {top:var(--player-y);max-height:var(--above-strip);overflow-y:auto}
+html.computer:not(.pad-input) .inventory-pane {top:calc(20*var(--gp-u));right:calc(264*var(--gp-u));transform:none}
 html.computer:not(.pad-input) .trade-pane {top:var(--below-status);max-height:var(--panel-room);overflow-y:auto}
 html.computer:not(.pad-input) .game-menu-pane.gp-panel {max-height:calc(var(--above-strip) - 5vh)}
 html.computer:not(.pad-input) .map-screen, html.computer:not(.pad-input) .npc-talk, html.computer:not(.pad-input) .phrase-bar,

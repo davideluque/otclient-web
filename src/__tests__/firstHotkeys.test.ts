@@ -11,7 +11,6 @@ afterEach(() => vi.unstubAllEnvs());
 async function play(level: number, version = '860-canary', id = 'main:Ann') {
   vi.stubEnv('VITE_CLIENT_VERSION', version);
   const { characterHotkeys } = await import('../lib/gamepad/characterHotkeys');
-  const { saveVocation } = await import('../lib/gamepad/hotkeyOwner');
   const who = { id, level: () => level, people: () => ({ party: [], nearby: [], vip: [] }) };
   characterHotkeys.enter(who);
   return {
@@ -19,7 +18,7 @@ async function play(level: number, version = '860-canary', id = 'main:Ann') {
     /** ✕, ○, □, △, R1, R2. */
     set: () => characterHotkeys.words.slice(0, 6),
     reach(to = level) { level = to; return characterHotkeys.level(to); },
-    choose(vocation: Vocation) { saveVocation(who, vocation); return characterHotkeys.vocationChosen(); },
+    choose: (vocation: Vocation) => characterHotkeys.vocationHeard(vocation),
   };
 }
 
@@ -113,6 +112,40 @@ it('waits for the vocation also after the next login', async () => {
   expect(last.set()).toEqual(['exura infir', 'item:self:268', 'exori min flam', 'utevo lux', '', '']);
 });
 
+it('asks the server for the vocation until there is one', async () => {
+  const { reach, choose, keys } = await play(1);
+  reach();
+  expect(keys.vocationMissing()).toBe(true);
+  choose('none');
+  expect(keys.vocationMissing()).toBe(false);
+  reach(8);
+  expect(keys.vocationMissing()).toBe(true);
+  choose('knight');
+  expect(keys.vocationMissing()).toBe(false);
+  keys.enter(null);
+  expect(keys.vocationMissing()).toBe(false);
+});
+
+it('leaves hotkeys alone that were chosen before the first login', async () => {
+  localStorage.setItem('otclient.controllerPresets', JSON.stringify({ active: 0, list: [{ name: 'Mine', words: ['my own', ...Array(23).fill('')], repeat: Array(24).fill(false) }] }));
+  const { choose, set } = await play(20);
+  expect(choose('knight')).toBeNull();
+  expect(set()[0]).toBe('my own');
+});
+
+it('asks once in each session, so a wrong answer from before does not stay', async () => {
+  const { choose, keys } = await play(20);
+  choose('knight');
+  expect(keys.vocationMissing()).toBe(false);
+  keys.enter(keys.owner);
+  expect(keys.vocationMissing()).toBe(true);
+});
+
+it('never asks where the spells do not belong to a vocation', async () => {
+  const { keys } = await play(20, '760');
+  expect(keys.vocationMissing()).toBe(false);
+});
+
 it('gives them at level 8 when the vocation is known before', async () => {
   const { reach, choose, set } = await play(1);
   reach();
@@ -175,8 +208,10 @@ it('keeps two characters apart', async () => {
   const { reach, choose, set, keys } = await play(1);
   reach();
   const ann = keys.owner!;
+  choose('knight');
   keys.enter({ ...ann, id: 'main:Bob', level: () => 8 });
-  expect(choose('knight')).toBeNull(); // Ann's vocation says nothing about Bob.
+  expect(keys.vocationMissing()).toBe(true); // Ann's vocation says nothing about Bob.
+  choose('druid');
   keys.enter(ann);
   expect(set()[0]).toBe('exura dis');
 });

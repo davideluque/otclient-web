@@ -1,8 +1,8 @@
 import { parseHotkey } from '../hotkey';
-import { FIRST_SPELLS } from '../spells';
+import { FIRST_SPELLS, type Vocation } from '../spells';
 import { firstBindings, hasPresets, VOCATION_LEVEL } from './bindings';
 import { hotkeyName } from './hotkeyArt';
-import { loadVocation, type HotkeyOwner } from './hotkeyOwner';
+import { loadVocation, saveVocation, vocations, type HotkeyOwner } from './hotkeyOwner';
 import { createPresets } from './presets';
 
 /** The hotkeys of the character in the game: one place for the controller, the keys, the mouse and a finger. */
@@ -12,6 +12,8 @@ function createCharacterHotkeys() {
   let owner: HotkeyOwner | null = null;
   /** In this session: a beginner was seen, and the first spells of the vocation were given. Holds also where nothing can be saved. */
   let levelSeen = false, learned = false;
+  /** What the server said in this session. */
+  let heard: Vocation | null = null;
   /** Whether this character still has to get the first spells of its vocation. */
   const waits = (): boolean => !learned && !!owner && (owner.level() ?? 0) >= VOCATION_LEVEL && (presets.beginner || !hasPresets(owner.id));
   function learn(): string | null {
@@ -40,11 +42,12 @@ function createCharacterHotkeys() {
     enter(who: HotkeyOwner | null): void {
       owner = who;
       levelSeen = learned = false;
+      heard = null;
       presets.load(who?.id);
     },
     /**
      * The first hotkeys (#909, #965): a beginner gets the two spells everybody can cast, and from level 8 on those of
-     * the vocation, once it is known. Nobody is asked for it: until then nothing changes. Returns what to tell the player.
+     * the vocation, once the server has said it. Until then nothing changes. Returns what to tell the player.
      */
     level(level: number): string | null {
       if (!owner || !FIRST_SPELLS) return null;
@@ -55,8 +58,16 @@ function createCharacterHotkeys() {
       presets.begin();
       return null;
     },
-    /** The vocation has just become known. */
-    vocationChosen: (): string | null => waits() ? learn() : null,
+    /** Whether to ask the server for the vocation: once in each session, and again while there is none at the level that brings one. */
+    vocationMissing: (): boolean => !!owner && vocations.length > 0
+      && (!heard || heard === 'none' && (owner.level() ?? 0) >= VOCATION_LEVEL),
+    /** The server has said it. Returns what to tell the player. */
+    vocationHeard(vocation: Vocation): string | null {
+      if (!owner) return null;
+      heard = vocation;
+      saveVocation(owner, vocation);
+      return waits() ? learn() : null;
+    },
   };
   return hotkeys;
 }

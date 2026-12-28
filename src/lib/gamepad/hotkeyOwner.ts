@@ -15,18 +15,13 @@ export interface People {
   vip: { name: string; online: boolean }[];
 }
 
-const vocationNames: Readonly<Record<Vocation, string>> = {
-  knight: 'Knight', paladin: 'Paladin', druid: 'Druid', sorcerer: 'Sorcerer', monk: 'Monk', none: 'No vocation yet',
-};
-export const vocationName = (vocation: Vocation): string => vocationNames[vocation];
 /** The vocations this server's spells know; empty where its list does not say. */
-export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Vocation[])
+export const vocations: readonly Vocation[] = (['knight', 'paladin', 'druid', 'sorcerer', 'monk', 'none'] as const)
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
 const key = 'otclient.vocation';
-/** Holds the answer also where nothing can be saved, and spares reading it for every picture. */
+/** Holds it also where nothing can be saved, and spares reading it for every picture. */
 const answers = new Map<string, Vocation | null>();
-/** The server never says it, so the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
   let vocation = answers.get(owner.id);
@@ -40,7 +35,16 @@ export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
   answers.set(owner.id, vocation);
-  try { localStorage.setItem(key + ':' + owner.id, vocation); } catch { /* Asked again after the next start. */ }
+  try { localStorage.setItem(key + ':' + owner.id, vocation); } catch { /* The server says it again after the next start. */ }
+}
+
+/** What the server answers when you look at yourself: "You see yourself. You are an elite knight." */
+export const LOOK_AT_SELF = /^You see yourself\b/;
+export function vocationIn(text: string): Vocation | null {
+  if (!LOOK_AT_SELF.test(text)) return null;
+  if (/\. You have no vocation\./.test(text)) return 'none';
+  const word = /\. You are [^.]*?\b(\w+)\./.exec(text)?.[1];
+  return vocations.find(vocation => vocation !== 'none' && vocation === word) ?? null;
 }
 
 export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>

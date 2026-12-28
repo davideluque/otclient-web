@@ -71,7 +71,7 @@ After an unexpected connection loss the game goes back to the same character by 
 
 A control with only a press assignment fires immediately.
 
-**A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8, when you choose a vocation, the first set also gets a potion on ○ if the button is free.
+**A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8, when you have a vocation, the first set also gets a potion on ○ if the button is free.
 
 ### Inventory
 

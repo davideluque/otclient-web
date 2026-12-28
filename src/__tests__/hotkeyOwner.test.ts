@@ -15,13 +15,35 @@ const titles = () => Array.from(document.querySelectorAll('.pad-choice > span:la
 const click = (label: string, scope = '.pad-choice') => Array.from(document.querySelectorAll<HTMLElement>(scope))
   .find(el => (el.querySelector('span:last-child') ?? el).firstChild!.textContent === label)!.click();
 
-it('asks the vocation once per character, then shows its spells by level and dims those too high', async () => {
+it.each([
+  ['You see yourself. You are an elite knight. You are citizen of the city.', 'knight'],
+  ['You see yourself. You are a druid.', 'druid'],
+  ['You see yourself, Bold. You are an exalted monk.', 'monk'],
+  ['You see yourself. You have no vocation.', 'none'],
+  ['You see yourself. You are a gamemaster.', null],
+  ['You see Bob (Level 20). He is a knight.', null],
+  ['You see a knight armor.', null],
+])('reads the vocation from "%s"', async (text, vocation) => {
+  const { vocationIn } = await import('../lib/gamepad/hotkeyOwner');
+  expect(vocationIn(text)).toBe(vocation);
+});
+
+it('shows every spell while the vocation is not known, without a question', async () => {
   const { openBindings } = await import('../lib/gamepad/editor');
-  const words = Array<string>(24).fill('');
-  const editor = openBindings(words, () => {}, { owner: owner('Healer') });
+  const editor = openBindings(Array<string>(24).fill(''), () => {}, { owner: owner('Unknown') });
   editor.el.querySelector<HTMLElement>('.pad-spot')!.click();
-  expect(titles()).toEqual(['Knight', 'Paladin', 'Druid', 'Sorcerer', 'Monk', 'No vocation yet']);
-  click('Druid');
+  expect(titles()).toEqual(expect.arrayContaining(['Brutal Strike', 'Ice Strike']));
+  expect(editor.el.ownerDocument.body.textContent).not.toMatch(/vocation/i);
+  editor.close();
+});
+
+it('shows the spells of the vocation by level and dims those too high', async () => {
+  const { openBindings } = await import('../lib/gamepad/editor');
+  const { saveVocation } = await import('../lib/gamepad/hotkeyOwner');
+  const words = Array<string>(24).fill(''), healer = owner('Healer');
+  saveVocation(healer, 'druid');
+  const editor = openBindings(words, () => {}, { owner: healer });
+  editor.el.querySelector<HTMLElement>('.pad-spot')!.click();
   const input = (name: PadInput) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input: name, repeat: false } }));
   input('r1');
   expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe('Healing');
@@ -36,7 +58,7 @@ it('asks the vocation once per character, then shows its spells by level and dim
   expect(Array.from(document.querySelectorAll('.pad-names h3')).map(el => el.textContent)).toEqual(['Party', 'Nearby', 'VIP', 'Another name']);
   click('Party Friend', '.pad-names button');
   expect(words[0]).toBe('exura sio "Party Friend"');
-  // The next button starts at the group used last, without the question.
+  // The next button starts at the group used last.
   editor.el.querySelectorAll<HTMLElement>('.pad-spot')[1].click();
   expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe('Healing');
   expect(titles()).toContain('Heal Friend');

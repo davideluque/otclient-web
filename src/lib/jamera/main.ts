@@ -55,12 +55,12 @@ import { bindOutfits, drawPortrait } from './outfitBinding';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
-import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
+import { LOOK_AT_SELF, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
 import { showCombatButtons } from '../combatButtons';
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
@@ -213,6 +213,25 @@ function tellLevel(): void {
   if (!level) return;
   const text = controller ? controller.level(level) : characterHotkeys.level(level);
   if (text) teardownChat?.showGameMessage('statusSmall', text);
+}
+/** The server only says the vocation in the answer to "Look at yourself", so the game asks that once, and shows nothing of it (#966). */
+const VOCATION_AGAIN_MS = 30_000, ANSWER_MS = 3000;
+let vocationAsked = -Infinity, answerExpected = false;
+function askVocation(selfId: number): void {
+  const now = performance.now();
+  if (now - vocationAsked < VOCATION_AGAIN_MS || !characterHotkeys.vocationMissing() || !teardownInteractions?.lookAtCreature(selfId)) return;
+  vocationAsked = now;
+  answerExpected = true;
+}
+function lookAnswered(text: string): boolean {
+  if (!LOOK_AT_SELF.test(text)) return false;
+  const vocation = vocationIn(text), asked = answerExpected && performance.now() - vocationAsked < ANSWER_MS;
+  answerExpected = false;
+  const news = vocation && characterHotkeys.vocationHeard(vocation);
+  if (news) teardownChat?.showGameMessage('statusSmall', news);
+  // A game master is told the rank instead.
+  else if (!vocation) vocationAsked = Infinity;
+  return asked;
 }
 function sayPhrase(text: string): void {
   // A phrase can carry a typed /pt verdict; keep it local.
@@ -578,6 +597,7 @@ const login = mountLoginScreen(root, {
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
     characterHotkeys.enter(hotkeyOwner);
+    vocationAsked = -Infinity;
     controller?.enter(teardownCombat, hotkeyOwner, teardownCombatModes);
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({
@@ -595,6 +615,7 @@ const login = mountLoginScreen(root, {
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
+      onLook: lookAnswered,
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && world.isNpc(c.id)),
       isSelf: name => name === character?.name,
@@ -956,6 +977,7 @@ const login = mountLoginScreen(root, {
       },
     ], stats => {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); tellLevel(); }
+      askVocation(world.playerCreatureId);
       noticeOutfit();
       letters.health(stats.health, stats.maxHealth);
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
@@ -1320,6 +1342,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
+    askVocation(world.playerCreatureId);
     if (client) bindHotkeyItems(client, world);
     const buttons = teardownCombatModes && teardownInteractions
       ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody) : null;

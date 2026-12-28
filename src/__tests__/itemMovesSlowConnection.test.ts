@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Application } from 'pixi.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { saveDeviceSetting } from '../lib/deviceSettings';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindDragItems } from '../lib/jamera/dragItems';
 import { bindInteractions } from '../lib/jamera/interactions';
@@ -332,7 +333,8 @@ it('another bag that was asked for is never taken for the one before, however of
   expect(isNew(true)).toBe(false);
 });
 
-it('uses with the right button what was meant, right after a quick take from the same body or into the same bag', () => {
+it('uses with the right button and classic controls what was meant, right after a quick take from the same body or into the same bag', () => {
+  saveDeviceSetting('classicControls', true);
   for (const [window, size] of [[0, 43], [1, 51]]) for (const wait of [0, 100, 200, 400]) {
     const { used, wrong, tap, rightClick, onLost } = start();
     tap(0); tap(0); // The second one is on its way already, or lies there by now.
@@ -343,4 +345,5 @@ it('uses with the right button what was meant, right after a quick take from the
     expect(onLost).not.toHaveBeenCalled();
     document.body.replaceChildren();
   }
+  saveDeviceSetting('classicControls', false);
 });

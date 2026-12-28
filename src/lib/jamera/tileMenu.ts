@@ -5,6 +5,7 @@ import type { GameWorld } from '../GameWorld';
 import type { WirePosition } from '../net/common/types';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
+import { withShortWays } from '../ui/mouseRules';
 import type { CombatBindingHandle } from './combatBinding';
 import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, type TileActions } from './interactions';
 
@@ -55,13 +56,13 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
   const person = (label: string, run: () => void) => entries.push(entry(host, label, () => { if (!still()) return false; run(); return true; }));
   const stop = combat.targetId === id;
   if (isMonster(id) || stop && people?.isPlayer(id)) {
-    entries.push(entry(host, stop ? 'Stop attack' : 'Attack', () => {
+    entries.push({ deed: 'attack', ...entry(host, stop ? 'Stop attack' : 'Attack', () => {
       // attackTarget toggles: read the attack state now, so Stop only stops and Attack only starts.
       if ((combat.targetId === id) !== stop) return true;
       if (!stop && !still()) return false;
       combat.attackTarget(id);
       return true;
-    }));
+    }) });
   }
   if (creature && people?.isNpc(id)) person('Talk', () => people.talk({ id, name: creature.name }));
   entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
@@ -78,7 +79,7 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
     const needs = stop || people.attackInList ? 'never' : combat.attackNeeds(id);
     if (needs !== 'never') {
       const held = needs === 'hold';
-      entries.push({ ...entry(host, 'Attack', () => still() && combat.fight(id, held)), ...(held && { hold: { ms: LOSING_HOLD_MS, text: holdText } }) });
+      entries.push({ ...entry(host, 'Attack', () => still() && combat.fight(id, held)), ...(held ? { hold: { ms: LOSING_HOLD_MS, text: holdText } } : { deed: 'attack' as const }) });
     }
   }
   return entries;
@@ -89,14 +90,15 @@ export function creatureMenu(host: TileMenuHost, id: number, lookFirst = false):
   const { world, interactions } = host;
   const name = world.getCreature(id)?.name;
   if (name === undefined) return null;
-  const look = entry(host, 'Look', () => interactions.lookAtCreature(id)), rest = creatureEntries(host, id);
+  const look: ActionSheetAction = { ...entry(host, 'Look', () => interactions.lookAtCreature(id)), deed: 'look' }, rest = creatureEntries(host, id);
   return { title: capital(name), actions: lookFirst ? [look, ...rest] : [...rest, look] };
 }
 
 /** For a tap or a click on a player or an NPC, and for a name in the Battle list. A menu asked for with the mouse has Look first. */
 export function openCreatureMenu(host: TileMenuHost, id: number, press: TileMenuPress, lookFirst = false): ActionSheetHandle | null {
   const menu = creatureMenu(host, id, lookFirst);
-  return menu && showActionSheet({ ...menu, finger: press.by === 'finger' ? press : undefined, mouse: press.by === 'mouse' ? press : undefined });
+  // Without the keys: they are for the world, and the mouse opens this one in the Battle list.
+  return menu && showActionSheet({ ...menu, [press.by]: press });
 }
 
 /** What can be done with a tile, for the controller, touch and mouse alike: what is done most often comes first, Look last. */
@@ -128,8 +130,8 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   if (tile.canUseWith) entries.push(entry(host, 'Use with…', () => !!useWith && interactions.armTileUseWith(position, useWith)));
   if (tile.canRotate) entries.push(entry(host, 'Rotate', () => !!rotate && interactions.rotateTile(position, rotate)));
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));
-  if (tile.canLook) entries.push(entry(host, 'Look', () =>
-    tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)));
+  if (tile.canLook) entries.push({ deed: 'look', ...entry(host, 'Look', () =>
+    tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)) });
   return entries;
 }
 
@@ -151,6 +153,6 @@ export function openTileMenu(host: TileMenuHost, position: WirePosition, press: 
   const name = tile.creatureId !== null ? world.getCreature(tile.creatureId)?.name : thing === undefined ? null : itemName(thing);
   return showActionSheet({
     title: name ? capital(name) : 'Tile actions',
-    actions, finger: press.by === 'finger' ? press : undefined, mouse: press.by === 'mouse' ? press : undefined,
+    ...press.by === 'mouse' ? { mouse: press, actions: withShortWays(actions) } : { finger: press, actions },
   });
 }

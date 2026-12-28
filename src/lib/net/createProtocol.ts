@@ -13,6 +13,7 @@ import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
 import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
 import { CanaryGameProtocol } from './8.6/canary/CanaryGameProtocol';
 import { spells as spells76 } from './7.6/spells';
+import { LIGHT_SERVER_IDS } from './7.6/lights';
 import { spells as spells86 } from './8.6/spells';
 import { spells as spellsCanary } from './8.6/canary/pace';
 import type { FirstSpells, SpellDef, Vocation } from '../spells';
@@ -94,3 +95,6 @@ export const firstSpellsOf = (version: string): Readonly<Record<Vocation, FirstS
 const FLUID_PATTERNS: Readonly<Record<string, readonly number[]>> = { '860': fluidPatterns, '860-canary': fluidPatterns };
 /** Which place in its picture a fluid has, where the server sends the fluid and not its colour. */
 export const fluidPatternsOf = (version: string): readonly number[] | null => FLUID_PATTERNS[version] ?? null;
+const LIGHTS: Readonly<Record<string, readonly number[]>> = { '760': LIGHT_SERVER_IDS, '761': LIGHT_SERVER_IDS };
+/** Server ids of the lights that Use lights or puts out, where the asset set does not mark them. */
+export const lightsOf = (version: string): readonly number[] => LIGHTS[version] ?? [];

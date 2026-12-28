@@ -109,6 +109,41 @@ describe('who can be attacked with one press, and who only by holding', () => {
   });
 });
 
+describe('a click on a player (#1127)', () => {
+  it('never turns secure mode off, which is on for a new player: it says so and attacks nobody', () => {
+    const { combat, modes, sent, said, shown, isOff } = game();
+    expect(modes.modes.state.secure).toBe(true);
+    for (let i = 0; i < 3; i++) combat.clickOn(ANNA);
+    expect([sent, isOff(), combat.targetId, shown]).toEqual([[], false, 0, []]);
+    expect(said).toEqual(Array(3).fill('Turn off Secure mode in the Settings to attack a player.'));
+  });
+
+  it('attacks with secure mode off, and who attacked first, and again on the same one stops', () => {
+    const { combat, who, sent, attack } = game();
+    who(ANNA).skull = 'Yellow';
+    combat.clickOn(ANNA);
+    expect([sent.splice(0), combat.targetId]).toEqual([[attack(ANNA)], ANNA]);
+    combat.clickOn(ANNA);
+    expect(combat.targetId).toBe(0);
+    const other = game();
+    other.modes.update({ secure: false });
+    other.sent.length = 0;
+    other.combat.clickOn(BEN);
+    expect(other.sent).toEqual([attack(BEN)]);
+  });
+
+  it('spares the own party and guild, and attacks a monster at once and stops with the next click', () => {
+    const { combat, who, sent, said, attack, rat } = game();
+    who(ANNA).guildmate = true;
+    combat.clickOn(ANNA);
+    expect([sent, said]).toEqual([[], ['You do not attack your own party or guild.']]);
+    combat.clickOn(rat);
+    expect(sent).toEqual([attack(rat)]);
+    combat.clickOn(rat);
+    expect(combat.targetId).toBe(0);
+  });
+});
+
 describe('holding turns secure mode off for this fight', () => {
   it.each([['mouse or finger', false], ['controller', true]])('first off, then the attack, and says so once: %s', (_, pad) => {
     const { combat, sent, said, shown, attack, isOff, saved } = game(new Protocol86(), pad);

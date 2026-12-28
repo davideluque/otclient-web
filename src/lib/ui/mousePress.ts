@@ -1,15 +1,16 @@
-/** What a press of the mouse on a thing means, as in Tibia. A plain left click is not among them: that stays a click. */
-export type MousePress = 'use' | 'look' | 'menu' | 'attack';
+import { withKey } from './holdPress';
+import type { MousePress } from './mouseRules';
+
 const MOVE_PX = 5;
 
 /**
- * Right uses, Shift with either button or both buttons look, Ctrl or Cmd with either button asks for the menu,
- * Alt with either button attacks. It counts when the buttons are let go, so that both together are never a use first.
+ * Tells which press of the mouse it was; what it does is in mouseRules.ts. A plain left click is not among them: that stays a click.
+ * It counts when the buttons are let go, so that both together are never the right one first.
  * A finger, a pen and keys go by.
  * `what`: what lies there; when that changes before the button is let go, nothing happens. `slack`: how far the mouse may move.
  */
 export function onMousePress(
-  el: HTMLElement, run: (press: MousePress, event: MouseEvent) => void, what: () => unknown = () => null, slack = MOVE_PX,
+  el: HTMLElement, run: (press: Exclude<MousePress, 'left'>, event: MouseEvent) => void, what: () => unknown = () => null, slack = MOVE_PX,
 ): { clicked(event: MouseEvent): boolean; destroy(): void } {
   let mouse = false, from: { x: number; y: number; thing: unknown } | null = null, both = false, taken = false;
   /** Dragged away, also when it comes back. */
@@ -20,8 +21,8 @@ export function onMousePress(
     window.removeEventListener('pointermove', dragged, true);
   };
   const pointerdown = (event: PointerEvent): void => {
-    taken = false;
     mouse = event.pointerType === 'mouse';
+    taken = mouse && withKey(event); // Dragged away or without the key at the end, it is still no plain click.
     from = event.pointerType === 'mouse' ? { x: event.clientX, y: event.clientY, thing: what() } : null;
     both = false;
     if (from) window.addEventListener('pointermove', dragged, true);
@@ -35,14 +36,14 @@ export function onMousePress(
     from = null;
     window.removeEventListener('pointermove', dragged, true);
     if (Math.hypot(clientX - x, clientY - y) >= slack || what() !== thing) return;
-    const press = both || shiftKey ? 'look' : ctrlKey || metaKey ? 'menu' : altKey ? 'attack' : event.button === 2 ? 'use' : null;
+    const press = both || shiftKey ? 'shift' : ctrlKey || metaKey ? 'ctrl' : altKey ? 'alt' : event.button === 2 ? 'right' : null;
     if (!press) return;
     taken ||= event.button === 0;
     run(press, event);
   };
-  // The left button also makes a click, which has had its answer.
+  // The left button also makes a click, which has had its answer, or shall have none.
   const click = (event: MouseEvent): void => {
-    if (!taken || !event.detail) return;
+    if (!event.detail || !taken && !(mouse && withKey(event))) return;
     taken = false;
     event.preventDefault();
     event.stopImmediatePropagation();

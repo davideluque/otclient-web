@@ -62,9 +62,9 @@ describe.each(['tap', 'double-click'] as const)('a %s on a tile with two bodies'
   });
 });
 
-it('a tap on a way up out of reach uses nothing yet, though a body lies on it', () => {
+it('a tap on a way up out of reach uses that, though a body lies on it: the server walks there first', () => {
   away = 3;
-  expect(use(new Protocol86(), 'tap', LADDER, WOLF).filter(([op]) => op === 0x82)).toEqual([]);
+  expect(use(new Protocol86(), 'tap', LADDER, WOLF)).toEqual(packet(new Protocol86(), LADDER, 1, 0));
   expect(use(new Protocol86(), 'tap', WOLF)).toHaveLength(1); // The server walks to a body.
 });
 

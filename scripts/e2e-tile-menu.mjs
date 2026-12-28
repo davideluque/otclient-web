@@ -60,9 +60,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const open = async (dx, dy) => {
       const at = await tile(dx, dy);
       if (!touch) {
-        await page.keyboard.down('Control');
-        await page.mouse.click(at.x, at.y);
-        await page.keyboard.up('Control');
+        await page.mouse.click(at.x, at.y, {button:'right'});
         // Small, with its corner at the mouse.
         const box = await sheet.boundingBox();
         expect([Math.abs(box.x - at.x), Math.abs(box.y - at.y)].every(far => far < 2)).toBe(true);
@@ -87,10 +85,27 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await info.attach(name, {path, contentType:'image/png'});
     };
 
-    const own = touch ? ['Pick up','Move','Look','Cancel'] : ['Look','Pick up','Move','Cancel'];
+    const own = touch ? ['Pick up','Move','Look','Cancel'] : ['Look (Shift)','Pick up','Move','Cancel'];
     await open(0,0);
     await expect(sheet.locator('button')).toHaveText(own);
     await picture('own tile');
+
+    if (touch) {
+      await choose('Cancel');
+      // A page that stands still hears of the finger late. What it did meanwhile still counts: a drag, and no menu.
+      const from = await tile(0,0), beside = await tile(0,-1), ghost = page.locator('.world-item-drag');
+      await finger('touchStart', from);
+      const still = page.evaluate(() => { const end = performance.now() + 900; while (performance.now() < end); });
+      await page.waitForTimeout(100);
+      await Promise.all([still, finger('touchMove', beside)]);
+      await expect(ghost).toBeVisible();
+      await page.waitForTimeout(700);
+      await expect(sheet).toHaveCount(0);
+      await finger('touchMove', from); // Where it was, so nothing is sent.
+      await finger('touchEnd');
+      await expect(ghost).toHaveCount(0);
+      await open(0,0);
+    }
 
     // Move asks for the place, and the next tap or click answers.
     await choose('Move');
@@ -129,9 +144,9 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     } else {
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
-      // As in Tibia: the right button does it at once, without the menu and without a step.
+      // One click does it at once, without the menu and without a step.
       const door = await tile(1,0);
-      await page.mouse.click(door.x, door.y, {button:'right'});
+      await page.mouse.click(door.x, door.y);
       await expect.poll(() => packets('use').length).toBe(1);
       await expect(sheet).toBeHidden();
       expect(packets('walk')).toHaveLength(0);

@@ -105,7 +105,7 @@ test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
   await tapOn('Rat');
   await expect.poll(() => attacks).toEqual([0x40000001]);
   await tapOn('Sam');
-  await expect(page.locator('.action-sheet .title')).toHaveText('Sam'); // The tap did arrive.
+  await expect(page.getByText('Move closer to talk to Sam.')).toBeVisible(); // The tap did arrive.
   await page.waitForTimeout(500);
   expect(attacks).toEqual([0x40000001]);
 });

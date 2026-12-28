@@ -2,34 +2,49 @@
 export interface Press { by: 'finger' | 'mouse'; x: number; y: number; pointer?: number }
 
 const HOLD_MS = 500, SLACK_PX = 10;
-const withKey = ({ shiftKey, ctrlKey, metaKey, altKey }: MouseEvent): boolean => shiftKey || ctrlKey || metaKey || altKey;
+export const withKey = ({ shiftKey, ctrlKey, metaKey, altKey }: MouseEvent): boolean => shiftKey || ctrlKey || metaKey || altKey;
 
 /**
- * A short press on `el`, and one that stays on it: with a finger, or with the left button, the only one that every pointer has.
- * A mouse with a key or a second button down means something else (mousePress.ts): never a hold, and with a key never a tap.
+ * Runs `held` once a press has lasted long enough. A page that stood still for a moment hears of the finger only with one of its
+ * next two pictures, after the timer: so whatever still waits is heard first, and a movement can call it off. Returns how to.
+ * Given the release, that does not call off a press that did last long enough: `held` runs then.
+ */
+export function afterHold(down: PointerEvent, held: () => void): (release?: PointerEvent) => void {
+  let frame = 0;
+  const timer = setTimeout(() => { frame = requestAnimationFrame(() => { frame = requestAnimationFrame(held); }); }, HOLD_MS);
+  return release => {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    if (release && release.timeStamp - down.timeStamp >= HOLD_MS) held();
+  };
+}
+
+/**
+ * A short press on `el`, and one that stays on it, with a finger. A mouse only has the short one, however long it takes: its other
+ * presses are in mousePress.ts, and one with a key is never a tap. `oneButton`: a pointer that has nothing else, so it can be held too.
  * The click of a press that stayed does nothing, nor does one that began before `el` was drawn: that was meant for something else.
  * `tap` gets null for a key. Without `hold` every press is a short one.
  */
-export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hold?: (press: Press) => void): void {
-  let press: Press | null = null, timer: ReturnType<typeof setTimeout> | undefined, held = false;
+export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hold?: (press: Press) => void, oneButton = false): void {
+  let press: Press | null = null, stop: ReturnType<typeof afterHold> = () => {}, held = false;
   const stayed = (): void => {
-    clearTimeout(timer);
+    stop();
     if (!press || held || !el.isConnected) return; // Some phones ask twice for one long press.
     held = true;
     hold!(press);
   };
   el.addEventListener('pointerdown', event => {
     const { pointerType, pointerId, clientX: x, clientY: y, isPrimary, button } = event;
-    clearTimeout(timer);
+    stop();
     held = false;
     press = pointerType === 'mouse' ? { by: 'mouse', x, y } : { by: 'finger', x, y, pointer: pointerId };
-    if (hold && isPrimary && button === 0 && !(press.by === 'mouse' && withKey(event))) timer = setTimeout(stayed, HOLD_MS);
+    if (hold && isPrimary && button === 0 && (press.by === 'finger' || oneButton)) stop = afterHold(event, stayed);
   });
-  el.addEventListener('mousedown', ({ buttons }) => { if (buttons & 2) clearTimeout(timer); });
   el.addEventListener('pointermove', ({ clientX, clientY }) => {
-    if (press && Math.hypot(clientX - press.x, clientY - press.y) > SLACK_PX) clearTimeout(timer);
+    if (press && Math.hypot(clientX - press.x, clientY - press.y) > SLACK_PX) { stop(); stop = () => {}; }
   });
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) el.addEventListener(type, () => clearTimeout(timer));
+  el.addEventListener('pointerup', event => { stop(event); stop = () => {}; });
+  for (const type of ['pointercancel', 'pointerleave'] as const) el.addEventListener(type, () => stop());
   if (hold) el.addEventListener('contextmenu', event => {
     event.preventDefault();
     if (press?.by === 'finger') stayed();

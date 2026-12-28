@@ -1,3 +1,5 @@
+import { resolveClientVersion } from '../clientVersion';
+import { lightsOf } from '../net/createProtocol';
 import { OtbFlags, OtbGroups, type OtbFile } from '../otb';
 
 /**
@@ -19,6 +21,8 @@ export interface ObjectRoles {
   readonly distRead: ReadonlySet<number>;
   /** OTB Readable: Use opens the text window (writable blackboards, books, letters). */
   readonly useRead: ReadonlySet<number>;
+  /** Torches and lamps: Use lights them or puts them out. No flag says so. */
+  readonly lights?: ReadonlySet<number>;
   /** A rope used on a tile with one of these leads up. Absent in sets made before they were collected. */
   readonly ropeSpots?: ReadonlySet<number>;
   /** What works as a rope there, the best first. */
@@ -73,6 +77,7 @@ export function objectRolesFromOtb(otb: OtbFile): ObjectRoles {
   return {
     food: mapIds(FOOD_SERVER_IDS),
     scripted: mapIds(SCRIPTED_SCENERY_SERVER_IDS),
+    lights: mapIds(lightsOf(resolveClientVersion().profileVersion)),
     ropeSpots: mapIds(ROPE_SPOT_SERVER_IDS),
     ropes: mapIds(ROPE_SERVER_IDS),
     closedDoors, doors, distRead, useRead,

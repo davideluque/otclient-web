@@ -32,13 +32,15 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     server.send(Buffer.from([4 + words.length, 0, 0x96, 1, words.length, 0, ...Buffer.from(words)]));
 
     const press = locator => touch ? locator.tap() : locator.click();
+    /** The menu of a thing: a click would use it at once. */
+    const ask = locator => touch ? locator.tap() : locator.click({button:'right'});
     const sheet = page.locator('.action-sheet');
     const choose = name => press(sheet.getByRole('button',{name,exact:true}));
     const cells = page.locator('.container-pane .cell.filled');
     const worn = page.locator('.inventory-pane .slot.filled');
     const offers = async (title, labels) => {
       await expect(sheet.locator('.title')).toHaveText(title);
-      await expect(sheet.locator('button')).toHaveText([...labels,'Cancel']);
+      await expect(sheet.locator('button')).toHaveText([...labels.map(label => !touch && label === 'Look' ? 'Look (Shift)' : label),'Cancel']);
       const box = await sheet.boundingBox(), view = page.viewportSize();
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(view.height + 1);
@@ -54,7 +56,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(cells).toHaveCount(3);
 
     // The 7.6 files have no names, so the menu never offers to use an unknown thing on you.
-    await press(cells.nth(1));
+    await ask(cells.nth(1));
     await offers('Item',['Use with…','Drop','Trade with…','Look']); // It lies in the backpack already.
     if (!touch) {
       // A small menu beside the mouse, as on the ground.
@@ -90,8 +92,8 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await potion.click({modifiers:['Alt']});
       await potion.click({modifiers:['Alt'],button:'right'});
       await still();
-      // Right aims it, and right again calls that off, also on a thing.
-      await potion.click({button:'right'});
+      // A click aims it, and the right button calls that off, also on a thing.
+      await potion.click();
       await expect(page.locator('.use-with-hint')).toBeVisible();
       await potion.click({button:'right'});
       await still();
@@ -104,13 +106,13 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
-    await press(cells.nth(2));
-    await offers('Bag',['Open','Drop','Trade with…','Look']);
+    await ask(cells.nth(2));
+    await offers('Bag',['Open','Open in new window' + (touch ? '' : ' (Ctrl)'),'Drop','Trade with…','Look']);
     await choose('Open');
     await expect(cells).toHaveCount(1);
 
     // Wear what lies in it, and take it off again.
-    await press(cells);
+    await ask(cells);
     await offers('Item',['Wear','Loot','Use with…','Drop','Trade with…','Look']);
     await choose('Wear');
     await expect(worn).toHaveCount(2);
@@ -118,7 +120,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const move = packets(0x78).at(-1);
     expect([move.readUInt16LE(8), move.readUInt16LE(11), move.readUInt16LE(13)]).toEqual([LOOSE, 0xffff, 6]);
     // Slot 6 of the wire, the left hand.
-    await press(page.locator('.inventory-pane .slot').nth(5));
+    await ask(page.locator('.inventory-pane .slot').nth(5));
     await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
     if (!touch) {
       // In the lower right corner the menu still fits: it opens to the other side.
@@ -168,10 +170,11 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await press(page.locator('.game-menu-btn'));
     await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
     await press(page.locator('.inventory-pane .slot.filled'));
-    await press(page.locator('.container-pane .cell.filled').nth(1));
+    const potion = page.locator('.container-pane .cell.filled').nth(1);
+    await (touch ? potion.tap() : potion.click({button:'right'}));
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
-    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Drop','Trade with…','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Drop','Trade with…',touch ? 'Look' : 'Look (Shift)','Cancel']);
     await press(sheet.getByRole('button',{name:'Use on yourself',exact:true}));
     // The server heard of the potion, on the player's own tile, and no crosshair stays.
     await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(bubble => bubble.text.includes('Used 107 at 100, 100, 7.')));

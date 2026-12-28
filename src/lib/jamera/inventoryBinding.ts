@@ -1,4 +1,4 @@
-import { carriedItemMenu, mouseOnItem, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, leftUses, mouseOnItem, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
@@ -7,6 +7,7 @@ import type { ThingRef } from './interactions';
 import type { ItemMoves } from './itemMoves';
 import { itemAmount } from '../items/itemAmount';
 import type { Press } from '../ui/holdPress';
+import { withShortWays } from '../ui/mouseRules';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 
 /**
@@ -88,11 +89,14 @@ export function bindInventory(
     const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
     sheet?.close();
     selectedSlot = wireSlot;
-    sheet = showActionSheet({ ...menu, parent, mouse, finger });
+    sheet = showActionSheet({ ...menu, actions: mouse && !opts.oneButton ? withShortWays(menu.actions) : menu.actions, parent, mouse, finger });
   };
   const tapSlot = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
     if (wireSlot === PLAYER_BACKPACK_SLOT) useOf(wireSlot, itemId)(from => openCarried(client, from, windowId(wireSlot, itemId)));
-    else if (!opts.offerItem?.(worn(wireSlot, itemId))) openMenu(wireSlot, answers(wireSlot, itemId, count, press).menu, press);
+    else if (!opts.offerItem?.(worn(wireSlot, itemId))) {
+      const all = answers(wireSlot, itemId, count, press);
+      if (press?.by === 'mouse' && leftUses(opts, all)) all.use!(); else openMenu(wireSlot, all.menu, press);
+    }
   };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {

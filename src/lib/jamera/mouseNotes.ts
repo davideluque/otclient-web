@@ -1,5 +1,5 @@
 /**
- * The mouse works as in Tibia: left walks, right uses. Whoever clicks left on something that only the right button
+ * With "Classic controls" left walks and right uses. Whoever clicks left on something that only the right button
  * uses is told so, the first few times and never again on this device.
  */
 export type MouseNote = 'door' | 'climb' | 'use' | 'attack' | 'talk';

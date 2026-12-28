@@ -4,13 +4,12 @@ type Release = Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey' | 'clientX' |
 let open: ActionSheetHandle | null = null;
 
 /**
- * How many of a pile that was dragged. As in OTClient: Shift is one, Ctrl (or Cmd) is all, otherwise the player is asked,
- * and Enter takes the number that stands there. Nothing moves when the question is closed.
+ * How many of a pile that was dragged, by the key that is down when it is let go: the whole pile, with Shift one, and with
+ * Ctrl (or Cmd) the player is asked (#1127). Enter takes the number that stands there. Nothing moves when the question is closed.
  */
 export function askHowMany(count: number, { shiftKey, ctrlKey, metaKey, clientX, clientY }: Release, move: (amount: number) => void): void {
   open?.close();
-  if (count <= 1 || ctrlKey || metaKey) { move(count); return; }
-  if (shiftKey) { move(1); return; }
+  if (count <= 1 || !ctrlKey && !metaKey) { move(shiftKey ? 1 : count); return; }
   let amount = count;
   const enter = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' || event.target instanceof Element && event.target.matches('.cancel')) return;

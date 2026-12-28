@@ -120,11 +120,25 @@ it('never begins with a finger, a pen, the right button, both buttons, or where 
   expect(host.drop).not.toHaveBeenCalled();
 });
 
-it('does not begin once the press has opened the menu', () => {
-  pointer('pointerdown', cell, 0);
-  const sheet = document.body.appendChild(document.createElement('div'));
-  sheet.className = 'action-sheet-backdrop';
-  pointer('pointermove', sheet, 50); pointer('pointermove', game, 60); pointer('pointerup', game, 60);
-  expect(ghost()).toBeNull();
+it.each<[string, PointerEventInit]>([
+  ['the left button', { button: 0, buttons: 1, ctrlKey: true }],
+  ['a left button that Ctrl makes the right one', { button: 2, buttons: 2, ctrlKey: true }],
+])('on a Mac goes on with Ctrl held, though the browser asks for a menu: %s', (_, init) => {
+  vi.stubGlobal('navigator', { platform: 'MacIntel' });
+  pointer('pointerdown', cell, 0, init);
+  const asked = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ctrlKey: true });
+  cell.dispatchEvent(asked);
+  expect(asked.defaultPrevented).toBe(true);
+  pointer('pointermove', game, 50, { ...init, button: -1 });
+  expect(ghost()).not.toBeNull();
+  pointer('pointerup', game, 60, { button: init.button, ctrlKey: true });
+  expect(host.drop).toHaveBeenCalledExactlyOnceWith('sword', expect.objectContaining({ ctrlKey: true }));
+  vi.unstubAllGlobals();
+});
+
+it('elsewhere the right button never drags, also with Ctrl', () => {
+  const init = { button: 2, buttons: 2, ctrlKey: true };
+  pointer('pointerdown', cell, 0, init); pointer('pointermove', game, 50, init); pointer('pointerup', game, 50, { button: 2 });
+  expect(host.grab).not.toHaveBeenCalled();
   expect(host.drop).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 import { ensureDragStyles } from './jamera/tapFeedback';
 import type { WirePosition } from './net/common/types';
+import { onMac } from './ui/mouseRules';
 import { containerSlotPosition, inventorySlotPosition } from './net/common/virtualPosition';
 
 /** As far as any press may shake (ui/holdPress.ts, jamera/interactions.ts): what is a drag is no press any more. */
@@ -28,11 +29,11 @@ export interface DragHost<T> {
 }
 
 /**
- * Drags with the left button of a mouse. Escape or another button calls it off. Until every button is up, nothing of it
+ * Drags with the left button of a mouse, however long it is held first. Escape or another button calls it off. Until every button is up, nothing of it
  * is a click or a menu, wherever the mouse is by then. A finger does not drag here: it scrolls, and has the menu of a thing.
  */
 export function bindItemDrag<T>(host: DragHost<T>): () => void {
-  let from: { thing: T; x: number; y: number; pointer: number } | null = null, ghost: HTMLElement | null = null, busy = false;
+  let from: { thing: T; x: number; y: number; pointer: number; buttons: number } | null = null, ghost: HTMLElement | null = null, busy = false;
   const { classList: page } = document.documentElement;
   const end = (): void => {
     from = null;
@@ -45,20 +46,19 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
   const down = (event: PointerEvent): void => {
     end();
     busy = false;
-    const thing = event.pointerType === 'mouse' && event.button === 0 ? host.grab(event) : null;
-    if (thing) from = { thing, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+    // On a Mac, the left button with Ctrl can call itself the right one.
+    const thing = event.pointerType === 'mouse' && (event.button === 0 || event.button === 2 && event.ctrlKey && onMac()) ? host.grab(event) : null;
+    if (thing) from = { thing, x: event.clientX, y: event.clientY, pointer: event.pointerId, buttons: event.buttons };
   };
   const move = (event: PointerEvent): void => {
     if (!from || event.pointerId !== from.pointer) return;
-    if (event.buttons !== 1) { // A second button, or let go outside the page.
+    if (event.buttons !== from.buttons) { // A second button, or let go outside the page.
       end();
       busy &&= event.buttons > 0;
       return;
     }
     if (!ghost) {
       if (Math.hypot(event.clientX - from.x, event.clientY - from.y) <= MOVE_PX) return;
-      // Held long enough, the press has opened the menu instead.
-      if (event.target instanceof Element && event.target.closest('.action-sheet-backdrop')) { end(); return; }
       ensureDragStyles();
       busy = true;
       page.add('item-dragging');
@@ -87,7 +87,10 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
   };
   const swallow = (event: MouseEvent): void => {
     if (event.type === 'click' && !event.detail) return; // From a key or a controller, not from this mouse.
-    if (!busy) { if (event.type === 'contextmenu') end(); return; } // On a Mac that is Ctrl and the left button.
+    if (!busy) { // On a Mac, Ctrl and the left button ask for a menu too, and can still become a drag.
+      if (event.type === 'contextmenu') { if (event.ctrlKey && from) event.preventDefault(); else end(); }
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
   };

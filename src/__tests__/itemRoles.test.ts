@@ -61,6 +61,11 @@ describe('extractRoles', () => {
     expect([...data.walkOnTransitions]).toEqual([[1103, 'ladder'], [1100, 'stairs'], [1101, 'stairs']]);
   });
 
+  it('takes for a light whatever has a lit form, by its name', () => {
+    const names = { 1: 'torch', 2: 'lit torch', 3: 'torch bearer', 4: 'lit lamp', 5: 'lamp', 6: 'little stone' };
+    expect(sorted(parseItemKnowledge(JSON.stringify({ ...json, names })).objectRoles!.lights!)).toEqual([1, 2, 4, 5]);
+  });
+
   it('reads doors from items.xml and the door tables, closed ones being useable', () => {
     expect(sorted(data.sceneryIds)).toEqual([1110, 1111, 1112]);
     expect(sorted(data.objectRoles!.closedDoors)).toEqual([1110, 1112]);

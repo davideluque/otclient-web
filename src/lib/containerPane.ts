@@ -57,25 +57,26 @@ function ensureStyles(): void {
       position: fixed; top: 35%; left: calc(12*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); z-index: 30;
       display: flex; flex-direction: column;
       max-height: 55vh; overflow-y: auto;
-      font-family: system-ui, sans-serif; user-select: none;
+      font-family: var(--gp-font); font-weight: 700; user-select: none;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .container-pane > * + * { margin-top: calc(8*var(--px)); }
     .container-pane .window {
-      background: rgba(22,22,22,0.95); border: 1px solid #9a9a9a;
-      border-radius: calc(10*var(--px)); padding: calc(8*var(--px));
+      background: var(--gp-surface); border: 1px solid var(--gp-frame);
+      border-radius: calc(4*var(--px)); padding: calc(8*var(--px));
     }
     .container-pane .head {
       display: flex; align-items: center;
-      color: #e0e0e0; font-size: 0.75rem; padding-bottom: calc(6*var(--px));
+      color: var(--gp-gold); font-size: 0.9rem; padding-bottom: calc(6*var(--px));
     }
     .container-pane .head > * + * { margin-left: calc(6*var(--px)); }
     .container-pane .head .name {
       flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .container-pane .head .name::first-letter { text-transform: uppercase; }
     .container-pane .head button {
-      background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: calc(6*var(--px)); color: #e0e0e0; font-size: 0.75rem;
+      background: var(--gp-raised); border: 1px solid var(--gp-frame);
+      border-radius: 3px; color: var(--gp-text); font-size: 0.75rem;
       width: calc(26*var(--px)); height: calc(26*var(--px)); padding: 0; cursor: pointer;
     }
     .container-pane .grid {
@@ -83,14 +84,14 @@ function ensureStyles(): void {
       grid-auto-rows: calc(46*var(--px)); gap: calc(4*var(--px));
     }
     .container-pane .cell {
-      background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: calc(6*var(--px)); position: relative; opacity: 0.5; padding: 0;
+      background: var(--gp-sunken); border: 1px solid var(--gp-divider);
+      border-radius: 3px; position: relative; padding: 0;
       display: flex; align-items: center; justify-content: center;
-      color: #e0e0e0; font-size: max(var(--readable), .6rem); text-align: center;
+      color: var(--gp-text); font-size: max(var(--readable), .6rem); text-align: center;
     }
-    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: #cfcfcf; font-size: max(var(--readable), .7rem); }
+    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: var(--gp-soft); font-size: max(var(--readable), .7rem); }
     .container-pane .cell.filled {
-      border-color: #9a9a9a; opacity: 1; cursor: pointer;
+      border-color: var(--gp-frame); cursor: pointer;
     }
     .container-pane .cell .count {
       position: absolute; right: 2px; bottom: 1px;

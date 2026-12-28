@@ -94,9 +94,10 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }
   html:not(.tv-layout) .chat-open-btn { left:calc(var(--corner-left) + 2*var(--step)) }
   /* Between the map with its line and the two switches. */
-  html:not(.tv-layout) .battle-list { --battle-top:calc(var(--below-map) + 4px); top:var(--battle-top); max-height:calc(var(--world-bottom,40vh) - var(--battle-top) - var(--switches,56px)); right:var(--corner-right) }
-  html.phone-upright:not(.phone-strip):not(.phone-chat) { --switches:112px } /* The chat lines are below them there. */
-  html.phone-upright.switches-left { --switches:6px !important }
+  html:not(.tv-layout) .battle-list { --battle-top:calc(var(--below-map) + 4px); top:var(--battle-top); max-height:calc(var(--battle-end,var(--world-bottom,40vh)) - var(--battle-top) - 6px - var(--switches,50px)); right:var(--corner-right) }
+  html.phone-upright:not(.phone-strip):not(.phone-chat):not(.body-open) { --battle-end:calc(var(--world-bottom) - 56px) } /* The chat lines are below it there. */
+  html.phone-upright.body-open { --battle-end:min(var(--world-bottom),var(--row-top)) }
+  html.phone-upright.switches-left { --switches:0px }
   html:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px)) }
   html.metrics-shown:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 16px) }
   /* Between the bars and the character. */

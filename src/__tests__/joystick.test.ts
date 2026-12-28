@@ -258,4 +258,9 @@ describe('diagonal steps', () => {
     expect(changes).toEqual([Direction.North, Direction.East, null]);
     stick.destroy();
   });
+
+  it('does not go on in a direction that the thumb has left', () => {
+    expect(walkFromKnob(30, 25, 60, Direction.North)).toBe(Direction.East);
+    expect(walkFromKnob(-20, -30, 60, Direction.South)).toBe(Direction.North);
+  });
 });

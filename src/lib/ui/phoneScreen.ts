@@ -96,6 +96,8 @@ export const battleRows = (worldBottom: number, insetTop: number, chatOpen: bool
 
 /** On <html>: the battle list needs the place of the two switches of the fight (ui/phone.css). */
 export const SWITCHES_LEFT = 'switches-left';
+/** What it gains by that: --switches there. */
+export const SWITCHES_PX = 50;
 
 /** Is there place for one row below what stands above the rows (`above`)? `room` as for rowsLost. */
 export const rowFits = (room: number, above: number): boolean => !(room - above - REST_PX - FRAME_PX < ROW_PX);

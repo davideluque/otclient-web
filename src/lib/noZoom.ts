@@ -18,6 +18,12 @@ export function stopSafariZoom(doc: Document = document): () => void {
   const onStart = (e: TouchEvent): void => {
     for (const t of e.changedTouches) down.set(t.identifier, { x: t.clientX, y: t.clientY, at: e.timeStamp });
   };
+  const onMove = (e: TouchEvent): void => {
+    for (const t of e.changedTouches) {
+      const start = down.get(t.identifier);
+      if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) >= TAP_PX) down.delete(t.identifier); // Also when it comes back.
+    }
+  };
   const onCancel = (e: TouchEvent): void => { for (const t of e.changedTouches) down.delete(t.identifier); };
   const onEnd = (e: TouchEvent): void => {
     const target = e.target as Element, stick = !!target.closest('.joystick');
@@ -28,8 +34,7 @@ export function stopSafariZoom(doc: Document = document): () => void {
       last = { x: clientX, y: clientY, at: e.timeStamp };
       if (!stick && !second || target.closest(TYPED) || !e.cancelable || e.defaultPrevented) continue;
       e.preventDefault();
-      const tapped = start && e.timeStamp - start.at < TAP_MS && Math.hypot(clientX - start.x, clientY - start.y) < TAP_PX;
-      if (tapped && !stick) {
+      if (start && e.timeStamp - start.at < TAP_MS && !stick && !target.closest(':disabled')) {
         target.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1, clientX, clientY, pointerType: 'touch' }));
       }
     }
@@ -37,11 +42,13 @@ export function stopSafariZoom(doc: Document = document): () => void {
   const stop = (e: Event): void => e.preventDefault();
 
   doc.addEventListener('touchstart', onStart, { capture: true, passive: true });
+  doc.addEventListener('touchmove', onMove, { capture: true, passive: true });
   doc.addEventListener('touchend', onEnd, { passive: false });
   doc.addEventListener('touchcancel', onCancel, true);
   doc.addEventListener('gesturestart', stop);
   return () => {
     doc.removeEventListener('touchstart', onStart, true);
+    doc.removeEventListener('touchmove', onMove, true);
     doc.removeEventListener('touchend', onEnd);
     doc.removeEventListener('touchcancel', onCancel, true);
     doc.removeEventListener('gesturestart', stop);

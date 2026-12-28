@@ -46,7 +46,8 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
       if (document.hidden) return; // The player tries again when the page comes back.
       told = howToStart();
       const line = document.querySelector('.login-music');
-      if (!line?.getClientRects().length) { showPopup(told, {ms: 8000}); return; }
+      const place = line?.getBoundingClientRect();
+      if (!line || !place?.height || place.bottom > innerHeight) { showPopup(told, {ms: 8000}); return; }
       line.textContent = told;
       line.classList.add('shown');
       for (const press of ['pointerdown', 'keydown']) addEventListener(press, hideLine, true);

@@ -60,21 +60,12 @@ export function directionFromKnob(
 
   // If we already have a direction, require clear dominance to switch
   // axes. This prevents flips when the finger wobbles near a diagonal.
-  // 180° flips on the same axis (East↔West, North↔South) are always
-  // allowed — the user clearly reversed direction.
-  if (currentDir !== null && candidate !== currentDir) {
-    const isOpposite =
-      (currentDir === Direction.East && candidate === Direction.West)
-      || (currentDir === Direction.West && candidate === Direction.East)
-      || (currentDir === Direction.North && candidate === Direction.South)
-      || (currentDir === Direction.South && candidate === Direction.North);
-    if (!isOpposite) {
-      const dominantAxis = absDx >= absDy ? absDx : absDy;
-      const secondaryAxis = absDx >= absDy ? absDy : absDx;
-      if (dominantAxis < secondaryAxis * AXIS_DOMINANCE_RATIO) {
-        return currentDir; // Not dominant enough — keep current
-      }
-    }
+  // A direction that the thumb no longer points to at all is not kept: the
+  // user clearly reversed it.
+  const still = currentDir === Direction.North ? dy < 0 : currentDir === Direction.South ? dy > 0 : currentDir === Direction.East ? dx > 0 : dx < 0;
+  if (currentDir !== null && candidate !== currentDir && still) {
+    const dominantAxis = Math.max(absDx, absDy), secondaryAxis = Math.min(absDx, absDy);
+    if (dominantAxis < secondaryAxis * AXIS_DOMINANCE_RATIO) return currentDir; // Not dominant enough — keep current
   }
 
   return candidate;

@@ -13,7 +13,7 @@ function touch(type: string, el: Element, at: number, x = 100, y = 100, identifi
 const tap = (el: Element, at: number, x?: number, y?: number): boolean => { touch('touchstart', el, at, x, y); return touch('touchend', el, at + 60, x, y); };
 
 describe('stopSafariZoom', () => {
-  let stop = (): void => {}, clicks = 0, button: HTMLElement;
+  let stop = (): void => {}, clicks = 0, button: HTMLButtonElement;
   beforeEach(() => {
     (window as unknown as Record<string, unknown>).ongesturestart = null;
     document.body.innerHTML = '<div class="joystick"><i></i></div><button><b></b></button><input>';
@@ -27,6 +27,14 @@ describe('stopSafariZoom', () => {
   it('lets no tap on the joystick become a zoom', () => {
     const knob = document.querySelector('.joystick i')!;
     expect([tap(knob, 1000), tap(knob, 1200)]).toEqual([false, false]);
+  });
+
+  it('presses nothing that is switched off, and nothing after a drag that came back', () => {
+    touch('touchstart', button, 1000); touch('touchend', button, 1050);
+    touch('touchstart', button, 1150); touch('touchmove', button, 1170, 180); touch('touchmove', button, 1190); touch('touchend', button, 1210);
+    button.disabled = true;
+    touch('touchstart', button, 1300); touch('touchend', button, 1350);
+    expect(clicks).toBe(0);
   });
 
   it('gives every tap back while the other thumb holds the joystick', () => {
@@ -55,7 +63,7 @@ describe('stopSafariZoom', () => {
 
   it('presses nothing after a long press or a drag', () => {
     tap(button, 1000);
-    touch('touchstart', button, 1100);
+    touch('touchstart', button, 1100); touch('touchmove', button, 1130, 130, 100);
     expect(touch('touchend', button, 1140, 130, 100)).toBe(false);
     expect(clicks).toBe(0);
   });

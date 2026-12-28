@@ -40,7 +40,7 @@ import { parseHouseWindow } from '../7.6/textWindowProtocol';
 import { parseInventorySet, parseInventoryClear } from '../7.6/inventoryProtocol';
 import { parseTradeOffer } from '../7.6/tradeProtocol';
 import {
-  groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket,
+  groundUseStack, hotkeySource, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket,
   buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket,
   buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket,
   buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket,
@@ -221,6 +221,7 @@ export class GameProtocol implements GameProtocolSpec {
     // :3155, Follow 0xA2 :3070, CancelMove 0xBE :1984 (no payload).
     this.actions = {
       buildLookAt: buildLookAtPacket,
+      hotkeySource,
       buildUseItem: buildUseItemPacket,
       usesSentStack: true, // Tile::getUseItem
       groundUseStack,

@@ -49,6 +49,8 @@ import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
+import { hotkeyName } from './hotkeyArt';
+import { hotkeyItemHeals, useHotkeyItem } from '../items/hotkeyItems';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -319,7 +321,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
     if (binding === 'action:battle' && !pick && !somebodyThere()) binding = 'action:tile-options';
-    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : gestureBinding(binding));
+    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'hold-cross' ? 'Move' : binding === 'hold-circle' ? 'Close' : parseHotkey(binding).item ? hotkeyName(binding) : gestureBinding(binding));
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -514,9 +516,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldHint = several ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.';
     hintUntil = now + 2000;
   }
-  function showEditor(returnTo?: HTMLElement) {
+  function showEditor(returnTo?: HTMLElement, itemChoices?: string[]) {
     editor?.close();
-    editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
+    editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets, itemChoices,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
       controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
@@ -693,7 +695,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (turnSent && (now > turnSent.until || next.walk !== null || worldActions?.settledFacing(now) === turnSent.direction)) turnSent = null;
     // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
     const castFacing = (binding: string, facing?: Direction) => {
-      const { text, ask, spell } = parseHotkey(binding);
+      const { text, ask, spell, item } = parseHotkey(binding);
+      if (item) return useHotkeyItem(item);
       if (text !== undefined && !spell) return say(text);
       if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
       else if (facing === undefined) combat?.cast(text ?? binding); else combat?.cast(text ?? binding, facing);
@@ -939,7 +942,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       buttonHeals: () => {
         const gesture = slotGesture(lootButton, 0);
         const binding = gesture ? gestures[gesture].press : words[slotButtons.findIndex(button => button === lootButton)];
-        return parseHotkey(binding || '').spell?.group === 'healing';
+        const { spell, item } = parseHotkey(binding || '');
+        return spell?.group === 'healing' || !!item && hotkeyItemHeals(item);
       },
       notice: text => { worldHint = text; hintUntil = performance.now() + 2700; },
       changed: view => {

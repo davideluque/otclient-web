@@ -2,7 +2,8 @@ import type { ActionSheetAction, ActionSheetOptions } from '../actionSheet';
 import { debugConsole } from '../debugConsole';
 import { itemTitle, itemUses, wearSlot, type ItemKinds } from '../items/itemVerb';
 import type { GameClient } from '../net/common/GameClient';
-import type { WirePosition } from '../net/common/types';
+import { hotkeyAction } from '../items/hotkeyItems';
+import type { MapTileItem, WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { ThingRef } from './interactions';
 import type { SendMove } from './itemMoves';
@@ -31,6 +32,8 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
 
 /** Where the item lies, which decides what else can be done with it. */
 export interface CarriedPlace {
+  /** The original item, including what a vial holds. */
+  item?: Readonly<MapTileItem>;
   /** Sends a move when its turn comes, from where the thing lies then. Without it the move goes at once. */
   move?(send: SendMove): void;
   /** The same for a use of it, also one that then waits for a target. */
@@ -113,6 +116,8 @@ export function carriedItemMenu(
     if (onSelect) (how === 'with' && !kinds.needsTarget(id) ? rare : uses).push({ label, onSelect });
   }
 
+  const hotkey = place.item && hotkeyAction(place.item);
+  if (hotkey) uses.push(hotkey);
   const list = uses, { newWindowId } = place;
   const inNewWindow = kinds.isContainer(id) ? newWindowId ? () => use(now => openCarried(client, now, newWindowId)) : run.use : null;
   if (inNewWindow && newWindowId) list.push({ label: 'Open in new window', onSelect: inNewWindow, deed: 'window' });

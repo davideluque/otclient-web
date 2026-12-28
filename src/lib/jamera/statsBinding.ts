@@ -3,6 +3,7 @@ import { hudFacts, loadHudSkills } from '../hudSkills';
 import { createSkillPane, SKILL_NAMES, type SkillName, type SkillPaneHandle } from '../skillPane';
 import { createGameMenu, type GameMenuHandle, type GameMenuItem } from '../gameMenu';
 import type { PanelButtonName } from '../ui/gamePanel';
+import { somethingNewCarried } from '../items/hotkeyItems';
 import type { GameClient } from '../net/common/GameClient';
 import type { PlayerSkills, PlayerStats } from '../net/common/types';
 
@@ -88,6 +89,7 @@ export function bindStats(
     health = stats.health;
     maxHealth = stats.maxHealth;
     mana = stats.mana;
+    if (capacity !== null && stats.capacity < capacity) somethingNewCarried();
     capacity = stats.capacity;
     level = stats.level;
     onStats?.(stats);

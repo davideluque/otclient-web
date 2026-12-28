@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
+import type { Application } from 'pixi.js';
+import { bindInteractions } from '../lib/jamera/interactions';
+import { pressHotkeyItem } from '../lib/jamera/pressHotkeyItem';
 import { bindCombat } from '../lib/jamera/combatBinding';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import { createCombatButtons } from '../lib/combatButtons';
 import { SECURE_OFF_TEXT, holdText } from '../lib/combat/playerAttack';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
+import type { MapCreature } from '../lib/net/common/types';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
@@ -49,7 +53,7 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
   const leave = () => { combat.destroy(); };
   cleanup.push(leave);
   const atLogin = sent.splice(0);
-  return { link, atLogin, combat, modes, sent, said, shown, attack, leave, rat, world,
+  return { client, link, atLogin, combat, modes, sent, said, shown, attack, leave, rat, world,
     who: (id: number) => around.find(other => other.id === id)!,
     gone: (id: number) => { around.splice(around.findIndex(other => other.id === id), 1); },
     /** The server ends an attack: refused, dead or out of sight. */
@@ -57,6 +61,38 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
     saved: () => (JSON.parse(localStorage.getItem('otclient.combatModes') ?? '{}') as { secure?: boolean }).secure,
     isOff: () => !modes.modes.state.secure };
 }
+
+it('drinking sends just the use, leaves the attack and chase alone and tells the move queue', () => {
+  const { client, world, modes, combat, rat, sent } = game();
+  const self = { x: world.playerX, y: world.playerY, z: world.playerZ };
+  const creature = { id: SELF } as MapCreature;
+  vi.spyOn(world, 'getTile').mockReturnValue({ ...self, items: [], creatures: [creature], things: [{ kind: 'creature', creature }] });
+  const canvas = document.createElement('canvas'), noteUse = vi.fn(), stopWalk = vi.fn();
+  const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application,
+    new Map(), { onUseWith: noteUse, onManualRoute: stopWalk, onServerWalk: stopWalk });
+  modes.update({ chase: true });
+  combat.fight(rat);
+  expect(combat.fairTargetId).toBe(rat);
+  sent.length = 0;
+  const { actions } = client.getProtocol();
+  pressHotkeyItem({ id: 266, how: 'self', subType: 0 }, {
+    actions, interactions, send: packet => client.send(packet), noteUse, selfId: SELF, targetId: combat.targetId, notice: vi.fn(),
+  });
+  const from = actions.hotkeySource(266, 0);
+  expect(sent).toEqual([[...actions.buildUseItemWith(from.position, 266, 0, self, SELF & 0xffff, 0).toUint8Array()]]);
+  expect([combat.targetId, modes.modes.state.chase]).toEqual([rat, true]);
+  expect(stopWalk).not.toHaveBeenCalled();
+  expect(noteUse).toHaveBeenCalledOnce();
+  interactions.destroy();
+});
+
+it('a player who has just joined my party is no longer a target for a rune', () => {
+  const { combat, who } = game();
+  combat.fight(ANNA, true);
+  expect(combat.fairTargetId).toBe(ANNA);
+  who(ANNA).shield = 'Member';
+  expect(combat.fairTargetId).toBe(0);
+});
 
 describe('combat buttons', () => {
   it('switches once per press, follows Settings and shows when walking turns the chase off', () => {
@@ -346,6 +382,7 @@ describe('it comes back on when a held attack ends before it was sent', () => {
     'the player %s', (_, now) => {
       for (const wait of [0, 500]) {
         const g = waiting();
+        expect(g.combat.fairTargetId).toBe(0); // Selected, still waiting for the attack to go out.
         Object.assign(g.who(ANNA), now);
         if (wait) vi.advanceTimersByTime(wait); else g.combat.confirmStop();
         isOver(g);

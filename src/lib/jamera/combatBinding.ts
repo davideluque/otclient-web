@@ -34,6 +34,8 @@ export interface CombatBindingHandle {
   manaCost(words: string): number;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
   readonly targetId: number;
+  /** Only a live attack, never a queued selection or a player now protected by secure mode. */
+  readonly fairTargetId: number;
   /**
    * Attack a specific creature (battle list tap).
    * Keep the chosen target until it dies or leaves sight.
@@ -377,6 +379,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     cooldownUntil,
     manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
     get targetId() { return currentTarget; },
+    get fairTargetId() { return !queuedTarget && currentTarget && !turned() && needs(currentTarget) === 'press' ? currentTarget : 0; },
     attackTarget,
     attackNeeds: needs,
     fight,

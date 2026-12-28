@@ -130,6 +130,30 @@ describe('crosshair (use-with) mode', () => {
     handle.destroy();
   });
 
+  it('a press that began before the item was armed is not its target: a hotkey needs no free finger (#465)', () => {
+    const { handle, canvas, sent, touch, tap } = mount();
+    touch('pointerdown', 1, 400 + 64, 300);
+    handle.armUseWith(ropeFrom);
+    touch('pointerup', 1, 400 + 64, 300);
+    expect(sent).toEqual([]);
+    expect(hint()).not.toBeNull();
+    // The same with another item in between, and with the mouse.
+    touch('pointerdown', 1, 400 + 64, 300);
+    handle.armUseWith(ropeFrom);
+    touch('pointerup', 1, 400 + 64, 300);
+    vi.advanceTimersByTime(1000);
+    const mouse = { button: 0, clientX: 400 + 64, clientY: 300, bubbles: true };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', pointerId: 9, isPrimary: true, ...mouse }));
+    handle.armUseWith(ropeFrom);
+    canvas.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', pointerId: 9, isPrimary: true, ...mouse }));
+    canvas.dispatchEvent(new MouseEvent('click', mouse));
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    tap(400, 300);
+    expect(sent).toEqual([armedPacket]);
+    handle.destroy();
+  });
+
   it('re-arming replaces the pending source without stacking hints', () => {
     const { handle, sent, tap } = mount();
     handle.armUseWith({ position: containerSlotPosition(0, 0), thingId: BAG_ID, stackPos: 0 });

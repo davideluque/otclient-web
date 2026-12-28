@@ -6,6 +6,7 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { hotkeyAction } from '../items/hotkeyItems';
 import { itemAmount } from '../items/itemAmount';
 import { helpsYou, itemTitle, itemUses, tapVerb, wearSlot, type ItemKinds } from '../items/itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
@@ -360,6 +361,8 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
       const run = { use, itself: () => changeIt(ref), self: () => host.useOnSelf(ref), with: () => useWith(spot, ref) };
       for (const { label, how } of itemUses(host, item.id, onItself(item), spot.place !== 'floor')) actions.push({ label, onSelect: still(run[how]) });
+      const hotkey = spot.place !== 'floor' && hotkeyAction(item);
+      if (hotkey) actions.push({ label: hotkey.label, onSelect: still(() => { close(); hotkey.onSelect(); }) });
       actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);

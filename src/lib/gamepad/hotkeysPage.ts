@@ -1,4 +1,5 @@
 import { oncePerPress, parseHotkey } from '../hotkey';
+import { hotkeyItemUse } from '../items/hotkeyItems';
 import { keyBadge, watchFade, type Hint, type PadInputDetail } from '../ui/gamePanel';
 import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
@@ -26,6 +27,8 @@ export interface PageOptions {
   change(): void;
   /** The round buttons on the screen are meant, not a controller. */
   touch?: boolean;
+  /** Opened from this item's menu. */
+  itemName?: string;
 }
 
 const SLOTS = slotButtons.length;
@@ -45,7 +48,7 @@ export const repeatable = (binding: string) => !!binding && !namedAction(binding
  * Draws into the panel; the result takes the page's own keys away again.
  */
 export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageOptions): () => void {
-  const { el } = panel, { words, repeatSlots, gestures, owner, chosen, change, touch } = options;
+  const { el } = panel, { words, repeatSlots, gestures, owner, chosen, change, touch, itemName } = options;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] => {
     const part = parent.appendChild(document.createElement(tag));
     part.className = className;
@@ -168,8 +171,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       const repeats = repeatSlots?.[at] && repeatable(binding);
       const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
         () => { chosen.slot = slot; chosen.gesture = null; }, () => options.pick());
-      const { spell, text } = parseHotkey(binding);
-      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
+      const { spell, text, item } = parseHotkey(binding);
+      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : item ? hotkeyItemUse(item) : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
       label.classList.toggle('empty', !binding);
       label.classList.toggle('low', !!wrong);
       label.setAttribute('aria-label', nameOf(slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
@@ -249,14 +252,14 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       make('p', '', box, 'Turns your character while you stand still. Each direction can do something else.');
       act('Change the directions…', options.directions);
     } else if (gesture) {
-      make('p', '', box, 'A press and a hold can do different things.');
+      make('p', '', box, itemName ? 'Choose a press or hold for ' + itemName + '.' : 'A press and a hold can do different things.');
       for (const edge of ['press', 'hold'] as const) {
         const title = (edge === 'press' ? 'Press: ' : 'Hold: ') + (hotkeyName(gestures![gesture][edge]) || 'Empty');
         const part = act(title, () => options.pick(edge));
         part.dataset.edge = edge;
         part.addEventListener('focus', hint);
       }
-      act('Reset', () => {
+      if (!itemName) act('Reset', () => {
         gestures![gesture] = defaultGestures()[gesture];
         change();
         draw(true);
@@ -264,10 +267,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     } else {
       const line = make('span', 'pad-keys', text);
       if (touch) line.textContent = nameOf(chosen.slot); else line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));
-      make('p', '', box, about(binding));
-      act(binding ? 'Change…' : 'Choose…', () => options.pick());
-      if (binding) act('Clear', clear, 'square');
-      if (repeatSlots && repeatable(binding)) {
+      make('p', '', box, itemName ? 'Choose a button for ' + itemName + '.' : about(binding));
+      act(itemName ? 'Put here' : binding ? 'Change…' : 'Choose…', () => options.pick());
+      if (binding && !itemName) act('Clear', clear, 'square');
+      if (!itemName && repeatSlots && repeatable(binding)) {
         act('Repeat while held', repeat, 'triangle').setAttribute('aria-pressed', String(repeatSlots[index()]));
       }
     }
@@ -291,18 +294,18 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (elsewhere()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Choose']]); return; }
     const { gesture } = chosen, edge = edgeInFocus();
     const binding = !gesture ? words[index()] : gesture !== 'stick' && edge ? gestures![gesture][edge] : '';
-    const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], gesture || binding ? 'Change' : 'Choose']];
+    const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], itemName ? 'Choose' : gesture || binding ? 'Change' : 'Choose']];
     // For a slot, Square and Triangle stand on the buttons of the card.
-    if (gesture && binding) hints.push([['square'], 'Clear']);
+    if (!itemName && gesture && binding) hints.push([['square'], 'Clear']);
     if (presets && presets.names().length > 1) hints.push([['r1'], 'Next preset']);
     panel.setHints(hints);
   }
   function about(binding: string): string {
     if (!binding) return 'Nothing on this button yet.';
-    const { spell, text, tag } = parseHotkey(binding), wrong = problem(binding);
+    const { spell, text, tag, item } = parseHotkey(binding), wrong = problem(binding);
     const tooLow = !!spell?.level && wrong === 'Level ' + spell.level;
     const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? (tooLow ? 'needs level ' : 'level ') + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
-      : [text !== undefined ? 'You say: ' + text : ''];
+      : [item ? hotkeyItemUse(item) : text !== undefined ? 'You say: ' + text : ''];
     return [...facts, wrong && !tooLow ? wrong + '.' : ''].filter(Boolean).join(' · ');
   }
 
@@ -332,7 +335,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     const inTabs = !!tabs?.contains(document.activeElement);
     if (input === 'r1' && presets) { if (presets.names().length > 1) turnPreset(() => presets.next(), inTabs); }
-    else if (input === 'square' || input === 'triangle') { if (!elsewhere()) (input === 'square' ? clear : repeat)(); }
+    else if (input === 'square' || input === 'triangle') { if (!itemName && !elsewhere()) (input === 'square' ? clear : repeat)(); }
     // Only a pointer on the line of hints gets here with these: the shoulders are held, not pressed (runtime.ts).
     else if (input === 'back') el.querySelector<HTMLElement>('[data-pad-back]')?.click();
     else if (input === 'l1' || input === 'l2') turnTo(chosen.set ^ (input === 'l1' ? 1 : 2));

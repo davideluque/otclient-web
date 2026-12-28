@@ -2,6 +2,7 @@ import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { namedAction, type NamedAction } from '../gamepad/actions';
 import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
 import { parseHotkey, withName } from '../hotkey';
+import { useHotkeyItem } from '../items/hotkeyItems';
 import { createTouchHotkeys } from '../touchHotkeys';
 import { showsJoystick } from '../playStyle';
 import { takesKeys } from '../typing';
@@ -28,10 +29,10 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
   let closeDialog: ((el: Element) => void) | null = null;
   const pages = () => import('../gamepad/pages').then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
-  async function edit(index?: number): Promise<void> {
+  async function edit(index?: number, itemChoices?: string[]): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
-    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, touch: { index } });
+    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { index } });
   }
   const actions: Partial<Record<NamedAction, () => void>> = {
     next: () => host.combat()?.attackNextMonster(),
@@ -55,7 +56,8 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
       if (run) run(); else showPopup('This hotkey needs a controller. Without one, tap or click the thing itself.');
       return;
     }
-    const { text, ask, spell } = parseHotkey(binding);
+    const { text, ask, spell, item } = parseHotkey(binding);
+    if (item) { if (!held) useHotkeyItem(item); return; }
     if (text !== undefined && !spell) { if (!held) host.say(text); return; }
     if (ask && spell) {
       if (!held) void pages().then(({ openNamePicker }) => {

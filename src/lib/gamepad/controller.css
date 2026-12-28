@@ -111,12 +111,12 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .gp-panel .pad-more .gp-button:focus { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
 .pad-value { float:right; color:var(--gp-soft) }
 .pad-editor .gp-tabs { flex-wrap:wrap }
-/* On a phone Back and Close stand beside the title, not in a row of their own; upright the groups stand in two even rows. */
+/* On a phone Back and Close stand beside the title, not in a row of their own; upright the groups stand in two rows. */
 @media (pointer:coarse) {
   html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; bottom:auto; min-height:44px; margin:0; padding:0 16px }
   html:not(.computer) .pad-editor > .gp-title { box-sizing:border-box; min-height:36px; padding-right:96px }
 }
-@media (max-width:560px) { .pad-editor > .gp-tabs:not(.pad-presets) button { flex:1 0 33% } }
+@media (max-width:560px) { .pad-editor > .gp-tabs:not(.pad-presets) button { flex:1 0 24% } }
 .pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
 .pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
 .pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
@@ -128,6 +128,8 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .pad-choice > span:last-child { min-width:0 }
 .pad-choice small { display:block; color:var(--gp-soft); font-size:.86em }
 .pad-choice-icon { flex:none; width:calc(42*var(--gp-u)); margin-right:calc(10*var(--gp-u)); font-size:calc(30*var(--gp-u)); text-align:center }
+.pad-choice-icon .pad-item { position:relative; display:block; height:calc(42*var(--gp-u)); background:none }
+.pad-choice-icon .pad-item[data-left]::after { top:auto; bottom:calc(-4*var(--gp-u)); right:calc(-6*var(--gp-u)); font-size:max(10px,calc(15*var(--gp-u))) }
 .pad-choice-icon img { display:block; width:100%; height:auto }
 .pad-choice-icon img[src^="data:"] { image-rendering:pixelated }
 .pad-choice[data-current] { border-color:var(--gp-key-edge) }

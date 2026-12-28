@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setHotkeyItems } from '../lib/items/hotkeyItems';
 import { ContainerManager } from '../lib/containers';
 import { useCoins } from '../lib/net/8.6/canary/coins';
 import { openInventoryScreen, type InventoryHost, type StartAt } from '../lib/gamepad/inventoryScreen';
@@ -51,7 +52,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, 
 const point = (el: HTMLElement, place: string, index: number) =>
   el.querySelector<HTMLElement>('.inv-cell[data-place="' + place + '"][data-index="' + index + '"]')!.click();
 
-afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); setMissingButtons([]); });
+afterEach(() => { setHotkeyItems(null); document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); setMissingButtons([]); });
 
 describe('inventory screen', () => {
   it('changes a full pile of coins with one press, and a smaller one only from the menu', () => {
@@ -524,6 +525,20 @@ describe('inventory screen', () => {
       hint.dispatchEvent(new Event('pointerdown', { bubbles: true }));
       hint.click();
       expect(t.sent).toHaveLength(1);
+    });
+
+    it('puts food on a hotkey from More without eating it', () => {
+      const t = setup(), putOnHotkey = vi.fn();
+      setHotkeyItems({
+        kinds: { isContainer: () => false, needsTarget: () => false, useVerb: () => 'Eat', wornIn: () => null, nameOf: () => 'ham' },
+        picture: () => null, holdsFluid: () => false, special: () => false, carried: () => [], notice: vi.fn(), use: vi.fn(), putOnHotkey,
+      });
+      point(t.screen.el, '0', 2);
+      t.press('triangle');
+      [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Put on a hotkey…')!.click();
+      expect(putOnHotkey).toHaveBeenCalledWith(['item:use:4']);
+      expect(t.sent.some(([action]) => action === 'use')).toBe(false);
+      expect(t.screen.el.isConnected).toBe(false);
     });
 
     it('lists using and moving under More as well', () => {

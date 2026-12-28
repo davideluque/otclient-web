@@ -57,7 +57,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // The 7.6 files have no names, so the menu never offers to use an unknown thing on you.
     await ask(cells.nth(1));
-    await offers('Item',['Use with…','Drop','Trade with…','Look']); // It lies in the backpack already.
+    await offers('Item',['Use with…','Put on a hotkey…','Drop','Trade with…','Look']); // It lies in the backpack already.
     if (!touch) {
       // A small menu beside the mouse, as on the ground.
       const box = await sheet.boundingBox(), cell = await cells.nth(1).boundingBox();
@@ -98,7 +98,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await potion.click({button:'right'});
       await still();
       await potion.click({modifiers:['Control'],position:{x:box.width / 2,y:box.height / 2}});
-      await offers('Item',['Use with…','Drop','Trade with…','Look']);
+      await offers('Item',['Use with…','Put on a hotkey…','Drop','Trade with…','Look']);
       await page.keyboard.press('Escape');
       expect(sent.filter(message => [0x78,0x83].includes(message[2]))).toEqual([]);
       expect(looks()).toBe(2);
@@ -174,7 +174,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await (touch ? potion.tap() : potion.click({button:'right'}));
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
-    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Drop','Trade with…',touch ? 'Look' : 'Look (Shift)','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Put on a hotkey…','Drop','Trade with…',touch ? 'Look' : 'Look (Shift)','Cancel']);
     await press(sheet.getByRole('button',{name:'Use on yourself',exact:true}));
     // The server heard of the potion, on the player's own tile, and no crosshair stays.
     await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(bubble => bubble.text.includes('Used 107 at 100, 100, 7.')));

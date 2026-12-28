@@ -63,6 +63,8 @@ import { showCombatButtons } from '../combatButtons';
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
+import { pressHotkeyItem } from './pressHotkeyItem';
+import { refreshHotkeyItems, setHotkeyItems } from '../items/hotkeyItems';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
@@ -493,6 +495,7 @@ const login = mountLoginScreen(root, {
     choiceWindows?.destroy(); choiceWindows = null;
     touchHotkeys?.destroy();
     touchHotkeys = null;
+    setHotkeyItems(null);
     teardownCombatModes = null;
     teardownStatus?.destroy();
     teardownStatus = null;
@@ -598,11 +601,6 @@ const login = mountLoginScreen(root, {
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
     teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg); });
     teardownInventory?.destroy();
-    const renderThumb = (id: number, subType = 0) => {
-      const atlas = assetPipeline.atlas;
-      if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
-      return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
-    };
     // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
     const itemMenu = {
       ...itemKinds,
@@ -647,6 +645,9 @@ const login = mountLoginScreen(root, {
       onLost: itemGone,
     });
     teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
+    teardownInventory.subscribeItems(refreshHotkeyItems);
+    teardownContainers.manager.subscribe(refreshHotkeyItems);
+    teardownContainers.manager.subscribeKept(refreshHotkeyItems);
     teardownContainers.closeLeftovers();
     stopItemDrag?.();
     // The one button of a TV's pointer has the menu, and drags on the floor as a finger does.
@@ -1281,6 +1282,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
+    if (client) bindHotkeyItems(client, world);
     const buttons = teardownCombatModes && teardownInteractions
       ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody) : null;
     if (buttons) app.ticker.add(buttons.updateLoot);
@@ -1305,7 +1307,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
               ...itemKinds, isStackable: isStackableItem,
               floorItem: interactions.floorItem, armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
-              renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
+              renderThumb,
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
             }, { isBody, leaveOut: ids => teardownContainers?.leaveOut(ids) });
@@ -1345,6 +1347,12 @@ const assetPipeline = createAssetPipeline({
   datVersion: activeVersion.datVersion,
   sheetLimits: tvMode ? TV_SHEET_LIMITS : DESKTOP_SHEET_LIMITS,
 });
+
+function renderThumb(id: number, subType = 0) {
+  const { atlas } = assetPipeline;
+  if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
+  return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
+}
 
 const itemAttr = (id: number, name: DatAttr) => assetPipeline.atlas?.datIndex.get(id)?.attrs.get(name);
 
@@ -1392,6 +1400,35 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
     },
   };
+}
+
+/** What items on hotkeys (#465) need from the game. */
+function bindHotkeyItems(client: GameClient, world: GameWorld): void {
+  setHotkeyItems({
+    kinds: itemKinds, notice: showPopup,
+    putOnHotkey: choices => {
+      if (controller?.padUsed) controller.showEditor(undefined, choices);
+      else void touchHotkeys?.edit(undefined, choices);
+    },
+    picture: renderThumb,
+    holdsFluid: id => itemAttr(id, DatAttr.FluidContainer) === true,
+    special: (id, count) => !!client.getProtocol().actions.useOnItself?.(id, count),
+    carried: () => {
+      if (!teardownContainers || !teardownInventory) return [];
+      // An open body can contain another pile of the same potions. The hotkey cannot take those.
+      const { shown, kept } = teardownContainers.manager;
+      const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
+      return carriedThings({ list, kept }, teardownInventory.items);
+    },
+    use: item => {
+      const interactions = teardownInteractions;
+      if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
+        actions: client.getProtocol().actions, send: packet => { client.send(packet); }, interactions,
+        selfId: world.playerCreatureId, targetId: item.how === 'target' ? teardownCombat?.fairTargetId ?? 0 : 0,
+        notice: showPopup, noteUse: () => teardownContainers?.noteUse(),
+      });
+    },
+  });
 }
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {

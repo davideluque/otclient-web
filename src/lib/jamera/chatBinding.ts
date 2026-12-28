@@ -10,6 +10,7 @@ import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
 import { isLookText, routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
+import { noteHotkeyUse } from '../items/hotkeyItems';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { spellByWords } from '../spells';
 import type { PanelButtonName } from '../ui/gamePanel';
@@ -242,7 +243,8 @@ export function bindChat(
 
   let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {
-    const { messageClass, text, restartSeconds } = protocol.chat.parseTextMessage(p);
+    const { messageClass, text, restartSeconds, itemUse } = protocol.chat.parseTextMessage(p);
+    if (itemUse) noteHotkeyUse(itemUse);
     lastTextKind = messageClass;
     const route = routeServerText(messageClass, text);
     if (restartSeconds !== undefined) gameMessages.restart(restartSeconds);

@@ -113,7 +113,7 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
 html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }
 /* The last two lines of the chat have their own place there: they cover nothing, so they stay. Only the button opens the chat: a thumb lands here by accident. */
 html:not(.tv-layout) .chat-glance-msg { -webkit-line-clamp:2 }
-html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding:4px 0 max(4px,var(--strip) - 2.6em - 10px) 8px; background:none; border:0; opacity:1; visibility:visible }
+html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding:max(4px,(var(--strip) - 2.6em - 4px)/2) 0 max(4px,(var(--strip) - 2.6em - 4px)/2) 8px; background:none; border:0; opacity:1; visibility:visible }
 html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright:not(.switches-left) body > .combat-buttons { left:auto; right:var(--corner-right) }
 html.phone-upright body > .combat-buttons { top:calc(var(--world-bottom) - 6px); bottom:auto; transform:translateY(-100%) }

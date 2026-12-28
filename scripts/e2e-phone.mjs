@@ -101,7 +101,9 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
       if (row < 44) problems.push('a row of the battle list is too low for a finger');
       const rows = Math.round(list.clientHeight / row), rest = document.querySelector('.battle-list button.rest');
-      const places = rows + 1; // The last place is the button to see everybody.
+      // The last place is the button to see everybody. A small upright phone has only the number of the others there.
+      const button = !rest.disabled, places = rows + Number(button);
+      if (rows < 1) problems.push('the battle list shows nobody');
       if (party) {
         if (places < 1 || places > 4) problems.push('in a party the battle list has ' + places + ' rows');
         // Only the smallest screens have no room for a creature below both buttons.
@@ -111,7 +113,8 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       } else if (innerWidth > innerHeight ? places !== (innerHeight < 380 ? 2 : 3) : places < (talk ? 1 : innerHeight < 700 ? 2 : 3) || places > 4) problems.push('the battle list has ' + places + ' rows');
       // A creature that has just gone keeps its row for a moment, but nobody counts it any more.
       const there = [...list.querySelectorAll('.entry')].map(entry => !entry.classList.contains('gone')), count = some => some.filter(Boolean).length;
-      if (rest.offsetHeight !== 44 || rest.textContent !== (count(there) - count(there.slice(0,rows))) + ' more ›') problems.push('the button below ' + rows + ' rows of ' + count(there) + ' says ' + rest.textContent);
+      const others = count(there) - count(there.slice(0,rows));
+      if (rest.offsetHeight !== (button ? 44 : 14) || rest.textContent !== (button ? others + ' more ›' : '+' + others)) problems.push('the button below ' + rows + ' rows of ' + count(there) + ' says ' + rest.textContent);
       return problems;
     },[kept,talk,party]);
     expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);

@@ -4,7 +4,7 @@
  * callbacks; the live binding owns world polling and the combat wire.
  */
 import { keepInView, padInput, watchFade, wholeRows } from './ui/gamePanel';
-import { rowFits, rowsLost, SWITCHES_LEFT, SWITCHES_PX } from './ui/phoneScreen';
+import { isUprightPhone, rowFits, rowsLost, SWITCHES_LEFT, SWITCHES_PX } from './ui/phoneScreen';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { pointerKey, watchPress, watchRelease } from './pressHold';
@@ -417,10 +417,11 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   function countMore(): void {
     if (whole) {
       moreEl.hidden = restEl.hidden = true;
+      // The open chat can take the room: then the short list shows more than this one.
+      if (el.offsetHeight && entriesEl.clientHeight < rows.values().next().value!.button.offsetHeight) setWhole(false);
       return;
     }
-    const expand = phone();
-    fitRows(expand);
+    const expand = fitRows();
     const { scrollTop, clientHeight } = entriesEl;
     // Half a row is no row.
     const seen = [...rows.values()].filter(({ button }) => !button.classList.contains('gone') && button.offsetTop >= scrollTop - 1
@@ -434,8 +435,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     if (restEl.textContent !== label) restEl.textContent = label;
   }
 
-  /** On a phone the buttons of a party take the room of rows: the list never reaches the hotkeys or the chat (ui/phone.css). */
-  function fitRows(expand: boolean): void {
+  /** Is the rest a button that opens the whole list? On a phone the buttons of a party take the room of rows: the list never reaches the hotkeys or the chat (ui/phone.css). */
+  function fitRows(): boolean {
+    let expand = phone();
     // Only a phone has a number of rows.
     const most = Number(getComputedStyle(document.documentElement).getPropertyValue('--rows'));
     let value = '';
@@ -448,15 +450,21 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       // On an upright phone the two switches of the fight stand below the list, or at the left where even one row would have no room.
       if (el.offsetHeight) {
         const beside = root.classList.contains(SWITCHES_LEFT) ? SWITCHES_PX : 0;
-        root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared, expand));
+        root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared));
       }
       let room = parseFloat(getComputedStyle(el).maxHeight);
       // The inventory can stand directly below this list. Keep the way back to Battle clear.
       const inventory = expand && document.querySelector('.inventory-pane.open')?.getBoundingClientRect();
       if (inventory && inventory.height) room = Math.min(room, inventory.top - el.getBoundingClientRect().top - 4);
-      const tight = shared > 0 && !rowFits(room, leave + shared, expand);
+      const tight = shared > 0 && !rowFits(room, leave + shared);
       el.classList.toggle('tight', tight);
-      let lost = rowsLost(most, room, tight ? leave : leave + shared, expand);
+      const above = tight ? leave : leave + shared;
+      let lost = rowsLost(most, room, above, expand);
+      // A creature is worth more than the button. Upright the whole list has no more room than this one, and its head takes a row.
+      if (expand && most - lost < (isUprightPhone() ? 3 : 2)) {
+        expand = false;
+        lost = rowsLost(most, room, above);
+      }
       // Decide before reserving the last row, so an exact fit gets every row back.
       if (expand) {
         restEl.hidden = total <= most - lost;
@@ -465,6 +473,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       value = String(lost || '');
     }
     if (el.style.getPropertyValue('--rows-lost') !== value) el.style.setProperty('--rows-lost', value);
+    return expand;
   }
   function showButton(button: HTMLElement, shown: boolean): void {
     const display = shown ? '' : 'none';

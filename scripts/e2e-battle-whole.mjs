@@ -148,6 +148,15 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await expect(cross).toBeHidden();
   await expect(more).toBeVisible();
   await picture('inventory');
+  await expect(creatures.first()).toBeInViewport({ratio:.999});
+  // Where the inventory or the open chat leaves room for one creature only, the button is there again when they close.
+  if (await more.isDisabled()) await press(button(inventory,'Close inventory'),'inventory-cross');
+  await page.waitForTimeout(700);
+  if (await more.isDisabled()) {
+    await expect(page.locator('.quick-chat')).toBeVisible();
+    await press(page.locator('.chat-open-btn'),'chat');
+  }
+  await expect(more).toBeEnabled();
   await press(more,'from-inventory');
   await opened('battle-again');
   await page.evaluate(() => {

@@ -73,8 +73,6 @@ describe('an upright phone', () => {
   it('gives up rows of the battle list for the buttons of a party, but never the last one', () => {
     // Two rows fit exactly with a finger. The last can be More, with no line underneath.
     expect(rowsLost(3, 90, 0, true)).toBe(1);
-    expect(rowFits(46, 0, true)).toBe(true);
-    expect(rowFits(45, 0, true)).toBe(false);
     // 844x390 with 21 px kept free below: three rows and the line fit in 178 px, with one button and without.
     expect([0, 26, 65].map(above => rowsLost(3, 178, above))).toEqual([0, 0, 1]);
     // 640x360 with the same: two rows.

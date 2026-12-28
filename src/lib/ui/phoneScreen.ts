@@ -82,7 +82,7 @@ export const isUprightPhone = (): boolean => !document.documentElement.classList
 
 const ABOVE_BATTLE_PX = 8 + 88 + 12;
 const FRAME_PX = 2;
-/** The button for more creatures takes a row. Only the controller and mouse still have a line below the rows. */
+/** One row, for a finger, and the line that says how many others there are where no button does (.rest in ui/phone.css). */
 const ROW_PX = 44;
 const REST_PX = 14;
 /** A world lower than this is on a small phone. */
@@ -100,8 +100,7 @@ export const SWITCHES_LEFT = 'switches-left';
 export const SWITCHES_PX = 50;
 
 /** Is there place for one row below what stands above the rows (`above`)? `room` as for rowsLost. */
-export const rowFits = (room: number, above: number, moreButton = false): boolean =>
-  !(room - above - (moreButton ? 0 : REST_PX) - FRAME_PX < ROW_PX);
+export const rowFits = (room: number, above: number): boolean => !(room - above - REST_PX - FRAME_PX < ROW_PX);
 
 /**
  * How many of its `most` rows the battle list gives up for what stands above them (`above`), so that it covers nothing

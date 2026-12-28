@@ -338,9 +338,10 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     send(protocol.actions.buildFollow(0));
   };
   const stopAll = (): void => {
+    const fighting = currentTarget !== 0;
     movesOtherwise?.();
     releaseAttack();
-    send(protocol.actions.buildCancelMove());
+    if (send(protocol.actions.buildCancelMove()) && fighting) stopBeforeSelection = true; // The server answers this stop too.
   };
 
   return {

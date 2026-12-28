@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { publicFileProblems } from '../../scripts/check-public-files';
 
@@ -17,6 +18,15 @@ describe('public file check', () => {
     expect(publicFileProblems('.env.tv.example', text('TV_ENTER_KEY=<secret>'))).toEqual([]);
     expect(publicFileProblems('public/icon-512.png', png(512, 512))).toEqual([]);
     expect(publicFileProblems('public/assets/760/manifest.json', text('{"files":{"dat":"Tibia.dat"}}'))).toEqual([]);
+  });
+
+  it('allows only the supplied wood picture under its name in the site and TV packages', () => {
+    const wood = readFileSync('public/side-wood.png');
+    for (const folder of ['public', 'dist', 'dist-tv', 'web', 'tv']) {
+      const name = folder + '/side-wood.png';
+      expect(publicFileProblems(name, wood)).toEqual([]);
+      expect(publicFileProblems(name, png(512, 512))).toContain('a 512x512 sprite sheet');
+    }
   });
 
   it.each([

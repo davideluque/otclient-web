@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
 import { resetButtonNames, setDetectedPad, type FamilyChoice } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
+import { savePhrases } from '../lib/gamepad/quickWords';
 import { createPresets } from '../lib/gamepad/presets';
 import { defaultBindings, loadLootButton, saveLootButton } from '../lib/gamepad/bindings';
 beforeEach(() => localStorage.clear());
@@ -96,6 +97,20 @@ it('keeps a text of my own with its short name, and never repeats it', () => {
   expect(editor.el.textContent).not.toContain('Repeat while held');
   spot(0).click();
   expect(editor.el.querySelector('input')?.value).toBe('Follow me | now');
+  editor.close();
+});
+
+it('keeps the two fields and their button together before saved phrases on a phone', () => {
+  savePhrases(['Wait here']);
+  const editor = openBindings(defaultBindings(), vi.fn(), { touch: {} });
+  spot(0).click();
+  tab('Custom');
+  const form = editor.el.querySelector('.pad-custom')!;
+  expect([...form.children].map(el => el.getAttribute('aria-label') ?? el.textContent)).toEqual([
+    'Say this', 'Short name on the button', 'Use this text', 'Wait here · My phrase',
+  ]);
+  tab('Actions');
+  expect(editor.el.querySelector('.pad-custom')).toBeNull();
   editor.close();
 });
 

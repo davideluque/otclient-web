@@ -8,7 +8,7 @@ const tablet = 'Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.
 const computer = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const phone = {viewport:{width:390,height:664}, hasTouch:true, isMobile:true};
 const url = '/play.html?autologin=0&telemetry=0&gamepad=0&test=a%20b#here';
-const skip = page => page.getByRole('button',{name:"It doesn't work on my phone"});
+const skip = page => page.getByRole('button',{name:'Not working? Play in the browser.',exact:true});
 const install = page => page.getByRole('button',{name:'Install',exact:true});
 
 async function pictures(page, info) {
@@ -23,6 +23,11 @@ async function pictures(page, info) {
     await page.screenshot({path:info.outputPath(width + 'x' + height + '.png')});
     if (width > height) await skip(page).scrollIntoViewIfNeeded();
     await expect(skip(page)).toBeInViewport({ratio:.95});
+    const way = await skip(page).boundingBox(), main = await frame.locator('ol:visible, [data-role=install]:visible').boundingBox();
+    expect(way.y).toBeGreaterThanOrEqual(main.y + main.height);
+    expect(way.height).toBeGreaterThanOrEqual(44);
+    expect(await skip(page).evaluate(el => getComputedStyle(el).color)).toBe(await frame.evaluate(el => getComputedStyle(el).color));
+    if (width > height) await page.screenshot({path:info.outputPath(width + 'x' + height + '-browser.png')});
   }
 }
 

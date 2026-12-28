@@ -186,7 +186,7 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
     expect(await tabs.evaluate(el => {
       const tab = el.querySelector('button'), row = tab.offsetHeight + parseFloat(getComputedStyle(tab).marginBottom);
       return el.clientHeight / row;
-    })).toBeCloseTo(2,1); // Whole rows.
+    })).toBeCloseTo(height > width ? 5 : 2,1); // Whole rows, and more of them upright, where there is room.
     await tabs.hover();
     await page.mouse.wheel(0,-5000);
     await expect(tabs.getByRole('button',{name:'Default'})).toBeInViewport({ratio:.9});

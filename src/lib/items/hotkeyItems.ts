@@ -16,6 +16,7 @@ export interface HotkeyItemsHost {
   use(item: HotkeyItem): void;
   notice(text: string): void;
   putOnHotkey(choices: string[]): void;
+  assigned?(): void;
 }
 
 let host: HotkeyItemsHost | null = null;
@@ -120,6 +121,8 @@ export function drawHotkeyItem(art: HTMLElement, item: HotkeyItem): void {
     showCount(place, item);
   });
 }
+
+export function itemAssigned(): void { host?.assigned?.(); }
 
 export function hotkeyAction(item: Readonly<MapTileItem>) {
   const choices = itemHotkeys('', item);

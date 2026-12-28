@@ -1,6 +1,6 @@
 import type { WirePosition } from '../net/common/types';
 import type { TileActions, UseVerb } from '../jamera/interactions';
-import type { NearbyNpc } from './npcNearby';
+import type { NearbyNpc } from '../npcNearby';
 
 // Wire directions list the four cardinal directions first, then the four diagonals.
 const clockwise = [[0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0], [-1,-1]];

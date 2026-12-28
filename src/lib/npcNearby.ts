@@ -1,5 +1,5 @@
-import type { WirePosition } from '../net/common/types';
-import { TALK_RANGE } from '../npcEarshot';
+import type { WirePosition } from './net/common/types';
+import { TALK_RANGE } from './npcEarshot';
 
 /** The prompt appears from this far; beyond what every NPC hears it asks to move closer. */
 export const PROMPT_RANGE = 3;

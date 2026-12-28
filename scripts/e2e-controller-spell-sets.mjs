@@ -71,7 +71,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await tap(page,OPTIONS);
   await expect(hotkeys).toHaveCount(0);
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), lettersRead.name);
-  expect(Object.keys(saved)).toEqual(Object.keys(JSON.parse(lettersRead.value)));
-  expect(Object.values(saved).every(read => !read)).toBe(true);
+  expect(Object.keys(saved.letters)).toEqual(Object.keys(JSON.parse(lettersRead.value).letters));
+  expect(Object.values(saved.letters).every(read => !read)).toBe(true);
   expect(errors).toEqual([]);
 });

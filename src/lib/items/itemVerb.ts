@@ -3,6 +3,8 @@ import { PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 
 /** What the client knows about a kind of item. */
 export interface ItemKinds {
+  /** A direct use of an item was sent. */
+  onItemUse?(itemId: number): void;
   isContainer(itemId: number): boolean;
   /** Use needs a target: ropes, runes, potions. */
   needsTarget(itemId: number): boolean;

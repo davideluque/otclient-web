@@ -333,7 +333,9 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       if (helpsYou(host.nameOf(found.item.id))) host.useOnSelf(found.ref); else useWith(cursor, found.ref);
       return;
     }
-    if (tapVerb(host, found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
+    if (tapVerb(host, found.item.id) && send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0))) {
+      host.onItemUse?.(found.item.id);
+    }
   }
   /** Square: the crosshair, also for what cross would use on you. */
   function aim(): void {

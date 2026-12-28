@@ -1,5 +1,5 @@
 import { parseHotkey } from '../hotkey';
-import { hotkeyItemName, hotkeyItemUse } from '../items/hotkeyItems';
+import { hotkeyItemName, hotkeyItemUse, itemAssigned } from '../items/hotkeyItems';
 import { gestureLabel, gestureNames, slotGesture, type Gesture, type GestureBindings } from './gestures';
 import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
@@ -206,6 +206,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
         if (repeatSlots && !repeatable(word)) repeatSlots[slot] = false;
       }
       change();
+      if (parseHotkey(word).item) itemAssigned();
       if (itemChoices) panel.close(); else back();
     };
     if (itemChoices) {

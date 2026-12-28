@@ -76,6 +76,7 @@ const CHIPS: ReadonlyArray<{ bit: number; color: string; name: string; title?: s
 
 export interface StatusBarHandle {
   readonly el: HTMLElement;
+  readonly inFight: boolean;
   setIcons(mask: number): void;
   /** The red fist, for as long as secure mode is off. */
   setSecureOff(off: boolean): void;
@@ -156,6 +157,7 @@ export function createStatusBar(parent: HTMLElement = document.body): StatusBarH
 
   return {
     el,
+    get inFight() { return !!(conditions & StatusIcon.InFight); },
     setIcons: (mask) => { conditions = mask; show(); },
     setSecureOff: (off) => { secureOff = off; show(); },
     setVisible: (visible) => {

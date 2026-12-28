@@ -8,7 +8,7 @@ import type { NpcChatContext } from '../chat/npcContext';
 import { NpcTalk, opensOrEnds } from '../chat/npcTalk';
 import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
-import { isLookText, routeServerText } from '../chat/serverTextRouting';
+import { isImportant, isLookText, routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
 import { noteHotkeyUse } from '../items/hotkeyItems';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
@@ -272,7 +272,7 @@ export function bindChat(
       messageType: 'say',
       text,
       timestamp: Date.now(),
-      ...(route.preview ? {} : { inPreview: false }),
+      ...(route.preview ? { announcement: isImportant(messageClass) } : { inPreview: false }),
     });
   });
 

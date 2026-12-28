@@ -420,14 +420,26 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
-  it('does not count short notices as unread', () => {
+  it('counts on the chat button what people say and long announcements, not NPCs or the server', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
 
     textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
     expect(binding.manager.unreadCount).toBe(0);
     textMessage(dispatcher, TextMessageClass.StatusConsoleBlue, 'Task updated.');
+    textMessage(dispatcher, TextMessageClass.StatusWarning, 'Please find a safe place.');
+    expect(binding.manager.unreadCount).toBe(0);
+    textMessage(dispatcher, TextMessageClass.StatusWarning, 'Tonight the server moves. '.repeat(8));
     expect(binding.manager.unreadCount).toBe(1);
+
+    const said = { text: 'Hello', messageType: 'say' as const, position: { x: 1, y: 2, z: 7 }, timestamp: 1 };
+    binding.manager.handleMessage({ ...said, senderName: 'Rashid', fromNpc: true });
+    binding.manager.handleMessage({ ...said, senderName: 'Me', own: true });
+    expect(binding.manager.unreadCount).toBe(1);
+    expect(binding.manager.getChannel(NPC_CHANNEL_ID)!.unread).toBe(1);
+    binding.manager.handleMessage({ ...said, senderName: 'Bob' });
+    binding.manager.handleMessage({ senderName: 'GM', messageType: 'broadcast', text: 'Welcome!', timestamp: 2 });
+    expect(binding.manager.unreadCount).toBe(3);
     binding.destroy();
   });
 

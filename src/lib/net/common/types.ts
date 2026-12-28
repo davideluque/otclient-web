@@ -230,7 +230,7 @@ export interface ChatMessage {
   timestamp: number;
   /**
    * Client-side only. `false` keeps the line in the chat history but out of
-   * the left-hand glance preview and the unread count: it was already shown
+   * the left-hand glance preview and the unread counts: it was already shown
    * elsewhere on screen (see chat/serverTextRouting.ts).
    */
   inPreview?: boolean;
@@ -248,6 +248,8 @@ export interface ChatMessage {
   toPlayer?: boolean;
   /** Client-side only. The server tells the player something; nobody is talking. */
   system?: boolean;
+  /** Client-side only. Important words of the server that stand only in the chat: the chat button counts them. */
+  announcement?: boolean;
 }
 
 export interface ChatChannelInfo {

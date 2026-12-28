@@ -1,7 +1,7 @@
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import { createCombatButtons } from '../combatButtons';
 import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
-import { windowNames, type ContainerManager, type OpenContainer } from '../containers';
+import type { ContainerManager, OpenContainer } from '../containers';
 import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -357,10 +357,6 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       if (bag !== null && containers.get(bag) === window) closeWindow(bag);
     }, () => stillThere(spot, found));
   }
-  function menu(title: string, actions: ActionSheetAction[]): void {
-    sheet = showActionSheet({ title, actions, onClose: () => { sheet = null; if (!closed) body.focus(); } });
-    sheet.el.querySelector('button')?.focus();
-  }
   function more(): void {
     if (carried) return;
     const found = itemAt(cursor);
@@ -374,22 +370,21 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       const itself = onItself(item);
       if (itself?.label) actions.push({ label: itself.label, onSelect: still(() => changeIt(ref)) });
       if (!itself && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, found)) });
-      const hotkey = hotkeyAction(item);
-      if (hotkey) actions.push({ label: hotkey.label, onSelect: still(() => { close(); hotkey.onSelect(); }) });
-      const count = chosen(found), bags: ActionSheetAction[] = [];
-      const backpack = wornPack;
-      if (backpack && spot.place !== pack && item !== backpack) bags.push({ label: 'Backpack', onSelect: still(() => {
+      const count = chosen(found), backpack = wornPack;
+      const moveInto = (name: string, run: () => void) =>
+        actions.push({ label: 'Move ' + (count > 1 ? count + ' ' : '') + 'to ' + name, onSelect: still(run) });
+      if (backpack && spot.place !== pack && item !== backpack) moveInto('Backpack', () => {
         if (host.equipment.get(PLAYER_BACKPACK_SLOT) === backpack) move(ref, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count);
-      }) });
-      const names = windowNames(containers.shown);
+      });
       for (const bag of containers.shown) {
         if (bag.id === spot.place || bag.id === pack || inside.get(bag.id)?.bag === item) continue;
-        bags.push({ label: names.get(bag.id)!, onSelect: still(() => {
+        moveInto(placeName(bag.id), () => {
           if (containers.shown.includes(bag) && !containers.isReplaced(bag)) move(ref, containerSlotPosition(bag.id, ANY_SLOT), count);
-        }) });
+        });
       }
-      if (bags.length) actions.push({ label: 'Move ' + count + ' to a bag ›', onSelect: still(() => menu('Move to', bags)) });
       actions.push({ label: 'Move', onSelect: still(pickOrPut) });
+      const hotkey = hotkeyAction(item);
+      if (hotkey) actions.push({ label: hotkey.label, onSelect: still(() => { close(); hotkey.onSelect(); }) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item);
       if (max > 1 && !hasTriggers()) {
@@ -402,7 +397,9 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     if (container) actions.push({ label: 'Close ' + placeName(container.id), onSelect: () => {
       if (containers.get(container.id) === container) closeWindow(container.id);
     } });
-    if (actions.length) menu(found ? describe(found.item) : placeName(cursor.place), actions);
+    if (!actions.length) return;
+    sheet = showActionSheet({ title: found ? describe(found.item) : placeName(cursor.place), actions, onClose: () => { sheet = null; if (!closed) body.focus(); } });
+    sheet.el.querySelector('button')?.focus();
   }
 
   function moveTo(next: Spot): void {

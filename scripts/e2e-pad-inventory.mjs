@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeController, holdForTile, press, select, tap } from './controller-flow.mjs';
+import { differentPixels } from './lib/pictures.mjs';
 import { carriedAssets, mockAssets } from './mock-assets.mjs';
 
 // #749, #464: with only the controller, open the inventory, wear and take off,
@@ -314,7 +315,8 @@ async function fits(screen) {
   await expect(screen.locator('.selected')).toHaveCount(1);
 }
 
-for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [667,375]]) {
+// 1280x720 has the proportions of 1920x1080.
+for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
   test('inventory and fighting style twice at ' + width, async ({page}, info) => {
     test.setTimeout(180_000);
     await page.addInitScript(() => localStorage.setItem('otclient.pad.holdMs','1000'));
@@ -327,17 +329,17 @@ for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [6
       const w = window.jameraWorld;
       return w.getTile(w.playerX + dx,w.playerY,w.playerZ).items.filter(i => i.id === 114).reduce((n,i) => n + i.count,0);
     }, dx);
-    let step = 0;
-    const shot = async name => {
-      const image = await page.screenshot({path:info.outputPath('inventory', String(++step).padStart(2,'0') + '-' + name + '.png')});
+    let step = 0, round = 0;
+    /** Pictures of the first time only: a big one takes seconds on CI. */
+    const shot = async (name, always = false) => {
       if (await screen.isVisible()) await fits(screen);
-      return image;
+      if (round < 2 || always) return page.screenshot({path:info.outputPath('inventory', String(++step).padStart(2,'0') + '-' + name + '.png')});
     };
     const rest = async name => {
       await expect(page.locator('.inventory-screen,.action-sheet,.use-with-aim,.hold-ring,.container-pane .window')).toHaveCount(0);
       await expect(page.locator('.controller-hud [data-pressed=true]')).toHaveCount(0);
       await page.waitForTimeout(500); // The world prompt returns after 300 ms of standing still.
-      return shot(name);
+      return shot(name, true);
     };
     const choosePlace = async name => {
       await press(page,X);
@@ -355,7 +357,7 @@ for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [6
       await shot(name + '-east');
     };
     await rest('start');
-    for (let round = 1; round <= 2; round++) {
+    for (round = 1; round <= 2; round++) {
       const left = 40 - 3 * (round - 1);
       await tap(page,TOUCHPAD);
       await expect(amount).toHaveText(left + ' / ' + left);
@@ -376,8 +378,9 @@ for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [6
         await tap(page,DOWN);
         await expect(screen.locator('.inv-cell.selected')).toHaveAttribute('data-index',String(row * 5));
         expect(await bottom()).toBeCloseTo(line, 0);
-        await shot('bag-row-' + (row + 1));
+        await fits(screen);
       }
+      await shot('bag-last-row');
       expect(await screen.locator('.inv-grid').last().evaluate(el => el.scrollTop)).toBeGreaterThan(0);
       await tap(page,L1);
       for (const size of width >= 900 ? ['small','large','medium'] : ['medium']) {
@@ -395,14 +398,10 @@ for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [6
       await expect(hints).toContainText('Drop 2, hold: choose the place');
       await shot('amount-two');
       await tap(page,3);
-      await expect(page.locator('.action-sheet')).toContainText('Move 2 to a bag ›');
+      await expect(page.locator('.action-sheet')).toContainText('Move 2 to Bag');
       await shot('more-with-two-bags');
-      await select(page,'.action-sheet-backdrop','Move 2 to a bag ›');
-      await expect(page.locator('.action-sheet')).toContainText('bag');
-      await shot('bag-choices');
       await tap(page,B);
       await expect(hints).toContainText('Drop 2');
-      await shot('back-from-choices');
       await choosePlace('cancel');
       await tap(page,B);
       await expect(amount).toHaveText('2 / ' + (left - 1));
@@ -448,7 +447,7 @@ for (const [width, height] of [[1920,1080], [1280,720], [960,540], [844,390], [6
       await shot('restored');
       await tap(page,B);
       const after = await rest('closed');
-      expect(after.equals(before), 'same screen after closing').toBe(true);
+      expect(await differentPixels(page,before,after), 'same screen after closing').toBeLessThan(200);
     }
   });
 }

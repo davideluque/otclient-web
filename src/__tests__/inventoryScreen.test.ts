@@ -345,7 +345,7 @@ describe('inventory screen', () => {
     t.show(5, [], 'depot');
     t.press('l2');
     t.press('triangle'); choose('Look');
-    t.press('triangle'); choose('Move 39 to a bag ›'); choose('depot');
+    t.press('triangle'); choose('Move 39 to Depot');
     const from = { x: 0xffff, y: 64, z: 0 };
     expect(t.sent).toEqual([['look', from, GOLD, 0], ['move', from, GOLD, 0, { x: 0xffff, y: 69, z: 255 }, 39]]);
   });
@@ -354,10 +354,10 @@ describe('inventory screen', () => {
     const t = setup();
     t.show(5, [{ id: GOLD, count: 3 }], 'depot');
     point(t.screen.el, '5', 0);
-    t.press('triangle'); choose('Move 3 to a bag ›'); choose('Backpack');
+    t.press('triangle'); choose('Move 3 to Backpack');
     t.equipment.set(6, { id: SWORD }); t.wear();
     point(t.screen.el, 'worn', 3);
-    t.press('triangle'); choose('Move 1 to a bag ›'); choose('Backpack');
+    t.press('triangle'); choose('Move to Backpack');
     const pack = { x: 0xffff, y: 3, z: 0 };
     expect(t.sent).toEqual([
       ['move', { x: 0xffff, y: 69, z: 0 }, GOLD, 0, pack, 3],
@@ -365,13 +365,13 @@ describe('inventory screen', () => {
     ]);
   });
 
-  it.each(['source', 'destination'])('rejects a replaced %s in the second menu', which => {
+  it.each(['source', 'destination'])('moves nothing after its %s was replaced', which => {
     const t = setup();
     t.show(5, [], 'depot');
-    t.press('triangle'); choose('Move 40 to a bag ›');
+    t.press('triangle');
     if (which === 'source') t.containers.updateItem(0, 0, { id: GOLD, count: 40 });
     else t.show(5, [], 'depot');
-    choose('depot');
+    choose('Move 40 to Depot');
     expect(t.sent).toEqual([]);
   });
 

@@ -14,6 +14,7 @@ import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosti
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
+import { beforeLogin } from '../homeScreen/homeScreen';
 import type { GameClient } from '../net/common/GameClient';
 import type { CharacterInfo, WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
@@ -138,6 +139,12 @@ if (!root) {
 const params = new URLSearchParams(window.location.search);
 const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
+stopSafariZoom();
+noFocusAfterFinger();
+// A saved login can connect as soon as the screen is built.
+beforeLogin(root, startGame);
+
+function startGame(root: HTMLElement): void {
 // ?gamepad=1 (and a TV) load controller support up front. Otherwise it
 // loads on a pad's first button press (#707); ?gamepad=0 turns that off.
 const padFlag = params.get('gamepad');
@@ -163,8 +170,6 @@ function changeInterfaceSize(size: InterfaceSize) {
   saveInterfaceSize(size);
   showInterfaceSize();
 }
-stopSafariZoom();
-noFocusAfterFinger();
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
 // With a mouse a body has a window, with a finger a row, and the controller has a row of its own.
@@ -1832,3 +1837,4 @@ function setMetricsVisible(on: boolean): void {
   }
 }
 let changelogPane: ChangelogPaneHandle | null = null;
+}

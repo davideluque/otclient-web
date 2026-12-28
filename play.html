@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <script>
+      // The browser can offer installation before the game modules have loaded.
+      function keepInstallPrompt(event) {
+        event.preventDefault();
+        window.gameInstallPrompt = event;
+      }
+      if (/Android.*Mobile/i.test(navigator.userAgent)) window.addEventListener('beforeinstallprompt', keepInstallPrompt);
+    </script>
+    <script>
       // One transient network failure (a phone switching networks, a dropped Wi-Fi packet) on any
       // module request fails the whole module graph for this document, and the browser never refetches
       // it. Reload once so the player gets the game instead of a dead page; the timestamp guard keeps a

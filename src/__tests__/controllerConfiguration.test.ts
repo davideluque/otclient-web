@@ -115,17 +115,17 @@ it('persists repeat for one slot and leaves the other 23 off', () => {
   localStorage.clear();
 });
 
-it('assigns a named action to one slot without losing other saved spells', () => {
+it.each([['Next target', 'action:next'], ['Chase', 'action:chase'], ['Secure mode', 'action:secure']])('assigns %s to one slot without losing other saved spells', (label, binding) => {
   localStorage.clear();
   const bindings = loadBindings();
   bindings[23] = 'exori';
   const editor = openBindings(bindings, () => saveBindings(bindings));
   spot(0).click();
   tab('Actions');
-  choose('Next target');
+  choose(label);
   const saved = loadBindings();
   expect(saved[23]).toBe('exori');
-  expect(saved[0]).toBe('action:next');
+  expect(saved[0]).toBe(binding);
   editor.close();
 
   localStorage.clear();

@@ -124,6 +124,45 @@ for (const party of [false,true]) test('on a phone everything has its own place,
   })).toEqual([44,true]);
 });
 
+test('one tap or click switches a combat mode without pressing the tile or taking the keys',async({page}) => {
+  await play(page);
+  const pair = page.locator('body > .combat-buttons');
+  const chase = pair.getByRole('button',{name:/^Chase:/}), secure = pair.getByRole('button',{name:/^Secure mode:/});
+  await expect(chase).toHaveAttribute('aria-pressed','false');
+  await expect(secure).toHaveAttribute('aria-pressed','true');
+  await page.waitForFunction(() => window.jameraPixi?.canvas.isConnected);
+  await page.evaluate(() => {
+    window.tilePresses = [];
+    for (const type of ['pointerdown','pointerup','click']) window.jameraPixi.canvas.addEventListener(type,() => window.tilePresses.push(type));
+  });
+  for (const [width,height,on] of [[844,390,true],[390,844,false]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(upright => document.documentElement.classList.contains('phone-upright') === upright,height > width);
+    const left = await chase.boundingBox(), right = await secure.boundingBox();
+    expect([left.width,left.height,right.width,right.height]).toEqual([44,44,44,44]);
+    expect(left.y).toBe(right.y);
+    expect(left.x + left.width).toBeLessThan(right.x);
+    if (width > height) expect(right.x + right.width).toBeLessThan((await page.locator('.touch-hotkeys').boundingBox()).x);
+    else {
+      expect(left.x).toBeLessThan(20);
+      expect(left.y + left.height).toBeLessThan(await page.evaluate(() => window.jameraPixi.canvas.getBoundingClientRect().bottom));
+    }
+    await chase.tap();
+    await secure.click();
+    await expect(chase).toHaveAttribute('aria-pressed',String(on));
+    await expect(secure).toHaveAttribute('aria-pressed',String(!on));
+    expect(await pair.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.status-bar,.chat-glance-stack,.quick-chat,.chat-open-btn,.touch-hotkeys')].filter(other => {
+        const r = other.getBoundingClientRect();
+        return r.width && r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom;
+      }).map(other => other.className);
+    })).toEqual([]);
+    expect(await pair.evaluate(el => el.contains(document.activeElement))).toBe(false);
+  }
+  expect(await page.evaluate(() => window.tilePresses)).toEqual([]);
+});
+
 test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
   await play(page);
   await openSettings(page);

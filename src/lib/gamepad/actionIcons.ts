@@ -1,3 +1,5 @@
+import { chase, hand } from '../combatIcons';
+
 /**
  * Pictures for the button actions that are not spells, drawn in code on the
  * spell art's 38 px grid with the same bevel, so they sit beside it as equals.
@@ -75,7 +77,9 @@ export function paint({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' 
   return canvas.toDataURL();
 }
 
-const drawn = new Map<string, string>();
+/** Leave room for the round cut of the hotkey. */
+const picture = (svg: string) => 'data:image/svg+xml,' + encodeURIComponent(svg.replace('0 0 32 32', '-5 -5 42 42').replace(/currentColor/g, 'white'));
+const drawn = new Map<string, string>([['action:chase', picture(chase)], ['action:secure', picture(hand)]]);
 /** Picture URL of a named action, or '' when it has none. */
 export function actionIconUrl(id: string): string {
   let url = drawn.get(id);

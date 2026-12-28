@@ -7,12 +7,15 @@ import { showsJoystick } from '../playStyle';
 import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
 import type { CombatBindingHandle } from './combatBinding';
+import type { CombatModesBindingHandle } from './combatModesBinding';
+import { toggleCombatMode } from '../combatButtons';
 
 /** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
 const UPDATE_MS = 100;
 
 export interface TouchHotkeysHost {
   combat(): CombatBindingHandle | null;
+  modes?: CombatModesBindingHandle;
   mana(): number | null;
   say(text: string): void;
   /** What the actions do that are not about fighting. */
@@ -34,6 +37,8 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     next: () => host.combat()?.attackNextMonster(),
     previous: () => host.combat()?.attackNextMonster(-1),
     stop: () => host.combat()?.stopAll(),
+    chase: () => { if (host.modes) toggleCombatMode(host.modes, 'chase', true); },
+    secure: () => { if (host.modes) toggleCombatMode(host.modes, 'secure', true); },
     sheet: () => void edit(),
     'next-preset': () => {
       presets.next();

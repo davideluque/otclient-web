@@ -122,7 +122,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     }
     const panels = document.querySelectorAll(
       '.chat-glance-stack,.quick-chat,.body-row,.loot-row,.controller-hud-notes > *,.controller-r3,.controller-hud-hold,' +
-      '.controller-hud,.joystick,.touch-hotkeys,.battle-list,.hud,.minimap,.npc-talk,.phrase-bar',
+      '.controller-hud,.joystick,.touch-hotkeys,body > .combat-buttons,.battle-list,.hud,.minimap,.npc-talk,.phrase-bar',
     );
     for (const panel of watched) {
       if (!panel.isConnected) { sizes?.unobserve(panel); watched.delete(panel); }

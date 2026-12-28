@@ -1,6 +1,6 @@
 import { defaultGestures, gestureFrame, slotGesture, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { oncePerPress, parseHotkey } from '../hotkey';
-import { namedAction } from './actions';
+import { namedAction, type NamedAction } from './actions';
 import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
@@ -37,8 +37,8 @@ export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot ==
 /** Uses the selected item where it lies, and drops it on the floor (#947): the loot button itself comes first. */
 export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
 export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
-export type Action = 'activate' | 'back' | 'menu' | 'use' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
+export type Action = 'activate' | 'back' | 'menu' | NamedAction
+  | 'hold-cross' | 'hold-circle' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;

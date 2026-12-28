@@ -53,7 +53,10 @@ IPAddressAllow=localhost
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
-MemoryMax=512M
+# 200 connections took 80 MB in a try. When the machine runs out of memory, this goes before the game server.
+MemoryMax=250M
+MemorySwapMax=0
+OOMScoreAdjust=200
 TasksMax=64
 LimitNOFILE=4096
 

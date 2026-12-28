@@ -1,4 +1,4 @@
-import { battleCandidates } from './battleBinding';
+import { battleCreatures } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
@@ -217,9 +217,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const recent = recentTurns(), facing = world.getCreature(world.playerCreatureId)?.direction;
     const frontX = world.playerX + (facing === Direction.East ? 1 : facing === Direction.West ? -1 : 0);
     const frontY = world.playerY + (facing === Direction.South ? 1 : facing === Direction.North ? -1 : 0);
-    return world.getAllCreatures()
-      .filter(({ id, z, health }) => id !== currentTarget && z === world.playerZ && health > 0 && protocol.creature.isMonsterId(id))
-      .filter(creature => world.canSee(creature))
+    return battleCreatures(world, { include: protocol.creature.isMonsterId })
+      .filter(({ id }) => id !== currentTarget)
       .map(({ id, name, x, y }) => ({ id, name, x, y, distance: Math.max(Math.abs(x - world.playerX), Math.abs(y - world.playerY)),
         turn: refused(id) ? recent.length : recent.indexOf(id), front: x === frontX && y === frontY }))
       .filter(({ distance }) => distance <= within)
@@ -272,7 +271,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const queued = queuedTarget;
     queuedTarget = null;
     if (!queued) return;
-    const valid = !turned() && battleCandidates(world, restrictTargets() && !queued.chosen ? protocol.creature.isMonsterId : undefined)
+    const include = restrictTargets() && !queued.chosen ? protocol.creature.isMonsterId : undefined;
+    const valid = !turned() && battleCreatures(world, { include, beyond: true })
       .some(candidate => candidate.id === queued.id);
     if (valid) submitTarget(queued.id, queued.chosen);
     else setTarget(0);
@@ -311,12 +311,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       return true;
     }
     const include = restrictTargets() ? protocol.creature.isMonsterId : undefined;
-    if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return false;
+    if (!battleCreatures(world, { include, beyond: true }).some(candidate => candidate.id === id)) return false;
     submitTarget(id);
     return true;
   };
 
-  const inView = (id: number): boolean => battleCandidates(world, other => other === id).length > 0;
+  const inView = (id: number): boolean => battleCreatures(world, { include: other => other === id, beyond: true }).length > 0;
   const needs = (id: number): AttackNeeds => {
     const creature = inView(id) ? world.getCreature(id) : undefined;
     if (!creature) return 'never';
@@ -392,12 +392,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     stopAll,
     onTarget: (changed) => { targetListeners.push(changed); },
     attackNextMonster(step = 1) {
-      const candidates = battleCandidates(world, protocol.creature.isMonsterId);
-      if (!candidates.length) {
+      const order = due().map(({ id }) => id);
+      if (!order.length && !targetStands()) {
         stopAttack();
         return;
       }
-      const order = due().map(({ id }) => id);
       let next = order[0] ?? currentTarget;
       if (step < 0 && currentTarget && order.length) {
         // Back through the same order: this one is then the next to come.

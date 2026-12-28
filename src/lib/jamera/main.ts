@@ -973,6 +973,7 @@ const login = mountLoginScreen(root, {
       world,
       chat: teardownChat,
       battleVisible: () => teardownBattle?.visible ?? false,
+      combat: teardownCombat ?? undefined,
       metricsParam: launchMetrics.requested,
       metricsOverlayVisible: metricsOverlay !== null,
     });

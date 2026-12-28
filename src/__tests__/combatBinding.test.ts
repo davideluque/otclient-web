@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindCombat } from '../lib/jamera/combatBinding';
+import { setWorldView } from '../lib/jamera/viewport';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { registerWireSkips } from '../lib/net/7.6/wireSkips';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -38,6 +39,52 @@ afterEach(() => {
 });
 
 describe('bindCombat', () => {
+  it('only picks monsters on screen, but keeps a chosen target through a step out of the picture', () => {
+    const { client, sent } = makeClient();
+    const rat = { id: 0x40000001, x: 100, y: 104, z: 7, health: 100 };
+    const wolf = { ...rat, id: 0x40000002, x: 105, y: 100 };
+    const world = makeWorld([rat, wolf]);
+    setWorldView(world, { extent: { left: 5.5, right: 5.5, top: 3.5, bottom: 3.5 }, positions: new Map() });
+    const combat = bindCombat(client, world, true);
+    expect(combat.attackNeeds(rat.id), 'a tap on the part that shows at the edge').toBe('press');
+    expect(combat.nextMonster()?.id).toBe(wolf.id);
+    combat.attackNextMonster();
+    expect(combat.targetId).toBe(wolf.id);
+    wolf.x = 106;
+    vi.advanceTimersByTime(1000);
+    expect(combat.nextMonster()).toBeNull();
+    combat.attackNextMonster();
+    expect(combat.fairTargetId).toBe(wolf.id);
+    expect(sent).toEqual([[0xa1, 2, 0, 0, 0x40]]);
+    rat.y = 103;
+    combat.attackNextMonster();
+    rat.y = 104; // Already chosen while waiting for the answer to Stop.
+    combat.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1, 1, 0, 0, 0x40]);
+    rat.y = 108;
+    vi.advanceTimersByTime(500);
+    expect(combat.targetId).toBe(0);
+    combat.destroy();
+  });
+
+  it('keeps following off screen without offering that monster for the first attack', () => {
+    const { client, sent } = makeClient();
+    const wolf = { id: 0x40000002, x: 105, y: 100, z: 7, health: 100 };
+    const world = makeWorld([wolf]);
+    setWorldView(world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map() });
+    const combat = bindCombat(client, world);
+    combat.followTarget(wolf.id);
+    wolf.x = 106;
+    vi.advanceTimersByTime(1000);
+    combat.attackNextMonster();
+    expect(combat.followId).toBe(wolf.id);
+    expect(sent).toEqual([[0xa2, 2, 0, 0, 0x40]]);
+    wolf.x = 110;
+    vi.advanceTimersByTime(500);
+    expect(combat.followId).toBe(0);
+    combat.destroy();
+  });
+
   it('rejects a defeated monster still on the map and accepts a living neighbour', () => {
     const {client, sent} = makeClient();
     const rat = {id:0x40000001, x:101, y:100, z:7, health:0};

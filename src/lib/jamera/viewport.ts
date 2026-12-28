@@ -1,5 +1,7 @@
 import { readPlayArea, type PlayArea } from '../safeArea';
 import type { Application } from 'pixi.js';
+import type { GameWorld, WorldCreature } from '../GameWorld';
+import type { RenderPos } from '../render/motion/types';
 import { setWorldTextCovered, setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
@@ -38,10 +40,41 @@ export const LANDSCAPE_PLAY_TILES_X = GUARANTEED_TILES_X - 2 * SPARE_TILES;
 export const VIEWPORT_EVENT = 'jamera:viewport';
 
 // The renderer, hit tests and drag previews share the same last-applied rectangle.
-const playAreas = new WeakMap<Application, PlayArea>();
+type TileExtent = ReturnType<typeof visibleTileExtent>;
+const playAreas = new WeakMap<Application, { area: PlayArea; extent: TileExtent }>();
 
 export function getPlayArea(app: Application): PlayArea {
-  return playAreas.get(app) ?? { x: 0, y: 0, width: app.screen.width, height: app.screen.height };
+  return playAreas.get(app)?.area ?? { x: 0, y: 0, width: app.screen.width, height: app.screen.height };
+}
+
+export function getVisibleTiles(app: Application): TileExtent | undefined {
+  return playAreas.get(app)?.extent;
+}
+
+/** The last frame, including the predicted position the camera follows. */
+interface WorldView {
+  extent: TileExtent | undefined;
+  positions: ReadonlyMap<number, RenderPos>;
+}
+const worldViews = new WeakMap<GameWorld, WorldView>();
+
+export function setWorldView(world: GameWorld, view: WorldView | null): void {
+  if (view) worldViews.set(world, view);
+  else worldViews.delete(world);
+}
+
+/** At least half the tile, including when two edges cut it at a corner. */
+export function creatureOnScreen(world: GameWorld, creature: WorldCreature): boolean {
+  const view = worldViews.get(world);
+  if (!view?.extent) return true; // Until the first frame only the server window counts.
+  const camera = view.positions.get(world.playerCreatureId);
+  const position = view.positions.get(creature.id) ?? creature;
+  const dx = position.x - (camera?.x ?? world.playerX);
+  const dy = position.y - (camera?.y ?? world.playerY);
+  const { left, right, top, bottom } = view.extent;
+  const width = Math.max(0, Math.min(dx + .5, right) - Math.max(dx - .5, -left));
+  const height = Math.max(0, Math.min(dy + .5, bottom) - Math.max(dy - .5, -top));
+  return width * height >= .5;
 }
 
 export function computeCoverZoom(screenWidth: number, screenHeight: number): number {
@@ -139,7 +172,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     if (area.width < 1 || area.height < 1) return;
     const shared = phone ?? computer;
     const zoom = shared ? shared.tile / TILE_SIZE : computeViewportZoom(w, h, area);
-    const previous = playAreas.get(app);
+    const previous = playAreas.get(app)?.area;
     const areaChanged = previous?.x !== area.x || previous.y !== area.y
       || previous.width !== area.width || previous.height !== area.height;
     const sizeChanged = w !== app.screen.width || h !== app.screen.height;
@@ -157,7 +190,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     // Another screen can have other pixels: a laptop's window moved to the TV.
     const ratio = pixelRatio?.() ?? app.renderer.resolution, ratioChanged = ratio !== app.renderer.resolution;
     if (!sizeChanged && !positionChanged && !areaChanged && !ratioChanged && zoom === app.stage.scale.x) return;
-    playAreas.set(app, area);
+    playAreas.set(app, { area, extent: visibleTileExtent(w, h, area, zoom) });
     // Fixed text follows the same tile as the camera, including the phone's reduced world and keyboard offset.
     style.setProperty('--player-x', (left + area.x + area.width / 2) + 'px');
     style.setProperty('--player-y', (top + area.y + area.height / 2) + 'px');

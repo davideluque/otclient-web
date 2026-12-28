@@ -103,8 +103,9 @@ test('controller: one circle closes a body in the inventory, and the next one op
   await page.evaluate(() => { window.testPad.axes[3] = -1; });
   await expect.poll(() => page.evaluate(() => window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction)).toBe(0);
   await page.evaluate(() => { window.testPad.axes[3] = 0; });
-  await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open/);
   for (let round = 0; round < 2; round++) {
+    // A press in the first pictures after a window closes still belongs to that window.
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open/);
     await tap(page,R3);
     await expect(row).toHaveCount(3);
     await tap(page,TOUCHPAD);

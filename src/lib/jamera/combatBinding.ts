@@ -393,7 +393,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     onTarget: (changed) => { targetListeners.push(changed); },
     attackNextMonster(step = 1) {
       const order = due().map(({ id }) => id);
-      if (!order.length && !targetStands()) {
+      // The edge of the picture ends no fight with a monster. One with a player ends when no monster is there, as before.
+      if (!order.length && !(targetStands() && protocol.creature.isMonsterId(currentTarget))) {
         stopAttack();
         return;
       }

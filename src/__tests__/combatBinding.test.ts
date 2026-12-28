@@ -527,6 +527,17 @@ describe('bindCombat', () => {
     expect(sent).toHaveLength(0);
     binding.destroy();
   });
+  it('ends a fight with a player when the next monster is asked for and none is there', () => {
+    const { client } = makeClient();
+    const player = { id: 0x10000002, x: 100, y: 99, z: 7, health: 100 };
+    const binding = bindCombat(client, makeWorld([player]));
+    binding.attackTarget(player.id);
+    expect(binding.targetId).toBe(player.id);
+    binding.attackNextMonster();
+    expect(binding.targetId).toBe(0);
+    binding.destroy();
+  });
+
   it('also restricts Battle attacks in a controller session', () => {
     const { client, sent } = makeClient();
     const player = { id: 0x10000002, x: 100, y: 99, z: 7, health: 100 };

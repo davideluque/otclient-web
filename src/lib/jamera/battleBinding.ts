@@ -36,13 +36,15 @@ interface BattleFilter {
   beyond?: boolean;
   targetId?: number;
   followId?: number;
+  /** Who else stays beyond the picture. */
+  keep?: (id: number) => boolean;
 }
 
 /** Only the list and an existing fight can keep someone beyond the picture. */
-export function battleCreatures(world: GameWorld, { include, beyond, targetId, followId }: BattleFilter = {}) {
+export function battleCreatures(world: GameWorld, { include, beyond, targetId, followId, keep }: BattleFilter = {}) {
   return world.getAllCreatures()
     .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0 && world.canSee(c)
-      && (!include || include(c.id)) && (beyond || c.id === targetId || c.id === followId || creatureOnScreen(world, c)));
+      && (!include || include(c.id)) && (beyond || c.id === targetId || c.id === followId || keep?.(c.id) || creatureOnScreen(world, c)));
 }
 
 /** Living neighbours on this floor, nearest first. Ties keep world order. */
@@ -103,7 +105,12 @@ export function bindBattleList(
   let marked = false;
   let shown: BattleEntry[] = [];
   let around = '', refreshedAt = 0;
-  const filter = () => ({ targetId: combat()?.targetId ?? 0, followId: combat()?.followId ?? 0 });
+  const filter = (): BattleFilter => {
+    // A press still counts for who walks out of the picture under it, and so does the controller's mark.
+    const picked = marked ? Number(list.el.querySelector<HTMLElement>('.marked')?.dataset.id) : 0;
+    return { targetId: combat()?.targetId ?? 0, followId: combat()?.followId ?? 0,
+      keep: id => id === picked || press.held && shown.some(entry => entry.id === id) };
+  };
   const whoIsThere = (): string => battleCreatures(world, filter()).map(({ id }) => id).join();
 
   const refresh = (): void => {
@@ -111,8 +118,8 @@ export function bindBattleList(
     refreshedAt = performance.now();
     // Nobody changes places under a finger, the mouse or the controller's mark.
     const { held } = press, still = marked || held;
-    const { targetId, followId } = filter();
-    const near = battleCandidates(world, { targetId, followId }), places = new Map(shown.map(({ id }, place) => [id, place]));
+    const { targetId = 0, followId = 0 } = combat() ?? {};
+    const near = battleCandidates(world, filter()), places = new Map(shown.map(({ id }, place) => [id, place]));
     // The target and whoever is followed always have their row, also in a crowd.
     // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
     const listed = list.whole ? near : near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));

@@ -179,6 +179,27 @@ describe('nobody changes places in the Battle list', () => {
     expect(game.names()).toEqual(['Wolf', 'Rat']);
   });
 
+  it('and who walks out of the picture under a finger stays until it is lifted', () => {
+    const game = setup([RAT, WOLF]), row = game.row('Rat'), rat = { x: 101, y: 100 };
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, rat]]) });
+    touch(row, 'touchstart', 1);
+    rat.x = 107;
+    game.wait();
+    expect(row.classList.contains('gone')).toBe(false);
+    touch(row, 'touchend', 1);
+    game.wait(1000);
+    expect(game.names()).toEqual(['Wolf']);
+  });
+
+  it('and the controller keeps the one it marks at the edge of the picture, but nobody else', () => {
+    const game = setup([RAT, WOLF]), out = { x: 107, y: 100 };
+    game.binding.holdOrder(true);
+    game.row('Rat').classList.add('marked');
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, out], [WOLF.id, out]]) });
+    game.wait();
+    expect(game.names()).toEqual(['Rat']);
+  });
+
   it('under a second finger on the same row, after the first is gone', () => {
     const game = setup([RAT, WOLF]), row = game.row('Rat');
     touch(row, 'touchstart', 1);

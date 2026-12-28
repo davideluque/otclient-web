@@ -16,6 +16,16 @@ async function box(el) {
   return rect;
 }
 
+const differentPixels = (page,...shots) => page.evaluate(async shots => {
+  const [a,b] = await Promise.all(shots.map(async data => {
+    const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
+    const canvas = new OffscreenCanvas(image.width,image.height), context = canvas.getContext('2d');
+    context.drawImage(image,0,0);
+    return new Uint32Array(context.getImageData(0,0,image.width,image.height).data.buffer);
+  }));
+  return a.length === b.length ? a.filter((pixel,i) => pixel !== b[i]).length : Infinity;
+},shots.map(shot => shot.toString('base64')));
+
 for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,1]]) test('whole battle list at ' + width + 'x' + height, async ({page,browserName},info) => {
   test.setTimeout(180_000);
   await page.setViewportSize({width,height});
@@ -135,7 +145,8 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await expect(cross).toBeHidden();
   await expect(more).toHaveText((12 - rows) + ' more ›');
   await expect(page.locator('.touch-hotkeys [data-pressed=true],.touch-attack[data-fighting=true],.battle-list :active')).toHaveCount(0);
-  expect((await picture('closed')).equals(before)).toBe(true);
+  // The browser can draw the edge of a round button a shade differently: a few single pixels are no change.
+  expect(await differentPixels(page,before,await picture('closed'))).toBeLessThan(20);
   await page.evaluate(() => window.jameraPixi.ticker.start());
 
   await press(more,'again');

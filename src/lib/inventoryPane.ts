@@ -55,27 +55,27 @@ function ensureStyles(): void {
       position: fixed; top: 50%; right: calc(12*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
       display: grid; grid-template-columns: repeat(3, calc(46*var(--px)));
       grid-template-rows: calc(22*var(--px)) repeat(4, calc(46*var(--px))); gap: calc(4*var(--px));
-      padding: calc(10*var(--px)); background: rgba(22,22,22,0.95);
-      border: 1px solid #9a9a9a; border-radius: calc(10*var(--px));
-      font-family: system-ui, sans-serif; z-index: 30; user-select: none;
+      padding: calc(10*var(--px)); background: var(--gp-surface);
+      border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px));
+      font-family: var(--gp-font); font-weight: 700; z-index: 30; user-select: none;
     }
     .inventory-pane .drag-handle {
-      grid-column: 1 / 4; grid-row: 1; color: #9a9a9a;
-      font-size: 0.72rem; line-height: calc(18*var(--px));
+      grid-column: 1 / 4; grid-row: 1; color: var(--gp-gold);
+      font-size: 0.9rem; line-height: calc(18*var(--px));
       display: flex; justify-content: space-between; align-items: center;
     }
     .inventory-pane .drag-handle button {
-      background: none; border: none; color: #9a9a9a; font-size: 0.85rem;
+      background: none; border: none; color: var(--gp-text); font-size: 0.85rem;
       padding: 0 2px; cursor: pointer; line-height: 1;
     }
     .inventory-pane .drag-handle .spacer { width: calc(14*var(--px)); }
     .inventory-pane .slot {
-      background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: calc(6*var(--px)); position: relative;
+      background: var(--gp-sunken); border: 1px solid var(--gp-divider);
+      border-radius: 3px; position: relative;
       display: flex; align-items: center; justify-content: center;
-      color: #888; font-size: max(var(--readable), .6rem); text-align: center;
+      color: var(--gp-soft); font-size: max(var(--readable), .7rem); text-align: center;
     }
-    .inventory-pane .slot.filled { border-color: #9a9a9a; color: #e0e0e0; cursor: pointer; }
+    .inventory-pane .slot.filled { border-color: var(--gp-frame); color: var(--gp-text); cursor: pointer; }
     .inventory-pane .slot .count {
       position: absolute; right: 2px; bottom: 1px;
       font-size: max(var(--readable), .6rem); color: #fff; text-shadow: 0 1px 1px #000;

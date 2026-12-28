@@ -13,6 +13,7 @@ import { DatAttr, ThingCategory, type DatFile } from '../lib/dat';
 const VIAL = 2874, ARROWS = 2544;
 
 beforeEach(() => {
+  document.documentElement.classList.add('tv-layout'); // Only a screen with room lets a window be moved.
   const frameGroup = {
     width: 1, height: 1, exactSize: 32, layers: 1,
     numPatternX: 1, numPatternY: 1, numPatternZ: 1,

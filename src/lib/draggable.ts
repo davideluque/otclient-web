@@ -91,7 +91,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
   const putBack = (): void => { wanted = null; pin(false); };
 
   const onMove = (event: PointerEvent): void => {
-    if (event.pointerId !== activePointer) return;
+    if (event.pointerId !== activePointer || !hasRoom()) return;
     event.preventDefault();
     moveTo(event.clientX - offsetX, event.clientY - offsetY);
     wanted = [parseFloat(panel.style.left), parseFloat(panel.style.top)];

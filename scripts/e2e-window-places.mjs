@@ -178,6 +178,9 @@ test.describe('on a phone', () => {
     await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).tap();
     await expect(page.locator('.inventory-pane')).toBeVisible();
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
+    // An open chat moves the world up and leaves more room.
+    if (await page.evaluate(() => document.documentElement.classList.contains('phone-chat'))) await page.locator('.chat-open-btn').tap();
+    await expect(page.locator('html')).not.toHaveClass(/phone-chat/);
     // Two full backpacks, as the page would draw them.
     await page.evaluate(() => {
       const pane = document.querySelector('.container-pane'), bag = pane.querySelector('.window'), grid = bag.querySelector('.grid');
@@ -195,12 +198,12 @@ test.describe('on a phone', () => {
       parts.push(['the inventory',windows[1]]);
       const over = windows.flatMap((a,i) => parts.filter(([,b]) => b !== a && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([name]) => i + ' ' + name));
       return {over, parts:parts.length, inView:windows.every(b => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
-        rows:[...document.querySelectorAll('.container-pane .grid')].map(grid => Math.floor((grid.clientHeight + 4) / (grid.firstElementChild.offsetHeight + 3)))};
+        rows:[...document.querySelectorAll('.container-pane .grid')].map(grid => grid.clientHeight && Math.floor((grid.clientHeight + 4) / (grid.firstElementChild.offsetHeight + 3)))};
     });
     expect(found).toMatchObject({over:[],parts:7,inView:true});
     // Two rows of each, or all the room for the one opened last.
     expect(found.rows[1]).toBeGreaterThanOrEqual(2);
-    expect(found.rows[0] === -1 || found.rows[0] === 0 || found.rows[0] >= 2, String(found.rows)).toBe(true);
+    if (width === 360) expect(found.rows[0]).toBe(0); else expect(found.rows[0]).toBeGreaterThanOrEqual(2);
     // A window stays where it is.
     const title = page.locator('.container-pane .window.front .head'), at = await title.boundingBox();
     await page.mouse.move(at.x + 20,at.y + 16);

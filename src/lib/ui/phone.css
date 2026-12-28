@@ -39,11 +39,11 @@ html:not(.tv-layout) .container-pane > * + * { margin-top:4px }
 html:not(.tv-layout) .container-pane .window { flex:0 1 auto; display:flex; flex-direction:column; box-sizing:border-box; width:calc(var(--bag-columns)*(var(--bag-cell) + 3px) + 7px); min-height:calc(46px + var(--few-rows)*(var(--bag-cell) + 3px)); padding:4px }
 html:not(.tv-layout) .container-pane .head { flex:none; padding:0 0 4px 4px }
 html:not(.tv-layout) .container-pane .head button { width:36px; height:32px }
-html:not(.tv-layout) .container-pane .grid { grid-template-columns:repeat(var(--bag-columns),var(--bag-cell)); grid-auto-rows:var(--bag-cell); gap:3px; overflow-y:auto }
+html:not(.tv-layout) .container-pane .grid { display:grid; grid-template-columns:repeat(var(--bag-columns),var(--bag-cell)); grid-auto-rows:var(--bag-cell); gap:3px; overflow-y:auto }
 html:not(.tv-layout) .container-pane .note { max-width:calc(var(--bag-columns)*(var(--bag-cell) + 3px)) }
 html:not(.tv-layout) .container-pane.one-open .window:not(.front) { flex:none; min-height:0 }
 html:not(.tv-layout) .container-pane.one-open .window:not(.front) .grid, html:not(.tv-layout) .container-pane.one-open .window:not(.front) .note { display:none }
-html:not(.tv-layout) .inventory-pane { box-sizing:border-box; grid-template-columns:repeat(3,var(--bag-cell)); grid-template-rows:32px repeat(4,var(--bag-cell)); gap:3px; padding:4px }
+html:not(.tv-layout) .inventory-pane { display:grid; box-sizing:border-box; grid-template-columns:repeat(3,var(--bag-cell)); grid-template-rows:32px repeat(4,var(--bag-cell)); gap:3px; padding:4px }
 html:not(.tv-layout) .inventory-pane .drag-handle button { width:36px; height:32px }
 /* The keyboard has their place. */
 html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibility:hidden }

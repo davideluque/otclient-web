@@ -166,7 +166,7 @@ export function createContainerPane(
   };
 
   /** On a phone without room for two rows of each bag only this one shows its things (ui/phone.css): the last one opened, or the one whose title was tapped. */
-  let front = 0;
+  let front = 0, seen = -1;
   const shareRoom = (): void => {
     for (const win of el.querySelectorAll<HTMLElement>('.window')) win.classList.toggle('front', win.dataset.containerId === String(front));
     el.classList.remove('one-open');
@@ -239,10 +239,12 @@ export function createContainerPane(
       const titles = names ?? windowNames(sorted);
       el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name)));
       el.style.display = sorted.length > 0 ? '' : 'none';
+      shareRoom(); // First: a bag without its things has no scroll position.
       el.scrollTop = scrollTop;
       // On a computer each bag scrolls by itself.
       for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
-      shareRoom();
+      if (front !== seen) el.querySelector('.front')?.scrollIntoView({ block: 'nearest' });
+      seen = front;
     },
     destroy: () => {
       noteOpen([]);

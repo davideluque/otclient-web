@@ -1,9 +1,11 @@
+import { lettersRead } from './letters-read.mjs';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 import { mockRsaKey } from './mock-rsa-key.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+const baseURL = 'http://127.0.0.1:15180';
 const mockPorts = { OT_LOGIN_PORT: '17171', OT_GAME_PORT: '17172' };
 // The 8.60 mock and its own proxy (ws://127.0.0.1:28090), for e2e-login-860.mjs.
 const mock860Ports = { OT_LOGIN_PORT: '27171', OT_GAME_PORT: '27172' };
@@ -41,7 +43,8 @@ export default defineConfig({
   ],
   outputDir: '../test-results',
   use: {
-    baseURL: 'http://127.0.0.1:15180',
+    baseURL,
+    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [lettersRead] }] },
     viewport: { width: 1100, height: 700 },
     screenshot: 'only-on-failure',
     // E2E_BROWSER=webkit runs the same tests in Safari's engine.

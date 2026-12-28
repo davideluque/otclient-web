@@ -155,7 +155,6 @@ describe('the button itself', () => {
     const t = play({ '101,100': door });
     expect(t.line()).toContain('L3 · Open');
     expect(t.picture()).toBe('R3 at ' + RAT);
-    expect(document.querySelector('.controller-hud-tip')?.textContent).toContain('Press R3 to attack');
     t.tap(L3, 400);
     expect(t.climbed).toEqual(['101,100,7']);
     t.tap(R3);

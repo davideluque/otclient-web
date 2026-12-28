@@ -1,5 +1,6 @@
 // One interface size for everything: each text, button, field, picture and bar keeps its share of the whole
 // at Small, Medium and Large. A new part that has a size of its own fails here.
+import { lettersRead } from './letters-read.mjs';
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
@@ -14,9 +15,7 @@ async function open(page, width, height, saved = {}) {
   await page.addInitScript(values => {
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
-    localStorage.setItem('otclient.controller.spellSetsTip','seen');
-    localStorage.setItem('otclient.controller.attackTip','seen');
-  }, saved);
+  }, {[lettersRead.name]:lettersRead.value, ...saved});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect(page.locator('.login-panel')).toBeVisible();

@@ -19,6 +19,7 @@ export interface TouchHotkeysHost {
   modes?: CombatModesBindingHandle;
   mana(): number | null;
   say(text: string): void;
+  tips?(): void;
   /** What the actions do that are not about fighting. */
   actions: Partial<Record<NamedAction, () => void>>;
 }
@@ -32,7 +33,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   async function edit(index?: number, itemChoices?: string[]): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
-    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { index } });
+    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { index, tips: host.tips } });
   }
   const actions: Partial<Record<NamedAction, () => void>> = {
     next: () => host.combat()?.attackNextMonster(),

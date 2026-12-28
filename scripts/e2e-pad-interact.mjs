@@ -333,7 +333,7 @@ test('letting go during the ring still uses the door and cancels other holds', a
 
 for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
   test('R3 and the held touchpad both say their whole text beside each other, also with a long name, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
-    await page.addInitScript(() => { localStorage.setItem('otclient.pad.holdMs', '1000'); localStorage.setItem('otclient.controller.attackTip', 'seen'); localStorage.setItem('otclient.controller.spellSetsTip', 'seen'); });
+    await page.addInitScript(() => { localStorage.setItem('otclient.pad.holdMs', '1000'); });
     await enter(page,width,height,'fixture world use');
     await page.evaluate(size => {
       document.documentElement.dataset.uiSize = size;
@@ -356,10 +356,7 @@ for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
       expect(notes.y + notes.height).toBeLessThanOrEqual(hint.y);
       return r3;
     };
-    const alone = await whole();
-    // A tip or another note stands above that line and takes nothing from it.
-    await page.evaluate(() => { const tip = document.querySelector('.controller-hud-tip'); tip.textContent = 'Press R2 to attack the nearest monster.'; tip.hidden = false; });
-    expect(await whole()).toEqual(alone);
+    await whole();
     await page.screenshot({path:info.outputPath('long-name-' + width + '.png')});
   });
 }

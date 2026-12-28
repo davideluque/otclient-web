@@ -1,3 +1,4 @@
+import { lettersRead } from './letters-read.mjs';
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
@@ -19,7 +20,7 @@ async function open(page, saved = {}) {
     sessionStorage.setItem('otclient.opened','1');
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
-  }, saved);
+  }, {[lettersRead.name]:lettersRead.value, ...saved});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto(address);
   await expect(cog(page)).toBeVisible();

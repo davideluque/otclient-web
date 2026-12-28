@@ -1,3 +1,4 @@
+import { lettersRead } from './letters-read.mjs';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -29,6 +30,7 @@ try {
     page.on('requestfailed', req => console.error('Request failed',req.url(),req.failure()));
     await page.setViewport({width,height});
     await page.evaluateOnNewDocument(fakeController);
+    await page.evaluateOnNewDocument(({name,value}) => localStorage.setItem(name,value), lettersRead);
     await page.setRequestInterception(true);
     page.on('request', req => {
       const name = new URL(req.url()).pathname.split('/').pop();

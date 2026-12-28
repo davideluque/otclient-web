@@ -77,3 +77,4 @@ html.tv-layout.chat-full .status-bar {z-index:141}
   top:auto;left:var(--glance-left);bottom:var(--low);width:calc(400*var(--px));min-width:0;max-width:none;max-height:calc(100vh - var(--under-bars) - var(--low));padding:0;border-width:2px}
 /* Eight lines. */
 .tv-layout .quick-chat.landscape .quick-chat-messages {flex:0 1 calc(164*var(--px))}
+.computer:not(.pad-input) .quick-chat.landscape {max-height:calc(100vh - var(--under-bars) - var(--low) - 60px)}

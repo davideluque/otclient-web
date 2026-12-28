@@ -6,6 +6,7 @@ import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
 import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
+import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import { bindCombat, type CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameWorld } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -136,6 +137,30 @@ it('takes the question for a name away with the game', async () => {
   await vi.waitFor(() => expect(document.querySelector('.pad-names')).not.toBeNull(), 5000);
   touch.destroy();
   expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
+it('toggles both combat modes by key or tap and briefly shows the effective state', () => {
+  saveBindings(filled([0, 'action:chase'], [2, 'action:secure']), friend.id);
+  characterHotkeys.enter(friend);
+  const modes = bindCombatModes({ getProtocol: () => new GameProtocol(), send: vi.fn() } as unknown as GameClient);
+  const touch = bindTouchHotkeys({ combat: () => null, modes, mana: () => 50, say: vi.fn(), actions: {} });
+  const message = () => document.querySelector('.gp-popup')?.textContent;
+  const [chase, , secure] = shown(touch.el);
+  expect(chase.getAttribute('aria-label')).toContain('Chase');
+  expect(secure.getAttribute('aria-label')).toContain('Secure mode');
+  touch.key(0);
+  expect(message()).toBe('Chase: on');
+  touch.key(1);
+  expect(message()).toBe('Secure mode: off');
+  expect(modes.modes.state).toMatchObject({ chase: true, secure: false });
+  press(chase);
+  expect(message()).toBe('Chase: off');
+  press(secure);
+  expect(message()).toBe('Secure mode: on');
+  expect(modes.modes.state).toMatchObject({ chase: false, secure: true });
+  vi.advanceTimersByTime(1600);
+  expect(message()).toBeUndefined();
+  touch.destroy();
 });
 
 it('fights with the same hotkeys in the game', () => {

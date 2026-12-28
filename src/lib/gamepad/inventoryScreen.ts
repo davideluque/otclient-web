@@ -1,4 +1,6 @@
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import { createCombatButtons } from '../combatButtons';
+import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
 import type { ContainerManager, OpenContainer } from '../containers';
 import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
@@ -12,6 +14,7 @@ import { buttonName, onFamilyChange } from './buttonNames';
 /** What the screen needs from the game; the rules of what fits where stay with the server. */
 export interface InventoryHost extends ItemKinds {
   client: GameClient;
+  combatModes?: CombatModesBindingHandle | null;
   containers: ContainerManager;
   /** Worn items by wire slot (1 head … 10 ammo). */
   equipment: ReadonlyMap<number, Readonly<MapTileItem>>;
@@ -58,8 +61,8 @@ const UP = -1, UP_SLOT = 254;
 /** How big each kind of backpack was when last seen, to draw its place before it opens. */
 const capacities = new Map<number, number>();
 
-/** Where the cursor can be: `worn`, `floor`, or an open container by window id. */
-type Place = 'worn' | 'floor' | number;
+/** The combat buttons have their own row below the floor, outside the item grid. */
+type Place = 'worn' | 'floor' | 'combat' | number;
 interface Spot { place: Place; index: number }
 interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amount: number }
 
@@ -95,6 +98,12 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   body.dataset.gpList = '';
   const info = make('div', 'inv-info', el);
   const hints = make('p', 'gp-hints', el);
+  const combat = host.combatModes && createCombatButtons(host.combatModes);
+  combat?.buttons.forEach((button, index) => {
+    button.tabIndex = -1;
+    button.dataset.place = 'combat';
+    button.dataset.index = String(index);
+  });
 
   let closed = false;
   let sheet: ActionSheetHandle | null = null;
@@ -145,8 +154,10 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   }
   const hasUp = (place: Place) => typeof place === 'number' && (outerOf(place) !== undefined || containers.get(place)?.hasParent === true);
   const places = (): Place[] => ['worn', 'floor', ...windows()];
+  const currentTab = () => cursor.place === 'combat' ? 'floor' : cursor.place;
   const columnsOf = (place: Place) => place === 'worn' ? WORN_COLUMNS : place === 'floor' ? FLOOR_COLUMNS : CONTAINER_COLUMNS;
   const sizeOf = (place: Place): number => {
+    if (place === 'combat') return 2;
     if (place === 'worn') return WORN_GRID.length;
     if (place === 'floor') return 9;
     const container = containers.get(place);
@@ -159,6 +170,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   }
   /** The item at a spot and how the server addresses it. */
   function itemAt({ place, index }: Spot): { ref: ThingRef; item: Readonly<MapTileItem> } | null {
+    if (place === 'combat') return null;
     if (place === 'worn') {
       const slot = WORN_GRID[index], item = host.equipment.get(slot);
       return item ? { item, ref: { position: inventorySlotPosition(slot), thingId: item.id, stackPos: slot } } : null;
@@ -183,7 +195,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     return Math.min(amount, max);
   }
   const countOf = (item: Readonly<MapTileItem>) => itemAmount(item, host.isStackable);
-  function destination({ place, index }: Spot): WirePosition {
+  function destination(place: Exclude<Place, 'combat'>, index: number): WirePosition {
     if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
     return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index === UP ? UP_SLOT : index);
   }
@@ -198,6 +210,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     return itemTitle(host, item.id, host.nameOf(item.id) ?? (kept?.itemId === item.id ? kept.name : null));
   }
   function placeName(place: Place): string {
+    if (place === 'combat') return 'Combat';
     if (place === 'worn') return 'Equipment';
     if (place === 'floor') return 'Floor';
     const name = containers.get(place)?.name ?? 'backpack';
@@ -266,6 +279,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   }
 
   function pickOrPut(): void {
+    if (cursor.place === 'combat') return;
     if (!carried) {
       const found = itemAt(cursor);
       if (!found) return;
@@ -283,7 +297,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const home = from.place === cursor.place && from.index === cursor.index;
     // The list can have shifted under a carried item: send nothing rather than something else.
     if (!home && still) {
-      send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor), count));
+      send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor.place, cursor.index), count));
       if (from.place === 'floor' && cursor.place !== 'floor') containers.tookOffFloor(ref.thingId, ref.position);
     }
     cursor = from;
@@ -305,6 +319,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     return itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);
   }
   function use(): void {
+    if (cursor.place === 'combat') { combat?.buttons[cursor.index].click(); return; }
     if (carried) { pickOrPut(); return; }
     if (cursor.index === UP) { goUp(); return; }
     const found = itemAt(cursor);
@@ -374,7 +389,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   }
   function jump(by: 1 | -1): void {
     const all = places();
-    const place = all[(all.indexOf(cursor.place) + by + all.length) % all.length];
+    const place = all[(all.indexOf(currentTab()) + by + all.length) % all.length];
     moveTo({ place, index: firstIn(place) });
   }
   function firstIn(place: Place): number {
@@ -387,7 +402,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   const gap = (a1: number, a2: number, b1: number, b2: number) => Math.max(0, a1 - b2, b1 - a2);
   /** The nearest slot in a direction, across the sections as they stand on screen. */
   function step(dx: number, dy: number): void {
-    const cells = [...body.querySelectorAll<HTMLElement>('.inv-cell')];
+    const cells = [...body.querySelectorAll<HTMLElement>(carried ? '.inv-cell' : '.inv-cell,.combat-buttons button')];
     const here = cells.find(cell => cell.classList.contains('selected'));
     if (!here) return;
     const origin = here.getBoundingClientRect();
@@ -404,7 +419,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     }
     if (best) moveTo({ place: readPlace(best.dataset.place ?? 'worn'), index: Number(best.dataset.index) });
   }
-  const readPlace = (value: string): Place => value === 'worn' || value === 'floor' ? value : Number(value);
+  const readPlace = (value: string): Place => value === 'worn' || value === 'floor' || value === 'combat' ? value : Number(value);
 
   /** Both buttons that change an amount: with one alone it could only go one way. */
   const hasTriggers = (): boolean => padHas('l2') && padHas('r2');
@@ -513,12 +528,16 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const grid = make('div', 'inv-grid gp-list', box);
     grid.style.gridTemplateColumns = 'repeat(' + columnsOf(place) + ', auto)';
     for (let index = hasUp(place) ? UP : 0; index < sizeOf(place); index++) grid.appendChild(cell({ place, index }));
+    if (place === 'floor' && combat) {
+      box.appendChild(combat.el);
+      combat.buttons.forEach((button, index) => button.classList.toggle('selected', cursor.place === 'combat' && cursor.index === index));
+    }
   }
 
   function render(): void {
     if (closed) return;
     const all = places();
-    if (!all.includes(cursor.place)) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
+    if (!all.includes(currentTab())) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
     if (carried && !all.includes(carried.from.place)) carried = null;
     cursor.index = Math.max(hasUp(cursor.place) ? UP : 0, Math.min(cursor.index, sizeOf(cursor.place) - 1));
     const openPackWindow = pack === null ? undefined : containers.get(pack);
@@ -530,7 +549,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       tab.type = 'button';
       tab.tabIndex = -1;
       tab.textContent = placeName(place);
-      tab.setAttribute('aria-pressed', String(place === cursor.place));
+      tab.setAttribute('aria-pressed', String(place === currentTab()));
       tab.addEventListener('click', () => { moveTo({ place, index: firstIn(place) }); body.focus(); });
     }
     tabs.append(keyBadge(buttonName('r1')));
@@ -565,6 +584,12 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const found = itemAt(cursor);
     const subject = carried?.item ?? found?.item;
     const label = make('span', 'gp-label', info);
+    if (cursor.place === 'combat' && combat) {
+      label.textContent = combat.buttons[cursor.index].title;
+      el.dataset.padHolds = '';
+      showHints(hints, buttonName, [[['cross'], 'Switch'], [['circle'], 'Close']]);
+      return;
+    }
     if (carried) label.textContent = 'Moving ' + describe(carried.item).toLowerCase();
     else if (subject) {
       const left = ammunition(cursor);
@@ -633,6 +658,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     closed = true;
     window.removeEventListener('resize', resized);
     stopContainers(); stopKept(); stopWorn(); stopNames();
+    stopModes?.(); combat?.destroy();
     sheet?.close();
     el.remove();
     document.documentElement.classList.remove('inventory-open');
@@ -662,6 +688,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     render();
   });
   const stopNames = onFamilyChange(render);
+  const stopModes = host.combatModes?.subscribe(() => { if (cursor.place === 'combat') drawInfo(); });
   document.documentElement.classList.add('inventory-open');
   document.body.appendChild(el);
   // The backpack is what this screen is for. Using a backpack that is open closes it (#800), so an

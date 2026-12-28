@@ -5,6 +5,7 @@ import { CanvasTextMetrics, Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
+import { saveBindings } from '../lib/gamepad/bindings';
 import { mountController } from '../lib/gamepad/runtime';
 import { bindBattleList } from '../lib/jamera/battleBinding';
 import { bindCombat } from '../lib/jamera/combatBinding';
@@ -65,7 +66,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const fullChat = vi.fn(), openPrivate = vi.fn();
   const control = mountController(false, vi.fn(), vi.fn(), fullChat, vi.fn(), vi.fn());
   cleanup.push(() => combat.destroy(), () => battle.destroy(), () => control.destroy());
-  control.enter(combat);
+  control.enter(combat, null, modes);
   const potion = { id: 266, count: 1 }, BAG = 1988, containers = new ContainerManager();
   containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 20, hasParent: false, items: [potion] });
   control.bindInventory({ client, containers, equipment: new Map([[3, { id: BAG }]]), subscribeEquipment: () => () => {},
@@ -89,6 +90,43 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
     menu: () => [...document.querySelectorAll('.action-sheet .gp-list button')].map(b => b.textContent),
     line: () => document.querySelector('.controller-r3')!.textContent };
 }
+
+it('switches chase and secure mode once per controller press, even when held', () => {
+  saveBindings(['action:chase', '', 'action:secure', ...Array(21).fill('')]);
+  const t = play();
+  t.tap(CROSS, 700);
+  expect(document.querySelector('.gp-popup')?.textContent).toBe('Chase: on');
+  t.tap(SQUARE, 700);
+  expect(document.querySelector('.gp-popup')?.textContent).toBe('Secure mode: off');
+  expect(t.modes.modes.state).toMatchObject({ chase: true, secure: false });
+  expect(t.sent).toEqual([[0xa0, 2, 1, 1], [0xa0, 2, 1, 0]]);
+});
+
+it('reaches the combat row below the floor with the D-pad and switches with cross', () => {
+  const t = play();
+  t.control.showInventory();
+  const screen = document.querySelector<HTMLElement>('.inventory-screen')!;
+  const press = (input: string) => screen.dispatchEvent(new CustomEvent('pad-input', { detail: { input, repeat: false } }));
+  // Give the floor and the two buttons positions for the inventory's nearest-slot navigation.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const index = Number(this.dataset.index);
+    if (this.dataset.place === 'floor') return new DOMRect(index % 3 * 50, Math.floor(index / 3) * 50, 44, 44);
+    if (this.dataset.place === 'combat') return new DOMRect(25 + index * 50, 154, 44, 44);
+    return new DOMRect();
+  });
+  press('l1');
+  press('down');
+  press('down');
+  expect(screen.querySelector('.combat-buttons .selected')?.classList.contains('chase')).toBe(true);
+  press('activate');
+  expect(t.modes.modes.state.chase).toBe(true);
+  press('right');
+  press('activate');
+  expect(t.modes.modes.state.secure).toBe(false);
+  expect(screen.querySelector('.inv-info')?.textContent).toContain('Secure mode: off');
+  t.modes.update({ secure: true });
+  expect(screen.querySelector('.inv-info')?.textContent).toContain('Secure mode: on');
+});
 
 describe('R3 held', () => {
   it('opens the list with the mark on the nearest monster, and takes it away again', () => {

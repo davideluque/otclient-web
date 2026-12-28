@@ -56,6 +56,8 @@ import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
 import { createAttackTip } from './attackTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
+import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
+import { toggleCombatMode } from '../combatButtons';
 import { battleCandidates } from '../jamera/battleBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
@@ -152,6 +154,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** Buttons first pressed in a menu and not let go since. */
   const menuPresses = new Set<Button>();
   let combat: CombatBindingHandle | null = null;
+  let combatModes: CombatModesBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void; lastAnswer?: (name: string) => string | null} | null = null;
@@ -201,7 +204,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     const host = inventoryHost;
-    inventory = openInventoryScreen({ ...host, offer, closed: () => { inventory = null; },
+    inventory = openInventoryScreen({ ...host, combatModes, offer, closed: () => { inventory = null; },
       armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } }, start);
   }
   /**
@@ -746,6 +749,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
+      else if (action === 'chase' || action === 'secure') { if (combatModes) toggleCombatMode(combatModes, action, true); }
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }
@@ -968,7 +972,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation?.close(); conversation = null;
     inventory?.close(); inventory = null; inventoryHost = null;
     aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null;
-    hud?.destroy(); hud = null; combat = null;
+    hud?.destroy(); hud = null; combat = null; combatModes = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
@@ -1003,13 +1007,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       return text;
     },
     /** `who`: whose hotkeys to use. */
-    enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
+    enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null, modes: CombatModesBindingHandle | null = null) {
       pick?.close();
       owner = who;
       levelKnown = false;
       if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
       lootButton = loadLootButton(who?.id);
       combat = binding;
+      combatModes = modes;
       hud?.destroy();
       hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
         () => buttonFor('action:attack', words, gestures) ?? buttonFor('action:next', words, gestures), gestures);

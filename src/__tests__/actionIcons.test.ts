@@ -9,8 +9,9 @@ it('every action a button can have has a picture of its own', () => {
     const at = inks.push('') - 1;
     return { set fillStyle(color: string) { inks[at] += color; }, fillRect() {} };
   }) as never);
-  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,');
-  for (const { id } of namedActions) expect(actionIconUrl(id), id).not.toBe('');
-  expect(new Set(inks).size).toBe(namedActions.length);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => inks.at(-1)!);
+  const pictures = namedActions.map(({ id }) => actionIconUrl(id));
+  expect(pictures).not.toContain('');
+  expect(new Set(pictures).size).toBe(namedActions.length);
   vi.restoreAllMocks();
 });

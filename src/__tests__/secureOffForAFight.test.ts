@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { bindCombat } from '../lib/jamera/combatBinding';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
+import { createCombatButtons } from '../lib/combatButtons';
 import { SECURE_OFF_TEXT, holdText } from '../lib/combat/playerAttack';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -56,6 +57,59 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
     saved: () => (JSON.parse(localStorage.getItem('jamera.combatModes') ?? '{}') as { secure?: boolean }).secure,
     isOff: () => !modes.modes.state.secure };
 }
+
+describe('combat buttons', () => {
+  it('switches once per press, follows Settings and shows when walking pauses the chase', () => {
+    const { modes, sent } = game();
+    const pair = createCombatButtons(modes);
+    document.body.appendChild(pair.el);
+    const [chase, secure] = pair.buttons;
+    expect(modes.overrideEnabled).toBe(true);
+    expect(chase.title).toMatch(/^Chase: off\. /);
+    expect(secure.title).toMatch(/^Secure mode: on\. /);
+    const standing = chase.innerHTML;
+    for (const button of pair.buttons) {
+      expect(button.getAttribute('aria-label')).toBe(button.title);
+      expect(button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))).toBe(false);
+      button.click();
+    }
+    expect(sent).toEqual([[0xa0, 2, 1, 1], [0xa0, 2, 1, 0]]);
+    expect(chase.innerHTML).not.toBe(standing);
+    expect(chase.getAttribute('aria-pressed')).toBe('true');
+    expect(secure.getAttribute('aria-pressed')).toBe('false');
+    modes.manualDirection(true, true);
+    expect(chase.innerHTML).toBe(standing);
+    expect(chase.getAttribute('aria-pressed')).toBe('false');
+    modes.manualDirection(false, true);
+    modes.deliberateTarget();
+    expect(chase.title).toMatch(/^Chase: on\. /);
+    modes.update({ chase: false, secure: true });
+    expect(chase.innerHTML).toBe(standing);
+    expect(secure.getAttribute('aria-pressed')).toBe('true');
+    pair.destroy();
+    expect(pair.el.isConnected).toBe(false);
+  });
+
+  it('shows the fist only for the fight and lets one press restore protection immediately', () => {
+    const { combat, modes, cancel, saved } = game();
+    const pair = createCombatButtons(modes), secure = pair.buttons[1];
+    const hand = secure.innerHTML;
+    expect(combat.fight(ANNA)).toBe(false);
+    expect(secure.innerHTML).toBe(hand);
+    combat.fight(ANNA, true);
+    expect(secure.title).toMatch(/^Secure mode: off\. /);
+    expect(secure.querySelector('rect')).not.toBeNull();
+    expect(saved()).not.toBe(false);
+    cancel();
+    expect(secure.innerHTML).toBe(hand);
+    combat.fight(BEN, true);
+    expect(secure.getAttribute('aria-pressed')).toBe('false');
+    secure.click();
+    expect([modes.secureLifted, modes.modes.state.secure, saved()]).toEqual([false, true, true]);
+    expect(secure.innerHTML).toBe(hand);
+    pair.destroy();
+  });
+});
 
 describe('who can be attacked with one press, and who only by holding', () => {
   it.each([['7.6', new Protocol76()], ['8.6', new Protocol86()], ['Canary', new CanaryGameProtocol()]])('with secure mode on: %s', (_, protocol) => {

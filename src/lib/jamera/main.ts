@@ -59,6 +59,7 @@ import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
+import { showCombatButtons } from '../combatButtons';
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
@@ -223,7 +224,7 @@ function loadController(firstPad?: number) {
       if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
       else client.send(protocol.chat.buildSay(text));
     }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
-    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
+    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner, teardownCombatModes); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
   });
@@ -490,6 +491,8 @@ const login = mountLoginScreen(root, {
     choiceWindows?.destroy(); choiceWindows = null;
     touchHotkeys?.destroy();
     touchHotkeys = null;
+    stopCombatButtons?.();
+    stopCombatButtons = null;
     teardownCombatModes = null;
     teardownStatus?.destroy();
     teardownStatus = null;
@@ -548,8 +551,8 @@ const login = mountLoginScreen(root, {
     teardownCombat?.destroy();
     teardownCombatModes = bindCombatModes(client, () => {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
-      settingsPane?.refresh();
-    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); });
+    }, () => readManualDirection() !== null, on => teardownStatus?.bar.setSecureOff(!on));
+    teardownCombatModes.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     hotkeyOwner = character ? {
@@ -558,10 +561,10 @@ const login = mountLoginScreen(root, {
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
     characterHotkeys.enter(hotkeyOwner);
-    controller?.enter(teardownCombat, hotkeyOwner);
+    controller?.enter(teardownCombat, hotkeyOwner, teardownCombatModes);
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({
-      combat: () => teardownCombat, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
+      combat: () => teardownCombat, modes: teardownCombatModes, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
         inventory: () => teardownInventory?.toggle(), map: () => openMap(),
         'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
@@ -590,6 +593,8 @@ const login = mountLoginScreen(root, {
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
+    stopCombatButtons?.();
+    stopCombatButtons = showCombatButtons(teardownCombatModes);
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
@@ -1720,6 +1725,7 @@ let questLog: QuestLogHandle | null = null;
 let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let touchHotkeys: TouchHotkeysBinding | null = null;
+let stopCombatButtons: (() => void) | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;
 let teardownStatus: StatusBindingHandle | null = null;
 let metricsOverlay: MetricsOverlayHandle | null = null;

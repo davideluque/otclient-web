@@ -10,6 +10,8 @@ import type { GameClient } from '../net/common/GameClient';
  */
 export interface CombatModesBindingHandle {
   update(next: Partial<CombatModesState>): void;
+  /** The modes in effect, including a walk or a fight that changes them temporarily. */
+  subscribe(changed: (state: CombatModesState) => void): () => void;
   readonly modes: CombatModesHandle;
   readonly overrideEnabled: boolean;
   setOverrideEnabled(on: boolean): void;
@@ -40,6 +42,7 @@ function load(): Partial<CombatModesState> {
 export function bindCombatModes(client: GameClient, onManualOverride?: () => void, readHeld?: () => boolean,
   /** Told whenever secure mode really goes on or off. */
   onSecure?: (on: boolean) => void): CombatModesBindingHandle {
+  const listeners = new Set<(state: CombatModesState) => void>();
   const send = (state: CombatModesState, fromPlayer = true): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure), fromPlayer);
@@ -47,6 +50,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     } catch (e) {
       debugConsole?.warn('[jamera] fight modes send failed:', e instanceof Error ? e.message : e);
     }
+    for (const changed of listeners) changed(state);
   };
 
   let overrideEnabled = true;
@@ -105,6 +109,10 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
 
   return {
     modes,
+    subscribe(changed) {
+      listeners.add(changed);
+      return () => { listeners.delete(changed); };
+    },
     update(next) {
       modes.setState(next);
       commit(modes.state, next.chase !== undefined, next.secure !== undefined);

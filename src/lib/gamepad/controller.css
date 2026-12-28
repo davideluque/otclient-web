@@ -239,6 +239,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inventory-screen { z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); max-width:min(calc(1152*var(--gp-u)),96vw); max-height:90vh }
 .inv-body { display:flex; min-height:0; margin-top:calc(10*var(--gp-u)); outline:none }
 .inv-own { display:flex; flex:none }
+.inv-own .combat-buttons { justify-content:center; margin-top:17px }
 .inv-body > .inv-section { flex:none; margin-left:calc(24*var(--gp-u)); display:flex; flex-direction:column; min-height:0 }
 .inv-own > .inv-section + .inv-section { margin-left:calc(24*var(--gp-u)) }
 /* No width of its own: a long bag name is cut, the grids stay where they are. */

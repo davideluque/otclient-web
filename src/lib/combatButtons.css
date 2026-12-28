@@ -1,0 +1,16 @@
+.combat-buttons { --side:calc(48*var(--gp-u)); display:flex; pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+.combat-buttons button { flex:none; position:relative; box-sizing:border-box; width:var(--side); height:var(--side); padding:3px; pointer-events:auto; cursor:pointer; touch-action:manipulation;
+  border:2px solid var(--gp-selected); border-radius:4px; background:var(--gp-key-edge); color:white; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
+.combat-buttons button + button { margin-left:6px }
+.combat-buttons svg { display:block; width:100%; height:100%; pointer-events:none }
+.combat-buttons .chase[aria-pressed=false] { background:var(--gp-sunken); border-color:var(--gp-frame); color:var(--gp-soft) }
+.combat-buttons .secure[aria-pressed=false] { --hole:#370e0b; border-color:var(--gp-danger); background:repeating-linear-gradient(135deg,#8a1e18 0 6px,var(--hole) 6px 12px) }
+.combat-buttons .secure[aria-pressed=false]::after { content:"!"; position:absolute; right:-6px; top:-7px; width:17px; height:17px; border:2px solid var(--gp-outline);
+  border-radius:50%; background:var(--gp-danger); color:var(--gp-outline); font:900 16px/17px var(--gp-font); text-align:center }
+.combat-buttons button:active { filter:brightness(1.3) }
+.combat-buttons button.selected { outline:3px solid var(--gp-selected); outline-offset:2px }
+
+/* A finger needs its 44 pixels, whatever the size of the rest. */
+html:not(.tv-layout) .combat-buttons { --side:44px }
+body > .combat-buttons { position:fixed; z-index:24; left:var(--glance-left); bottom:calc(64*var(--gp-u) + var(--chat-height,0px) + 8px) }
+.pad-input body > .combat-buttons, .tv-layout:not(.computer) body > .combat-buttons, .phone-typing body > .combat-buttons { display:none }

@@ -1,4 +1,5 @@
-import { LIGHT_SERVER_IDS } from '../net/profiles';
+import { resolveClientVersion } from '../clientVersion';
+import { lightsOf } from '../net/createProtocol';
 import { OtbFlags, OtbGroups, type OtbFile } from '../otb';
 
 /**
@@ -76,7 +77,7 @@ export function objectRolesFromOtb(otb: OtbFile): ObjectRoles {
   return {
     food: mapIds(FOOD_SERVER_IDS),
     scripted: mapIds(SCRIPTED_SCENERY_SERVER_IDS),
-    lights: mapIds(LIGHT_SERVER_IDS),
+    lights: mapIds(lightsOf(resolveClientVersion().profileVersion)),
     ropeSpots: mapIds(ROPE_SPOT_SERVER_IDS),
     ropes: mapIds(ROPE_SERVER_IDS),
     closedDoors, doors, distRead, useRead,

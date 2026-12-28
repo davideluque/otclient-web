@@ -93,7 +93,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-wrap';
-      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look at once\nAlt + click   Attack\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: asks how many)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, end a talk with an NPC, or stop attacking, following and walking\nF10   Show controls';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking\nF10   Show controls';
       lines.split('\n').forEach((line, i) => {
         const [key, does] = line.split('   '), name = document.createElement('b');
         name.style.cssText = 'color:var(--gp-gold);margin-right:.5em';

@@ -55,9 +55,6 @@ export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
   },
 };
 
-/** For the 7.6 asset set, whose files do not mark them. */
-export { LIGHT_SERVER_IDS } from './7.6/lights';
-
 /** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
 export const JAMERA_PROFILE_VERSION = '761';
 

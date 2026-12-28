@@ -166,7 +166,7 @@ it.each([[false, 'Click   Walk, use, open or close, attack, talk', 'Right-click 
   const off = bindDesktopShortcuts(() => {}, () => {});
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', key: 'F10' }));
   const text = document.querySelector('dialog')!.textContent!.split('\n');
-  expect(text).toEqual(expect.arrayContaining([...lines, 'Drag   Move the whole pile (Shift: one, Ctrl or Cmd: asks how many)']));
+  expect(text).toEqual(expect.arrayContaining([...lines, 'Drag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)']));
   off();
   saveDeviceSetting('classicControls', false);
 });

@@ -55,10 +55,13 @@ for (const [way, use] of Object.entries({ mouse: {viewport:{width:1280,height:72
     const touch = way === 'finger', { opcodes, say, body } = await enter(page, 0);
     const press = locator => touch ? locator.tap() : locator.click();
     const touches = touch ? await page.context().newCDPSession(page) : null;
-    /** A finger holds for the menu, the mouse uses with its right button. */
+    /** Through the menu: a finger holds, the mouse has its right button. */
     const open = async ({x, y}) => {
-      if (!touch) return page.mouse.click(x, y, {button:'right'});
       const sheet = page.locator('.action-sheet');
+      if (!touch) {
+        await page.mouse.click(x, y, {button:'right'});
+        return sheet.getByRole('button',{name:'Open',exact:true}).click();
+      }
       await touches.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y}]});
       await expect(sheet).toBeVisible();
       await touches.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});

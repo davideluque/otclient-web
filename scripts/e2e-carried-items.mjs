@@ -25,15 +25,12 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
     const cells = page.locator('.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
     const sheet = page.locator('.action-sheet');
-    // As in Tibia the right button uses. These files do not say what the food is good for: then the menu opens.
-    if (mouse) await cells.first().click({button:'right'}); else await press(cells.first());
+    // These files do not say what the food is good for: then the menu opens.
+    await press(cells.first());
     await press(sheet.getByRole('button', {name:'Use',exact:true}));
     await expect(cells).toHaveCount(1);
-    if (mouse) await cells.first().click({button:'right'});
-    else {
-      await press(cells.first());
-      await press(sheet.getByRole('button', {name:'Open',exact:true}));
-    }
+    await press(cells.first());
+    if (!mouse) await press(sheet.getByRole('button', {name:'Open',exact:true})); // One click of the mouse opens it.
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();
@@ -49,7 +46,7 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
       return;
     }
     const backpackSlot = page.locator('.inventory-pane .slot.filled');
-    if (mouse) await backpackSlot.click({button:'right'}); else await press(backpackSlot);
+    await press(backpackSlot);
     const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
     await expect(backpack).toBeVisible();
     await expect(sheet).toHaveCount(0);

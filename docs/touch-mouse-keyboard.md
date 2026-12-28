@@ -9,6 +9,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Attack a player | Tap them, then **Attack** | Click them, or **Alt + click**. With secure mode on, only a line at the bottom comes |
 | Attack the nearest monster, and with each further press the next one | Tap the red button with the swords | Press **Space** |
 | Stop the attack | Tap the monster again | Click the monster again, or press **Esc** |
+| Go after your target by yourself, or stand still | Tap the button with the man: he runs and is golden while chase is on. Walking in a fight turns it off, and it stays off until you turn it on again | Click the same button |
+| Keep yourself from hitting players, or allow it | Tap the button with the hand (**secure mode**). A fist with red stripes means you can hit players | Click the same button |
 | Follow, invite, trade with or write to a player | Tap them | Right-click them |
 | Talk to an NPC | Tap them | Click them. Too far away, only a line at the bottom comes |
 | End the talk | Say `bye`, or walk away | Press **Esc**. An open window closes first |

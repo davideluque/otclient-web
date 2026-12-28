@@ -112,7 +112,7 @@ On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly
 
 Press R2 or tap L3 for one monster. When it dies or leaves sight, press again for another.
 
-With **Stop chasing when you walk** enabled, the left stick, D-pad, keyboard or touch joystick takes priority over chase. The chase indicator turns off and a short message confirms it. Choosing a target again restores your saved chase preference after you release the direction. Hold L3 to stop attacking and pause chase immediately.
+With **Stop chasing when you walk** enabled, the left stick, D-pad, keyboard or touch joystick takes priority over chase. The chase button changes and a short message confirms it. Chase then stays off, also for the next monster, until you turn it on again. The buttons for chase (a running or a standing man) and secure mode (a hand, or a fist when you can hit players) are in the inventory; both can also go on a hotkey, under **Actions**. Hold L3 to stop attacking.
 
 ### Loot a corpse
 

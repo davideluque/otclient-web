@@ -23,6 +23,8 @@ async function play(page, tv) {
   await page.locator('.full-chat-input-row input').fill('fixture calm');
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');
+  // No letter comes while a monster is in sight, and the Wolf stands four tiles away.
+  await page.evaluate(() => { for (const c of window.jameraWorld.getAllCreatures()) if (c.name === 'Wolf') c.health = 0; });
   return errors;
 }
 

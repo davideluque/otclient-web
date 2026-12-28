@@ -28,6 +28,11 @@ function run(ms: number) {
   for (let t = 0; t < ms; t += 16) { sample(); vi.advanceTimersByTime(16); }
 }
 
+function mount(tv: boolean) {
+  controller = mountController(tv, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  controller.enter({ cooldownUntil: () => 0, manaCost: () => 0, cast, attackNextMonster: vi.fn() } as unknown as CombatBindingHandle);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'performance'] });
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
@@ -40,8 +45,7 @@ beforeEach(() => {
   pad.buttons.forEach((_, i) => button(i, false));
   sent = [];
   cast.mockClear();
-  controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
-  controller.enter({ cooldownUntil: () => 0, manaCost: () => 0, cast, attackNextMonster: vi.fn() } as unknown as CombatBindingHandle);
+  mount(false);
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 };
   const client = { getState: () => 'in_game', getProtocol: () => new GameProtocol(),
     send: (packet: OutputPacket) => sent.push(packet.toUint8Array()[0]) };
@@ -59,6 +63,39 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+// Seen first in the browser tests: with 60 pictures a second about every third press of one frame was lost.
+describe('a short press of the D-pad', () => {
+  const RIGHT = 15, DOWN = 13;
+  /** One gamepad frame between two looks of the walk controller. */
+  const glimpse = () => { sample(); vi.advanceTimersByTime(5); };
+  beforeEach(() => { run(400); vi.advanceTimersToNextTimer(); });
+
+  it('between two looks of the walk controller is one step', () => {
+    button(RIGHT, true); glimpse();
+    button(RIGHT, false); glimpse();
+    expect(sent).toEqual([]);
+    run(2000);
+    expect(sent).toEqual([ClientOp.MoveEast]);
+  });
+
+  it('that a TV also sends as an arrow key leaves the step to the key', () => {
+    controller.destroy(); mount(true);
+    button(4, true); run(16); button(4, false); run(400); vi.advanceTimersToNextTimer();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    button(RIGHT, true); glimpse();
+    button(RIGHT, false); glimpse();
+    run(2000);
+    expect(sent).toEqual([]); // Only the controller is connected to the walk here.
+  });
+
+  it('that only rolls through on the way to another direction adds no step', () => {
+    button(RIGHT, true); glimpse();
+    button(RIGHT, false); button(DOWN, true); run(100);
+    button(DOWN, false); run(2000);
+    expect(sent).toEqual([ClientOp.MoveSouth]);
+  });
 });
 
 describe('L2 + right stick from the pad to the server', () => {

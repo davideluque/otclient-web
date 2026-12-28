@@ -76,7 +76,7 @@ import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
 import {
-  beginRoute, beginStep, cancelPrewalk, createPrewalk, flushPrewalk, leaveRoute, prewalkContinuation, prewalkStateAt, stepDestination,
+  beginRoute, beginStep, cancelPrewalk, createPrewalk, flushPrewalk, leaveRoute, prewalkContinuation, prewalkServerTile, prewalkStateAt, stepDestination,
 } from '../render/motion/prewalk';
 import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
@@ -1250,7 +1250,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onTalk: (id) => { const npc = world.getCreature(id); if (npc) menuHost(client, world)?.people?.talk({ id, name: npc.name }); },
         onMouseNote: createMouseNotes(text => teardownChat?.showGameMessage('statusSmall', text)),
         onNoWay: () => teardownChat?.showGameMessage('statusSmall', 'There is no way.'),
-        onServerWalk: () => leaveRoute(selfPrewalk),
+        onServerWalk: () => leaveRoute(selfPrewalk, performance.now()),
         onUseWith: () => teardownContainers?.noteUse(),
         oneButton: tvMode,
         onTooLate: itemGone,
@@ -1266,6 +1266,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // prediction chain can learn it.
         onTapWalk: () => mapWalk?.stop(),
         onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId) teardownCombatModes?.manualRoute(); },
+        serverTile: () => prewalkServerTile(selfPrewalk, performance.now()),
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -1547,10 +1548,10 @@ function selfStepMsInto(
  * Duration for the NEXT held-direction step, which leaves the prediction
  * chain's continuation tile — not the (older) confirmed position — and
  * is charged for the tile it enters. prewalkContinuation skips a route's
- * unconfirmed tail, which beginStep is about to drop (Codex review, #305).
+ * tail that the server has not begun, which beginStep is about to drop (Codex review, #305).
  */
-function predictedSelfStepMs(world: GameWorld, dir: WalkDirection): number {
-  const from = prewalkContinuation(selfPrewalk)
+function predictedSelfStepMs(world: GameWorld, dir: WalkDirection, now: number): number {
+  const from = prewalkContinuation(selfPrewalk, now)
     ?? { x: world.playerX, y: world.playerY, z: world.playerZ };
   return selfStepMsInto(world, stepDestination(from, dir), dir >= 4);
 }
@@ -1600,7 +1601,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       { x: world.playerX, y: world.playerY, z: world.playerZ },
       dir,
       now,
-      predictedSelfStepMs(world, dir),
+      predictedSelfStepMs(world, dir, now),
     );
     // Wake the renderer: starting from idle there is no armed rAF loop
     // and no world change until the confirmation — exactly the round
@@ -1648,7 +1649,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       playtest?.stepSent();
       if (!solid) predictStep?.(dir, now);
       // The walk ends a tap-to-walk route on the server, drawn or not.
-      else leaveRoute(selfPrewalk);
+      else leaveRoute(selfPrewalk, now);
     },
     solidAhead: ahead.solid,
     onRefused: ahead.refused,

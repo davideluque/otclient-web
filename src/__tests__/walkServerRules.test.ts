@@ -76,7 +76,7 @@ function server(o: Options) {
     stepMs: (tile) => ground(tile),
     onStepSent: (dir, now) => {
       sends.push({ dir, at: t() });
-      const from = prewalkContinuation(pw) ?? { x: world.playerX, y: world.playerY, z: 7 };
+      const from = prewalkContinuation(pw, now) ?? { x: world.playerX, y: world.playerY, z: 7 };
       const to = stepDestination(from, dir);
       beginStep(pw, { x: world.playerX, y: world.playerY, z: 7 }, dir, now, ground(to) * (dir >= 4 ? 2 : 1));
       later(() => mock.request(NAMES[dir]));

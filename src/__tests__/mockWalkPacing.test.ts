@@ -102,7 +102,7 @@ it('charges each step the duration of the tile it entered, doubled for a diagona
   walker.destroy();
 });
 
-it('walks a route like the server: a full step first, a 0xB5 per failed step, and a manual move aborts it', () => {
+it('walks a route like the server: at once from rest, a 0xB5 per failed step, and a manual move aborts it', () => {
   const steps: Array<[string, number]> = [];
   let cancels = 0;
   const t0 = performance.now();
@@ -110,15 +110,15 @@ it('walks a route like the server: a full step first, a 0xB5 per failed step, an
     blocked: (dir) => dir === 'west',
     onCancel: () => cancels++,
   });
-  walker.walkRoute(['north', 'west', 'north', 'north']);
+  walker.walkRoute(['north', 'west', 'north', 'north', 'north']);
   vi.advanceTimersByTime(1400);
-  expect(steps).toEqual([['north', 454], ['north', 1362]]);
+  expect(steps).toEqual([['north', 0], ['north', 908], ['north', 1362]]);
   expect(cancels).toBe(1); // the blocked west step
   walker.request('east'); // stopWalk: one more step charged, the route aborted
   expect(cancels).toBe(2);
   vi.advanceTimersByTime(2000);
-  expect(steps.map(([dir]) => dir)).toEqual(['north', 'north', 'east']);
-  expect(Math.round(steps[2][1])).toBe(1362 + 908);
+  expect(steps.map(([dir]) => dir)).toEqual(['north', 'north', 'north', 'east']);
+  expect(Math.round(steps[3][1])).toBe(1362 + 908);
   walker.destroy();
 });
 
@@ -128,9 +128,10 @@ it.each(['stop', 'teleport'] as const)('%s ends an active route with a 0xB5', (h
   const walker = createMockWalker(execute, () => 454, { onCancel: () => cancels++ });
   walker.walkRoute(['north', 'north']);
   vi.advanceTimersByTime(100);
+  expect(execute).toHaveBeenCalledTimes(1);
   walker[how]();
   expect(cancels).toBe(1);
   vi.advanceTimersByTime(2000);
-  expect(execute).not.toHaveBeenCalled();
+  expect(execute).toHaveBeenCalledTimes(1);
   walker.destroy();
 });

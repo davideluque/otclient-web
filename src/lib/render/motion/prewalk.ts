@@ -140,6 +140,12 @@ export function cancelPrewalk(pw: PrewalkState): void {
   pw.steps.push(...kept);
 }
 
+/** The tile the server has begun to walk to by the time something sent now arrives, or null when nothing is predicted. */
+export function prewalkServerTile(pw: PrewalkState, now: number): { x: number; y: number } | null {
+  const begun = pw.steps.filter((s) => s.startAt <= now).pop();
+  return begun ? { x: begun.toX, y: begun.toY } : null;
+}
+
 export function stepDestination(from: { x: number; y: number; z: number }, dir: WalkDirection) {
   const { dx, dy } = DIR_DELTA[dir];
   return { x: from.x + dx, y: from.y + dy, z: from.z };
@@ -148,16 +154,16 @@ export function stepDestination(from: { x: number; y: number; z: number }, dir: 
 /**
  * A manual walk during a predicted route: the server drops the route
  * and walks from its current tile, so the unconfirmed route tail is no
- * longer where the character goes. Keep the confirmed steps —
- * they're guaranteed correct and still playing out, and a manual
- * step chains smoothly off the last one (review catch on #305);
+ * longer where the character goes. Keep the confirmed steps and the one
+ * the server has begun — they're still playing out, and a manual step
+ * chains smoothly off the last one (review catch on #305);
  * dropping them too would snap back to the delayed playout buffer.
  * Also for a manual walk that is not drawn itself, because it leads
  * into something solid (#849): the route ends on the server all the same.
  */
-export function leaveRoute(pw: PrewalkState): void {
+export function leaveRoute(pw: PrewalkState, now: number): void {
   if (!pw.fromRoute) return;
-  pw.steps = pw.steps.filter((s) => s.confirmed);
+  pw.steps = pw.steps.filter((s) => s.confirmed || s.startAt <= now);
   pw.fromRoute = false;
 }
 
@@ -177,7 +183,7 @@ export function beginStep(
   now: number,
   stepMs: number,
 ): void {
-  leaveRoute(pw);
+  leaveRoute(pw, now);
   pruneFinishedConfirmed(pw, now);
   if (pw.steps.filter((s) => !s.confirmed).length >= PREWALK_MAX_PENDING) return;
   const last = pw.steps[pw.steps.length - 1];
@@ -224,10 +230,10 @@ export function beginRoute(
   now: number,
   stepMsInto: (to: { x: number; y: number; z: number }, diagonal: boolean) => number,
 ): void {
-  // Like a cancel: drop what the server has not confirmed, but let a
-  // confirmed glide finish, or the camera would snap onto its tile (#688
-  // review). The route continues from it once it ends.
-  pw.steps = pw.steps.filter((s) => s.confirmed && s.startAt + s.stepMs > now);
+  // The server takes no step back that it has begun, confirmed or not
+  // (#1130), and a glide has to finish, or the camera would snap onto its
+  // tile (#688 review). The route continues from it once it ends.
+  pw.steps = pw.steps.filter((s) => s.confirmed ? s.startAt + s.stepMs > now : s.startAt <= now);
   const last = pw.steps[pw.steps.length - 1];
   pw.fromRoute = true;
   let from = last ? { x: last.toX, y: last.toY, z: last.z } : anchor;
@@ -542,8 +548,8 @@ export function prewalkStateAt(pw: PrewalkState, now: number): PlaybackState | n
  * so callers computing the step's duration read the ground of the tile
  * the step actually departs from.
  */
-export function prewalkContinuation(pw: PrewalkState): { x: number; y: number; z: number } | null {
-  const steps = pw.fromRoute ? pw.steps.filter((s) => s.confirmed) : pw.steps;
+export function prewalkContinuation(pw: PrewalkState, now: number): { x: number; y: number; z: number } | null {
+  const steps = pw.fromRoute ? pw.steps.filter((s) => s.confirmed || s.startAt <= now) : pw.steps;
   const last = steps[steps.length - 1];
   return last ? { x: last.toX, y: last.toY, z: last.z } : null;
 }

@@ -229,6 +229,8 @@ export interface InteractionsOptions {
    * instant (the server sends no per-step packets to hook instead).
    */
   onRouteSent?: (route: WalkDirection[]) => void;
+  /** The tile the server has reached by now, ahead of the confirmed one while walking: a new way starts there. */
+  serverTile?: () => { x: number; y: number } | null;
   /**
    * The self position the camera is currently rendering (predicted or
    * playout), when it differs from the confirmed world.playerX/Y — tap
@@ -800,7 +802,7 @@ export function bindInteractions(
       worldTileAtPointer(clientX, clientY),
       opts.floorChangeIds,
     );
-    const route = findWalkRoute(world, datIndex, pos.x, pos.y, opts.floorChangeIds);
+    const route = findWalkRoute(world, datIndex, pos.x, pos.y, opts.floorChangeIds, opts.serverTile?.());
     if (!route) return false;
     if (!route.length) return true;
     opts.onTapWalk?.();

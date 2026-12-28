@@ -1,4 +1,4 @@
-import { Graphics, type Container } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { TILE_SIZE } from '../../constants';
 import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
@@ -12,6 +12,34 @@ export interface UseWithAim {
   /** Once per frame: the ring follows a creature, and the panel goes when nothing is armed any more. */
   update(): void;
   close(): void;
+}
+
+export interface DropAim {
+  label: string;
+  thumb: HTMLCanvasElement | null;
+  amount: number;
+  /** A tile confirms the drop, null goes back to the inventory. */
+  done(tile: WirePosition | null): void;
+}
+
+/** One picture in map coordinates, so it travels and scales with the ring. */
+function dropPicture(drop: DropAim): Sprite | null {
+  if (!drop.thumb) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(drop.thumb, 12, 4, 72, 72);
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#120c08';
+  ctx.fillRect(23, 66, 50, 26);
+  ctx.fillStyle = 'white';
+  ctx.fillText(String(drop.amount), 48, 87);
+  const sprite = new Sprite(Texture.from(canvas));
+  sprite.width = sprite.height = TILE_SIZE;
+  return sprite;
 }
 
 /** Tiles from the centre of the player's tile to the edges of the screen. */
@@ -31,6 +59,7 @@ export function createAimRing(label: string): Graphics {
  * there and ○ puts it away. It starts on the likeliest target.
  */
 export function openUseWithAim(root: Container, world: GameWorld, interactions: InteractionsHandle, options: {
+  drop?: DropAim; startOnSelf?: boolean; valid?: (() => boolean) | null;
   itemName: string | null; targetId: number; facing: number | null; reach(): Reach; onClose(): void;
 }): UseWithAim {
   const el = document.createElement('section');
@@ -42,7 +71,11 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   const hints = document.createElement('p');
   hints.className = 'gp-hints';
   el.append(what, hints);
-  const ring = createAimRing('Use with target');
+  const { drop } = options;
+  const ring = new Container();
+  ring.addChild(createAimRing(drop ? 'Drop target' : 'Use with target'));
+  const picture = drop && dropPicture(drop);
+  if (picture) ring.addChild(picture);
   root.addChild(ring);
 
   let closed = false;
@@ -61,7 +94,7 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
     .sort((a, b) => Number(b.id === self) - Number(a.id === self)
       || Math.hypot(a.x - world.playerX, a.y - world.playerY) - Math.hypot(b.x - world.playerX, b.y - world.playerY) || a.id - b.id);
   const target = options.targetId ? world.getCreature(options.targetId) : undefined;
-  if (/potion|healing|vial/i.test(options.itemName ?? '')) creatureId = self;
+  if (drop || options.startOnSelf || /potion|healing|vial/i.test(options.itemName ?? '')) creatureId = self;
   else if (target && near(target)) creatureId = target.id;
   else {
     const [dx, dy] = { [Direction.North]: [0, -1], [Direction.East]: [1, 0], [Direction.South]: [0, 1], [Direction.West]: [-1, 0] }[(options.facing ?? Direction.South) as Direction] ?? [0, 1];
@@ -80,11 +113,11 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
     // The line stands at the bottom, unless the ring is there.
     el.classList.toggle('above', tile.y - world.playerY >= 2);
     const on = creatureId === self ? 'yourself' : creatureId !== null && creature ? creature.name : 'this spot';
-    const line = 'Use ' + (options.itemName ?? 'item') + ' on ' + on;
+    const line = drop?.label ?? 'Use ' + (options.itemName ?? 'item') + ' on ' + on;
     if (what.textContent !== line) what.textContent = line;
   }
   function drawHints(): void {
-    showHints(hints, buttonName, [[['cross'], 'Use'], [['l1', 'r1'], 'Next target'], [['circle'], 'Cancel']]);
+    showHints(hints, buttonName, drop ? [[['cross'], 'Drop here'], [['circle'], 'Back']] : [[['cross'], 'Use'], [['l1', 'r1'], 'Next target'], [['circle'], 'Cancel']]);
   }
   function move(dx: number, dy: number): void {
     creatureId = null;
@@ -92,6 +125,7 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
     draw();
   }
   function cycle(by: 1 | -1): void {
+    if (drop) return;
     const ids = creatures().map(c => c.id);
     if (!ids.length) return;
     const at = creatureId === null ? (by > 0 ? -1 : 0) : ids.indexOf(creatureId);
@@ -99,12 +133,15 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
     draw();
   }
   function fire(): void {
+    if (drop) { close(tile); return; }
+    if (options.valid && !options.valid()) { close(); return; }
     if (creatureId === null) interactions.useWithTile(tile);
     else if (creatureId === self) interactions.useWithCreature(self);
     else interactions.useWithBattleTarget(creatureId);
     close();
   }
   function act(input: string): boolean {
+    if (closed) return false;
     switch (input) {
       case 'up': case 'ArrowUp': move(0, -1); return true;
       case 'down': case 'ArrowDown': move(0, 1); return true;
@@ -130,16 +167,18 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   });
   el.prepend(list);
 
-  function close(): void {
+  function close(destination: WirePosition | null = null): void {
     if (closed) return;
     closed = true;
-    interactions.cancelUseWith();
+    if (!drop) interactions.cancelUseWith();
     stopNames();
-    ring.destroy();
+    picture?.destroy({ texture: true, textureSource: true });
+    ring.destroy({ children: true });
     world.onChange?.();
     el.remove();
     document.documentElement.classList.remove('use-with-aiming');
     options.onClose();
+    drop?.done(destination);
   }
   const stopNames = onFamilyChange(drawHints);
   document.documentElement.classList.add('use-with-aiming'); // Hides the pointer's own hint.
@@ -147,5 +186,5 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   draw();
   drawHints();
   list.focus({ preventScroll: true });
-  return { el, update() { if (!closed) { if (interactions.useWithArmed) draw(); else close(); } }, close };
+  return { el, update() { if (!closed) { if (drop || interactions.useWithArmed) draw(); else close(); } }, close };
 }

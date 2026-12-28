@@ -91,6 +91,11 @@ export class ContainerManager {
     return this.list.filter(c => !this.isClosing(c.id));
   }
 
+  /** A controller makes room for a new bag by closing the oldest. Window numbers are reused. */
+  get byAge(): OpenContainer[] {
+    return [...this.containers.values()].filter(c => !this.isHidden(c.id) && !this.isClosing(c.id));
+  }
+
   get(id: number): OpenContainer | undefined {
     return this.containers.get(id);
   }

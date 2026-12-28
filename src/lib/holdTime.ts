@@ -23,4 +23,4 @@ export function saveHoldMs(ms: number): void {
 }
 
 /** A hold on its way: the ring shows, and letting go does nothing. */
-export interface Holding { button: Gesture | 'cross' | 'circle'; binding: string; since: number }
+export interface Holding { button: Gesture | 'cross' | 'circle' | 'square'; binding: string; since: number }

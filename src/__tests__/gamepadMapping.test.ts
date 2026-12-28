@@ -218,6 +218,18 @@ describe('a panel where cross has a second job (#832)', () => {
     expect([frame(['cross'],100),frame(['cross'],320),frame([],400)]).toEqual([[],[],[]]);
     expect([frame(['cross'],500),frame(['cross'],1000),frame([],1100)]).toEqual([[],['hold-cross'],[]]);
   });
+  it('square taps only on release, holds once and cancels when the cursor moves', () => {
+    let state = mapFrame(idle(),pad([]),'ui',[],0);
+    const frame = (buttons: Button[], now: number) =>
+      (state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,null,500,button => button === 'square')).actions;
+    expect([frame(['square'],10),frame([],60)]).toEqual([[],['square']]);
+    expect([frame(['square'],100),frame(['square'],350),frame([],400)]).toEqual([[],[],[]]);
+    expect([frame(['square'],500),frame(['square'],1000),frame([],1100)]).toEqual([[],['hold-square'],[]]);
+    frame(['square'],1200);
+    expect(frame(['square','right'],1250)).toEqual([{focus:Direction.East}]);
+    expect(frame([],1300)).toEqual([]);
+  });
+
   it('circle, with one job, still acts on the press', () => {
     const frame = panel();
     expect([frame(['circle'],10),frame([],900)]).toEqual([['back'],[]]);

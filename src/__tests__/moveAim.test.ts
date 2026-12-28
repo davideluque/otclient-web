@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
+import { openUseWithAim } from '../lib/gamepad/useWithAim';
 import { openMoveAim } from '../lib/gamepad/moveAim';
 import type { GameWorld } from '../lib/GameWorld';
 import type { FloorItem, InteractionsHandle } from '../lib/jamera/interactions';
@@ -50,5 +51,49 @@ describe('Move from the tile menu (#807)', () => {
     t.lying.now = null;
     t.aim.update();
     expect(t.aim.el.isConnected).toBe(false);
+  });
+});
+
+describe('aiming from the inventory', () => {
+  function aimAtSelf(drop = false, valid = () => true) {
+    const root = new Container(), done = vi.fn(), useWithCreature = vi.fn(), cancelUseWith = vi.fn();
+    const world = { playerX: 100, playerY: 100, playerZ: 7, playerCreatureId: 1,
+      getCreature: (id: number) => ({ id, x: id === 1 ? 100 : 102, y: 100, z: 7 }) } as unknown as GameWorld;
+    const aim = openUseWithAim(root, world, { useWithCreature, cancelUseWith, useWithArmed: !drop } as unknown as InteractionsHandle, {
+      startOnSelf: true, valid, itemName: 'rune', targetId: 2, facing: 1, onClose: vi.fn(),
+      reach: () => ({ left: 3, right: 3, top: 2, bottom: 2 }),
+      drop: drop ? { label: 'Drop 25 health potions', amount: 25, thumb: null, done } : undefined,
+    });
+    const press = (input: string) => aim.el.dispatchEvent(new CustomEvent('pad-input', { detail: { input, repeat: false } }));
+    return { aim, root, press, useWithCreature, done };
+  }
+
+  it('starts on yourself even with a target and confirms once', () => {
+    const t = aimAtSelf();
+    expect(t.aim.el.textContent).toContain('Use rune on yourself');
+    t.press('activate');
+    expect(t.useWithCreature).toHaveBeenCalledExactlyOnceWith(1);
+    expect(t.root.children).toHaveLength(0);
+  });
+
+  it('checks the original item again when confirming', () => {
+    const t = aimAtSelf(false, () => false);
+    t.press('activate');
+    expect(t.useWithCreature).not.toHaveBeenCalled();
+    expect(t.root.children).toHaveLength(0);
+  });
+
+  it('aims a drop on the visible map, or goes back without using the item', () => {
+    const t = aimAtSelf(true);
+    t.aim.update();
+    expect(t.aim.el.textContent).toContain('Drop 25 health potions');
+    expect(t.aim.el.textContent).toContain('Drop here');
+    t.press('right'); t.press('right'); t.press('right'); t.press('up'); t.press('activate');
+    expect(t.done).toHaveBeenCalledExactlyOnceWith({ x: 102, y: 99, z: 7 });
+    expect(t.root.children).toHaveLength(0);
+    const back = aimAtSelf(true);
+    back.press('back');
+    expect(back.done).toHaveBeenCalledExactlyOnceWith(null);
+    expect(back.useWithCreature).not.toHaveBeenCalled();
   });
 });

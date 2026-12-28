@@ -2,20 +2,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setHotkeyItems } from '../lib/items/hotkeyItems';
 import { ContainerManager } from '../lib/containers';
-import { useCoins } from '../lib/net/8.6/canary/coins';
+import { resolveProtocolProfile } from '../lib/net/createProtocol';
+import type { DropAim } from '../lib/gamepad/useWithAim';
 import { openInventoryScreen, type InventoryHost, type StartAt } from '../lib/gamepad/inventoryScreen';
-import type { MapTileItem, WirePosition } from '../lib/net/common/types';
+import type { MapTileItem, UseOnItself } from '../lib/net/common/types';
 import { setMissingButtons } from '../lib/ui/gamePanel';
 
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
-function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, useOnItself?: typeof useCoins) {
+function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, useOnItself?: (id: number, count: number) => UseOnItself | null) {
   const containers = over.containers ?? new ContainerManager();
   const equipment = new Map<number, MapTileItem>([[3, { id: BAG }]]);
   const sent: unknown[][] = [];
   const log = (kind: string) => (...args: unknown[]) => [kind, ...args];
   const worn = new Set<() => void>();
-  const floor = new Map<string, MapTileItem>();
   const client = {
     send: (packet: unknown[]) => { sent.push(packet); return true; },
     getProtocol: () => ({
@@ -27,10 +27,6 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, 
     client: client as never, containers, equipment,
     subscribeEquipment: run => { worn.add(run); return () => worn.delete(run); },
     player: () => ({ x: 10, y: 10, z: 7 }),
-    floorItem: (p: WirePosition) => {
-      const item = floor.get(p.x + ',' + p.y);
-      return item ? { position: p, thingId: item.id, stackPos: 1, item } : null;
-    },
     renderThumb: () => null, capacity: () => 100,
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
     useOnSelf: vi.fn(),
@@ -43,11 +39,18 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, 
   const press = (input: string, repeat = false) =>
     screen.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat } }));
   /** Picks the item up, or puts the carried one down. */
-  const pick = () => press(screen.el.querySelector('.gp-hints')?.textContent?.includes('Cancel') ? 'activate' : 'hold-cross');
+  const pick = () => {
+    if (screen.el.querySelector('.gp-hints')?.textContent?.includes('Cancel')) press('activate');
+    else { press('triangle'); choose('Move'); }
+  };
   const tab = () => screen.el.querySelector('.gp-tabs [aria-pressed=true]')?.textContent;
   const wear = () => worn.forEach(run => run());
-  return { screen, wear, containers, equipment, sent, floor, show, press, pick, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
+  return { screen, wear, containers, equipment, sent, show, press, pick, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
 }
+function choose(label: string) {
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(button => button.textContent === label)!.click();
+}
+
 /** Moves the cursor by tapping a slot: the test page has no layout to steer through. */
 const point = (el: HTMLElement, place: string, index: number) =>
   el.querySelector<HTMLElement>('.inv-cell[data-place="' + place + '"][data-index="' + index + '"]')!.click();
@@ -56,16 +59,17 @@ afterEach(() => { setHotkeyItems(null); document.body.replaceChildren(); vi.useR
 
 describe('inventory screen', () => {
   it('changes a full pile of coins with one press, and a smaller one only from the menu', () => {
+    const useCoins = resolveProtocolProfile('860-canary').createGameProtocol().actions.useOnItself;
     const t = setup({ needsTarget: () => true, isStackable: () => true }, true, undefined, useCoins), at = { x: 0xffff, y: 64, z: 0 };
     t.show(0, [{ id: 3031, count: 100 }]);
     t.sent.length = 0;
-    expect(t.hints()).toContain('Change to platinum');
+    expect(t.hints()).toContain('Use');
     t.press('activate');
     expect(t.sent).toEqual([['with', at, 3031, 0, at, 3031, 0]]);
     t.show(0, [{ id: 3035, count: 7 }]);
     t.sent.length = 0;
     t.press('activate');
-    t.press('square');
+    t.press('hold-cross');
     expect(t.sent).toEqual([]);
     expect(t.hints()).not.toContain('Change');
     t.press('triangle');
@@ -107,7 +111,7 @@ describe('inventory screen', () => {
     expect(t.sent).toEqual([['close', 0]]);
   });
 
-  it('wears an item from the backpack with two presses', () => {
+  it('suggests the equipment slot for Move from the backpack', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
     t.pick();
@@ -143,7 +147,7 @@ describe('inventory screen', () => {
     t.pick();
     t.containers.close(5);
     expect(t.hints()).not.toContain('Cancel');
-    t.pick();
+    t.press('activate');
     expect(t.sent.filter(p => p[0] === 'move')).toEqual([]);
   });
 
@@ -157,13 +161,13 @@ describe('inventory screen', () => {
     expect(t.sent).toEqual([['close', 0]]);
   });
 
-  it('shows what is on the floor and picks it up', () => {
+  it('leaves floor pickup to the tile menu and jumps between equipment and open bags', () => {
     const t = setup();
-    t.floor.set('11,10', { id: GOLD, count: 7 });
-    t.screen.update(1000);
-    point(t.screen.el, 'floor', 5);
-    t.pick(); t.pick();
-    expect(t.sent).toEqual([['move', { x: 11, y: 10, z: 7 }, GOLD, 1, { x: 0xffff, y: 0x40, z: 0 }, 7]]);
+    t.show(5, [], 'depot');
+    expect(t.screen.el.querySelector('[data-place=floor]')).toBeNull();
+    t.press('l1'); expect(t.tab()).toBe('Equipment');
+    t.press('l1'); expect(t.tab()).toBe('Depot');
+    t.press('r1'); expect(t.tab()).toBe('Equipment');
   });
 
   it('does not take a bag on the ground for the backpack', () => {
@@ -202,20 +206,23 @@ describe('inventory screen', () => {
     expect(t.tab()).toBe('Backpack');
   });
 
-  it('finds the backpack among several open bags without sending anything (#800)', () => {
-    const t = setup({ containers: openBefore('ground', 'worn', 'ground') }, false);
-    expect(t.sent).toEqual([]);
+  it('keeps the backpack and closes the oldest other window even when its number is higher', () => {
+    const containers = openBefore('ground', 'worn', 'ground');
+    containers.close(0);
+    containers.open({ containerId: 0, containerItemId: 10, name: 'depot', capacity: 8, hasParent: false, items: [] } as never);
+    const t = setup({ containers }, false);
+    expect(t.sent).toEqual([['close', 2]]);
     expect(t.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('1');
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Bag', 'Bag']);
+    expect(names(t)).toEqual(['Equipment', 'Backpack', 'Depot']);
     t.press('back');
-    expect(t.sent).toEqual([]);
+    expect(t.sent).toEqual([['close', 2]]);
   });
 
   it('opens the backpack next to a bag of the same kind that came from the ground (#800)', () => {
     const t = setup({ containers: openBefore('ground') }, false);
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 1]]);
     t.show(1, [{ id: GOLD, count: 1 }]);
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Bag']);
+    expect(names(t)).toEqual(['Equipment', 'Backpack', 'Bag']);
     t.press('back');
     expect(t.sent.at(-1)).toEqual(['close', 1]); // Only what this screen opened.
   });
@@ -227,9 +234,9 @@ describe('inventory screen', () => {
     document.body.replaceChildren();
     const u = setup({ containers: t.containers }, false);
     expect(u.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 1]]);
-    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(names(u)).toEqual(['Equipment', 'Backpack']);
     t.containers.close(0);
-    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(names(u)).toEqual(['Equipment', 'Backpack']);
     u.show(1, [{ id: GOLD, count: 1 }]);
     expect(u.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('1');
     expect(u.sent).toHaveLength(1);
@@ -239,7 +246,7 @@ describe('inventory screen', () => {
     const t = setup({ containers: openBefore('worn') }, false);
     t.containers.close(0); // Closed by the server, for any reason.
     expect(t.sent).toEqual([]);
-    expect(names(t)).toEqual(['Equipment', 'Floor']);
+    expect(names(t)).toEqual(['Equipment']);
   });
 
   it('sends loot to the worn backpack after the old one was dropped', () => {
@@ -252,22 +259,28 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
-  it('sends nothing for Use on something that is only worn', () => {
-    const t = setup();
+  it.each([1, 4, 6, 9])('wears slot %i with one press and takes it off with one press', slot => {
+    const t = setup({ wornIn: () => slot });
     point(t.screen.el, '0', 1);
-    expect(t.hints()).not.toContain('Use');
+    expect(t.hints()).toContain('Use');
+    expect(t.hints()).not.toContain('on yourself');
     t.press('activate');
-    expect(t.sent).toEqual([]);
+    const worn = { x: 0xffff, y: slot, z: 0 };
+    expect(t.sent).toEqual([['move', { x: 0xffff, y: 64, z: 1 }, SWORD, 1, worn, 1]]);
+    t.equipment.set(slot, { id: SWORD }); t.wear();
+    point(t.screen.el, 'worn', [2, 1, 3, 6, 4, 5, 9].indexOf(slot));
+    t.press('activate');
+    expect(t.sent[1]).toEqual(['move', worn, SWORD, slot, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
   it('does what the button does when a hint is clicked with a pointer', () => {
     const t = setup();
     const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
     point(t.screen.el, '0', 1);
-    hint('Hold: Move').click(); // A pointer cannot hold.
+    hint('More').click(); choose('Move');
     expect(t.hints()).toContain('Cancel');
     hint('Cancel, hold: Close').click();
-    expect(t.hints()).toContain('Move');
+    expect(t.hints()).toContain('Use');
     hint('Close').click();
     expect(document.querySelector('.inventory-screen')).toBeNull();
   });
@@ -276,8 +289,9 @@ describe('inventory screen', () => {
     const t = setup({}, false);
     const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 6000);
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6000);
-    t.floor.set('11,10', { id: BAG });
-    point(t.screen.el, 'floor', 5);
+    t.screen.update(6100);
+    t.equipment.set(5, { id: BAG }); t.wear();
+    point(t.screen.el, 'worn', 5);
     t.press('activate');
     expect(t.sent[1][4]).toBe(0);
     t.show(0, [{ id: SWORD }], 'bag');
@@ -296,14 +310,14 @@ describe('inventory screen', () => {
     expect(t.sent).toHaveLength(1);
   });
 
-  it('does not take the same kind of bag that somebody put on top', () => {
+  it('does not open a different bag of the same kind after a late press', () => {
     const t = setup();
-    t.floor.set('11,10', { id: BAG });
-    t.screen.update(1000);
-    point(t.screen.el, 'floor', 5);
-    t.pick();
-    t.floor.set('11,10', { id: BAG });
-    t.pick();
+    t.show(0, [{ id: BAG }]);
+    expect(t.hints()).toContain('Open');
+    expect(t.hints()).not.toContain('yourself');
+    t.screen.el.dispatchEvent(new Event('pad-press'));
+    t.containers.updateItem(0, 0, { id: BAG });
+    t.press('activate');
     expect(t.sent).toEqual([]);
   });
 
@@ -316,13 +330,99 @@ describe('inventory screen', () => {
     expect(t.screen.el.querySelector('.capacity')?.textContent).toBe('Capacity 40 oz');
   });
 
-  it('drops nothing when another bag took the slot while the choices were open', () => {
+  it('looks at nothing when another bag took the slot while the choices were open', () => {
     const t = setup();
     t.show(0, [{ id: BAG }, { id: BAG }]);
     point(t.screen.el, '0', 0); t.press('back'); // Picked up by the second tap: put back.
     t.press('triangle');
     t.containers.removeItem(0, 0);
-    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Drop')!.click();
+    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Look')!.click();
+    expect(t.sent).toEqual([]);
+  });
+
+  it('looks at the selected item, then moves the selected part into another open bag', () => {
+    const t = setup();
+    t.show(5, [], 'depot');
+    t.press('l2');
+    t.press('triangle'); choose('Look');
+    t.press('triangle'); choose('Move 39 to a bag ›'); choose('depot');
+    const from = { x: 0xffff, y: 64, z: 0 };
+    expect(t.sent).toEqual([['look', from, GOLD, 0], ['move', from, GOLD, 0, { x: 0xffff, y: 69, z: 255 }, 39]]);
+  });
+
+  it('offers the worn backpack for an item worn or in another bag', () => {
+    const t = setup();
+    t.show(5, [{ id: GOLD, count: 3 }], 'depot');
+    point(t.screen.el, '5', 0);
+    t.press('triangle'); choose('Move 3 to a bag ›'); choose('Backpack');
+    t.equipment.set(6, { id: SWORD }); t.wear();
+    point(t.screen.el, 'worn', 3);
+    t.press('triangle'); choose('Move 1 to a bag ›'); choose('Backpack');
+    const pack = { x: 0xffff, y: 3, z: 0 };
+    expect(t.sent).toEqual([
+      ['move', { x: 0xffff, y: 69, z: 0 }, GOLD, 0, pack, 3],
+      ['move', { x: 0xffff, y: 6, z: 0 }, SWORD, 6, pack, 1],
+    ]);
+  });
+
+  it.each(['source', 'destination'])('rejects a replaced %s in the second menu', which => {
+    const t = setup();
+    t.show(5, [], 'depot');
+    t.press('triangle'); choose('Move 40 to a bag ›');
+    if (which === 'source') t.containers.updateItem(0, 0, { id: GOLD, count: 40 });
+    else t.show(5, [], 'depot');
+    choose('depot');
+    expect(t.sent).toEqual([]);
+  });
+
+  it.each(['Move', 'Use with…', 'Select 1'])('checks the item again for %s in More', label => {
+    setMissingButtons(['r2']);
+    const armUseWith = vi.fn(), t = setup({ armUseWith });
+    t.press('triangle');
+    t.containers.addItem(0, { id: GOLD, count: 40 });
+    choose(label);
+    expect(t.sent).toEqual([]);
+    expect(armUseWith).not.toHaveBeenCalled();
+    expect(t.hints()).toContain('Drop 40');
+    expect(t.hints()).not.toContain('Cancel');
+  });
+
+  it.each(['activate', 'hold-cross', 'square', 'hold-square'])('never redirects %s to a replacement of the same kind', input => {
+    const useOnSelf = vi.fn(), armUseWith = vi.fn(), aimDrop = vi.fn();
+    const t = setup({ needsTarget: () => true, useOnSelf, armUseWith, aimDrop });
+    expect(t.screen.el.dataset.padHolds).toBe('cross square');
+    t.screen.el.dispatchEvent(new CustomEvent('pad-press', { detail: input.includes('square') ? 'square' : 'cross' }));
+    t.containers.updateItem(0, 0, { id: GOLD, count: 40 });
+    t.press(input);
+    expect(t.sent).toEqual([]);
+    for (const action of [useOnSelf, armUseWith, aimDrop]) expect(action).not.toHaveBeenCalled();
+  });
+
+  it('does not trade a replacement item', () => {
+    const give = vi.fn(), t = setup({ offer: { name: 'Friend', give } });
+    expect(t.hints()).toContain('Offer');
+    t.screen.el.dispatchEvent(new Event('pad-press'));
+    t.containers.removeItem(0, 0);
+    t.press('activate');
+    expect(give).not.toHaveBeenCalled();
+    expect(t.sent).toEqual([]);
+  });
+
+  it('does not drop an item that arrived in an empty slot during a press', () => {
+    const t = setup();
+    point(t.screen.el, '0', 3);
+    t.screen.el.dispatchEvent(new CustomEvent('pad-press', { detail: 'square' }));
+    t.containers.addItem(0, { id: FOOD });
+    t.press('square');
+    expect(t.sent).toEqual([]);
+  });
+
+  it('does not drop a different amount on release', () => {
+    const t = setup();
+    t.press('r2');
+    t.screen.el.dispatchEvent(new CustomEvent('pad-press', { detail: 'square' }));
+    t.press('l2');
+    t.press('square');
     expect(t.sent).toEqual([]);
   });
 
@@ -357,7 +457,8 @@ describe('inventory screen', () => {
     choices().find(b => b.textContent === 'Select half (20)')!.click();
     expect(t.screen.el.querySelector('output')?.textContent).toBe('20 / 40');
     t.press('triangle');
-    expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select all (40)', 'Drop 20']));
+    expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select all (40)']));
+    expect(t.hints()).toContain('Drop 20');
     choices().find(b => b.textContent === 'Select 1')!.click();
     t.pick();
     expect(t.screen.el.querySelector('.carried b')?.textContent ?? '1').toBe('1');
@@ -374,20 +475,64 @@ describe('inventory screen', () => {
     document.body.querySelector('.action-sheet-backdrop')?.remove();
     const single = setup();
     point(single.screen.el, '0', 1);
-    single.press('back');
     single.press('triangle');
     expect(labels().some(l => l?.startsWith('Select'))).toBe(false);
   });
 
-  it('does not move an item from another tile after the player was pushed', () => {
-    const at = { x: 10, y: 10, z: 7 };
-    const t = setup({ player: () => ({ ...at }) });
-    t.floor.set('11,10', { id: GOLD, count: 7 }); t.floor.set('12,10', { id: GOLD, count: 7 });
-    t.screen.update(1000);
-    point(t.screen.el, 'floor', 5);
-    t.pick();
-    at.x = 11;
-    t.pick();
+  it('drops the selected amount at the player, and one item without a number', () => {
+    const t = setup();
+    t.press('r2'); t.press('r2');
+    expect(t.hints()).toContain('Drop 2, hold: choose the place');
+    expect(t.screen.el.querySelector('.inv-info')?.textContent).toContain('40 in this pile');
+    t.press('square');
+    point(t.screen.el, '0', 1);
+    expect(t.hints()).toContain('Drop, hold: choose the place');
+    t.press('square');
+    expect(t.sent).toEqual([
+      ['move', { x: 0xffff, y: 64, z: 0 }, GOLD, 0, { x: 10, y: 10, z: 7 }, 2],
+      ['move', { x: 0xffff, y: 64, z: 1 }, SWORD, 1, { x: 10, y: 10, z: 7 }, 1],
+    ]);
+  });
+
+  it('backs out of choosing a tile onto the same pile, then drops there once', () => {
+    const aimDrop = vi.fn<(drop: DropAim) => void>();
+    const t = setup({ aimDrop, nameOf: () => 'health potion' });
+    t.show(0, [{ id: FOOD }, { id: GOLD, count: 26 }]);
+    point(t.screen.el, '0', 1);
+    t.press('l2');
+    t.press('hold-square');
+    expect(t.screen.el.isConnected).toBe(false);
+    expect(t.sent).toEqual([]);
+    const drop = aimDrop.mock.calls[0][0];
+    expect(drop).toMatchObject({ label: 'Drop 25 health potions', amount: 25 });
+    drop.done(null);
+    expect(t.screen.el.isConnected).toBe(true);
+    expect(t.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-index')).toBe('1');
+    expect(t.hints()).toContain('Drop 25');
+    t.press('hold-square');
+    const at = { x: 12, y: 9, z: 7 };
+    aimDrop.mock.calls[1][0].done(at);
+    expect(t.sent).toEqual([['move', { x: 0xffff, y: 64, z: 1 }, GOLD, 1, at, 25], ['close', 0]]);
+  });
+
+  it('never drops a replacement stack when a tile is confirmed later', () => {
+    const aimDrop = vi.fn<(drop: DropAim) => void>();
+    const t = setup({ aimDrop, containers: openBefore('worn') }, false);
+    t.press('hold-square');
+    t.containers.updateItem(0, 0, { id: GOLD, count: 1 });
+    aimDrop.mock.calls[0][0].done({ x: 11, y: 10, z: 7 });
+    expect(t.sent).toEqual([]);
+  });
+
+  it('finds the same pile and amount on return after the list shifted', () => {
+    const aimDrop = vi.fn<(drop: DropAim) => void>();
+    const t = setup({ aimDrop });
+    t.press('l2');
+    t.press('hold-square');
+    t.containers.addItem(0, { id: FOOD });
+    aimDrop.mock.calls[0][0].done(null);
+    expect(t.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-index')).toBe('1');
+    expect(t.hints()).toContain('Drop 39');
     expect(t.sent).toEqual([]);
   });
 
@@ -395,10 +540,14 @@ describe('inventory screen', () => {
     const armUseWith = vi.fn();
     const t = setup({ armUseWith, needsTarget: id => id === FOOD });
     point(t.screen.el, '0', 2);
-    expect(t.hints()).toContain('Use with');
+    expect(t.hints()).toContain('Use, hold: on yourself');
     t.press('activate');
     expect(armUseWith.mock.calls[0][0]).toEqual({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
     expect(t.sent).toEqual([]);
+    const valid = armUseWith.mock.calls[0][2];
+    expect(valid()).toBe(true);
+    t.containers.updateItem(0, 2, { id: FOOD });
+    expect(valid()).toBe(false);
     armUseWith.mock.calls[0][1]();
     expect(t.sent).toEqual([['close', 0]]);
     expect(t.screen.el.isConnected).toBe(false);
@@ -412,11 +561,10 @@ describe('inventory screen', () => {
       return { t, armUseWith, useOnSelf };
     };
 
-    it.each(['strong health potion', 'mana potion', 'ultimate healing rune', 'antidote rune'])('uses %s on you with cross, and stays open for the next', name => {
+    it.each(['strong health potion', 'mana potion', 'ultimate healing rune', 'antidote rune'])('uses %s on you with held cross, and stays open for the next', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
-      expect(t.hints()).toContain('Use on yourself');
-      expect(t.hints()).toContain('Use with…');
-      t.press('activate');
+      expect(t.hints()).toContain('Use, hold: on yourself');
+      t.press('hold-cross');
       expect(useOnSelf).toHaveBeenCalledWith({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
       expect(armUseWith).not.toHaveBeenCalled();
       expect(t.screen.el.isConnected).toBe(true);
@@ -431,21 +579,21 @@ describe('inventory screen', () => {
       expect(useOnSelf).not.toHaveBeenCalled();
     });
 
-    it.each(['sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
+    it.each(['health potion', 'healing rune', 'sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
-      expect(t.hints()).not.toContain('yourself');
+      expect(t.hints()).toContain('on yourself');
       t.press('activate');
       expect(useOnSelf).not.toHaveBeenCalled();
       expect(armUseWith).toHaveBeenCalledOnce();
     });
 
-    it('aims with square, and does nothing with it where there is nothing to aim', () => {
+    it('arms Use with from More and ignores a hold on equipment', () => {
       const { t, armUseWith, useOnSelf } = with_('health potion');
       point(t.screen.el, '0', 1);
-      t.press('square');
+      t.press('hold-cross');
       expect(armUseWith).not.toHaveBeenCalled();
       point(t.screen.el, '0', 2);
-      t.press('square');
+      t.press('triangle'); choose('Use with…');
       expect(armUseWith).toHaveBeenCalledOnce();
       expect(useOnSelf).not.toHaveBeenCalled();
     });
@@ -454,7 +602,7 @@ describe('inventory screen', () => {
   it('eats with the cross button and names what it does', () => {
     const t = setup();
     point(t.screen.el, '0', 2);
-    expect(t.hints()).toContain('Eat');
+    expect(t.hints()).toContain('Use');
     t.press('activate');
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 0x40, z: 2 }, FOOD, 2, 0]]);
   });
@@ -465,18 +613,18 @@ describe('inventory screen', () => {
     it('names both jobs of a button, and marks only those that have two', () => {
       const t = setup();
       point(t.screen.el, '0', 2);
-      expect(t.hints()).toBe('TopMoreRightCloseBottomEat, hold: Move');
-      expect(holds(t)).toBe('cross');
-      point(t.screen.el, '0', 1); // Only worn: a tap does nothing.
-      expect(t.hints()).toBe('TopMoreRightCloseBottomHold: Move');
+      expect(t.hints()).toBe('TopMoreLeftDrop, hold: choose the placeRightCloseBottomUse');
+      expect(holds(t)).toBe('square');
+      point(t.screen.el, '0', 1);
+      expect(t.hints()).toBe('TopMoreLeftDrop, hold: choose the placeRightCloseBottomUse');
       point(t.screen.el, '0', 6); // Empty.
       expect(holds(t)).toBe('');
     });
 
-    it('picks up with a hold and puts down with one press', () => {
+    it('picks up with More and puts down with one press', () => {
       const t = setup();
       point(t.screen.el, '0', 1);
-      t.press('hold-cross');
+      t.pick();
       expect(t.hints()).toBe('RightCancel, hold: CloseBottomWear');
       expect(holds(t)).toBe('circle'); // Cross acts on the press now.
       t.press('activate');
@@ -485,7 +633,7 @@ describe('inventory screen', () => {
 
     it('closes everything with a held circle, also with an item in hand', () => {
       const t = setup();
-      t.press('hold-cross');
+      t.pick();
       t.press('hold-circle');
       expect(t.screen.el.isConnected).toBe(false);
       expect(t.sent).toEqual([['close', 0]]);
@@ -521,7 +669,7 @@ describe('inventory screen', () => {
       const t = setup();
       t.screen.el.dispatchEvent(new Event('pad-press')); // Let go while the ring filled.
       point(t.screen.el, '0', 2);
-      const hint = [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === 'Eat, hold: Move')!;
+      const hint = [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === 'Use')!;
       hint.dispatchEvent(new Event('pointerdown', { bubbles: true }));
       hint.click();
       expect(t.sent).toHaveLength(1);
@@ -546,7 +694,7 @@ describe('inventory screen', () => {
       point(t.screen.el, '0', 2);
       t.press('triangle');
       const names = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
-      expect(names().slice(0, 4)).toEqual(['Look', 'Eat', 'Use with…', 'Move']);
+      expect(names().slice(0, 3)).toEqual(['Look', 'Use with…', 'Move']);
       [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
       expect(t.hints()).toContain('Cancel');
     });
@@ -579,7 +727,7 @@ describe('inventory screen', () => {
       [s.querySelector('.inv-name')?.textContent, s.querySelectorAll('.inv-cell').length]);
     t.show(0, [], 'backpack');
     const known = layout();
-    expect(known.map(([name]) => name)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(known.map(([name]) => name)).toEqual(['Equipment', 'Backpack']);
     t.press('back');
     t.containers.close(0);
     const again = setup({}, false);
@@ -589,7 +737,7 @@ describe('inventory screen', () => {
     expect(again.tab()).toBe('Backpack');
   });
 
-  it('opens a bag in the place of the outer one, and circle goes back up before it closes (#805)', () => {
+  it('opens a bag beside the outer one, and circle goes back up before it closes (#805)', () => {
     const t = setup();
     t.show(0, [{ id: GOLD, count: 5 }, { id: BAG }]);
     point(t.screen.el, '0', 1);
@@ -597,11 +745,11 @@ describe('inventory screen', () => {
     const inner = t.sent.at(-1)![4] as number;
     t.show(inner, [{ id: SWORD }], 'bag');
     const names = () => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
-    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack › Bag']);
+    expect(names()).toEqual(['Equipment', 'Backpack', 'Bag']);
     expect(t.hints()).toContain('Back to Backpack');
     t.press('back');
     expect(t.sent.at(-1)).toEqual(['close', inner]);
-    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(names()).toEqual(['Equipment', 'Backpack']);
     expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.index).toBe('1');
     t.containers.close(inner);
     t.press('back');
@@ -634,7 +782,7 @@ describe('inventory screen', () => {
     // As an 8.60 server says it: the tile is around the body.
     const show = () => containers.open({ containerId: body, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: true, items: [{ id: BAG }] } as never);
     show();
-    const t = setup({ containers }, false, { place: body, index: 0, closes: false });
+    const t = setup({ containers, equipment: new Map() }, false, { place: body, index: 0, closes: false });
     expect(t.hints()).not.toContain('Back to');
     t.press('activate');
     const inner = t.sent.at(-1)![4] as number;
@@ -663,12 +811,9 @@ describe('inventory screen', () => {
     const show = () => containers.open({ containerId: id, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [] } as never);
     show();
     expect(containers.get(id)!.hasParent).toBe(false);
-    const t = setup({ containers });
-    t.floor.set('11,10', { id: BAG });
-    t.wear();
-    point(t.screen.el, 'floor', 5);
-    t.pick(); t.pick();
-    expect(t.sent.at(-1)![0]).toBe('move');
+    const t = setup({ containers }, false);
+    expect(t.screen.el.querySelector('[data-place=floor]')).toBeNull();
+    containers.tookOffFloor(BAG, { x: 11, y: 10, z: 7 }); // The tile menu reported the pickup.
     show();
     expect(containers.get(id)!.hasParent).toBe(true);
   });
@@ -697,9 +842,9 @@ describe('inventory screen', () => {
     const containers = new ContainerManager();
     containers.open({ containerId: 0, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: false, items: [] } as never);
     const t = setup({ containers }, false);
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Dead rat']);
+    expect(names(t)).toEqual(['Equipment', 'Backpack', 'Dead rat']);
     t.show(t.sent[0][4] as number, []);
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Dead rat']);
+    expect(names(t)).toEqual(['Equipment', 'Backpack', 'Dead rat']);
   });
 
   it('comes back to the bag itself after things moved in the outer one', () => {
@@ -708,6 +853,15 @@ describe('inventory screen', () => {
     t.containers.addItem(0, { id: SWORD });
     t.press('back');
     expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.index).toBe('2');
+  });
+
+  it('selects an open inner bag without sending a second use that would close it', () => {
+    const t = nested([{ id: FOOD }, { id: BAG }], 1);
+    t.show(t.inner, [{ id: SWORD }], 'bag');
+    point(t.screen.el, '0', 1);
+    t.press('activate');
+    expect(t.tab()).toBe('Bag');
+    expect(t.sent).toHaveLength(1);
   });
 
   it('forgets where a bag came from when the outer window closes and its number is used again', () => {
@@ -719,7 +873,21 @@ describe('inventory screen', () => {
     const next = t.sent.at(-1)![4] as number;
     expect(next).toBe(0);
     t.show(next, [{ id: SWORD }], 'bag');
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Bag › Bag']);
+    expect(names(t)).toEqual(['Equipment', 'Bag', 'Bag']);
+  });
+
+  it('closes the older inner bag for a third and uses Up to return to it', () => {
+    const t = nested([{ id: FOOD }, { id: BAG }], 1);
+    t.show(t.inner, [{ id: BAG }], 'bag');
+    t.press('activate');
+    const third = t.sent.at(-1)![4] as number;
+    t.containers.open({ containerId: third, containerItemId: BAG, name: 'pouch', capacity: 8, hasParent: true, items: [] } as never);
+    expect(t.sent.at(-1)).toEqual(['close', t.inner]);
+    expect(names(t)).toEqual(['Equipment', 'Backpack', 'Pouch']);
+    t.containers.close(t.inner);
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['up', third]);
+    expect(t.containers.isClosing(0)).toBe(false);
   });
 
   it('shows the last of two bags that were opened before either came', () => {
@@ -731,7 +899,7 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['close', second]);
     expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.place).toBe(String(t.inner));
     t.press('back');
-    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(names(t)).toEqual(['Equipment', 'Backpack']);
   });
 
   it('keeps holding an item over a backpack that has not come yet', () => {

@@ -13,7 +13,7 @@ export type PanelButtonName = (button: PanelButton | 'rstick') => string;
 /** What the controller sends to a `[data-pad-input]` surface as a cancelable `pad-input` event. */
 export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle' | 'options'
   /** Only where the surface lists the button in `data-pad-holds`; its tap then comes when it is let go (#832). */
-  | 'hold-cross' | 'hold-circle';
+  | 'hold-cross' | 'hold-circle' | 'hold-square';
 export interface PadInputDetail {
   input: PadInput;
   repeat: boolean;

@@ -176,6 +176,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   let lootFixture = false;
   let corpseId: number | null = null;
   let nested = false;
+  let nestedWindow: number | null = null;
   /** As an 8.60 server says it: also a body on the floor has something around it, and Up there shows what lies on the tile. */
   let tileIsParent = false;
   let lootLimit = Infinity;
@@ -229,7 +230,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const src = fromLoot(p);
     if (src) {
       if (src.item.id === bagId && p[9] === src.id) openLoot(src.id,true);
-      else if (src.item.id === bagId && tileIsParent) fixtureWindow(p[9], 'Nested bag', [], true);
+      else if (src.item.id === bagId && tileIsParent) {
+        nestedWindow = p[9];
+        fixtureWindow(nestedWindow, 'Nested bag', [], true);
+      }
       if (src.item.id === foodId && p[9] === 0) {
         contents.splice(src.slot,1);
         send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
@@ -589,7 +593,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (process.env.TV_LAYOUT_FIXTURES === '1' || process.env.MOCK_PACING_FIXTURE === '1') send(new FrameWriter().u8(0x7f));
         break;
       case 0x88:
-        if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
+        if (tileIsParent && payload[1] === nestedWindow) { openLoot(nestedWindow, false); nestedWindow = null; }
+        else if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
         else if (tileIsParent && payload[1] === corpseId) fixtureWindow(corpseId, 'Browse Field', [corpseItem]);
         else if (carriedFixture && payload[1] === corpseWindow) fixtureWindow(corpseWindow, 'Mock corpse', foodInCorpse ? [foodId, bagId] : [bagId]);
         break;
@@ -598,6 +603,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (lootFixture && payload[1] === corpseId) {
           corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
         }
+        if (payload[1] === nestedWindow) nestedWindow = null;
         if (carriedFixture && payload[1] === backpackWindow) backpackWindow = null;
         // The client also closes windows that are not open, at login: no answer to those.
         if (carriedFixture || shownWindow) send(new FrameWriter().u8(0x6f).u8(payload[1]));

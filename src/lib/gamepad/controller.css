@@ -235,44 +235,65 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .use-with-aim .aim-what { margin:0; color:var(--gp-gold); font-weight:700 }
 .use-with-aim .aim-focus { position:absolute; width:1px; height:1px; outline:none }
 
-/* The inventory screen (#749): what you wear, what lies around you and the open bags side by side, low enough for
-   the status above it (#775). The squares shrink when more bags are open than fit. --inv-columns: inventoryScreen.ts. */
+/* Keep room for both bags from the first frame. Only the grids scroll. */
 .inventory-open .container-pane, .inventory-open .body-row, .inventory-open .inventory-pane { display:none !important }
 .inventory-open .game-message-overlay, .inventory-open .look-text { z-index:61 }
-.inventory-screen { z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); max-width:min(calc(1152*var(--gp-u)),96vw); max-height:90vh }
-.inv-body { display:flex; min-height:0; margin-top:calc(10*var(--gp-u)); outline:none }
-.inv-own { display:flex; flex:none }
-.inv-own .combat-buttons { justify-content:center; margin-top:17px }
-.inv-body > .inv-section { flex:none; margin-left:calc(24*var(--gp-u)); display:flex; flex-direction:column; min-height:0 }
-.inv-own > .inv-section + .inv-section { margin-left:calc(24*var(--gp-u)) }
-/* No width of its own: a long bag name is cut, the grids stay where they are. */
-.inv-section h3 { width:0; min-width:100%; display:flex; justify-content:space-between; margin:0 0 calc(4*var(--gp-u)); color:var(--gp-soft); font:700 calc(18*var(--gp-u))/1.3 var(--gp-font) }
-.inv-section h3 .inv-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.inv-section h3 .inv-path { font-weight:400 }
-.inv-section h3 .inv-count { flex:none; margin-left:1em }
-.inv-grid { display:grid; grid-gap:calc(6*var(--gp-u)); justify-content:start; align-content:start; max-height:calc(372*var(--gp-u)) }
-.inventory-screen { --inv-cell:min(calc(48*var(--gp-u)),max(28px,calc((min(90vw,1152*var(--gp-u)) - 236*var(--gp-u)) / var(--inv-columns)))) }
+.inventory-screen { --inv-cell:calc(59*var(--gp-u)); --inv-space:calc(5*var(--gp-u)); --gp-fade:1em;
+  z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); width:min(calc(1016*var(--gp-u)),90vw); height:calc(504*var(--gp-u)); max-height:90vh }
+.inv-shoulders { margin-left:1em; color:var(--gp-soft); font-size:.86em }
+.inv-body { display:grid; flex:1; min-height:0; grid-template-columns:28% 1fr 1fr; grid-template-rows:minmax(0,1fr) auto;
+  grid-gap:calc(12*var(--gp-u)) calc(22*var(--gp-u)); margin-top:calc(6*var(--gp-u)); outline:none }
+.inv-section { display:flex; flex-direction:column; min-height:0; min-width:0 }
+.inv-section .gp-tabs, .inv-style { margin:0; border:0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
+.inv-section .inv-name { min-height:0; text-align:left; border:none; overflow-wrap:anywhere }
+.inv-section .inv-name[aria-pressed=true] { color:var(--gp-selected) }
+.inv-count { flex:none; margin-left:.4em }
+.inv-grid { display:grid; grid-gap:var(--inv-space); justify-content:start; align-content:start; margin-top:var(--inv-space) }
+.inv-section:first-child .inv-grid { justify-content:center }
 .inv-cell, .inv-gap { box-sizing:border-box; position:relative; width:var(--inv-cell); height:var(--inv-cell) }
-@media (max-width:599px) {
-  .inv-own { display:block }
-  .inv-own > .inv-section + .inv-section { margin:calc(10*var(--gp-u)) 0 0 }
-}
+.inv-style { grid-area:2 / 1; align-self:center }
+.inv-style small { display:block; margin-top:var(--inv-space); font-size:max(10px,16*var(--gp-u)) }
+.inv-style .combat-buttons { margin-top:calc(7*var(--gp-u)) }
+.inv-style .combat-buttons button { flex:1; width:0; height:calc(50*var(--gp-u)); padding:calc(8*var(--gp-u)); box-shadow:none; background:var(--gp-sunken); color:var(--gp-soft) }
+.inv-style .combat-buttons button + button { margin-left:max(4px,var(--inv-space)) }
+.inv-style .combat-buttons .fight + .chase { margin-left:calc(14*var(--gp-u)) }
+.inv-style .combat-buttons button[aria-pressed=true] { background:var(--gp-key-edge); border-color:var(--gp-key-edge); color:white }
+.inv-style .combat-buttons button.selected { outline:2px solid var(--gp-selected); outline-offset:1px }
+.inv-style .combat-buttons .secure[aria-pressed=false] { --hole:var(--gp-sunken); border-color:var(--gp-frame); background:var(--gp-sunken); color:var(--gp-soft) }
+.inv-style .combat-buttons .secure[aria-pressed=false]::after { display:none }
 .inv-cell { background:var(--gp-sunken); border:2px solid var(--gp-divider); border-radius:3px; cursor:pointer }
 .inv-cell.inv-up { grid-column:1 / -1; width:auto; height:calc(36*var(--gp-u)); padding:0 calc(10*var(--gp-u)); overflow:hidden; color:var(--gp-gold); font:700 calc(18*var(--gp-u))/calc(32*var(--gp-u)) var(--gp-font); text-overflow:ellipsis; white-space:nowrap }
 .inv-up .inv-item { left:auto; width:var(--inv-cell) }
-.inv-cell.here { border-color:var(--gp-key-edge) }
 .inv-cell.selected { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
 .inv-item { position:absolute; top:0; right:0; bottom:0; left:0; display:flex; align-items:center; justify-content:center; font-size:calc(12*var(--px)) }
 .inv-item canvas { width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
 .inv-item b { position:absolute; right:2px; bottom:-2px; color:#fff; font-size:calc(18*var(--gp-u)); text-shadow:0 0 2px #000,0 0 3px #000,0 0 3px #000 }
 .inv-item.lifted { opacity:.3 }
 /* An item in hand floats over the slot it would go to. */
-.inv-item.carried { transform:translate(-12%,-18%) scale(1.12); filter:drop-shadow(0 4px 4px rgba(0,0,0,.7)) }
-.inv-info { display:flex; flex:none; align-items:center; min-height:calc(36*var(--gp-u)); margin-top:calc(10*var(--gp-u)); padding-top:calc(6*var(--gp-u)); border-top:1px solid var(--gp-divider) }
-/* One line: the word, L2, the amount, R2, with the same room between them. The buttons stay where they are while the number changes. */
-.inv-amount > * + * { margin-left:calc(10*var(--gp-u)) }
-.inv-amount .inv-selected { color:var(--gp-soft) }
-.inv-amount output { min-width:4.4em; font-variant-numeric:tabular-nums; white-space:nowrap }
+.inv-item.carried { transform:scale(.85); filter:drop-shadow(0 4px 4px rgba(0,0,0,.7)) }
+.inv-info { min-width:0; grid-area:2 / 2 / 3 / 4; display:flex; align-items:center; min-height:calc(84*var(--gp-u)); padding:var(--inv-space);
+  border:1px solid var(--gp-frame); border-radius:3px; background:var(--gp-raised); color:var(--gp-soft); --hole:var(--gp-raised) }
+.inv-art { position:relative; flex:none; width:var(--inv-cell); height:var(--inv-cell); margin:0 calc(10*var(--gp-u)); color:var(--gp-gold) }
+.inv-art svg { width:100%; height:100% }
+.inv-words { flex:1; font-size:calc(17*var(--gp-u)); overflow-wrap:anywhere }
+.inv-label { color:var(--gp-gold); font:700 calc(24*var(--gp-u))/1.1 var(--gp-title-font) }
+.inv-amount { margin:0 calc(8*var(--gp-u)); text-align:center }
+.inv-amount > div { margin:0 calc(12*var(--gp-u)); width:calc(176*var(--gp-u)) }
+.inv-amount output { font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--gp-selected) }
+.inv-level { position:relative; height:calc(9*var(--gp-u)); margin:.35em 0; border:1px solid var(--gp-key-edge); border-radius:1em;
+  background:linear-gradient(to right,var(--gp-selected) var(--amount),var(--gp-sunken) var(--amount)) }
+.inv-level::after { content:""; position:absolute; top:50%; left:var(--amount); width:.8em; height:.8em; transform:translate(-50%,-50%);
+  border:2px solid var(--gp-outline); border-radius:50%; background:white }
+.inventory-screen .gp-hints { flex-wrap:wrap; overflow:visible }
+.inventory-screen .gp-hint { margin:0 0 0 calc(15*var(--gp-u)); max-width:calc(100% - 15*var(--gp-u)); white-space:normal; overflow-wrap:anywhere }
+.inventory-screen .gp-hint:first-child { margin-left:0 }
+@media (max-width:899px), (max-height:499px) {
+  html:not(.tv-layout) .inventory-screen { --gp-u:min(100vw / 1136,100vh / 620);
+    --top:calc(var(--hud-top) + (83 + var(--hud-line,0))*var(--hud-u));
+    top:calc((98vh + var(--top)) / 2); max-height:calc(98vh - var(--top)) }
+  .inventory-screen .gp-hints, .inventory-screen .gp-key, .inv-section .gp-tabs, .inv-style, .inv-words { font-size:max(11px,18*var(--gp-u)) }
+  .inventory-screen .inv-item b { font-size:calc(19*var(--gp-u)) }
+}
 /* Names to choose from (Hotkeys). */
 .phrase-buttons { display:flex; flex-wrap:wrap }
 .phrase-buttons .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }

@@ -70,7 +70,7 @@ function setup() {
       ...at(position)[0] ? { use: 'open', useVerb: 'Open', useTarget: at(position)[0] } : { use: null } }) } as unknown as InteractionsHandle;
   control.enter(combat as unknown as CombatBindingHandle);
   control.bindInventory({ client, containers: manager, equipment: new Map(), subscribeEquipment: () => () => {},
-    player: () => ({ x: world.playerX, y: world.playerY, z: 7 }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
+    player: () => ({ x: world.playerX, y: world.playerY, z: 7 }), renderThumb: () => null, capacity: () => null,
     isContainer: id => id === BODY || id === CHEST, isStackable: id => id === GOLD, wornIn: id => id === SWORD ? 5 : null, nameOf: id => id === SWORD ? 'sword' : null,
     useVerb: id => id === FOOD ? 'Eat' : null, needsTarget: id => id === ROPE, useOnSelf: vi.fn(), armUseWith }, { isBody: id => id === BODY, leaveOut: () => {} });
   control.bindWorld(new Container(), world, interactions, id => id >= RAT, combat as unknown as CombatBindingHandle,

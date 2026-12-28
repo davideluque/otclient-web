@@ -2,6 +2,7 @@ import { tileCorners } from '../render/tileCorners';
 import type { Container } from 'pixi.js';
 import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
@@ -198,6 +199,17 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       move: mover ?? undefined,
       talk: talkEntry,
     });
+    // This tile already has Pick up. Turning cannot reach the diagonals or uncover something underfoot.
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const at = { x: world.playerX + dx, y: world.playerY + dy, z: world.playerZ };
+      if (at.x === position.x && at.y === position.y || !interactions.describeTile(at).canPickUp) continue;
+      const item = interactions.floorItem(at);
+      if (!item) continue;
+      const where = (dy < 0 ? 'north' : dy > 0 ? 'south' : '') + (dx < 0 ? 'west' : dx > 0 ? 'east' : '');
+      entries.push({ label: 'Pick up ' + (where || 'underfoot'), onSelect: () => {
+        if (!interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))) interactions.tooLate();
+      } });
+    }
     // The other tile's own tap action, so a door in front never hides the ladder underfoot.
     const other = target.other;
     if (other?.verb && (other.method !== 'talk' || talk)) {

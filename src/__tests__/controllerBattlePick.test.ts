@@ -71,7 +71,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const potion = { id: 266, count: 1 }, BAG = 1988, containers = new ContainerManager();
   containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 20, hasParent: false, items: [potion] });
   control.bindInventory({ client, containers, equipment: new Map([[3, { id: BAG }]]), subscribeEquipment: () => () => {},
-    player: () => ({ x: 100, y: 100, z: 7 }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
+    player: () => ({ x: 100, y: 100, z: 7 }), renderThumb: () => null, capacity: () => null,
     isContainer: id => id === BAG, isStackable: () => false, wornIn: () => null, nameOf: () => null, useVerb: () => null, needsTarget: () => false,
     useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: () => true, leaveOut: () => {} });
   control.bindWorld(new Container(), world, interactions as unknown as InteractionsHandle, protocol.creature.isMonsterId, combat, () => {}, undefined, undefined, protocol.creature.isPlayerId);
@@ -118,27 +118,61 @@ it('switches chase and secure mode once per controller press, even when held', (
   expect(t.sent).toEqual([[0xa0, 2, 1, 1], [0xa0, 2, 1, 0]]);
 });
 
-it('reaches the combat row below the floor with the D-pad and switches with cross', () => {
+it('drops once on a tap, and waits for Cross on the map after holding Square', async () => {
+  const protocol = new Protocol86(), t = play({ protocol });
+  t.control.showInventory();
+  await Promise.resolve();
+  t.wait(32);
+  const drop = (y: number) => [...protocol.actions.buildMoveThing({ x: 0xffff, y: 64, z: 0 }, t.potion.id, 0,
+    { x: 100, y, z: 7 }, 1).toUint8Array()];
+  t.tap(SQUARE);
+  expect(t.sent).toEqual([drop(100)]);
+  t.tap(SQUARE, 700);
+  await Promise.resolve();
+  expect(document.querySelector('.use-with-aim')).not.toBeNull();
+  expect(t.sent).toEqual([drop(100)]);
+  t.tap(UP);
+  t.tap(CROSS);
+  expect(t.sent).toEqual([drop(100), drop(99)]);
+  expect(document.querySelector('.inventory-screen,.use-with-aim')).toBeNull();
+});
+
+it('reaches fighting style below the equipment, selects one style and shares the modes with Settings', () => {
   const t = play();
   t.control.showInventory();
   const screen = document.querySelector<HTMLElement>('.inventory-screen')!;
   const press = (input: string) => screen.dispatchEvent(new CustomEvent('pad-input', { detail: { input, repeat: false } }));
-  // Give the floor and the two buttons positions for the inventory's nearest-slot navigation.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const index = Number(this.dataset.index);
-    if (this.dataset.place === 'floor') return new DOMRect(index % 3 * 50, Math.floor(index / 3) * 50, 44, 44);
-    if (this.dataset.place === 'combat') return new DOMRect(25 + index * 50, 154, 44, 44);
-    return new DOMRect();
+    if (this.dataset.place === 'worn') return new DOMRect(index % 3 * 50, Math.floor(index / 3) * 50, 44, 44);
+    if (this.dataset.place === 'combat') return new DOMRect(index * 50, 210, 44, 44);
+    return new DOMRect(350, 0, 44, 44);
   });
+  const active = () => [...screen.querySelectorAll('.fight[aria-pressed=true]')].map(b => b.getAttribute('aria-label'));
+  expect(screen.querySelectorAll('.combat-buttons button')).toHaveLength(5);
+  expect(active()).toEqual(['Balanced']);
+  expect(screen.querySelector('.inv-style small')?.textContent).toBe('Balanced · Stand · Secure mode on');
   press('l1');
-  press('down');
-  press('down');
+  for (let i = 0; i < 4; i++) press('down');
+  press('left');
+  expect(screen.querySelector('.inv-info')?.textContent).toContain('Full attackYou hit harder and block less.');
+  expect(screen.querySelector('.gp-hints')?.textContent).toContain('Choose');
+  expect(active()).toEqual(['Balanced']);
+  for (const name of ['Full attack', 'Balanced', 'Full defense']) {
+    press('activate');
+    expect(active()).toEqual([name]);
+    press('right');
+  }
+  expect(t.sent).toEqual([[0xa0, 1, 0, 1], [0xa0, 2, 0, 1], [0xa0, 3, 0, 1]]);
+  t.modes.update({ fightMode: 2 });
+  expect(active()).toEqual(['Balanced']);
   expect(screen.querySelector('.combat-buttons .selected')?.classList.contains('chase')).toBe(true);
   press('activate');
   expect(t.modes.modes.state.chase).toBe(true);
   press('right');
   press('activate');
   expect(t.modes.modes.state.secure).toBe(false);
+  expect(screen.querySelector('.inv-style small')?.textContent).toBe('Balanced · Chase · Secure mode off');
   expect(screen.querySelector('.inv-info')?.textContent).toContain('Secure mode: off');
   t.modes.update({ secure: true });
   expect(screen.querySelector('.inv-info')?.textContent).toContain('Secure mode: on');

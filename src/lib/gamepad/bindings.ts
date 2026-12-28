@@ -37,7 +37,7 @@ export function firstBindings(spells: FirstSpells): string[] {
   return [...slots.map(button => spells[defaults.first[button]] ?? ''), ...modified];
 }
 export function hasPresets(who: string): boolean {
-  try { return localStorage.getItem(keyOf(presetsKey, who)) !== null; } catch { return true; }
+  try { return saved(presetsKey, who) !== null; } catch { return true; }
 }
 
 /** The button that opens the bodies and takes from them (#766). */

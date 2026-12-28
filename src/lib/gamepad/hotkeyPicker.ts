@@ -2,12 +2,10 @@ import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
 import { drawHotkeyItem, hotkeyItemName, hotkeyItemUse, itemHotkeys } from '../items/hotkeyItems';
 import { SPELLS, spellIconUrl, type SpellDef, type SpellGroup } from '../spells';
 import { padUsed, type PadInputDetail } from '../ui/gamePanel';
-import { showPopup } from '../ui/popup';
 import { namedActions } from './actions';
-import { characterHotkeys } from './characterHotkeys';
 import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
-import { canLearn, loadVocation, saveVocation, vocationName, vocations, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import { canLearn, loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { savedPhrases } from './quickWords';
 import { paintedSpellUrl } from './spellPictures';
@@ -94,16 +92,6 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     choice(hotkeyItemName(item), hotkeyItemUse(item), binding, undefined, icon);
   }
 
-  function askVocation(): void {
-    list.appendChild(document.createElement('p')).textContent = 'What is your vocation? The game shows only spells you can learn. You can change it here later.';
-    for (const vocation of vocations) choice(vocationName(vocation), '', '', () => {
-      saveVocation(owner!, vocation);
-      const text = characterHotkeys.vocationChosen();
-      if (text) showPopup(text, { ms: 8000 });
-      draw();
-    });
-  }
-
   function customForm(): void {
     list.classList.add('pad-custom');
     const mine = parseHotkey(current);
@@ -134,12 +122,10 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     list = panel.list('pad-choices');
     groups.forEach(({ id }, i) => tabButtons[i].setAttribute('aria-selected', String(id === group)));
     const vocation = loadVocation(owner);
-    if (isSpells(group) && owner && vocations.length && !vocation) askVocation();
-    else if (isSpells(group)) {
+    if (isSpells(group)) {
       const spells = SPELLS.filter(spell => spell.group === group && canLearn(spell, vocation)).sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
       if (!spells.length) list.appendChild(document.createElement('p')).textContent = 'There are no spells like this for your vocation.';
       spells.forEach(spellChoice);
-      if (vocation) choice('Vocation: ' + vocationName(vocation), 'Change it', '', () => { list.replaceChildren(); askVocation(); list.querySelector('button')?.focus(); });
     } else if (group === 'items') {
       const items = itemHotkeys(current);
       if (!items.length) list.appendChild(document.createElement('p')).textContent = 'Open a bag with potions, runes or food first.';

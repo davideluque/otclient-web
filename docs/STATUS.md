@@ -102,7 +102,7 @@ A fault of the game server is written as an issue in the server's own repository
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
 - Many chat tabs wrap to two rows instead of one long row.
 - A fight means: a target, a monster within three tiles, or damage in the last five seconds.
-- The 8.60 server never tells the client the vocation.
+- The 8.60 server never tells the client the vocation, except in the answer to a look at yourself. The game looks once by itself.
 - Speed changes stay only when they clearly help and make no slow moment worse. Two were dropped for that (#798).
 
 ## Known problems

@@ -5,7 +5,7 @@ import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
 import type { ReadingPlace } from './readingPlace';
-import type { SendPacketFn } from './ChatUI';
+import { sayNpcWords, type SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
 import { padUsed, type PanelButtonName } from '../ui/gamePanel';
@@ -194,6 +194,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
   });
+
+  for (const el of [glance.el, quick.el, fullView.el]) sayNpcWords(el, chatManager, protocol, sendPacket);
 
   // New messages/channels must not disturb the reading position, so this
   // takes the incremental path — full quick.render() restores saved scroll

@@ -28,6 +28,7 @@ import { createJoystick } from './lib/joystick';
 import { createKeyboard } from './lib/keyboard';
 import { createDevControls } from './lib/devControls';
 import { Direction } from './lib/player';
+import type { WalkDirection } from './lib/net/common/types';
 import {
   buildIlluminationOverlay,
   createLightMaskTexture,
@@ -558,7 +559,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
   // A virtual joystick for touch devices. While held, it drives the player
   // in the indicated cardinal direction one tile at a time; releasing it
   // lets the current step finish and stop. Hidden on desktop (fine pointer).
-  let joystickDir: Direction | null = null;
+  let joystickDir: WalkDirection | null = null;
   const joystick = createJoystick({
     onChange: (dir) => { joystickDir = dir; },
   });
@@ -682,7 +683,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
     // already walking, kick off a one-tile step. Joystick takes priority.
     // This map viewer steps in four directions only; numpad diagonals are for the game.
     const keyDir = keyboard.heldDirection;
-    const heldDir = joystickDir ?? (keyDir !== null && keyDir < 4 ? keyDir as Direction : null);
+    const held = joystickDir ?? keyDir, heldDir = held !== null && held < 4 ? held as Direction : null;
     if (heldDir !== null && !floorChangeInProgress && (!walkState || !walkState.active)) {
       const step = stepInDirection(player.x, player.y, heldDir);
       if (isTileWalkable(step.x, step.y, renderZ, tileMap, datIndex)) {

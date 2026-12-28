@@ -266,3 +266,15 @@ describe('ContainerManager', () => {
     expect(manager.list.map((container) => container.id)).toEqual([0, 1]);
   });
 });
+
+it('offers neither the locker nor the depot chest as a place to move things to, only its boxes', () => {
+  const { client, dispatcher } = makeClient(), names: Record<number, string> = { 11: 'depot chest', 12: 'depot box I' };
+  const binding = bindContainers(client, undefined, { nameOf: id => names[id] ?? null });
+  const open = (id: number, name: string, ...items: number[]) =>
+    dispatcher.dispatch(new InputPacket(openFrame(id, name, items.map(item => ({ id: item }))).toArrayBuffer()));
+  open(1, 'Locker', 11);
+  open(2, 'Depot Chest', 12);
+  open(3, 'Depot Box I');
+  open(4, 'Bag');
+  expect(binding.bags().map(bag => bag.name)).toEqual(['Depot Box I', 'Bag']);
+});

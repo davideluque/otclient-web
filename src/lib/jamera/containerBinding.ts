@@ -210,9 +210,11 @@ export function bindContainers(
     };
   };
   const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
+  /** The server lets nothing into a locker or depot chest itself: things go into the chest's numbered boxes. */
+  const refusesAll = ({ items }: OpenContainer) => items.some(({ id }) => /^depot (chest|box)\b/i.test(opts.nameOf?.(id) ?? ''));
   const bags = (inside?: number) => {
     const names = windowNames(drawn());
-    return manager.shown.filter(({ id }) => isBody(id) !== true && (id === inside || !isBackpack(id)))
+    return manager.shown.filter(window => isBody(window.id) !== true && (window.id === inside || !isBackpack(window.id) && !refusesAll(window)))
       .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => isOpen(window) }));
   };
   /** Two of the same name are numbered, and the numbers move up when one closes. */

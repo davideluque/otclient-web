@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createJoystick, directionFromKnob } from '../lib/joystick';
+import { createJoystick, DIAGONAL_HOLD_MS, directionFromKnob, walkFromKnob } from '../lib/joystick';
 import { Direction } from '../lib/player';
+import type { WalkDirection } from '../lib/net/common/types';
 import type { JoystickHandle } from '../lib/joystick';
 
 const JOYSTICK_RECT = {
@@ -104,7 +105,7 @@ describe('createJoystick', () => {
   let handle: JoystickHandle | undefined;
 
   function mountJoystick() {
-    const changes: Array<Direction | null> = [];
+    const changes: Array<WalkDirection | null> = [];
     handle = createJoystick({ onChange: (dir) => changes.push(dir) });
     handle.setVisible(true);
     vi.spyOn(handle.el, 'getBoundingClientRect').mockReturnValue(JOYSTICK_RECT);
@@ -207,5 +208,52 @@ describe('createJoystick', () => {
 
     handle?.destroy();
     expect(changes).toEqual([Direction.West, null]);
+  });
+});
+
+describe('diagonal steps', () => {
+  afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
+  const drag = (el: HTMLElement, x: number, y: number) => el.dispatchEvent(pointer('pointermove', { clientX: 60 + x, clientY: 60 + y }));
+  function hold() {
+    vi.useFakeTimers();
+    const changes: Array<WalkDirection | null> = [], stick = createJoystick({ onChange: dir => changes.push(dir) });
+    vi.spyOn(stick.el, 'getBoundingClientRect').mockReturnValue(JOYSTICK_RECT);
+    stick.el.dispatchEvent(pointer('pointerdown', { clientX: 60, clientY: 60 }));
+    return { changes, stick };
+  }
+
+  it('takes the four corners as diagonals and leaves a wide part to each straight way', () => {
+    expect([[40, -40], [40, 40], [-40, 40], [-40, -40]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([4, 5, 6, 7]);
+    expect([[50, 25], [25, 50], [-50, -25]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([Direction.East, Direction.South, Direction.West]);
+    // A thumb that wobbles at the border stays on the diagonal it walks.
+    expect(walkFromKnob(50, 25, 60, 5)).toBe(5);
+    expect(walkFromKnob(50, 15, 60, 5)).toBe(Direction.East);
+    expect(walkFromKnob(8, 8, 60, 5)).toBeNull();
+  });
+
+  it('walks a diagonal once the thumb stays there', () => {
+    const { changes, stick } = hold();
+    drag(stick.el, 40, -40);
+    vi.advanceTimersByTime(DIAGONAL_HOLD_MS - 1);
+    drag(stick.el, 41, -40);
+    expect(changes).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(changes).toEqual([4]);
+    stick.el.dispatchEvent(pointer('pointerup'));
+    expect(changes).toEqual([4, null]);
+    stick.destroy();
+  });
+
+  it('makes no diagonal step when the thumb only rolls from up to right, or lets go', () => {
+    const { changes, stick } = hold();
+    drag(stick.el, 0, -50);
+    drag(stick.el, 40, -40);
+    vi.advanceTimersByTime(DIAGONAL_HOLD_MS / 2);
+    drag(stick.el, 50, 0);
+    drag(stick.el, 40, 40);
+    stick.el.dispatchEvent(pointer('pointerup'));
+    vi.advanceTimersByTime(DIAGONAL_HOLD_MS * 2);
+    expect(changes).toEqual([Direction.North, Direction.East, null]);
+    stick.destroy();
   });
 });

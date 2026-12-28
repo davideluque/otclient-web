@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatManager } from '../lib/chat/ChatManager';
+import { NpcTalk } from '../lib/chat/npcTalk';
+import type { ChatMessage } from '../lib/net/common/types';
 import { createDrafts } from '../lib/chat/drafts';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -351,4 +353,24 @@ describe('ChatManager presentation state', () => {
     });
     expect(manager.unreadCount).toBe(0);
   });
+});
+
+it('says a coloured word of an NPC when it is tapped, in every view', () => {
+  const { presentation, manager, sent } = mountPresentation(), tell = vi.fn();
+  let near = ['Rashid'];
+  manager.talk = new NpcTalk({ near: () => near, inView: () => true, tell });
+  manager.handleMessage({ senderName: 'Rashid', text: 'I {trade} here.', messageType: 'say', timestamp: Date.now(), fromNpc: true } as ChatMessage);
+  const tapWord = () => [...document.querySelectorAll<HTMLElement>('.npc-word')].at(-1)!.click();
+  tapWord();
+  expect(sent).toHaveLength(1);
+  expect(manager.presentationMode).toBe('glance'); // The tap on the line itself opens the chat.
+  presentation.openQuick();
+  tapWord();
+  presentation.openFull();
+  tapWord();
+  expect(sent).toHaveLength(3);
+  near = [];
+  tapWord();
+  expect(sent).toHaveLength(3);
+  expect(tell).toHaveBeenCalledWith('No NPC is close enough.');
 });

@@ -307,3 +307,31 @@ test('sideways the chat takes the corner of the joystick, and one tap on its ✕
   await expect(chat).toBeVisible();
   await expect(joystick).toBeVisible();
 });
+
+test('a tap on a coloured word of an NPC says it, and leaves the chat as it is',async({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await play(page);
+  const chat = page.locator('.quick-chat'), button = page.locator('.chat-open-btn'), glance = page.locator('.chat-glance-stack');
+  await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture npc');
+  await chat.getByRole('button',{name:'Send message'}).tap();
+  await expect.poll(() => page.evaluate(() => window.jameraChat.manager.talk.near.length)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const manager = window.jameraChat.manager;
+    window.__words = [];
+    const said = manager.talk.said.bind(manager.talk);
+    manager.talk.said = text => { window.__words.push(text); said(text); };
+    manager.handleMessage({senderName:'Alice',messageType:'say',text:'Hello. I {trade} runes, and I know a {mission}.',timestamp:Date.now(),fromNpc:true});
+  });
+  await chat.locator('.quick-chat-tabs').getByRole('button',{name:'NPCs'}).tap();
+  await chat.locator('.npc-word',{hasText:'trade'}).tap();
+  await button.tap();
+  await expect(chat).toBeHidden();
+  await glance.locator('.npc-word',{hasText:'mission'}).tap();
+  expect(await page.evaluate(() => window.__words)).toEqual(['trade','mission']);
+  await expect(chat).toBeHidden();
+  // Sideways these lines lie on the world and let a press through, but not on such a word.
+  await page.setViewportSize({width:844,height:390});
+  await expect(chat).toBeHidden();
+  await glance.locator('.npc-word',{hasText:'trade'}).tap();
+  expect(await page.evaluate(() => window.__words)).toEqual(['trade','mission','trade']);
+});

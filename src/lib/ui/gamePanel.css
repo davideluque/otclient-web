@@ -145,6 +145,7 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
 .npc-word { color:var(--gp-gold); font-weight:700 }
+.msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; text-decoration:underline; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
 
 /* Frame rate and ping, when the player asked for them. */
 .game-metrics.simple { position:fixed; top:calc(8*var(--px) + var(--game-inset-top,env(safe-area-inset-top,0px))); left:50%; transform:translateX(-50%); z-index:28; pointer-events:none;

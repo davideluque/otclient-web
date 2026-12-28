@@ -72,11 +72,12 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   /* Whatever is in it, it ends above the hotkeys: their upper two begin 265 units over their lower end, which is 12px over that of the screen. */
   html:not(.tv-layout) .battle-list { --battle-top:var(--hud-top); top:var(--battle-top); max-height:calc(100vh - var(--battle-top) - var(--game-inset-bottom) - 12px - 267*var(--touch-u)); right:calc(var(--corner-right) + 3*var(--step)); background:rgba(28,20,14,.83); text-shadow:0 0 2px #000,0 1px 2px #000 }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
-  /* Two columns between the bars and the joystick, ending to the left of the character. */
+  /* Three columns between the bars and the joystick, ending to the left of the character: all twelve rows. */
   html:not(.tv-layout):not(.pad-input) .skill-pane { width:min(390px,var(--bag-end) - var(--hud-left)); padding:2px 8px 6px; --gp-fade:12px }
   html:not(.tv-layout) .skill-pane .head { margin:0 }
-  html:not(.tv-layout):not(.pad-input) .skill-scroll { display:grid; grid-auto-flow:column; grid-template:repeat(6,auto) / 1.4fr 1fr; column-gap:12px; align-items:center }
-  html:not(.tv-layout) .skill-pane .skill { margin:2px 0 }
+  html:not(.tv-layout):not(.pad-input) .skill-scroll { display:grid; grid-auto-flow:column; grid-template:repeat(4,auto) / 1.5fr 1fr 1fr; column-gap:12px; align-items:start; font-size:12px }
+  html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:1px 0 }
+  html:not(.tv-layout) .skill-pane .skill .bar { height:3px }
   html:not(.tv-layout):not(.pad-input) .skill-pane hr { display:none }
   /* The joystick ends 144px from the left. Outfits reach up to three quarters of a tile to the left of the middle. */
   html:not(.tv-layout) { --bag-columns:3; --bag-end:calc(var(--player-x) - .75*var(--world-tile) - 4px); --bags-bottom:8px;
@@ -89,7 +90,11 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
 @media (orientation:landscape) and (max-width:799px) {
   html:not(.tv-layout) .inventory-pane { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px; column-gap:1px;
     --bag-cell:clamp(32px,(100vw - var(--start) - var(--corner-right) - 286*var(--touch-u) - 9px) / 3,44px) }
-  html:not(.tv-layout) .inventory-pane .slot { overflow-wrap:anywhere }
+  html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
+  html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }
+  html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:0 }
+  html:not(.tv-layout) .skill-pane .skill .row { margin-bottom:1px }
+  html:not(.tv-layout) .skill-pane .skill .bar { height:2px }
   html:not(.tv-layout) .use-with-hint { top:var(--under-bars); left:var(--player-x); transform:translateX(-100%) }
 }
 /* So narrow that it would lie on the numbers of the bars: below them and the buttons, beside the map. */

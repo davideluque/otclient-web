@@ -161,6 +161,9 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) test('wa
     if (width > height) {
       const club = skills.locator('.skill').filter({hasText:'Club'});
       expect((await box(club)).x).toBeGreaterThan((await box(experience)).x);
+      // Nothing has to be scrolled.
+      await box(skills.locator('.skill').filter({hasText:'Fishing'}));
+      expect(await skills.locator('.skill-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     }
     await press(close,'close-skills');
     await closed('skills');

@@ -14,6 +14,7 @@ const body = {use:'open', useVerb:'Open'} as const;
 const chest = {...body, furniture:true};
 const food = {use:'use', useVerb:'Eat'} as const;
 const sign = {readable:true};
+const blackboard = {use:'use', useVerb:'Read'} as const;
 const npc = {creatureId:77};
 const wall = {use:'use', useVerb:null} as const;
 const far = {id:78, name:'Sam', position:{...self,x:102}, canHear:true, distance:2};
@@ -44,6 +45,13 @@ const cases: Row[] = [
   ['NPC beside', {left:npc,ahead:body}, 'Talk','left'],
   ['a sign ahead', {ahead:sign,behind:ladder}, 'Read','ahead'],
   ['a sign beside', {ahead:food,left:sign}, 'Read','left'],
+  ['an open door behind and a blackboard nearer', {backRight:blackboard,behind:open}, 'Close','behind'],
+  ['a sign beside and a door behind', {left:sign,behind:door}, 'Open','behind'],
+  ['a sign beside and an NPC behind', {right:sign,behind:npc}, 'Talk','behind'],
+  ['a sign beside and a lever behind', {right:sign,behind:lever}, 'Use','behind'],
+  ['a sign ahead and a door beside', {ahead:sign,right:door}, 'Read','ahead'],
+  ['a sign beside and a body ahead', {left:sign,ahead:body}, 'Read','left'],
+  ['two signs beside', {left:sign,right:blackboard}, 'Read','right'],
   ['a lever behind', {here:body,behind:lever}, 'Use','behind'],
   ['ladder behind a nearer lever', {aheadRight:lever,behind:ladder}, 'Climb','behind'],
   ['several ways out', {left:ladder,aheadLeft:ladder,behind:ladder}, 'Climb','aheadLeft'],

@@ -220,6 +220,18 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Every browser asks for the password again. The TV app needs the new key: package and install it again.
 
+## Switch the password off
+
+Then everybody who knows the address can open the page and download the graphics. The accounts of the game keep their own passwords, and the limits for each address stay.
+
+```sh
+sudo cp -p /etc/nginx/otclient/access.conf /etc/nginx/otclient/access.conf.with-password
+sudo sed -i 's/^ *default "OTClient";/    default off;/' /etc/nginx/otclient/access.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+An update reads this line, checks for an open page then, and leaves it as it is. To switch the password on again, move the copy back and reload nginx the same way.
+
 ## Check that it is closed
 
 From another computer:
@@ -230,7 +242,7 @@ for page in / /play.html /assets/860/manifest.json /login /game /ping; do
 done
 ```
 
-Every line must begin with **401**. Only `/icon-180.png` is open: the TV app uses it to see if the site is there.
+Every line must begin with **401**, unless you switched the password off. Only `/icon-180.png` is open: the TV app uses it to see if the site is there.
 
 If something does not work, on the server:
 

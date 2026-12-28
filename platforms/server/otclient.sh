@@ -174,6 +174,9 @@ ports_free() {
   done
 }
 
+# Is the site open without its password? Only a changed line in access.conf does that (docs/hosting.md).
+site_is_open() { grep -qE '^[[:space:]]*default[[:space:]]+"?off"?;' "$SECRETS/access.conf"; }
+
 # page PATH CODE [cookie]: does nginx on this machine answer with this code?
 # The cookie goes through stdin, so it never shows in the list of processes.
 page() {
@@ -223,7 +226,7 @@ undo() {
 }
 
 activate() { # the name of a release
-  local release=$SITE/releases/$1 i list
+  local release=$SITE/releases/$1 i list how
   read_settings
   close_private_files
   list=$(missing "$release")
@@ -250,9 +253,16 @@ activate() { # the name of a release
   restart_proxy || die 'The service otclient-proxy does not start. See: journalctl -u otclient-proxy'
   live_proxy_answers || die "The proxy does not answer on port $PORT, or another program has this port. See: journalctl -u otclient-proxy"
   systemctl reload nginx
-  page /play.html 401
-  page /assets/860/manifest.json 401
-  page /game 401
+  if site_is_open; then
+    page /play.html 200
+    page /assets/860/manifest.json 200
+    how='open to everybody, the password is switched off'
+  else
+    page /play.html 401
+    page /assets/860/manifest.json 401
+    page /game 401
+    how='behind the password'
+  fi
   page /play.html 200 cookie
   page / 200 cookie
   page /assets/860/manifest.json 200 cookie
@@ -260,7 +270,7 @@ activate() { # the name of a release
   ADDED='' SAVED='' # live: from here on, a stop changes nothing back
   rm -rf "$list"
   [[ -z $BEFORE || $BEFORE == "releases/$1" ]] || switch previous "$BEFORE"
-  say "Live: $1 on https://$DOMAIN/ (behind the password)."
+  say "Live: $1 on https://$DOMAIN/ ($how)."
 }
 
 # Only the live release and the one before it stay. The dot names are what a

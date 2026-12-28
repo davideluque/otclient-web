@@ -243,7 +243,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let pick: BattlePick | null = null;
   const pickPad: LootPad = { button: 'cross', press: 'pick', dpad: true };
   /** Whether a hold opens the list: the same people that would be in it. */
-  const somebodyThere = (): boolean => !!battle && !!aimAt && battleCandidates(aimAt.world).length > 0;
+  const somebodyThere = (): boolean => !!battle && !!aimAt && battleCandidates(aimAt.world, combat ?? undefined).length > 0;
   function showBattle() {
     if (pick) { pick.close(); return; }
     const world = aimAt?.world, actions = worldActions;

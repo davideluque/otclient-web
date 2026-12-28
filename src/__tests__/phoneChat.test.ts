@@ -5,7 +5,7 @@ import { ChatManager } from '../lib/chat/ChatManager';
 import { createDrafts } from '../lib/chat/drafts';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
-import { bindViewportCover, getPlayArea } from '../lib/jamera/viewport';
+import { bindViewportCover, getPlayArea, getVisibleTiles } from '../lib/jamera/viewport';
 import { createKeyboard } from '../lib/keyboard';
 import { takesKeys } from '../lib/typing';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -222,11 +222,14 @@ describe('the world of an upright phone', () => {
     expect(root.style.getPropertyValue('--world-bottom')).toBe(open + 'px');
     const area = getPlayArea(app);
     expect(area.y + area.height / 2).toBeCloseTo(open / 2);
+    const extent = getVisibleTiles(app)!;
+    expect(extent.bottom).toBeCloseTo(open / 2 / (app.stage.scale.x * 32));
     const playerY = () => parseFloat(root.style.getPropertyValue('--player-y'));
     expect(playerY()).toBeCloseTo(open / 2);
     expect(parseFloat(root.style.getPropertyValue('--world-tile'))).toBeCloseTo(app.stage.scale.x * 32);
     presentation.setMode('glance');
     expect(screen.height).toBeGreaterThan(open);
+    expect(getVisibleTiles(app)!.bottom).toBeGreaterThan(extent.bottom);
     const closed = getPlayArea(app);
     expect(playerY()).toBeCloseTo(closed.y + closed.height / 2);
     expect(playerY()).toBeLessThan(screen.height / 2); // The camera is limited by the rows above the player.
@@ -418,6 +421,7 @@ describe('the chat on a computer', () => {
     expect(one('.chat-open-btn').style.display).toBe('none');
     expect(screen.width).toBe(15 * 96);
     expect(app.canvas.style.left).toBe('240px');
+    expect(getVisibleTiles(app)).toMatchObject({ left: 7.5, right: 7.5 });
     expect(getPlayArea(app).height).toBeLessThan(1080);
     expect(parseFloat(root.style.getPropertyValue('--player-y'))).toBe(screen.height / 2);
     const before = screen.height;

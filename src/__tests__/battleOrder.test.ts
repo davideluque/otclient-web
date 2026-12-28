@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameWorld } from '../lib/GameWorld';
 import { battleCandidates, bindBattleList } from '../lib/jamera/battleBinding';
+import { setWorldView, visibleTileExtent } from '../lib/jamera/viewport';
 import { watchPress } from '../lib/pressHold';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
@@ -23,7 +24,7 @@ afterEach(() => {
 
 function setup(creatures: { id: number; name: string; dist: number }[], protocol: Protocol = new Protocol76()) {
   const around = creatures.map(({ id, name, dist }) => ({ id, name, x: 100 + dist, y: 100, z: 7, health: 100 }));
-  const world = Object.assign(new GameWorld(protocol), {
+  const world: GameWorld = Object.assign(new GameWorld(protocol), {
     playerCreatureId: SELF, playerX: 100, playerY: 100, playerZ: 7, getAllCreatures: () => around, canSee: () => true });
   const combat = { targetId: 0, followId: 0, attackTarget: vi.fn() };
   const binding = bindBattleList(world, () => combat as unknown as CombatBindingHandle);
@@ -52,6 +53,70 @@ const pageHidden = (hidden: boolean) => {
 };
 const mouse = (target: EventTarget, type: string, buttons = 1) =>
   target.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', buttons, bubbles: true }));
+
+describe('the edges of the Battle list', () => {
+  for (const [screen, extent] of [
+    ['upright', visibleTileExtent(352, 384, { x: 0, y: -32, width: 352, height: 416 }, 1)],
+    ['wide', visibleTileExtent(960, 512, { x: 0, y: 0, width: 960, height: 512 }, 2)],
+  ] as const) {
+    it.each([
+      ['left', -1, 0, extent.left], ['right', 1, 0, extent.right],
+      ['top', 0, -1, extent.top], ['bottom', 0, 1, extent.bottom],
+    ] as const)(screen + ' at the %s edge counts exactly half a square', (_, x, y, edge) => {
+      const { world } = setup([RAT]);
+      const camera = { x: 100, y: 100 };
+      const positions = new Map([[SELF, camera], [RAT.id, { x: 100 + x * edge, y: 100 + y * edge }]]);
+      setWorldView(world, { extent, positions });
+      for (const offset of [.01, 0, -.01]) {
+        camera.x = 100 + offset * x;
+        camera.y = 100 + offset * y;
+        expect(battleCandidates(world)).toHaveLength(offset < 0 ? 0 : 1);
+      }
+    });
+  }
+
+  it('counts the area left at a corner and follows a gliding creature', () => {
+    const { world } = setup([RAT]);
+    const rat = { x: 105.5, y: 104 };
+    setWorldView(world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, rat]]) });
+    expect(battleCandidates(world)).toHaveLength(0);
+    rat.y -= .5;
+    expect(battleCandidates(world)).toHaveLength(1);
+  });
+
+  it('changes within a tenth of a second when somebody crosses the edge', () => {
+    const game = setup([RAT]);
+    const rat = { x: 105.6, y: 100 };
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, rat]]) });
+    game.wait(100);
+    expect(game.names()).toEqual([]);
+    rat.x = 105.4;
+    game.wait(100);
+    expect(game.names()).toEqual(['Rat']);
+  });
+
+  it('keeps the target and the one followed only while the server sees them', () => {
+    const game = setup([{ ...RAT, dist: 6 }, { ...WOLF, dist: 7 }]);
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map() });
+    game.wait();
+    expect(game.names()).toEqual([]);
+    game.combat.targetId = WOLF.id;
+    game.combat.followId = RAT.id;
+    game.wait();
+    expect(game.names()).toEqual(['Wolf', 'Rat']);
+    expect(game.row('Wolf').classList.contains('targeted')).toBe(true);
+    expect(game.row('Rat').classList.contains('followed')).toBe(true);
+    game.world.canSee = () => false;
+    game.wait();
+    expect(game.names()).toEqual([]);
+  });
+
+  it('uses the server window alone before the first frame', () => {
+    const game = setup([{ ...RAT, dist: 9 }, { ...WOLF, dist: 10 }]);
+    game.world.canSee = c => c.x <= 109;
+    expect(battleCandidates(game.world).map(c => c.name)).toEqual(['Rat']);
+  });
+});
 
 describe('the order of the Battle list', () => {
   it.each([['7.6', new Protocol76(), MONSTER], ['8.6', new Protocol86(), MONSTER], ['Canary', new CanaryGameProtocol(), 0x60000000]])(
@@ -112,6 +177,27 @@ describe('nobody changes places in the Battle list', () => {
     expect(game.names()).toEqual(['Rat', 'Wolf']);
     game.wait(1000);
     expect(game.names()).toEqual(['Wolf', 'Rat']);
+  });
+
+  it('and who walks out of the picture under a finger stays until it is lifted', () => {
+    const game = setup([RAT, WOLF]), row = game.row('Rat'), rat = { x: 101, y: 100 };
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, rat]]) });
+    touch(row, 'touchstart', 1);
+    rat.x = 107;
+    game.wait();
+    expect(row.classList.contains('gone')).toBe(false);
+    touch(row, 'touchend', 1);
+    game.wait(1000);
+    expect(game.names()).toEqual(['Wolf']);
+  });
+
+  it('and the controller keeps the one it marks at the edge of the picture, but nobody else', () => {
+    const game = setup([RAT, WOLF]), out = { x: 107, y: 100 };
+    game.binding.holdOrder(true);
+    game.row('Rat').classList.add('marked');
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, out], [WOLF.id, out]]) });
+    game.wait();
+    expect(game.names()).toEqual(['Rat']);
   });
 
   it('under a second finger on the same row, after the first is gone', () => {

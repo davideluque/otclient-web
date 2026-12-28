@@ -12,6 +12,7 @@
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import type { GameWorld } from '../GameWorld';
 import { battleCandidates } from '../jamera/battleBinding';
+import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { liveAnimationStats, liveViewCells, setForwardStepObserver } from '../jamera/renderer';
 import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
 import type { TextMessageKind } from '../net/common/types';
@@ -54,6 +55,7 @@ export interface PlaytestGameContext {
     showGameMessage(messageClass: TextMessageKind, text: string): void;
   };
   battleVisible: () => boolean;
+  combat?: Pick<CombatBindingHandle, 'targetId' | 'followId'>;
   metricsParam: boolean;
   metricsOverlayVisible: boolean;
 }
@@ -290,7 +292,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
         }
       }
 
-      const offsets = battleCandidates(world).flatMap((entry) => {
+      const offsets = battleCandidates(world, ctx.combat).flatMap((entry) => {
         const c = world.getCreature(entry.id);
         return c ? [{ id: c.id, dx: c.x - world.playerX, dy: c.y - world.playerY, dz: c.z - world.playerZ }] : [];
       });

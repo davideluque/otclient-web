@@ -39,7 +39,7 @@ import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '..
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
-import { getPlayArea, VIEWPORT_EVENT } from './viewport';
+import { getPlayArea, getVisibleTiles, setWorldView, VIEWPORT_EVENT } from './viewport';
 import { worldTextScale } from '../render/worldText';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
@@ -782,6 +782,7 @@ export function bindRenderer(
     const effectsSpan = spanBegin('effects');
     drawEffects(now);
     glide(now);
+    setWorldView(world, { extent: getVisibleTiles(app), positions: motionStates });
     // After the glide: the numbers keep clear of names where these are drawn now.
     const visible = view();
     combatTexts.update(world, now, nameplates.values(), visible);
@@ -868,7 +869,10 @@ export function bindRenderer(
     bubbles?.destroy();
     window.removeEventListener('resize', onResize);
     window.removeEventListener(VIEWPORT_EVENT, onViewport);
-    if (world.onChange === update) world.onChange = null;
+    if (world.onChange === update) {
+      world.onChange = null;
+      setWorldView(world, null);
+    }
     if (root) {
       app.stage.removeChild(root);
       root.destroy({ children: true });

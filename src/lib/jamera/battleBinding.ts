@@ -5,6 +5,7 @@ import type { ActionSheetHandle } from '../actionSheet';
 import { buildPartyPacket, inParty, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
 import { watchPress } from '../pressHold';
+import { creatureOnScreen } from './viewport';
 
 /**
  * Live battle list: visible creatures on the player's floor in one order
@@ -26,12 +27,29 @@ export interface BattleBindingHandle {
 }
 
 const REFRESH_MS = 500;
+/** Somebody who crosses the edge of the picture comes and goes at once, not at the next refresh. */
+const EDGE_MS = 100;
 
-/** Living neighbours on this floor, nearest first. Ties keep world order. */
-export function battleCandidates(world: GameWorld, include?: (id: number) => boolean) {
+interface BattleFilter {
+  include?: (id: number) => boolean;
+  /** Also who stands beyond the picture: for a creature the player has chosen. A tap finds the smallest part of one at the edge. */
+  beyond?: boolean;
+  targetId?: number;
+  followId?: number;
+  /** Who else stays beyond the picture. */
+  keep?: (id: number) => boolean;
+}
+
+/** Only the list and an existing fight can keep someone beyond the picture. */
+export function battleCreatures(world: GameWorld, { include, beyond, targetId, followId, keep }: BattleFilter = {}) {
   return world.getAllCreatures()
     .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0 && world.canSee(c)
-      && (!include || include(c.id)))
+      && (!include || include(c.id)) && (beyond || c.id === targetId || c.id === followId || keep?.(c.id) || creatureOnScreen(world, c)));
+}
+
+/** Living neighbours on this floor, nearest first. Ties keep world order. */
+export function battleCandidates(world: GameWorld, filter?: BattleFilter) {
+  return battleCreatures(world, filter)
     .map((c) => ({
       id: c.id, name: c.name, healthPercent: c.health, skull: c.skull, shield: c.shield, sharedExp: c.sharedExp,
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),
@@ -86,12 +104,22 @@ export function bindBattleList(
   const press = watchPress(list.el);
   let marked = false;
   let shown: BattleEntry[] = [];
+  let around = '', refreshedAt = 0;
+  const filter = (): BattleFilter => {
+    // A press still counts for who walks out of the picture under it, and so does the controller's mark.
+    const picked = marked ? Number(list.el.querySelector<HTMLElement>('.marked')?.dataset.id) : 0;
+    return { targetId: combat()?.targetId ?? 0, followId: combat()?.followId ?? 0,
+      keep: id => id === picked || press.held && shown.some(entry => entry.id === id) };
+  };
+  const whoIsThere = (): string => battleCreatures(world, filter()).map(({ id }) => id).join();
 
   const refresh = (): void => {
+    around = whoIsThere();
+    refreshedAt = performance.now();
     // Nobody changes places under a finger, the mouse or the controller's mark.
     const { held } = press, still = marked || held;
-    const targetId = combat()?.targetId ?? 0, followId = combat()?.followId ?? 0;
-    const near = battleCandidates(world), places = new Map(shown.map(({ id }, place) => [id, place]));
+    const { targetId = 0, followId = 0 } = combat() ?? {};
+    const near = battleCandidates(world, filter()), places = new Map(shown.map(({ id }, place) => [id, place]));
     // The target and whoever is followed always have their row, also in a crowd.
     // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
     const listed = list.whole ? near : near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));
@@ -129,8 +157,8 @@ export function bindBattleList(
   refresh();
   combat()?.onTarget?.(() => { if (list.visible) refresh(); });
   const timer = setInterval(() => {
-    if (list.visible) refresh();
-  }, REFRESH_MS);
+    if (list.visible && (performance.now() - refreshedAt >= REFRESH_MS || whoIsThere() !== around)) refresh();
+  }, EDGE_MS);
 
   return {
     list,

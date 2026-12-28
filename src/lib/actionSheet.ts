@@ -7,6 +7,7 @@
  */
 
 import { watchFade } from './ui/gamePanel';
+import { STRIP_EVENT } from './ui/chatStrip';
 import type { Deed } from './ui/mouseRules';
 import { zIndex } from './ui/tokens';
 
@@ -115,7 +116,8 @@ function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): () =
 function besideMouse(sheet: HTMLElement, { x, y }: { x: number; y: number }): void {
   const { width, height } = sheet.getBoundingClientRect(), edge = 4;
   sheet.style.left = `${Math.max(edge, Math.min(x, window.innerWidth - width - edge))}px`;
-  sheet.style.top = `${Math.max(edge, Math.min(y, window.innerHeight - height - edge))}px`;
+  const bottom = sheet.parentElement?.getBoundingClientRect().bottom || window.innerHeight;
+  sheet.style.top = `${Math.max(edge, Math.min(y, bottom - height - edge))}px`;
 }
 
 /**
@@ -231,6 +233,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('resize', close);
+    window.removeEventListener(STRIP_EVENT, close);
     stopGuard();
     stopClear();
     backdrop.remove();
@@ -289,6 +292,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   if (mouse) {
     besideMouse(sheet, mouse);
     window.addEventListener('resize', close); // Its place is gone.
+    window.addEventListener(STRIP_EVENT, close);
   }
   if (opts.finger) stopClear = keepClear(sheet, opts.finger);
   return { el: backdrop, close };

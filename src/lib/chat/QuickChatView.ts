@@ -6,6 +6,9 @@ import { buildMessageRow } from './chatDom';
 import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
+import { hasChatStrip, stripHeight } from '../ui/chatStrip';
+import { stripTabs } from './stripTabs';
+import './chatStrip.css';
 import { isUprightPhone } from '../ui/phoneScreen';
 import { isBigScreen } from '../screenLayout';
 import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
@@ -29,6 +32,8 @@ export interface QuickChatViewOptions {
   drafts: ChatDrafts;
   onClose: () => void;
   onExpand: () => void;
+  onResize: (height: number, done: boolean) => void;
+  onFinishWriting: () => void;
   /** Opens the channel list; without it there is no Channels button. */
   onChannels?: () => void;
   /** Landscape keyboard-open strip — first few configured spells. */
@@ -45,6 +50,7 @@ export interface QuickChatViewHandle {
    * is for opening/mode changes and restores the saved channel scroll.
    */
   renderIncremental(): void;
+  renderFolded(): void;
   applyLayout(): void;
   /** With `caret`, what is marked in the field, or where the next letter goes. */
   focusInput(caret?: Caret): void;
@@ -63,7 +69,7 @@ export interface QuickChatViewHandle {
 
 const STYLE_ID = 'quick-chat-style';
 /** Further from the newest message than this, the player reads the older ones. */
-const READING_PX = 24;
+const readingMargin = (): number => hasChatStrip() ? 2 : 24;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -178,7 +184,16 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     headActions.append(channelsBtn);
   }
   headActions.append(expandBtn, closeBtn);
-  head.append(tabsEl, headActions);
+  const last = document.createElement('div'), unread = document.createElement('div');
+  last.className = 'strip-last';
+  unread.className = 'strip-unread';
+  head.append(last, tabsEl, unread, headActions);
+  const drawArrows = stripTabs(tabsEl);
+  const renderFolded = (): void => {
+    const { latest, unreadCount } = opts.chatManager;
+    last.replaceChildren(...latest ? [buildMessageRow(latest, 'strip-message')] : []);
+    unread.textContent = unreadCount ? unreadCount + ' new' : '';
+  };
 
   const messagesEl = document.createElement('div');
   messagesEl.className = 'quick-chat-messages';
@@ -209,13 +224,32 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   sendBtn.addEventListener('mousedown', keepKeyboard);
   inputRow.append(inputEl, sendBtn);
 
-  const news = newMessageNote(messagesEl, READING_PX);
+  const news = newMessageNote(messagesEl, readingMargin());
   const newsPlace = document.createElement('div');
   newsPlace.className = 'gp-new-place';
   newsPlace.append(news.el);
 
   const reads = createAudienceLine(opts.chatManager, opts.protocol.chat);
-  el.append(head, messagesEl, newsPlace, npcEl, reads.el, inputRow);
+  const edge = document.createElement('div');
+  edge.className = 'strip-edge';
+  edge.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    edge.setPointerCapture(event.pointerId);
+    const start = el.offsetHeight + event.clientY, unit = edge.getBoundingClientRect().height / 8;
+    const place = readingPlace(messagesEl, rows, readingMargin());
+    let height = el.offsetHeight / unit;
+    edge.onpointermove = move => {
+      height = stripHeight(window.innerHeight, unit, (start - move.clientY) / unit) / unit;
+      opts.onResize(height, false);
+      if (place) goToPlace(messagesEl, rows, place); else news.toNewest();
+    };
+    edge.onlostpointercapture = () => {
+      edge.onpointermove = null;
+      opts.onResize(height, true);
+    };
+  });
+  el.append(edge, head, messagesEl, newsPlace, npcEl, reads.el, inputRow);
   parent.appendChild(el);
 
   const emergencyEl = document.createElement('div');
@@ -225,10 +259,19 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   let inputFocused = false;
 
   const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
-  const atNewest = (): boolean => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < READING_PX;
+  const atNewest = (): boolean => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < readingMargin();
   /** Where the player reads in this tab. At the newest line nothing (0) is kept: later it opens at the newest one again. */
   const saveScroll = (): void => opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), atNewest() ? 0 : Math.max(1, messagesEl.scrollTop));
 
+  const showActive = (): void => {
+    const active = tabsEl.querySelector<HTMLElement>('.active');
+    if (active) {
+      const left = active.offsetLeft - tabsEl.offsetLeft, right = left + active.offsetWidth;
+      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
+      else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth;
+    }
+    drawArrows();
+  };
   let drawnTabs = '';
   const renderTabs = (): void => {
     reads.draw();
@@ -237,13 +280,12 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     if (key === drawnTabs) return; // A line in a fight changes no tab: a finger that moves them keeps its place.
     drawnTabs = key;
     const from = tabsEl.scrollLeft;
-    let active: HTMLElement | undefined;
     tabsEl.replaceChildren(...channelList.map(channel => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = channel.name;
       if (channel.unread) btn.dataset.unread = channel.unread > 99 ? '99+' : String(channel.unread);
-      if (channel.id === activeChannelId) { btn.classList.add('active'); active = btn; }
+      if (channel.id === activeChannelId) btn.classList.add('active');
       btn.addEventListener('mousedown', keepKeyboard);
       btn.addEventListener('click', () => {
         saveScroll();
@@ -255,11 +297,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       return btn;
     }));
     tabsEl.scrollLeft = from;
-    if (active) {
-      const left = active.offsetLeft - tabsEl.offsetLeft, right = left + active.offsetWidth;
-      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
-      else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth;
-    }
+    showActive();
   };
 
   /** The lines that stand there now. The chat can stay open in a fight, so only new ones are added. */
@@ -337,7 +375,10 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   const handleSend = (): void => {
     if (tooFarToTell(opts.chatManager, opts.protocol, inputEl.value)) return;
     const text = draft.take();
-    if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
+    if (text) {
+      submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
+      opts.onFinishWriting();
+    }
   };
 
   draft.sendWith(sendBtn, handleSend);
@@ -354,18 +395,31 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   // The cursor stays in the field: whoever writes goes on in the other size.
   expandBtn.addEventListener('mousedown', event => event.preventDefault());
-  closeBtn.addEventListener('click', () => { saveScroll(); opts.onClose(); });
+  closeBtn.addEventListener('click', () => {
+    if (hasChatStrip()) closeBtn.blur();
+    else saveScroll();
+    opts.onClose();
+  });
   // Upright the chat stays on the screen: the key only leaves the field. Elsewhere it closes the chat (openPanes.ts).
   inputEl.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing || !isUprightPhone()) return;
+    if (event.key !== 'Escape' || event.isComposing || !(isUprightPhone() || hasChatStrip())) return;
     event.preventDefault();
-    if (!event.repeat) inputEl.blur();
+    if (!event.repeat) {
+      inputEl.blur();
+      if (hasChatStrip()) opts.onFinishWriting();
+    }
   });
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
   const applyLayout = (): void => {
-    const landscape = !isUprightPhone(); // Also a computer whose screen stands upright.
-    el.classList.toggle('portrait', !landscape);
+    const strip = hasChatStrip(), landscape = !isUprightPhone() && !strip;
+    const folded = strip && opts.chatManager.presentationMode === 'glance';
+    el.classList.toggle('strip', strip);
+    el.classList.toggle('folded', folded);
+    if (!folded && last.firstChild) last.replaceChildren();
+    closeBtn.setAttribute('aria-label', strip ? folded ? 'Unfold chat' : 'Fold chat' : 'Close chat');
+    closeBtn.textContent = strip ? folded ? '▲' : '▼' : '✕';
+    el.classList.toggle('portrait', isUprightPhone());
     el.classList.toggle('landscape', landscape);
     // Upright it is a part of the screen beside the game, and sideways a window over it.
     el.setAttribute('role', landscape ? 'dialog' : 'region');
@@ -393,11 +447,11 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const render = (): void => {
+    applyLayout();
     syncDraft();
     renderTabs();
     renderMessages(true);
     renderNpc();
-    applyLayout();
   };
 
   const renderIncremental = (): void => {
@@ -407,6 +461,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const unsubViewport = bindVisualViewport(applyLayout);
+  const tabSize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (hasChatStrip()) showActive(); }) : null;
+  tabSize?.observe(tabsEl);
   // The keyboard makes the list lower: who was at the newest line stays there.
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (news.following) news.toNewest(); }) : null;
   size?.observe(messagesEl);
@@ -415,18 +471,20 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     el,
     render,
     renderIncremental,
+    renderFolded,
     applyLayout,
     focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
     get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
     get scrolled() { return messagesEl.scrollTop; },
     get writing() { return document.activeElement === inputEl; },
-    get place() { return readingPlace(messagesEl, rows, READING_PX); },
+    get place() { return readingPlace(messagesEl, rows, readingMargin()); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     saveScroll,
     destroy: () => {
       unsubViewport();
       reads.destroy();
       size?.disconnect();
+      tabSize?.disconnect();
       el.remove();
       emergencyEl.remove();
     },

@@ -1205,11 +1205,13 @@ export function bindInteractions(
     dropMarker = null;
   };
 
-  const updateDragMarkers = (clientX: number, clientY: number): void => {
+  const updateDragMarkers = (event: PointerEvent): void => {
+    const { clientX, clientY } = event;
     if (!dragMarker) return;
     dragMarker.style.left = `${clientX}px`;
     dragMarker.style.top = `${clientY}px`;
-    markDropTile(clientX, clientY);
+    if (inPlayArea(event)) markDropTile(clientX, clientY);
+    else markTile(null);
   };
   const markDropTile = (clientX: number, clientY: number): void => {
     if (!dropMarker) {
@@ -1298,7 +1300,7 @@ export function bindInteractions(
       }
       if (dragging) {
         e.preventDefault();
-        updateDragMarkers(e.clientX, e.clientY);
+        updateDragMarkers(e);
         return;
       }
     }

@@ -247,14 +247,14 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
   };
   for (const [width,height] of [[1280,720],[900,500],[1920,1080]]) {
     await page.setViewportSize({width,height});
-    await page.locator('.chat-open-btn').click();
-    await expect(quick).toBeVisible();
+    if (height < 630) await quick.getByRole('button',{name:'Unfold chat'}).click();
+    await expect(quick.locator('input')).toBeVisible();
     await apart(quick);
     const small = await box(quick);
-    expect(small.x + small.width).toBeLessThan(width / 2 - 24); // The character stays in view,
+    expect(small.width).toBe(width);
     for (const part of ['.hud','.minimap']) expect(overlap(small,await box(page.locator(part)))).toBe(false); // and so do these.
     expect(small.y + small.height).toBeLessThanOrEqual(height);
-    expect((await box(quick.locator('.quick-chat-messages'))).height).toBeGreaterThan(60);
+    await expect.poll(() => quick.locator('.quick-chat-messages').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(3,1);
     await page.screenshot({path:info.outputPath('icons-small-chat-' + size + '-' + width + '.png')});
     await quick.getByRole('button',{name:'Expand to full chat',exact:true}).click();
     await expect(full).toBeVisible();
@@ -265,8 +265,7 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
     await full.getByRole('button',{name:'Make the chat small',exact:true}).click();
     await expect(full).toBeHidden();
     await expect(quick).toBeVisible();
-    await quick.locator('.quick-chat-close').click();
-    await expect(quick).toBeHidden();
+    await expect(quick.locator('input')).toBeVisible();
   }
 });
 
@@ -569,8 +568,8 @@ for (const [width,height,size] of [[1280,720,15],[390,844,14],[844,390,14]]) {
     await expect(look).toHaveCSS('font-size',size + 'px');
     await expect(page.locator('.game-message-overlay .warning')).toHaveCount(1);
     for (const open of [false,true]) {
-      if (await log.isVisible() !== open) await page.locator('.chat-open-btn').click();
-      await expect(log).toBeVisible({visible:open});
+      if (await log.locator('input').isVisible() !== open) await page.locator(width === 1280 ? '.quick-chat-close' : '.chat-open-btn').click();
+      await expect(log.locator('input')).toBeVisible({visible:open});
       if (open) await log.getByRole('button',{name:'Server Log',exact:true}).click();
       const {y,tile,end} = await page.evaluate(() => {
         const app = window.jameraPixi, tile = app.stage.scale.x * 32;
@@ -594,7 +593,9 @@ for (const [width,height,size] of [[1280,720,15],[390,844,14],[844,390,14]]) {
       expect(overlap(answer, red)).toBe(false);
       await page.screenshot({path:info.outputPath('messages-' + width + '-' + open + '.png')});
     }
-    const row = log.locator('.msg.system').filter({hasText:text});
+    const long = width === 1280 ? text.repeat(4) : text;
+    if (width === 1280) await server(0x16,long);
+    const row = log.locator('.msg.system').filter({hasText:long});
     await expect(row.locator('.timestamp')).toHaveText(/^\d\d:\d\d$/);
     await expect(row.locator('.text')).toHaveCSS('text-overflow','ellipsis');
     const before = await box(row);

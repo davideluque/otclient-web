@@ -68,7 +68,7 @@ test('8.60: log in by account name, enter the game, walk and chat', async ({ pag
 
     const text = 'hello 8.60 world';
     await page.keyboard.press('Enter');
-    const chat = page.getByRole('dialog', { name: 'Quick chat' });
+    const chat = page.getByRole('region', { name: 'Quick chat' });
     await expect(chat.getByRole('textbox', { name: 'Chat message' })).toBeFocused();
     await page.keyboard.type(text);
     await chat.getByRole('button', { name: 'Send message' }).click();
@@ -134,7 +134,7 @@ async function play(page) {
 
   const say = async (text) => {
     await page.keyboard.press('Enter');
-    const chat = page.getByRole('dialog', { name: 'Quick chat' });
+    const chat = page.getByRole('region', { name: 'Quick chat' });
     await chat.getByRole('textbox', { name: 'Chat message' }).fill(text);
     await chat.getByRole('button', { name: 'Send message' }).click();
     await page.keyboard.press('Escape');

@@ -200,7 +200,7 @@ test('I opens and closes the inventory, and M opens the map', async ({page}, inf
   await expect(map).toBeHidden();
 
   await page.keyboard.press('Enter');
-  const field = page.getByRole('dialog',{name:'Quick chat'}).getByRole('textbox',{name:'Chat message'});
+  const field = page.getByRole('region',{name:'Quick chat'}).getByRole('textbox',{name:'Chat message'});
   await expect(field).toBeFocused();
   await neither();
   await expect(field).toHaveValue('im');

@@ -49,6 +49,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
+    await page.locator('.quick-chat.strip').getByRole('button',{name:'Server Log'}).click(); // The messages come there.
     await expect(page.locator('.touch-attack')).toBeHidden(); // The space bar does it with mouse and keyboard.
     // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
     await page.evaluate(() => {
@@ -131,7 +132,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
     expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
     await page.keyboard.press('Enter');
-    const chat = page.getByRole('dialog', { name: 'Quick chat' });
+    const chat = page.getByRole('region', { name: 'Quick chat' });
     await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
     await page.keyboard.type(text);
     await chat.getByRole('button', { name: 'Send message' }).click();

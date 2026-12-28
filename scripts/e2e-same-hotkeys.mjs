@@ -52,7 +52,9 @@ test('the keyboard keeps its sixth spell when the controller takes over and hand
   await page.keyboard.press('r');
   await expect.poll(async () => (await shown(page))[0][0]).toMatch(/^cross exura /);
   await usePad(page);
-  await expect.poll(() => shown(page)).toEqual([onPad(first)]);
+  // With mouse and keyboard they stand above the chat strip: only the height is another one.
+  const flat = slots => slots.map(slot => slot.replace(/ -?\d+( \d+)$/,'$1'));
+  await expect.poll(async () => (await shown(page)).map(flat)).toEqual([flat(onPad(first))]);
   expect(await names(page)).toEqual(['✕','○','□','△','R1','R2']);
 
   // A set that is only held on the controller is over with it, too.

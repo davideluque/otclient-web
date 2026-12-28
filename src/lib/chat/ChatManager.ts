@@ -93,6 +93,8 @@ export class ChatManager {
   private lastSpeechBySender = new Map<string, ChatMessage>();
   private _draft = '';
   private _unreadCount = 0;
+  /** The newest line for the folded strip, whichever tab received it. */
+  latest: ChatMessage | undefined;
   private _presentationMode: ChatPresentationMode = 'glance';
   private _npcContext: NpcChatContext | null = null;
   private quiet: string[] | null = null;
@@ -275,6 +277,7 @@ export class ChatManager {
   private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
     const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line };
     this.appendMessage(channel, msg);
+    if (msg.inPreview !== false) this.latest = msg;
     for (const listener of this.messageListeners) listener(msg);
   }
 
@@ -370,7 +373,7 @@ export class ChatManager {
     }
 
     // Lines kept out of the preview were already shown elsewhere on screen: not unread.
-    if (msg.inPreview !== false) this.bumpUnread();
+    if (msg.inPreview !== false) { this.latest = msg; this.bumpUnread(); }
     for (const listener of this.messageListeners) listener(msg);
   }
 

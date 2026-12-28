@@ -138,7 +138,8 @@ describe('the chat of an upright phone', () => {
     turn('sideways');
     const { presentation } = chat();
     turn('upright'); // A browser tells the new size first,
-    expect(presentation.mode).toBe('glance');
+    expect(presentation.mode).toBe('quick');
+    expect(one('.quick-chat').classList.contains('strip')).toBe(true);
     showBigScreen(null); // and then that there is no room any more for the view of a computer.
     expect(presentation.mode).toBe('quick');
     turn('sideways');
@@ -146,7 +147,7 @@ describe('the chat of an upright phone', () => {
     expect(presentation.mode).toBe('glance');
   });
 
-  it('is the window of the big screen on a computer whose screen stands upright', () => {
+  it('is a window on a TV whose screen stands upright', () => {
     root.className = 'tv-layout';
     const { presentation } = chat();
     presentation.openQuick();
@@ -224,11 +225,76 @@ describe('the world of an upright phone', () => {
     expect(['mouse', 'touch', 'mouse'].map(staysInField)).toEqual([false, true, false]);
   });
 
-  it('leaves the TV and a computer alone', () => {
+  it('leaves the TV alone', () => {
     root.classList.add('tv-layout');
     const { screen } = world();
     expect(screen.height).toBe(844);
     expect(root.classList.contains('phone-upright')).toBe(false);
     expect(chat().presentation.mode).toBe('glance');
+  });
+});
+
+describe('the chat on a computer', () => {
+  beforeEach(() => {
+    vi.stubGlobal('innerWidth', 1920);
+    vi.stubGlobal('innerHeight', 1080);
+    showBigScreen('medium');
+  });
+
+  it('keeps the canvas and the player above the strip and returns the whole window to a controller', () => {
+    const { app, screen } = world();
+    const { presentation } = chat();
+    expect(presentation.mode).toBe('quick');
+    expect(one('.quick-chat').getAttribute('role')).toBe('region');
+    expect(one('.chat-open-btn').style.display).toBe('none');
+    expect(screen.width).toBe(15 * 96);
+    expect(app.canvas.style.left).toBe('240px');
+    expect(getPlayArea(app).height).toBeLessThan(1080);
+    expect(parseFloat(root.style.getPropertyValue('--player-y'))).toBe(screen.height / 2);
+    const before = screen.height;
+    presentation.openFull();
+    expect(screen.height).toBe(before);
+    presentation.fullView.close();
+    expect(presentation.mode).toBe('quick');
+    root.classList.add('pad-input');
+    document.dispatchEvent(new Event('pad-input-changed'));
+    expect(presentation.mode).toBe('glance');
+    expect(screen).toEqual({ width: 1920, height: 1080 });
+    root.classList.remove('pad-input');
+    document.dispatchEvent(new Event('pad-input-changed'));
+    expect(screen.height).toBe(before);
+  });
+
+  it('shows the latest message and keeps a draft across temporary opening and Escape', () => {
+    const { presentation, manager } = chat();
+    one('.quick-chat-close').click();
+    manager.handleMessage({ senderName: 'Player', messageType: 'say', text: 'Hello', timestamp: 1 });
+    expect(one('.strip-last').textContent).toContain('Hello');
+    expect(one('.strip-unread').textContent).toBe('1 new');
+    presentation.openQuick(true);
+    const field = one<HTMLInputElement>('.quick-chat input');
+    field.value = 'a draft';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(presentation.mode).toBe('glance');
+    presentation.openQuick(true);
+    expect(field.value).toBe('a draft');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(presentation.mode).toBe('glance');
+    expect(JSON.parse(localStorage.getItem('otclient.chat.strip')!).folded).toBe(true);
+  });
+
+  it('only folds automatically while the window is short, unless opened there by hand', () => {
+    const { presentation } = chat();
+    const resize = (height: number) => {
+      vi.stubGlobal('innerHeight', height);
+      window.dispatchEvent(new Event('resize'));
+      return presentation.mode;
+    };
+    expect(resize(629)).toBe('glance');
+    expect(resize(630)).toBe('quick');
+    expect(resize(610)).toBe('glance');
+    one('.quick-chat-close').click();
+    expect(resize(600)).toBe('quick');
   });
 });

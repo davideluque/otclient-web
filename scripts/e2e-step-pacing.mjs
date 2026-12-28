@@ -14,7 +14,7 @@ async function enterGroundStrip(page) {
   await page.waitForFunction(() => window.jameraPixi?.stage.children.length);
   async function say(words) {
     await page.keyboard.press('Enter');
-    const chat = page.getByRole('dialog', { name: 'Quick chat' });
+    const chat = page.getByRole('region', { name: 'Quick chat' });
     await chat.getByRole('textbox').fill(words);
     await chat.getByRole('button', { name: 'Send message' }).click();
     await page.keyboard.press('Escape');

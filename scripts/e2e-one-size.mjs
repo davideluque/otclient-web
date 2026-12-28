@@ -46,7 +46,7 @@ const measure = page => page.evaluate(() => {
     const box = el.getBoundingClientRect(), css = getComputedStyle(el);
     if (!box.width || !box.height || el.matches('option')) continue;
     // The game view fills the window; it is no part of the interface.
-    if (el.tagName === 'CANVAS' && box.width > innerWidth * .9) continue;
+    if (el === window.jameraPixi?.canvas || el.tagName === 'CANVAS' && box.width > innerWidth * .9) continue;
     const path = [];
     for (let at = el; at && at !== document.body && path.length < 4; at = at.parentElement) path.unshift(at.classList[0] ? '.' + at.classList[0] : at.tagName.toLowerCase());
     let name = path.join(' ');
@@ -105,6 +105,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     const typed = () => expect(page.locator('.touch-hotkeys.typing')).toHaveCount(0);
     const fixture = async name => {
       await menu('Chat');
+      await page.locator('.quick-chat-expand').click();
       await page.evaluate(name => {
         document.querySelector('.full-chat-input-row input').value = 'fixture ' + name;
         document.querySelector('.full-chat-input-row button').click();
@@ -117,7 +118,6 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     const panes = [
       ['menu','.game-menu-pane',() => openMenu(page)],
       ['chat','.full-chat-card',async () => { await menu('Chat'); await page.locator('.quick-chat-expand').click(); }],
-      ['quick-chat','.quick-chat',() => page.locator('.chat-open-btn').click()],
       ['settings','.settings-panel',() => menu('Settings')],
       ['map','.map-screen',() => menu('Map')],
       ['vip','.vip-list .card',() => menu('VIP')],

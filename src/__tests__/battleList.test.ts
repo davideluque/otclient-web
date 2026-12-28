@@ -21,6 +21,7 @@ describe('createBattleList', () => {
     ]);
     const entries = [...document.querySelectorAll('.battle-list .entry')];
     expect(entries).toHaveLength(2);
+    expect(list.el.querySelector('.battle-title')?.textContent).toBe('Battle · 2');
     expect(entries[1].classList.contains('targeted')).toBe(true);
     expect([...entries].map(entry => entry.classList.contains('followed'))).toEqual([true, false]);
     (entries[0] as HTMLButtonElement).click();

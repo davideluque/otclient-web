@@ -45,7 +45,7 @@ const PARTS = {
   login: '.jamera-login > h1,.login-panel,.login-panel input,.login-panel form button,.login-corner,.login-corner > .gp-button',
   // These can change by themselves.
   live: '.controller-hud-notes > *,.controller-r3,.battle-list,.skill-pane,.game-metrics',
-  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.quick-chat-input-row,.joystick',
+  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.quick-chat.strip,.quick-chat-input-row,.joystick',
 };
 const look = (page, where) => page.evaluate(parts => Array.from(document.querySelectorAll(parts)).map(el => {
   const { x, y, width, height } = el.getBoundingClientRect();
@@ -66,11 +66,12 @@ async function standsAside(page, covered, info, picture) {
   const note = await popup(page).boundingBox(), {width, height} = page.viewportSize();
   expect(note.x + note.width).toBeLessThanOrEqual(width);
   expect(note.y + note.height).toBeLessThanOrEqual(height);
-  // The player's character, with its name, in the middle of the game, which ends above the chat on a phone held upright.
+  // The player's character, with its name, in the middle of the game.
   const world = await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue('--world-bottom')) || innerHeight);
   const character = {name:'character', x:width / 2 - world * .06, y:world * .33, width:world * .12, height:world * .2};
-  // The last lines of the chat, as many as it can show. Only a phone held upright has no other room.
+  // Allow for as many lines as the closed chat can show where it lies over the game.
   const chat = await page.evaluate(() => {
+    if (document.querySelector('.quick-chat.strip')) return [];
     const stack = document.querySelector('html:not(.phone-upright) .chat-glance-stack');
     if (!stack) return [];
     const {x, bottom, width} = stack.getBoundingClientRect(), height = parseFloat(getComputedStyle(stack).maxHeight);
@@ -94,7 +95,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await open(page,size);
     if (where === 'game') {
       await enter(page);
-      await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
+      await expect(page.locator('.quick-chat.strip')).toBeVisible();
     }
     const shot = kind => ['popup', where, kind, size, width].join('-');
     await page.evaluate(() => document.fonts.ready);
@@ -140,7 +141,7 @@ for (const [width, height] of [[960,540], [1100,700]]) test('the popup covers no
   await page.setViewportSize({width,height});
   await open(page,'large');
   await enter(page);
-  await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
+  await expect(page.locator('.quick-chat.strip')).toBeVisible();
   await connect(page);
   await expect(popup(page)).toHaveText(NAME + ' connected');
   await standsAside(page,[...await boxes(page,'game'),...await look(page,'live')],info,'popup-connected-window-' + width);

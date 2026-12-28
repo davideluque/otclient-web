@@ -10,6 +10,7 @@ import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
 import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
+import { folds, hasChatStrip, loadStrip, saveStrip, shortWindow, showStrip } from '../ui/chatStrip';
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 import { paneSlot } from '../openPanes';
 
@@ -52,35 +53,44 @@ export interface ChatPresentationHandle {
 export function createChatPresentation(opts: ChatPresentationOptions): ChatPresentationHandle {
   const { chatManager, protocol, sendPacket, drafts = createDrafts() } = opts;
   const padInUse = (): boolean => document.documentElement.classList.contains('pad-input');
+  const choice = loadStrip();
+  const folded = (): boolean => folds(window.innerHeight, choice);
+  const stripMode = (): 'glance' | 'quick' => folded() ? 'glance' : 'quick';
   let heldBeforeFull = '';
   /** How the phone is held, and by which hands. */
   const held = (): string => isUprightPhone() ? padInUse() ? 'upright with a controller' : 'upright' : 'sideways';
   let quickWasOpen = false;
   const slot = paneSlot(() => { quick.saveScroll(); choose('glance'); });
 
-  /** Upright the small chat is a part of the screen, which nothing closes. */
-  const noteOpen = (): void => slot.set(chatManager.presentationMode === 'quick' && !isUprightPhone());
+  /** Escape closes a window, or a folded strip temporarily opened to write. */
+  const noteOpen = (): void => slot.set(chatManager.presentationMode === 'quick' && !isUprightPhone() && (!hasChatStrip() || folded()));
   const applyVisibility = (): void => {
-    const mode = chatManager.presentationMode;
+    const mode = chatManager.presentationMode, strip = hasChatStrip();
+    if (!strip) showStrip(null);
+    else if (mode !== 'full') showStrip({ height: choice.height, folded: mode === 'glance' });
     document.documentElement.classList.toggle('chat-full', mode === 'full');
-    glance.render();
-    glance.el.style.display = mode === 'glance' ? '' : 'none';
+    if (!strip) glance.render();
+    glance.el.style.display = !strip && mode === 'glance' ? '' : 'none';
     // On a phone the button stays where it is and hides the chat again.
-    glance.buttonEl.style.display = mode === 'glance' || mode === 'quick' && !isBigScreen() ? '' : 'none';
+    glance.buttonEl.style.display = !strip && (mode === 'glance' || mode === 'quick' && !isBigScreen()) ? '' : 'none';
     glance.buttonEl.setAttribute('aria-label', mode === 'quick' ? 'Close chat' : 'Open chat');
     glance.buttonEl.setAttribute('aria-pressed', String(mode === 'quick'));
-    if (mode !== 'full') setPhoneChatOpen(mode === 'quick'); // Behind the full chat nothing moves.
-    quick.el.classList.toggle('open', mode === 'quick');
+    if (mode !== 'full') setPhoneChatOpen(!strip && mode === 'quick'); // Behind the full chat nothing moves.
+    quick.el.classList.toggle('open', mode === 'quick' || strip && mode === 'glance');
     noteOpen();
     if (mode === 'quick') quick.render();
+    else {
+      quick.applyLayout();
+      if (strip && mode === 'glance') quick.renderFolded();
+    }
   };
 
   const setMode = (mode: ChatPresentationMode): void => {
     if (chatManager.presentationMode === 'quick') quick.saveScroll();
     // The focus would stay on the hidden close button, and the next Enter would press that instead of opening the chat.
     if (mode === 'glance' && quick.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
-    chatManager.setPresentationMode(mode);
-    applyVisibility();
+    if (chatManager.presentationMode === mode) applyVisibility();
+    else chatManager.setPresentationMode(mode);
   };
 
   /** The player shows or hides it. */
@@ -90,15 +100,16 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   };
   /** At the start and after the phone was turned: as this direction had it. */
   const settle = (): void => {
-    if (isBigScreen() || chatManager.presentationMode === 'full') return;
-    if (quick.el.contains(document.activeElement)) return; // Somebody writes: turning takes nothing away.
+    if (chatManager.presentationMode === 'full') { applyVisibility(); return; }
+    if (hasChatStrip()) { setMode(stripMode()); return; }
+    if (isBigScreen()) { setMode('glance'); return; }
+    if (quick.writing) { applyVisibility(); return; } // Somebody writes: turning takes nothing away.
     // A controller has its own ways into the chat, and none out of this one.
     setMode(isUprightPhone() && openUpright() && !padInUse() ? 'quick' : 'glance');
   };
 
   const openQuick = (focusInput = false): void => {
     setMode('quick');
-    quick.render();
     if (focusInput) quick.focusInput();
   };
 
@@ -120,7 +131,6 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     const place = quickWasOpen ? placeIn(quick) : null, caret = quickWasOpen && quick.writing ? quick.caret : null;
     heldBeforeFull = held();
     chatManager.setPresentationMode('full');
-    applyVisibility();
     fullView.open();
     if (place) carryTo(fullView, place);
     if (caret) fullView.focusInput(caret);
@@ -152,7 +162,20 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     drafts,
     getEmergencySpells: opts.getEmergencySpells,
     parent: opts.parent,
-    onClose: () => choose('glance'),
+    onClose: () => {
+      if (!hasChatStrip()) { choose('glance'); return; }
+      // Opening by hand in a short window overrides the automatic fold.
+      choice.folded = chatManager.presentationMode === 'quick' ? true : shortWindow(window.innerHeight) ? false : undefined;
+      saveStrip(choice);
+      setMode(stripMode());
+    },
+    onResize: (height, done) => {
+      if (!hasChatStrip() || chatManager.presentationMode !== 'quick') return;
+      choice.height = height;
+      showStrip({ height, folded: false });
+      if (done) saveStrip(choice);
+    },
+    onFinishWriting: () => { if (hasChatStrip() && folded()) setMode('glance'); },
     onExpand: openFull,
     onChannels: opts.channelActions ? openChannels : undefined,
   });
@@ -164,10 +187,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     onSmaller: makeSmall,
     beforeClose: () => { leaving = placeIn(fullView); },
     onClose: () => {
-      // Closing closes both sizes. Only upright the small chat has a place of its own and goes on.
-      const restore = quickWasOpen && isUprightPhone() ? 'quick' : 'glance';
+      const restore = hasChatStrip() ? stripMode() : quickWasOpen && isUprightPhone() ? 'quick' : 'glance';
       chatManager.setPresentationMode(restore);
-      applyVisibility();
       if (restore === 'quick') carryTo(quick, leaving);
       if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
@@ -177,8 +198,9 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   // takes the incremental path — full quick.render() restores saved scroll
   // and belongs to open/mode transitions only.
   const refresh = (): void => {
-    if (chatManager.presentationMode === 'glance') glance.render();
-    else if (chatManager.presentationMode === 'quick') quick.renderIncremental();
+    if (chatManager.presentationMode === 'glance') {
+      if (hasChatStrip()) quick.renderFolded(); else glance.render();
+    } else if (chatManager.presentationMode === 'quick') quick.renderIncremental();
   };
 
   const unsubMessages = chatManager.subscribe(() => refresh());
@@ -187,10 +209,12 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     applyVisibility();
   });
 
-  let upright = isUprightPhone();
+  let upright = isUprightPhone(), strip = hasChatStrip(), short = shortWindow(window.innerHeight);
   const turned = (): void => {
-    if (upright === isUprightPhone()) return;
-    upright = !upright;
+    if (upright === isUprightPhone() && strip === hasChatStrip() && (!strip || short === shortWindow(window.innerHeight))) return;
+    upright = isUprightPhone();
+    strip = hasChatStrip();
+    short = shortWindow(window.innerHeight);
     noteOpen(); // Also while somebody writes, when the chat itself stays as it is.
     settle();
   };
@@ -200,6 +224,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   let fingerDown = false, waiting = false;
   const settleUpright = (): void => { if (upright) settle(); };
   const inputChanged = (): void => {
+    if (strip || hasChatStrip()) { turned(); return; }
     if (padInUse()) { waiting = false; settleUpright(); return; }
     // The chat moves the world up. The tap that brings it back must first reach the tile it was meant for.
     waiting = true;
@@ -217,8 +242,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   window.addEventListener('pointercancel', up, true);
   document.addEventListener('pad-input-changed', inputChanged);
 
-  applyVisibility();
-  if (upright) settle();
+  if (upright || strip) settle(); else applyVisibility();
 
   return {
     manager: chatManager,
@@ -242,6 +266,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('pad-input-changed', inputChanged);
+      showStrip(null);
       setPhoneChatOpen(false);
       slot.set(false);
       document.documentElement.classList.remove('chat-full');

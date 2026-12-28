@@ -116,7 +116,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(chat.locator('.quick-chat-tabs button.active')).toHaveText('Other player');
     await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
     expect(packets('say').length).toBe(said);
-    await press(page.getByRole('button',{name:'Close chat',exact:true})); // On a phone the button that opens it.
+    await press(page.getByRole('button',{name:touch ? 'Close chat' : 'Fold chat',exact:true}));
 
     // Sam stands three tiles away, too far to hear.
     fixture('fixture npc');
@@ -135,7 +135,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       // Esc closes the chat first, and ends the talk with the next press.
       const words = () => packets('say').map(message => message.toString('latin1', 6));
       await page.keyboard.press('Escape');
-      await expect(chat).toBeHidden();
+      await expect(chat.locator('input')).toBeHidden();
       expect(words()).not.toContain('bye');
       await page.keyboard.press('Escape');
       await expect.poll(words).toContain('bye');

@@ -100,6 +100,8 @@ function ensureStyles(): void {
     }
     .pad-input .battle-list .drag-handle { justify-content: center; }
     .battle-list .battle-title { display: flex; align-items: center; justify-content: center; }
+    .battle-count { display: none; white-space: pre; }
+    .computer:not(.pad-input) .battle-count { display: inline; }
     .battle-list .drag-handle .spacer { width: calc(14*var(--px)); }
     .battle-list .entry, .battle-list .empty { font-size: inherit; }
     .tv-layout .battle-list { width: calc(170*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
@@ -137,6 +139,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   const title = document.createElement('span');
   title.className = 'battle-title';
   title.textContent = 'Battle';
+  const count = document.createElement('span');
+  count.className = 'battle-count';
+  title.append(count);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'gp-touch'; // A controller in use hides it.
@@ -328,6 +333,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       }
     }
     total = all;
+    const label = ' · ' + total;
+    if (count.textContent !== label) count.textContent = label;
     if (!entries.length) {
       moreEl.hidden = restEl.hidden = true;
       if (!empty.parentElement) entriesEl.appendChild(empty);

@@ -1,4 +1,4 @@
-import { carriedItemMenu, leftUses, mouseOnItem, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, mouseOnItem, openCarried, pressUses, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
@@ -95,7 +95,7 @@ export function bindInventory(
     if (wireSlot === PLAYER_BACKPACK_SLOT) useOf(wireSlot, itemId)(from => openCarried(client, from, windowId(wireSlot, itemId)));
     else if (!opts.offerItem?.(worn(wireSlot, itemId))) {
       const all = answers(wireSlot, itemId, count, press);
-      if (press?.by === 'mouse' && leftUses(opts, all)) all.use!(); else openMenu(wireSlot, all.menu, press);
+      if (pressUses(opts, all, itemId, press)) all.use!(); else openMenu(wireSlot, all.menu, press);
     }
   };
   let open = false;

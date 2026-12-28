@@ -24,7 +24,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   setItemWireFlags({ items: [...datIndex.values()] } as unknown as DatFile);
 });
-afterEach(() => { stop(); stop = () => {}; vi.useRealTimers(); resetItemWireFlags(); document.body.replaceChildren(); });
+afterEach(async () => {
+  stop(); stop = () => {}; vi.useRealTimers(); resetItemWireFlags(); document.body.replaceChildren();
+  // The pretend page lets go of its old elements only in a real pause. Without one this file grew to 4 GB.
+  await new Promise(done => setTimeout(done));
+});
 
 /** Always the same "random" numbers. */
 function numbers(seed: number): () => number {

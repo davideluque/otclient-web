@@ -10,7 +10,7 @@ test('a controller switches between the live and local server, and the device re
   await page.addInitScript(fakeController);
   const sockets = [];
   page.on('websocket', ws => { const at = ws.url().split('?')[0]; if (/\/(login|game)$/.test(at)) sockets.push(at); });
-  await page.goto('/jamera.html?gamepad=1&autologin=0&telemetry=0');
+  await page.goto('/play.html?gamepad=1&autologin=0&telemetry=0');
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,9);
   await expect(page.getByRole('button',{name:'Server: Live'})).toBeVisible();
@@ -19,7 +19,7 @@ test('a controller switches between the live and local server, and the device re
   const local = page.getByRole('button',{name:'Server: Local'});
   await expect(local).toBeVisible();
 
-  await page.goto('/jamera.html?autologin=0&telemetry=0');
+  await page.goto('/play.html?autologin=0&telemetry=0');
   await expect(local).toBeVisible();
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
@@ -35,7 +35,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) test('the D-pad reaches
   await page.addInitScript(fakeController);
   // Without these files the page also shows a report about the missing graphics, with its own buttons.
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0');
+  await page.goto('/play.html?tv=1&autologin=0&telemetry=0');
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,9);
   const at = () => page.evaluate(() => {
@@ -61,7 +61,7 @@ test('the live server is the default, never logs in by itself and hides the butt
   page.on('websocket', ws => { const at = ws.url().split('?')[0]; if (/\/(login|game)$/.test(at)) sockets.push(at); });
   page.on('request', request => { if (request.url().endsWith('/telemetry')) telemetry.push(request.url()); });
   // No autologin=0 or telemetry=0: live must stay quiet on a dev server.
-  await page.goto('/jamera.html');
+  await page.goto('/play.html');
   await expect(page.getByRole('button',{name:'Server: Live'})).toBeVisible();
   await page.waitForTimeout(3000);
   expect(sockets).toEqual([]);
@@ -79,7 +79,7 @@ test('the live server is the default, never logs in by itself and hides the butt
 });
 
 test('an explicit ?proxy= hides the server button', async ({page}) => {
-  await page.goto('/jamera.html?autologin=0&telemetry=0&server=local&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&server=local&proxy=ws://127.0.0.1:18090');
   await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
   await expect(page.getByRole('button',{name:/^Server:/})).toHaveCount(0);
 });
@@ -101,7 +101,7 @@ async function launcher(page, live = {}) {
   await page.route('https://game.example/**', route => route.request().url().includes('/icon-180.png')
     ? route.fulfill({status:401,headers:{'WWW-Authenticate':'Basic realm="x"'},body:''})
     : route.fulfill({contentType:'text/html',body:'<title>Live game</title>'}));
-  await page.route('http://127.0.0.1:15180/jamera.html*', route => route.fulfill({contentType:'text/html',body:'<title>Local game</title>'}));
+  await page.route('http://127.0.0.1:15180/play.html*', route => route.fulfill({contentType:'text/html',body:'<title>Local game</title>'}));
   return seen;
 }
 

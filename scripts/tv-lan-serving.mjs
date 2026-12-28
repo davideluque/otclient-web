@@ -17,7 +17,7 @@ export function browserPage(url, host, env) {
   const { hostname } = new URL('http://' + host);
   const query = new URLSearchParams({ proxy: `ws://${hostname}:${env.WS_PORT || '8090'}` });
   if (env.OT2_HOST) query.set('server', 'second');
-  return '/jamera.html?' + query;
+  return '/play.html?' + query;
 }
 
 export function tvLanServing() {

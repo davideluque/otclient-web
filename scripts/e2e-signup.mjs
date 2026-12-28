@@ -17,7 +17,7 @@ async function service(page, answers) {
     if (name === 'manifest.json') return route.fulfill({json:{files:{dat:'Tibia.dat',spr:'Tibia.spr',otb:'items.otb'}}});
     return mockAssets[name] ? route.fulfill({body:mockAssets[name]}) : route.fulfill({status:404});
   });
-  await page.goto('/jamera.html?autologin=0&telemetry=0&version=860&proxy=ws://127.0.0.1:28090');
+  await page.goto('/play.html?autologin=0&telemetry=0&version=860&proxy=ws://127.0.0.1:28090');
   return asked;
 }
 const MADE = {status:201, json:{ok:true,account:'newfriend',character:'Trinity'}};

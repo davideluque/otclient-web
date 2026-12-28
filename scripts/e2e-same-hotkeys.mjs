@@ -22,7 +22,7 @@ async function play(page, query = '') {
     localStorage.setItem('jamera.controllerSpells',JSON.stringify(spells));
   },SPELLS);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name,r => r.fulfill({body}));
-  await page.goto('/jamera.html?' + query + 'autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?' + query + 'autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();

@@ -4,7 +4,7 @@ import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page, account = '1', tv = false, gamepad = false) {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv='+Number(tv)+'&gamepad='+Number(gamepad));
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv='+Number(tv)+'&gamepad='+Number(gamepad));
   await page.getByLabel('Account number',{exact:true}).fill(account);
   await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -127,7 +127,7 @@ test('a busy proxy is retried with a countdown and plain words, without storing 
 test('a first login turned away at a connection limit shows only the reason and waits for the player', async ({page}) => {
   const gate = await gateLogins(page);
   gate.mode = LIMIT;
-  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
   await page.getByRole('button',{name:'Log in'}).click();

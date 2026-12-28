@@ -123,7 +123,7 @@
     save();
   };
   document.getElementById('play').onclick = function () {
-    var game = '/jamera.html' + location.search;
+    var game = '/play.html' + location.search;
     if (params.has('reset-pad')) {
       params.delete('reset-pad');
       history.replaceState(history.state, '', location.pathname + '?' + params.toString());

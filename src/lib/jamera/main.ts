@@ -123,7 +123,7 @@ enableDiagnosticsDownload(() => settingsPane?.refresh());
 
 const root = document.getElementById('jamera-root');
 if (!root) {
-  throw new Error('jamera.html missing #jamera-root container');
+  throw new Error('play.html missing #jamera-root container');
 }
 
 const params = new URLSearchParams(window.location.search);

@@ -52,7 +52,7 @@ test('8.60: play at once while the pictures load, and draw each when it arrives'
     return route.fulfill({ contentType: 'image/png', body });
   });
 
-  await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+  await page.goto('/play.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
   await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -130,7 +130,7 @@ test('8.60: coming back, the pictures of the place load before the game connecti
   const gameOpenedAt = [];
   page.on('websocket', (socket) => { if (new URL(socket.url()).pathname.endsWith('/game')) gameOpenedAt.push(served); });
   const chooseCharacter = async () => {
-    await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+    await page.goto('/play.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
     await page.getByLabel('Account name', { exact: true }).fill('mockaccount');
     await page.getByLabel('Password', { exact: true }).fill('secret');
     await page.getByRole('button', { name: 'Log in' }).click();

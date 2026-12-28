@@ -233,7 +233,7 @@ async function run(dist: string, world: SceneWorld, scenes: Scene[], runName: st
     await page.addInitScript('globalThis.__name = f => f'); // tsx marks functions with it.
     await page.addInitScript(fakeController);
     await page.addInitScript(measureInPage);
-    const url = `http://127.0.0.1:${PORTS.site}/jamera.html?autologin=0&telemetry=0&tv=1&gamepad=1&proxy=ws://127.0.0.1:${PORTS.proxy}`;
+    const url = `http://127.0.0.1:${PORTS.site}/play.html?autologin=0&telemetry=0&tv=1&gamepad=1&proxy=ws://127.0.0.1:${PORTS.proxy}`;
     for (let i = 0; ; i++) try { await page.goto(url); break; } catch (error) { if (i > 40) throw error; await wait(250); }
     const start = performance.now();
     await page.locator('input[name=account]').fill('mock');

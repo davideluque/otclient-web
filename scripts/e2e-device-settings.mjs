@@ -5,7 +5,7 @@ test('Show metrics survives reload, while a launch override lasts one visit', as
   for (const [file,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + file, r => r.fulfill({body}));
   }
-  const url = '/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
+  const url = '/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
   async function enter(extra = '') {
     await page.goto(url + extra);
     await page.getByLabel('Account number',{exact:true}).fill('1');

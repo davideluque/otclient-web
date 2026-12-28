@@ -21,7 +21,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     });
     const packets = opcode => sent.filter(message => message[2] === opcode);
     for (const [name, body] of Object.entries(carriedAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
-    await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
     await page.getByRole('button',{name:'Log in'}).click();
@@ -150,7 +150,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       const body = carriedAssets[new URL(route.request().url()).pathname.split('/').pop()];
       return body ? route.fulfill({body}) : route.fulfill({status:404});
     });
-    await page.goto('/jamera.html?version=860&tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:28090');
+    await page.goto('/play.html?version=860&tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:28090');
     await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
     await page.getByLabel('Password',{exact:true}).fill('secret');
     await page.getByRole('button',{name:'Log in'}).click();

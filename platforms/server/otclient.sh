@@ -62,7 +62,7 @@ unpack() {
   tar -xzf "$STAGE/package" -C "$STAGE/release" --strip-components=1 --no-same-owner --no-same-permissions \
     || die 'The package cannot be unpacked. Nothing was changed.'
   [[ -z $(find "$STAGE/release" ! -type f ! -type d -print -quit) ]] || die 'The package contains links or special files. Nothing was changed.'
-  for file in VERSION.txt web/jamera.html tv/jamera.html proxy/server.cjs server/otclient.sh server/check-asset-dir.ts "${SOURCES[@]/#/server/}"; do
+  for file in VERSION.txt web/play.html tv/play.html proxy/server.cjs server/otclient.sh server/check-asset-dir.ts "${SOURCES[@]/#/server/}"; do
     [[ -s $STAGE/release/$file ]] || die "The package has no $file. Nothing was changed."
   done
   version=$(<"$STAGE/release/VERSION.txt")
@@ -250,10 +250,10 @@ activate() { # the name of a release
   restart_proxy || die 'The service otclient-proxy does not start. See: journalctl -u otclient-proxy'
   live_proxy_answers || die "The proxy does not answer on port $PORT, or another program has this port. See: journalctl -u otclient-proxy"
   systemctl reload nginx
-  page /jamera.html 401
+  page /play.html 401
   page /assets/860/manifest.json 401
   page /game 401
-  page /jamera.html 200 cookie
+  page /play.html 200 cookie
   page / 200 cookie
   page /assets/860/manifest.json 200 cookie
 

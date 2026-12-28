@@ -8,7 +8,7 @@ test('a game-server refusal returns to the login form with its reason', async ({
     await page.route('**/assets/760/' + filename, (route) =>
       route.fulfill({ contentType: 'application/octet-stream', body }));
   }
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
 
   // proxy/mockOtServer.ts refuses every game login for account 49001.
   await page.getByLabel('Account number',{exact:true}).fill('49001');

@@ -52,7 +52,7 @@ while taken; do sleep 0.1; done
 sudo bash "$INSTALLER" install "$PACKAGE" "$SUM"
 
 step 'Without the password nothing opens'
-for path in / /jamera.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup; do
+for path in / /play.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup; do
   is "$path" "$(code "https://$SITE$path")" 401
 done
 is '/playtest, which only takes results' "$(code "https://$SITE/playtest")" 403

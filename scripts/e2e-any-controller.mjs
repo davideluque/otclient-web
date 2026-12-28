@@ -15,7 +15,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   await page.addInitScript(fakeController);
   await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -95,7 +95,7 @@ test('a pad that connects without a press (stick drift) loads support but leaves
   await page.addInitScript(fakeController);
   await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -124,7 +124,7 @@ test('the TV login asks for a button press, then names the buttons of the contro
   await page.addInitScript(fakeController);
   await page.addInitScript(() => { window.testPad.connected = false; });
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
   const ask = page.getByText('Press any button on your controller.');
   await expect(ask).toBeVisible();
   // No button is named for a controller nobody has seen: not even by its place ("Bottom").
@@ -149,7 +149,7 @@ test('calibrating an unknown controller asks first, and a held button gets out o
   // One script: the order of several is not fixed.
   await page.addInitScript('(' + fakeController + ')(); window.testPad.id = "Unknown pad"; window.testPad.mapping = "";');
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect(page.locator('html.pad-active')).toHaveCount(1);
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   await tap(page,5);
@@ -172,7 +172,7 @@ test('calibrating an unknown controller asks first, and a held button gets out o
 test('How are you playing: a fixed choice wins, with and without a controller', async ({page}) => {
   await page.addInitScript(fakeController);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   const look = page.locator('html.pad-input');
   const choose = async name => {
     await page.getByRole('button',{name:'Settings',exact:true}).click();

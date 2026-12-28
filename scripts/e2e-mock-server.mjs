@@ -21,7 +21,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
   }
 
   try {
-    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password').fill('1');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -149,8 +149,8 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
 
 for (const [entry, damaged, expectedLabel] of [
   ['map.html', 'custom.dat', 'Asset loading failed'],
-  ['jamera.html', 'custom.dat', 'Asset loading failed'],
-  ['jamera.html', 'custom.spr', 'Sprite atlas build failed'],
+  ['play.html', 'custom.dat', 'Asset loading failed'],
+  ['play.html', 'custom.spr', 'Sprite atlas build failed'],
 ]) {
   test(entry + ' identifies a truncated ' + damaged, async ({ page }) => {
     await page.route('**/assets/760/*', async route => {
@@ -161,7 +161,7 @@ for (const [entry, damaged, expectedLabel] of [
       await route.fulfill({ body: name === damaged ? Buffer.alloc(1) : mockAssets[name] ?? Buffer.alloc(4) });
     });
     await page.goto('/' + entry + '?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-    if (entry === 'jamera.html') {
+    if (entry === 'play.html') {
       await page.getByLabel('Account number',{exact:true}).fill('1');
       await page.getByLabel('Password').fill('1');
       await page.getByRole('button', { name: 'Log in' }).click();
@@ -191,9 +191,9 @@ for (const [label, failures, expectLogin] of [['one dropped module request', 1, 
   test('startup recovers from ' + label + ' by reloading at most once', async ({ page }) => {
     let failed = 0;
     let documents = 0;
-    page.on('request', request => { if (request.isNavigationRequest() && request.url().includes('/jamera.html')) documents++; });
+    page.on('request', request => { if (request.isNavigationRequest() && request.url().includes('/play.html')) documents++; });
     await page.route('**/src/lib/render/region.ts*', route => failed++ < failures ? route.abort('connectionreset') : route.continue());
-    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     const account = page.getByLabel('Account number',{exact:true});
     if (expectLogin) await expect(account).toBeVisible();
     else await expect.poll(() => documents, { message: 'one reload, then give up' }).toBe(2);
@@ -208,7 +208,7 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }, 
   for (const [filename, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));
   }
-  await page.goto('/jamera.html?autologin=0&metrics=1&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&metrics=1&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password').fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -274,7 +274,7 @@ for (const edit of ['tile edit', 'tile and roof edit']) {
     for (const [name, body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
     }
-    await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password', {exact:true}).fill('1');
     await page.getByRole('button', {name:'Log in'}).click();
@@ -362,4 +362,10 @@ test('offline night lighting samples the active underground floor', async ({ pag
   // Lighting gathers a wider rectangle than terrain to include nearby torches.
   await expect.poll(() => page.evaluate(() => new Set(window.floorReads.map(r => r.width)).size)).toBeGreaterThan(1);
   expect(await page.evaluate(() => [...new Set(window.floorReads.map(r => r.z))])).toEqual([8]);
+});
+
+test('the old address leads to the game and keeps what stands behind it', async ({ page }) => {
+  await page.goto('/jamera.html?autologin=0&telemetry=0#here');
+  await expect(page).toHaveURL(/\/play\.html\?autologin=0&telemetry=0#here$/);
+  await expect(page.locator('.login-panel')).toBeVisible();
 });

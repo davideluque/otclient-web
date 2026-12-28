@@ -7,10 +7,10 @@ export function errorLabel(name: unknown): string {
 
 /**
  * Forwards only fixed labels and counts, never error text. Startup exceptions are reported the same way by the
- * classic handler in jamera.html.
+ * classic handler in play.html.
  */
 export function startTVLogs(proxy: string): void {
-  // Root path on the proxy's host, like /telemetry and /playtest and jamera.html's startup handler, so a
+  // Root path on the proxy's host, like /telemetry and /playtest and play.html's startup handler, so a
   // proxy behind a path (wss://host/ws) still posts to https://host/tv/log.
   const endpoint = new URL(proxy).origin.replace(/^ws/, 'http') + '/tv/log';
   const build = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;

@@ -4,10 +4,10 @@ import { gameNameHtml } from './scripts/game-name-html.mjs';
 import { assets860Serving } from './scripts/assets-860-serving.mjs';
 
 /**
- * Multi-page setup: `index.html` is the offline-OTBM demo; `jamera.html`
+ * Multi-page setup: `index.html` is the offline-OTBM demo; `play.html`
  * starts the online game client. Without explicit input entries
  * Vite only bundles `index.html`, so the production build would 404 on
- * the jamera page even though it works under `npm run dev`.
+ * the game page even though it works under `npm run dev`.
  */
 export default defineConfig({
   plugins: [gameNameHtml(), assets860Serving()],
@@ -15,7 +15,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, 'index.html'),
-        jamera: resolve(import.meta.dirname, 'jamera.html'),
+        play: resolve(import.meta.dirname, 'play.html'),
         map: resolve(import.meta.dirname, 'map.html'),
         'ui-components': resolve(import.meta.dirname, 'ui-components.html'),
       },

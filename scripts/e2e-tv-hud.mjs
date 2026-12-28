@@ -34,7 +34,7 @@ async function enter(page, width, height, query = 'tv=1') {
     };
   }, spells);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?' + query + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?' + query + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   if (query === 'tv=1') {
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page,OPTIONS);

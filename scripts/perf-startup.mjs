@@ -28,7 +28,7 @@ test('startup timeline', async ({ page }) => {
   await client.send('Profiler.enable');
   await client.send('Profiler.setSamplingInterval', { interval: 1000 });
   await client.send('Profiler.start');
-  await page.goto('/jamera.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).waitFor({ state: 'visible', timeout: 120000 });
   const loginVisible = await page.evaluate(() => performance.now());
   // Let background asset work settle, then probe input responsiveness.

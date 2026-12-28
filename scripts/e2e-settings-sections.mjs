@@ -8,7 +8,7 @@ async function enterGame(page, tv) {
   for (const [filename, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + filename, route => route.fulfill({body}));
   }
-  await page.goto('/jamera.html?tv='+(tv?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv='+(tv?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   if (tv) { await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0); await tap(page,9); }
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
@@ -359,7 +359,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
 test('the text keyboard is usable on a screen lower than itself', async ({page}, info) => {
   await page.setViewportSize({width:844,height:390});
   await page.addInitScript(fakeController);
-  await page.goto('/jamera.html?tv=1&autologin=0');
+  await page.goto('/play.html?tv=1&autologin=0');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
   await tap(page,9);
   await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
@@ -387,7 +387,7 @@ for (const width of [390,320]) {
     await page.setViewportSize({width,height:844});
     await page.addInitScript(fakeController);
     for (const [filename, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + filename, route => route.fulfill({body}));
-    await page.goto('/jamera.html?gamepad=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?gamepad=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page,9);
     await page.getByLabel('Account number',{exact:true}).fill('1');

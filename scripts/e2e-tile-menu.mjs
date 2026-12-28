@@ -22,7 +22,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const packets = kind => sent.filter(message => message[2] === OPCODES[kind]);
     const acted = () => sent.filter(message => Object.values(OPCODES).includes(message[2])).length;
     for (const [name, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
-    await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
     await page.getByRole('button',{name:'Log in'}).click();

@@ -21,7 +21,7 @@ async function open(page, width, height, saved = {}) {
     localStorage.setItem('jamera.controller.attackTip','seen');
   }, saved);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect(page.locator('.login-panel')).toBeVisible();
   await expect(page.locator('html.tv-layout')).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);

@@ -19,7 +19,7 @@ async function enter(page, tv, pad = false) {
   });
   if (pad) await page.addInitScript(fakeController);
   for (const [name, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
-  await page.goto('/jamera.html?tv=' + tv + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=' + tv + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   if (pad) {
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page,OPTIONS);

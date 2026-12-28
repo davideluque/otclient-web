@@ -225,7 +225,7 @@ Every browser asks for the password again. The TV app needs the new key: package
 From another computer:
 
 ```sh
-for page in / /jamera.html /assets/860/manifest.json /login /game /ping; do
+for page in / /play.html /assets/860/manifest.json /login /game /ping; do
   curl -s -o /dev/null -w "%{http_code} $page\n" "https://game.example$page"
 done
 ```

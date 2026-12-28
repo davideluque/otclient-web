@@ -50,7 +50,7 @@ esac\n`, 0o755);
 
   function makePackage(version: string, proxy = GOOD_PROXY, change?: (folder: string) => void): [string, string] {
     const folder = at(`make-${version}/otclient-web`);
-    for (const [name, content] of [['web/jamera.html', version], ['tv/jamera.html', version], ['proxy/server.cjs', proxy], ['VERSION.txt', version]]) {
+    for (const [name, content] of [['web/play.html', version], ['tv/play.html', version], ['proxy/server.cjs', proxy], ['VERSION.txt', version]]) {
       put(`make-${version}/otclient-web/${name}`, content);
     }
     cpSync(join(REPO, 'platforms/server'), join(folder, 'server'), { recursive: true });
@@ -147,7 +147,7 @@ esac\n`, 0o755);
     const releases = readdirSync(at('srv/otclient/releases'));
     const [file, sum] = makePackage('v2');
     expect(run('update', file, sum.replace(/./, (c) => (c === '0' ? '1' : '0'))).text).toContain('sum is wrong');
-    expect(run('update', ...makePackage('v3', GOOD_PROXY, (folder) => rmSync(join(folder, 'tv/jamera.html')))).text).toContain('has no tv/jamera.html');
+    expect(run('update', ...makePackage('v3', GOOD_PROXY, (folder) => rmSync(join(folder, 'tv/play.html')))).text).toContain('has no tv/play.html');
     expect(run('update', ...makePackage('v4', GOOD_PROXY, (folder) => symlinkSync('/etc', join(folder, 'web/etc')))).text).toContain('links');
     expect(run('update', ...makePackage('v5', 'throw Error("no start")')).text).toMatch(/no start[\s\S]*does not start/);
     expect(live()).toBe(v1);
@@ -185,7 +185,7 @@ esac\n`, 0o755);
     put('bin/mv', `#!/bin/sh\ncase "$*" in *previous*) exit 1 ;; esac\nexec /bin/mv "$@"\n`, 0o755);
     expect(run('update', ...makePackage('v2')).status).toBe(1);
     expect(live()).toContain('v2-');
-    expect(read(`srv/otclient/${live()}/web/jamera.html`)).toBe('v2');
+    expect(read(`srv/otclient/${live()}/web/play.html`)).toBe('v2');
   });
 
   it('remove keeps what is yours, and --everything takes it too', () => {

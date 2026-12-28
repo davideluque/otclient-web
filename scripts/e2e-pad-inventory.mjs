@@ -37,7 +37,7 @@ async function enter(page, delay = 0) {
     ws.onClose((code, reason) => later(() => server.close({code, reason})));
   });
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');

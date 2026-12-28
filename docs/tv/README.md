@@ -45,14 +45,14 @@ The key opens the game page only. `tv:launch -- --live --diagnostics` opens the 
 The launcher also opens a game hosted on a server over HTTPS, so the computer can stay off.
 
 1. Host the TV build and the proxy on the server behind nginx with HTTPS. The proxy must be reachable at `wss://<site>/ws`. See [hosting](../hosting.md).
-2. Check the certificate from the TV first. Open `https://<site>/jamera.html` in the TV's web browser. If it warns about the certificate, the app cannot connect either. webOS builds on Chromium 79 may lack Let's Encrypt's ISRG Root X1. Update the TV firmware, or use a certificate from a CA the TV already trusts, for example ZeroSSL (Sectigo) through acme.sh.
+2. Check the certificate from the TV first. Open `https://<site>/play.html` in the TV's web browser. If it warns about the certificate, the app cannot connect either. webOS builds on Chromium 79 may lack Let's Encrypt's ISRG Root X1. Update the TV firmware, or use a certificate from a CA the TV already trusts, for example ZeroSSL (Sectigo) through acme.sh.
 3. With the TV in Developer Mode, package and install once with the site baked in:
 
    ```sh
    TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install
    ```
 
-From then on, open OTClient from TV Home. The app goes to `https://<site>/jamera.html` with `proxy=wss://<site>/ws`. Set `TV_PROXY_PATH=/other` or `TV_PROXY_PORT=8443` while packaging if the proxy is elsewhere on the same host. `TV_ORIGIN=https://<site> npm run tv:launch` launches the hosted game without repackaging. `npm run tv:launch -- --local` from the Mac opens the Mac's game for that launch only. Pad profiles and saved logins belong to the origin, so they start empty on the hosted site.
+From then on, open OTClient from TV Home. The app goes to `https://<site>/play.html` with `proxy=wss://<site>/ws`. Set `TV_PROXY_PATH=/other` or `TV_PROXY_PORT=8443` while packaging if the proxy is elsewhere on the same host. `TV_ORIGIN=https://<site> npm run tv:launch` launches the hosted game without repackaging. `npm run tv:launch -- --local` from the Mac opens the Mac's game for that launch only. Pad profiles and saved logins belong to the origin, so they start empty on the hosted site.
 
 
 Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 cast the visible incantations. Hold L1, L2 or both for the other three layers, with R2 as well. Pull R2 or tap L3 to cycle living monsters, nearest first. R3 uses what is near. Hold L3 for 450 ms to clear the attack. Options opens the game menu and closes it again from any depth. Create opens the chat, hold it for the quick phrases; L1 + Create lists the controls.
@@ -75,7 +75,7 @@ On a fresh Linux test host, install Playwright’s software-browser prerequisite
 
 ## Desktop development
 
-Run `npm run dev` and the proxy, connect the pad to the computer and open `/jamera.html?gamepad=1&autologin=0` on localhost. Use `?tv=1` for TV layout and `?tv=0` to override Web0S user-agent detection. Password storage is offered only in the TV build.
+Run `npm run dev` and the proxy, connect the pad to the computer and open `/play.html?gamepad=1&autologin=0` on localhost. Use `?tv=1` for TV layout and `?tv=0` to override Web0S user-agent detection. Password storage is offered only in the TV build.
 
 Use the [controller guide](CONTROLS.md) for the in-game controls. [TOMORROW.md](TOMORROW.md) has the hardware checklist, and [PERF.md](PERF.md) records desktop stress measurements.
 

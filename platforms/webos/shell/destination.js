@@ -4,7 +4,7 @@
 // https origin (hosted server): proxy wss://<host>/ws behind the reverse
 // proxy, unless that launch source names a proxyPort or proxyPath.
 // A packaged enterKey opens the password-protected live site through
-// /enter/<key>, which sets a cookie and redirects to /jamera.html with the
+// /enter/<key>, which sets a cookie and redirects to /play.html with the
 // same query. It is used for the packaged https origin only and never stored.
 function tvDestination(params, defaults, stored) {
   params = params || {}; defaults = defaults || {}; stored = stored || {};
@@ -14,7 +14,7 @@ function tvDestination(params, defaults, stored) {
   if (!secure && url.protocol !== 'http:' || url.username || url.password) throw Error('origin');
   var enter = secure && defaults.enterKey && url.origin === new URL(defaults.origin).origin;
   var destination = new URL(String(params.diagnostics) === 'true' ? '/diagnostics.html'
-    : enter ? '/enter/' + encodeURIComponent(defaults.enterKey) : '/jamera.html', url.origin);
+    : enter ? '/enter/' + encodeURIComponent(defaults.enterKey) : '/play.html', url.origin);
   destination.searchParams.set('tv', '1');
   var port = '', path = '', proxy;
   if (secure) {

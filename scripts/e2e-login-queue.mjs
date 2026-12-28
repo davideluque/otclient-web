@@ -9,7 +9,7 @@ for (const cancel of [false, true]) {
     await page.setViewportSize({width:1280,height:720});
     await page.addInitScript(fakeController);
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
-    await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.waitForFunction(() => window.padPolls > 2);
     await tap(page,10); // first-press activation
     await page.getByLabel('Account number',{exact:true}).fill(cancel ? '47002' : '47001');

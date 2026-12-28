@@ -5,7 +5,7 @@ test('warm relaunch', async ({ page }) => {
   const client = await page.context().newCDPSession(page);
   await client.send('Network.enable');
   await client.send('Network.emulateNetworkConditions', { offline: false, latency: Number(process.env.LAT || 20), downloadThroughput: 50e6 / 8, uploadThroughput: 20e6 / 8 });
-  const url = '/jamera.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090';
+  const url = '/play.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090';
   const out = [];
   for (let i = 0; i < 3; i++) {
     await page.goto(i ? 'about:blank' : url);

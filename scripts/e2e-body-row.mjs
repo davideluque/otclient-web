@@ -27,7 +27,7 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
     await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
     await page.addInitScript(fakeController);
     await page.addInitScript(() => { window.testPad.connected = false; });
-    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
     await page.getByRole('button',{name:'Log in'}).tap();

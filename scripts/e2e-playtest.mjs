@@ -30,7 +30,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, (route) => route.fulfill({ body }));
   }
-  await page.goto('/jamera.html?autologin=0&telemetry=0&playtest=1&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&playtest=1&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();

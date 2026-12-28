@@ -21,7 +21,7 @@ async function login76(page, query = '') {
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, (route) => route.fulfill({ contentType: 'application/octet-stream', body }));
   }
-  await page.goto(`/jamera.html?autologin=0&telemetry=0${query}&proxy=${PROXY_76}`);
+  await page.goto(`/play.html?autologin=0&telemetry=0${query}&proxy=${PROXY_76}`);
 }
 
 async function enter76(page) {
@@ -41,7 +41,7 @@ async function login860(page) {
     const body = mockAssets[name];
     return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
   });
-  await page.goto(`/jamera.html?version=860&autologin=0&telemetry=0&proxy=${PROXY_860}`);
+  await page.goto(`/play.html?version=860&autologin=0&telemetry=0&proxy=${PROXY_860}`);
   await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();

@@ -371,6 +371,7 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
       await expect(hints).toContainText('Open');
       await expect(hints).not.toContainText('on yourself');
       await shot('bag-selected');
+      await page.waitForTimeout(250); // The touchpad opened the backpack: that was a use too.
       await tap(page,A);
       await expect(screen.locator('.inv-name')).toHaveText(['Equipment','Backpack','Bag']);
       await shot('two-bags');

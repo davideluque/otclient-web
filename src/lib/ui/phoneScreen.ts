@@ -15,7 +15,7 @@ export const CONTROLS_PX = 212;
 /** Less than one row for a finger is no place for lines of chat. */
 export const SMALLEST_STRIP_PX = 44;
 /** Two lines of chat stay under the world while the chat is hidden. */
-const STRIP_PX = 88;
+const STRIP_PX = 56;
 /** The address bar of a browser changes the height a little: only more than this is a keyboard. */
 export const KEYBOARD_PX = 120;
 /** Tiles across: never fewer than 9, and never more than the 11 a phone always had. */
@@ -93,6 +93,11 @@ const SMALL_WORLD_PX = 470;
  */
 export const battleRows = (worldBottom: number, insetTop: number, chatOpen: boolean): number =>
   clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - REST_PX - FRAME_PX - 8) / ROW_PX), 1, chatOpen || worldBottom < SMALL_WORLD_PX ? 3 : 4);
+
+/** On <html>: the battle list needs the place of the two switches of the fight (ui/phone.css). */
+export const SWITCHES_LEFT = 'switches-left';
+/** What it gains by that: --switches there. */
+export const SWITCHES_PX = 50;
 
 /** Is there place for one row below what stands above the rows (`above`)? `room` as for rowsLost. */
 export const rowFits = (room: number, above: number): boolean => !(room - above - REST_PX - FRAME_PX < ROW_PX);

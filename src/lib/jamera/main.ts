@@ -8,6 +8,8 @@ import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
 import { inUse } from '../firstTouch';
+import { stopSafariZoom } from '../noZoom';
+import { noFocusAfterFinger } from '../ui/fingerFocus';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
@@ -161,6 +163,8 @@ function changeInterfaceSize(size: InterfaceSize) {
   saveInterfaceSize(size);
   showInterfaceSize();
 }
+stopSafariZoom();
+noFocusAfterFinger();
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
 // With a mouse a body has a window, with a finger a row, and the controller has a row of its own.
@@ -856,7 +860,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       {
-        kind: 'toggle', section: 'Display', group: 'Map and chat', get defaultValue() { return isBigScreen(); }, label: 'Keep chat in view', visible: () => !hasChatStrip(),
+        kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue:true, label: 'Keep chat in view', visible: () => !hasChatStrip(),
         hint: 'Off: the messages fade when nobody talks.',
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },

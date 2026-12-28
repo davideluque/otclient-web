@@ -144,14 +144,16 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     if (touch) {
       await button.tap();
       await expect(chat).toBeVisible();
-      // Upright the lines stand below the world, over no tile: there they still open the chat.
+      // Upright the lines stand below the world, over no tile. A thumb lands there by accident.
       await button.tap();
       await page.setViewportSize({width:390,height:844});
       await expect(chat).toBeVisible(); // It opens there by itself.
       await button.tap();
       await expect(chat).toBeHidden();
-      await lines.tap();
-      await expect(chat).toBeVisible();
+      const box = await lines.boundingBox();
+      await page.touchscreen.tap(box.x + 40, box.y + 20);
+      await page.waitForTimeout(400);
+      await expect(chat).toBeHidden(); // Only the button opens it.
     } else {
       await page.keyboard.press('Enter');
       await expect(chat.locator('input')).toBeFocused();

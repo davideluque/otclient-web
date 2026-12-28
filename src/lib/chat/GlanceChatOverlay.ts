@@ -1,4 +1,3 @@
-import { isBigScreen } from '../screenLayout';
 import '../ui/gamePanel.css';
 import { createIcon } from '../ui/icon';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
@@ -24,11 +23,10 @@ const CONVERSATION_MS = 60_000;
 
 const FADES_KEY = 'otclient.chat.fades';
 const root = document.documentElement;
-/** Settings → Display → Keep chat in view (#808). Until the player chooses, a big screen keeps it and a phone, where it covers the game, does not. */
-export const chatStaysInView = (): boolean => root.classList.contains('chat-stays') || !root.classList.contains('chat-fades') && isBigScreen();
+/** Settings → Display → Keep chat in view (#808), until the player switches it off. */
+export const chatStaysInView = (): boolean => !root.classList.contains('chat-fades');
 function choose(fades: string | null): void {
   root.classList.toggle('chat-fades', fades === 'on');
-  root.classList.toggle('chat-stays', fades === 'off');
 }
 export function keepChatInView(on: boolean): void {
   const fades = on ? 'off' : 'on';
@@ -59,7 +57,7 @@ function ensureStyles(): void {
     .chat-glance-stack:empty { display: none; }
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
-    .chat-fades .chat-glance-stack.idle, html:not(.tv-layout):not(.chat-stays):not(.phone-strip) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    .chat-fades:not(.phone-strip) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     /* Quick phrases: read what the others say while you answer. */
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
@@ -116,9 +114,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
 
   const badgeEl = buttonEl.querySelector('.badge') as HTMLElement;
 
-  const openQuick = (): void => opts.onOpenQuick();
-  stack.addEventListener('click', openQuick);
-  buttonEl.addEventListener('click', () => (opts.onToggle ?? openQuick)());
+  buttonEl.addEventListener('click', () => (opts.onToggle ?? opts.onOpenQuick)());
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: readonly ChatMessage[] = [];

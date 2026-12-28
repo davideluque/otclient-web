@@ -4,7 +4,7 @@
  * callbacks; the live binding owns world polling and the combat wire.
  */
 import { keepInView, padInput, watchFade, wholeRows } from './ui/gamePanel';
-import { rowFits, rowsLost } from './ui/phoneScreen';
+import { rowFits, rowsLost, SWITCHES_LEFT, SWITCHES_PX } from './ui/phoneScreen';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { pointerKey, watchPress, watchRelease } from './pressHold';
@@ -396,10 +396,17 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     const most = Number(getComputedStyle(document.documentElement).getPropertyValue('--rows'));
     let value = '';
     el.classList.remove('tight'); // It hides a button that has to be measured.
+    const root = document.documentElement;
+    if (!el.offsetHeight || !(most > 0)) root.classList.remove(SWITCHES_LEFT);
     if (most > 0) {
-      const room = parseFloat(getComputedStyle(el).maxHeight);
       const height = ({ offsetHeight }: HTMLElement): number => offsetHeight && offsetHeight + 3; // With the gap below it.
-      const leave = height(leaveBtn), shared = height(sharedExpBtn), tight = shared > 0 && !rowFits(room, leave + shared);
+      const leave = height(leaveBtn), shared = height(sharedExpBtn);
+      // On an upright phone the two switches of the fight stand below the list, or at the left where even one row would have no room.
+      if (el.offsetHeight) {
+        const beside = root.classList.contains(SWITCHES_LEFT) ? SWITCHES_PX : 0;
+        root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared));
+      }
+      const room = parseFloat(getComputedStyle(el).maxHeight), tight = shared > 0 && !rowFits(room, leave + shared);
       el.classList.toggle('tight', tight);
       value = String(rowsLost(most, room, tight ? leave : leave + shared) || '');
     }

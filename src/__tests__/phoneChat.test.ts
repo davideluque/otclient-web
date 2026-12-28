@@ -37,6 +37,7 @@ function world() {
 }
 
 beforeEach(() => {
+  localStorage.setItem('otclient.chat.upright', 'open');
   vi.stubGlobal('visualViewport', undefined);
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('landscape') ? !upright : false, addEventListener() {}, removeEventListener() {} }));
   turn('upright');
@@ -51,8 +52,11 @@ afterEach(() => {
 });
 
 describe('the chat of an upright phone', () => {
-  it('is open from the start, and one button that never moves hides it and shows it again', () => {
+  it('starts with its last lines, and one button that never moves shows and hides it', () => {
+    localStorage.clear();
     const { presentation } = chat(), button = one('.chat-open-btn');
+    expect(presentation.mode).toBe('glance');
+    button.click();
     expect(presentation.mode).toBe('quick');
     expect(button.getAttribute('aria-label')).toBe('Close chat');
     button.click();

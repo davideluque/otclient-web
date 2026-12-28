@@ -60,30 +60,24 @@ export function directionFromKnob(
 
   // If we already have a direction, require clear dominance to switch
   // axes. This prevents flips when the finger wobbles near a diagonal.
-  // 180° flips on the same axis (East↔West, North↔South) are always
-  // allowed — the user clearly reversed direction.
-  if (currentDir !== null && candidate !== currentDir) {
-    const isOpposite =
-      (currentDir === Direction.East && candidate === Direction.West)
-      || (currentDir === Direction.West && candidate === Direction.East)
-      || (currentDir === Direction.North && candidate === Direction.South)
-      || (currentDir === Direction.South && candidate === Direction.North);
-    if (!isOpposite) {
-      const dominantAxis = absDx >= absDy ? absDx : absDy;
-      const secondaryAxis = absDx >= absDy ? absDy : absDx;
-      if (dominantAxis < secondaryAxis * AXIS_DOMINANCE_RATIO) {
-        return currentDir; // Not dominant enough — keep current
-      }
-    }
+  // A direction that the thumb no longer points to at all is not kept: the
+  // user clearly reversed it.
+  const still = currentDir === Direction.North ? dy < 0 : currentDir === Direction.South ? dy > 0 : currentDir === Direction.East ? dx > 0 : dx < 0;
+  if (currentDir !== null && candidate !== currentDir && still) {
+    const dominantAxis = Math.max(absDx, absDy), secondaryAxis = Math.min(absDx, absDy);
+    if (dominantAxis < secondaryAxis * AXIS_DOMINANCE_RATIO) return currentDir; // Not dominant enough — keep current
   }
 
   return candidate;
 }
 
-/** This far (degrees) off straight a push means the diagonal, and the diagonal lasts until this close to straight. */
-const SLANTED = 30, SLANTED_KEEP = 22;
-/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn, and no slow diagonal step (as CORNER_HOLD of the D-pad). */
-export const DIAGONAL_HOLD_MS = 100;
+/**
+ * A diagonal step is slow, so it is never a slip of the thumb: only this far (degrees) off straight and this far out
+ * a push means the diagonal. It lasts until this close to straight.
+ */
+const SLANTED = 34, SLANTED_KEEP = 26, FAR_OUT = .75;
+/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn (as CORNER_HOLD of the D-pad). */
+export const DIAGONAL_HOLD_MS = 150;
 
 /** The straight direction or the diagonal that a displacement means, with `current` walking already. */
 export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkDirection | null): WalkDirection | null {
@@ -91,7 +85,8 @@ export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkD
   if (straight === null) return null;
   const ax = Math.abs(dx), ay = Math.abs(dy), off = Math.atan2(Math.min(ax, ay), Math.max(ax, ay)) * 180 / Math.PI;
   const diagonal: WalkDirection = dy < 0 ? dx > 0 ? 4 : 7 : dx > 0 ? 5 : 6;
-  return off >= (diagonal === current ? SLANTED_KEEP : SLANTED) ? diagonal : straight;
+  if (diagonal === current) return off >= SLANTED_KEEP ? diagonal : straight;
+  return off >= SLANTED && Math.hypot(dx, dy) >= radius * FAR_OUT ? diagonal : straight;
 }
 
 /**
@@ -119,7 +114,7 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     'box-shadow:0 0 0 2px var(--gp-outline)',
     // Block native scroll/zoom gestures from interfering with the knob.
     'touch-action:none',
-    'z-index:50',
+    'z-index:37', // Below a letter, the menu and its shade.
     'display:none',
     'user-select:none',
   ].join(';');

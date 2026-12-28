@@ -82,7 +82,7 @@ describe('bindContainers with a pane', () => {
 
     dispatcher.dispatch(openFrame(3, 'Dead Rat', [{ id: BAG_ID }, { id: STACKABLE_ID, count: 12 }]));
 
-    expect(pane().style.display).toBe('flex');
+    expect(pane().style.display).toBe('');
     const win = pane().querySelector('.window')!;
     expect(win.querySelector('.name')?.textContent).toBe('Dead Rat');
     const cells = win.querySelectorAll('.cell');
@@ -109,6 +109,16 @@ describe('bindContainers with a pane', () => {
     const cells = [...pane().querySelectorAll('.cell.filled')];
     expect(cells.map(cell => cell.querySelector('.count')?.textContent ?? '')).toEqual(['', '', '100', '']);
     expect(drawn.slice(-4), 'the picture still shows what is in the vial').toEqual([[VIAL_ID, 0], [VIAL_ID, 7], [STACKABLE_ID, 100], [STACKABLE_ID, 1]]);
+  });
+
+  it('keeps each bag where it was scrolled when something comes in', () => {
+    const { client, dispatcher } = makeClient();
+    bindContainers(client, document.body);
+    dispatcher.dispatch(openFrame(1, 'Backpack', []));
+    dispatcher.dispatch(openFrame(2, 'Bag', []));
+    pane().querySelectorAll('.grid')[1].scrollTop = 40;
+    dispatcher.dispatch(openFrame(1, 'Backpack', [{ id: BAG_ID }]));
+    expect([...pane().querySelectorAll('.grid')].map(grid => grid.scrollTop)).toEqual([0, 40]);
   });
 
   it('✕ sends 0x87 with the window id', () => {
@@ -148,7 +158,7 @@ describe('bindContainers with a pane', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindContainers(client, document.body);
     dispatcher.dispatch(openFrame(2, 'Bag', []));
-    expect(pane().style.display).toBe('flex');
+    expect(pane().style.display).toBe('');
 
     const close = new OutputPacket();
     close.addU8(0x6f);

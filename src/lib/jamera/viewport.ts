@@ -221,7 +221,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   unit.className = 'world-unit';
   const units = typeof ResizeObserver === 'function'
     ? new ResizeObserver(([entry]) => {
-      if (chatStrip()) apply();
+      if (chatStrip()) requestAnimationFrame(apply); // At once it would change sizes that are just being reported.
       if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT));
     }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }

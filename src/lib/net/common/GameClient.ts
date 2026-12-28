@@ -81,7 +81,8 @@ export class GameClient {
     });
     // A reason sent during play comes right before the server closes the socket.
     this.dispatcher.on(this.protocol.serverOpcodes.GameLoginRefusal, (packet) => {
-      this.lastFailure = { text: packet.getString() };
+      const text = packet.getString(), refusal = this.protocol.login.classifyRefusal?.(text);
+      this.lastFailure = refusal === 'blocked' ? { text, refusal } : { text };
     });
   }
 
@@ -458,7 +459,7 @@ export class GameClient {
       quiet = conn.takeHeard() ? 0 : quiet + 1;
       if (quiet < SILENCE_CHECKS) return;
       conn.disconnect();
-      this.lastFailure = { text: 'The server stopped answering.' };
+      this.lastFailure ??= { text: 'The server stopped answering.' };
       this.setState('disconnected');
       this.events.onDisconnect?.();
     }, timeout / SILENCE_CHECKS);

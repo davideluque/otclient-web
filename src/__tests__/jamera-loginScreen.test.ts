@@ -489,6 +489,26 @@ describe('reconnect screen', () => {
     expect(panel().hidden).toBe(true);
   });
 
+  it('waits for the player when another device has the character now (#983)', () => {
+    failure = { text: 'You are already connected through another client.', refusal: 'blocked' };
+    state('disconnected');
+    expect(panel().textContent).toContain('You are already connected through another client.');
+    expect(panel().textContent).toContain('The game does not try again by itself.');
+    vi.advanceTimersByTime(300_000);
+    expect(login).not.toHaveBeenCalled();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(panel().textContent).toContain('no network connection');
+    onLine.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    expect(panel().textContent).toContain('You are already connected through another client.');
+    expect(login).not.toHaveBeenCalled();
+    failure = null;
+    vi.advanceTimersByTime(2000);
+    button('try-now').click();
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
   it('stops at the form with the server text for a final refusal', () => {
     state('disconnected');
     vi.advanceTimersByTime(0);

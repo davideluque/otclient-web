@@ -180,6 +180,25 @@ esac\n`, 0o755);
     expect(run('update', ...good).status).toBe(0);
   });
 
+  it('updates and goes back with the password switched off, and wants the site to be what the file says', () => {
+    const first = installed();
+    const keys = read('etc/nginx/otclient/access.conf'), off = keys.replace('default "OTClient";', 'default off;');
+    expect(off).not.toBe(keys);
+    put('etc/nginx/otclient/access.conf', off, 0o600);
+    // nginx still asks: that is not what the file says.
+    const closed = run('update', ...makePackage('v2'));
+    expect(closed.text).toContain('answers 401, not 200');
+    expect(live()).toBe(first);
+
+    put('open', '');
+    const result = run('update', ...makePackage('v2'));
+    expect(result.text).toContain('open to everybody, the password is switched off');
+    expect(live()).toContain('v2');
+    expect(read('etc/nginx/otclient/access.conf')).toBe(off);
+    expect(run('go-back').status).toBe(0);
+    expect(live()).toBe(first);
+  });
+
   it('keeps the new version when only the cleaning up after it fails', () => {
     installed();
     put('bin/mv', `#!/bin/sh\ncase "$*" in *previous*) exit 1 ;; esac\nexec /bin/mv "$@"\n`, 0o755);

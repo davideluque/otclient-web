@@ -83,6 +83,8 @@ const TARGET_CHECK_MS = 500;
 const CANCEL_RETRY_MS = 5000;
 /** A cast that failed can be tried again after this; a longer cooldown counts once the server repeats the words. */
 const UNCONFIRMED_MS = 4000;
+/** Tries closer together than this are one press: a held key repeats, and a quick second press belongs to the first. */
+const SAME_PRESS_MS = 400;
 /** A channel list not back by then is treated as lost, so an attack can't stall on it. */
 const STOP_BARRIER_TIMEOUT_MS = 5000;
 
@@ -136,15 +138,31 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }
   };
 
-  const deadlines = new Map<string, { until: number; full: number }>();
+  /** `cast`: the server has said the words. */
+  const deadlines = new Map<string, { until: number; full: number; cast?: true }>();
   const cooldownUntil = (binding: string): number => deadlines.get(parseHotkey(binding).spell?.words ?? binding)?.until ?? 0;
+  /** When each spell was last tried, also in vain. */
+  const tried = new Map<string, number>();
+  /** The game holds a cast back itself: the same puff and white line that a server answers with, once for each press. */
+  const holdBack = (words: string, why: string | null, now: number): false => {
+    if (now - (tried.get(words) ?? -Infinity) > SAME_PRESS_MS) {
+      world.puff();
+      if (why) notice?.(why);
+    }
+    tried.set(words, now);
+    return false;
+  };
   function cast(binding: string, facing?: number): boolean {
     const hotkey = parseHotkey(binding), { spell } = hotkey;
     const now = performance.now();
     if (!spell || !isReady(hotkey)) return false;
     if (turned()) checkTarget(); // The spell must not hit them because of a fight that is over.
     const { words } = spell;
-    if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    if (client.getState() !== 'in_game') return false;
+    if (now < cooldownUntil(words)) {
+      // A cast that the server refused waits here too, for a reason that it has told already.
+      return holdBack(words, deadlines.get(words)?.cast ? 'You are exhausted.' : null, now);
+    }
     const inTheWay = playerInTheWay({
       world, facing, foe: chase?.secureLifted ? foe : 0,
       // While it is off for one fight, no server spares the others.
@@ -153,10 +171,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       targetId: queuedTarget ? 0 : currentTarget,
       isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,
     }, spell);
-    if (inTheWay) { notice?.(heldBackText(inTheWay)); return false; }
+    if (inTheWay) return holdBack(words, heldBackText(inTheWay), now);
     if (!send(protocol.chat.buildSay(spell.parameter ? binding : words))) return false;
     const wait = Math.min(spell.cooldownMs, UNCONFIRMED_MS);
     const sent = performance.now();
+    tried.set(words, sent);
     deadlines.set(words, { until: sent + wait, full: sent + spell.cooldownMs });
     return true;
   }
@@ -165,7 +184,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     if (message.messageType !== 'say' && message.messageType !== 'monsterSay' || !message.position || message.toPlayer) return;
     const words = message.text.split('"')[0].trim().toLowerCase();
     const deadline = deadlines.get(words), now = performance.now();
-    if (!deadline || deadline.until <= now || deadline.until === deadline.full) return;
+    if (!deadline || deadline.until <= now) return;
+    deadline.cast = true;
     deadline.until = deadline.full;
   }
 

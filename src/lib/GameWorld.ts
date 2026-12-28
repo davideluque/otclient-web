@@ -491,6 +491,12 @@ export class GameWorld {
     this.onCancelWalk?.(direction);
   }
 
+  /** The puff over my own character that a server sends for a refused cast, for one that never left. Only this player sees it. */
+  puff(): void {
+    this.magicEffects.push({ x: this.playerX, y: this.playerY, z: this.playerZ, effectId: this.protocol.effects.puffEffectId, startedAt: performance.now() });
+    this.notifyChange();
+  }
+
   /** 0x83 — a magic effect plays at a position. */
   private handleMagicEffect(packet: InputPacket): void {
     const ev = this.protocol.effects.parseMagicEffect(packet);

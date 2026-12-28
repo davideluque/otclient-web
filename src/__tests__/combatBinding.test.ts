@@ -279,6 +279,26 @@ describe('bindCombat', () => {
     });
   });
 
+  it('a spell that is not ready puffs once for each press and says why once the server has cast it (#1144)', () => {
+    const { client, sent } = makeClient(), world = makeWorld([]), notice = vi.fn(), puffs = () => world.magicEffects.length;
+    const combat = bindCombat(client, world, false, undefined, undefined, undefined, notice);
+    expect(combat.cast('exura')).toBe(true);
+    for (let i = 0; i < 5; i++) { vi.advanceTimersByTime(100); combat.cast('exura'); }
+    expect(puffs(), 'the key is still held').toBe(0);
+    vi.advanceTimersByTime(450);
+    combat.cast('exura');
+    expect([puffs(), notice.mock.calls.length], 'not cast, as far as the server has said').toEqual([1, 0]);
+    expect(world.magicEffects[0]).toMatchObject({ x: 100, y: 100, z: 7, effectId: 3 });
+    vi.advanceTimersByTime(1000);
+    expect(combat.cast('exura')).toBe(true);
+    combat.said({ messageType: 'say', text: 'exura', position: { x: 100, y: 100, z: 7 } } as Parameters<typeof combat.said>[0]);
+    vi.advanceTimersByTime(600);
+    combat.cast('exura');
+    expect([puffs(), notice.mock.lastCall]).toEqual([2, ['You are exhausted.']]);
+    expect(sent).toHaveLength(2);
+    combat.destroy();
+  });
+
   it('can retry immediately when the transport drops a cast during socket teardown', () => {
     const {client} = makeClient();
     const combat = bindCombat(client,makeWorld([]));

@@ -32,7 +32,7 @@
 .settings-switch span { box-sizing:border-box; min-width:calc(64*var(--gp-u)); min-height:calc(40*var(--px)); padding:0 calc(12*var(--gp-u)); display:flex; align-items:center; justify-content:center; color:var(--gp-soft);
   background:var(--gp-raised); border:2px solid; border-color:var(--gp-key-edge) var(--gp-outline) var(--gp-outline) var(--gp-key-edge) }
 .settings-switch span + span { margin-left:calc(4*var(--gp-u)) }
-.settings-switch[aria-checked=true] .on, .settings-switch[aria-checked=false] .off { background:var(--gp-sunken); border-color:var(--gp-outline) var(--gp-key-edge) var(--gp-key-edge) var(--gp-outline); color:#fff }
+.settings-switch[aria-checked=true] .on, .settings-switch[aria-checked=false] .off { background:var(--gp-key-edge); border-color:var(--gp-outline) var(--gp-key-edge) var(--gp-key-edge) var(--gp-outline); color:#fff }
 .selected .settings-switch[aria-checked=true] .on, .selected .settings-switch[aria-checked=false] .off { background:var(--gp-selected); border-color:var(--gp-outline) var(--gp-selected) var(--gp-selected) var(--gp-outline); color:var(--gp-outline) }
 
 .settings-row.slider input { width:calc(150*var(--gp-u)); height:calc(44*var(--px)); margin:0; appearance:none; -webkit-appearance:none; background:transparent }

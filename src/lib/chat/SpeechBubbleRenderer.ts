@@ -54,7 +54,12 @@ export function composeSpeech(bubble: SpeechBubble): { text: string; monster: bo
 /** The newest thing said, cut after the lines a phone has room for. */
 function shorten(said: string, style: TextStyle): string {
   const newest = said.slice(said.lastIndexOf('\n') + 1), { lines } = CanvasTextMetrics.measureText(newest, style);
-  return lines.length > PHONE_LINES ? lines.slice(0, PHONE_LINES).join('\n').trimEnd() + '…' : newest;
+  if (lines.length <= PHONE_LINES) return newest;
+  const kept = lines.slice(0, PHONE_LINES);
+  let last = kept.pop()!.trimEnd();
+  // A line that is full has no room for the dots.
+  while (last && CanvasTextMetrics.measureText(last + '…', style).lines.length > 1) last = last.slice(0, -1);
+  return [...kept, last + '…'].join('\n');
 }
 
 interface BubbleSprite {

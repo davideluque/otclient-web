@@ -113,6 +113,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     const offset = viewport?.offsetLeft ?? 0;
     const top = viewport?.offsetTop ?? 0;
     if (!(width >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
+    cover();
     const strip = chatStrip();
     const u = strip ? unit.getBoundingClientRect().width / 100 || 1 : 1;
     const computer = strip && shareComputerScreen(visible, u, strip);
@@ -197,8 +198,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   window.addEventListener('resize', schedule);
   window.addEventListener('orientationchange', schedule);
-  const chatMoved = (): void => { cover(); apply(); };
-  window.addEventListener(PHONE_CHAT_EVENT, chatMoved);
+  window.addEventListener(PHONE_CHAT_EVENT, apply);
   window.addEventListener(STRIP_EVENT, apply);
   // visualViewport tracks the actually-visible area (excludes the URL
   // bar) on mobile; its resize catches URL-bar reveal/hide and pinch.
@@ -221,7 +221,11 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   const unit = document.createElement('div');
   unit.className = 'world-unit';
   // Sideways the open chat covers the world's left part, up to where the unit lies.
-  const cover = (): void => { const box = unit.getBoundingClientRect(); setWorldTextCovered(box.height, phoneChatOpen() && !isUprightPhone() ? box.left : 0); };
+  // The bars move down with the world while a keyboard shifts the page.
+  const cover = (): void => {
+    const { height, left } = unit.getBoundingClientRect();
+    setWorldTextCovered(height && Math.max(1, height - (window.visualViewport?.offsetTop ?? 0)), phoneChatOpen() && !isUprightPhone() ? left : 0);
+  };
   const units = typeof ResizeObserver === 'function'
     ? new ResizeObserver(([entry]) => {
       if (chatStrip()) requestAnimationFrame(apply); // At once it would change sizes that are just being reported.
@@ -256,7 +260,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     unit.remove();
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
-    window.removeEventListener(PHONE_CHAT_EVENT, chatMoved);
+    window.removeEventListener(PHONE_CHAT_EVENT, apply);
     window.removeEventListener(STRIP_EVENT, apply);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);

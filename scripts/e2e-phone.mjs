@@ -252,7 +252,7 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   expect(back.x + back.width).toBeLessThanOrEqual(360);
 });
 
-test('a new player sees the last chat lines, and they stay; a tap on a channel only changes the channel',async({page}, info) => {
+test('a new player sees the last chat lines, and they stay; a tap on a channel opens it, and one on the open channel closes the chat',async({page}, info) => {
   await page.addInitScript(() => localStorage.removeItem('otclient.chat.upright'));
   const chat = page.locator('.quick-chat'), lines = page.locator('.chat-glance-stack');
   for (const [width,height] of [[390,844],[844,390]]) {
@@ -269,12 +269,20 @@ test('a new player sees the last chat lines, and they stay; a tap on a channel o
     const tabs = chat.locator('.quick-chat-tabs button'), active = chat.locator('.quick-chat-tabs .active');
     for (const writing of [false,true]) {
       if (writing) await chat.getByRole('textbox',{name:'Chat message'}).tap();
-      for (const name of await tabs.allTextContents()) {
+      const names = await tabs.allTextContents(), open = await active.textContent();
+      for (const name of [...names.filter(name => name !== open),open]) {
         await tabs.filter({hasText:name}).tap();
         await expect(active).toHaveText(name);
         await expect(chat).toBeVisible();
       }
+      if (writing) await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
     }
+    await active.tap();
+    await expect(chat).toBeHidden();
+    await expect(chat.locator('input')).not.toBeFocused();
+    await page.touchscreen.tap(...await lines.boundingBox().then(box => [box.x + 40,box.y + 20]));
+    await page.waitForTimeout(300);
+    await expect(chat).toBeHidden(); // Only the button opens it.
   }
 });
 
@@ -408,22 +416,28 @@ test('on an iPhone quick taps never zoom, and each of them still counts once',as
   });
   const client = await page.context().newCDPSession(page);
   const middle = async selector => { const box = await page.locator(selector).first().boundingBox(); return {x:box.x + box.width / 2,y:box.y + box.height / 2}; };
-  const touch = (type,...points) => client.send('Input.dispatchTouchEvent',{type,touchPoints:points});
-  const tap = async point => { await touch('touchStart',{...point,id:1}); await touch('touchEnd'); };
+  // Each touch says when it was: a slow machine would make single taps of them.
+  const taps = async (n,point) => {
+    const start = Date.now() / 1000;
+    for (let i = 0; i < n; i++) {
+      await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}],timestamp:start + i * .15});
+      await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[],timestamp:start + i * .15 + .05});
+    }
+  };
   const seen = () => page.evaluate(() => [window.taps.splice(0),window.presses.splice(0)]);
 
   const stick = await middle('.joystick'), spell = await middle('.touch-hotkeys ul.on li');
-  for (let i = 0; i < 4; i++) await tap(stick);
+  await taps(4,stick);
   expect(await seen()).toEqual([[true,true,true,true],[]]);
 
   // Right beside the joystick there is nothing to press: the first tap is a tap, the ones after it zoom nothing.
   await page.waitForTimeout(600);
   const beside = {x:stick.x + 75,y:stick.y + 40};
-  for (let i = 0; i < 3; i++) await tap(beside);
+  await taps(3,beside);
   expect((await seen())[0]).toEqual([false,true,true]);
 
   await page.waitForTimeout(600);
-  for (let i = 0; i < 3; i++) await tap(spell);
+  await taps(3,spell);
   expect(await seen()).toEqual([[false,true,true],['own','given back','given back']]);
 
   expect(await page.evaluate(() => visualViewport.scale)).toBe(1);

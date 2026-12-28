@@ -302,6 +302,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       if (channel.id === activeChannelId) btn.classList.add('active');
       btn.addEventListener('mousedown', keepKeyboard);
       btn.addEventListener('click', () => {
+        // On a phone the open one closes the chat.
+        if (!isBigScreen() && channel.id === opts.chatManager.activeChannelId) { closeBtn.click(); return; }
         saveScroll();
         opts.chatManager.setActiveChannel(channel.id);
         draft.show();

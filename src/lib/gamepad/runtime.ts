@@ -672,7 +672,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         && Math.hypot(...(button === 'l3' ? snapshot.left : snapshot.right)) < STICK_REST);
     if (next.held !== state.held) {
       // As with keys: a straight direction rolled through on the way to or from another one is no press of its own.
-      if (unseen !== null && next.mode === 'game' && (unseen >= 4 || next.held === null)) taps.push(unseen);
+      // Some TVs send the D-pad as an arrow key too: then the key takes the step.
+      if (unseen !== null && next.mode === 'game' && (unseen >= 4 || next.held === null && !recentRemote(arrowKeys[unseen]))) taps.push(unseen);
       unseen = next.held !== null && (next.held >= 4 || state.held === null) ? next.held : null;
     }
     state = next;

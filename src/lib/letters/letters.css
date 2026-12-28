@@ -33,3 +33,5 @@ html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup.gp-hint
 @media (orientation:landscape) {
   .in-game:not(.tv-layout) .gp-panel.gp-popup.gp-hint-line { --beside:calc(var(--corner-right) + 286*var(--touch-u) + 8px); --low:82px; padding:4px 8px }
 }
+/* A phone has one place for both: the line about the button waits until the letter or the hint, which names it too, is gone. */
+html:not(.tv-layout):has(body > .gp-letter, body > .gp-hint-line) .controller-r3 { visibility:hidden }

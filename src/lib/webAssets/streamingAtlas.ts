@@ -11,7 +11,7 @@ import { ThingCategory, type DatFile } from '../dat';
 import { itemPattern } from '../itemPattern';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { PicturePages } from '../render/picturePages';
-import { spriteIndex } from '../tileRenderer';
+import { AtlasCellTexture, spriteIndex } from '../tileRenderer';
 import {
   lookKey, paintPose, planPose, walkStepCount, WALK_STEP_MS,
   type CellReader, type CreatureLook, type PosePlan, type PoseStep,
@@ -129,7 +129,7 @@ const cellX = (sprite: number): number => ((sprite - 1) % SHEET_COLUMNS) * SHEET
 const cellY = (sprite: number): number => (Math.floor((sprite - 1) / SHEET_COLUMNS) % (CELLS_PER_SHEET / SHEET_COLUMNS)) * SHEET_CELL;
 
 /** One sprite's view of its sheet, or of nothing while that is not on the GPU. */
-class SheetTexture extends Texture {
+class SheetTexture extends AtlasCellTexture {
   readonly sprite: number;
   readonly sheet: number;
   constructor(sprite: number) {

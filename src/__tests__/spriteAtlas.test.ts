@@ -92,6 +92,19 @@ describe('buildSpriteAtlas', () => {
     expect(tex?.frame.height).toBe(32);
   });
 
+  it('samples the last row of the sprite when its bottom edge crosses a pixel centre', () => {
+    const { uvs, source } = buildSpriteAtlas(buildDat(), buildSpr(1)).get(1)!;
+    const tile = 96;
+    const sample = (t: number) => Math.floor((uvs.y0 + t * (uvs.y3 - uvs.y0)) * source.height);
+    // With 877 pixels above chat the tiles in rows -3 and +2 end at 198.5 and 678.5.
+    for (const [row, pixel] of [[-3, 198], [2, 678]]) {
+      const top = 877 / 2 + (row - 0.5) * tile;
+      expect(sample((pixel + 0.5 - top) / tile)).toBe(31);
+    }
+    // At an integer origin each texel still occupies exactly three pixels.
+    for (let i = 0; i < tile; i++) expect(sample((i + 0.5) / tile)).toBe(Math.floor(i / 3));
+  });
+
   it('indexes effects and missiles by their 1-based ids, with sprites in the atlas', () => {
     const atlas = buildSpriteAtlas(buildDatWithEffects(), buildSpr(3));
     expect(atlas.effectIndex.get(1)?.frameGroup.spriteIds).toEqual([2]);

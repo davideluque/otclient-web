@@ -108,6 +108,24 @@ export function createAtlasTextures(pages: AtlasPages): AtlasTextures {
 }
 
 /**
+ * A pixel centre can land on a shared edge. Nearest sampling at the far
+ * edge reads texel 32, the next cell's first texel. Keep the UVs just
+ * inside the cell whenever Pixi computes them, leaving the full frame intact.
+ */
+export class AtlasCellTexture extends Texture {
+  override updateUvs(): void {
+    super.updateUvs();
+    const { uvs, source } = this;
+    const inset = 1 / 64; // In texels, well below half a screen pixel at 3×.
+    const dx = inset / source.width, dy = inset / source.height;
+    uvs.x0 += dx; uvs.x3 += dx;
+    uvs.x1 -= dx; uvs.x2 -= dx;
+    uvs.y0 += dy; uvs.y1 += dy;
+    uvs.y2 -= dy; uvs.y3 -= dy;
+  }
+}
+
+/**
  * Get a PixiJS Texture for a specific sprite ID by slicing from the atlas.
  */
 export function getSpriteTexture(
@@ -121,7 +139,7 @@ export function getSpriteTexture(
   const base = atlasTextures.pages.get(loc.page);
   if (!base) return null;
 
-  return new Texture({
+  return new AtlasCellTexture({
     source: base.source,
     frame: new Rectangle(loc.x, loc.y, SPRITE_SIZE, SPRITE_SIZE),
   });

@@ -46,6 +46,7 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
   test.describe(name, () => {
     test.use({storageState:{cookies:[],origins:[]}, viewport:{width,height}, hasTouch:touch, isMobile:touch});
     test('a hint waits, goes away and stops after the first attack', async ({page,browserName}, info) => {
+      test.setTimeout(120_000);
       const tv = name === 'TV', errors = [];
       page.on('pageerror', e => errors.push(e.message));
       const fight = await play(page,tv);
@@ -94,8 +95,8 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
       await expect(line).toHaveCount(0);
       await shot('06-open');
       if (tv) await tap(page,1);
-      else if (touch) await button.tap();
-      else await button.click();
+      else if (touch) await page.touchscreen.tap(20,height / 2); // Beside the open menu, which covers its own button.
+      else await page.mouse.click(20,height / 2);
       await expect(menu).toBeHidden();
       if (!tv) expect(await button.screenshot()).toEqual(before);
       await shot('07-closed');

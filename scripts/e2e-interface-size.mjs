@@ -252,7 +252,7 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
     if (!upright) await hide.click(); // Upright it starts with its last lines.
     await expect(quick.locator('input')).toBeHidden();
     await page.getByRole('button',{name:upright ? 'Open chat' : 'Unfold chat',exact:true}).click();
-    await quick.getByRole('button',{name:'Trade',exact:true}).click();
+    await quick.getByRole('button',{name:upright ? 'Default' : 'Trade',exact:true}).click();
     await expect(quick).toBeVisible();
     await quick.getByRole('button',{name:upright ? 'Channels' : 'Expand to full chat',exact:true}).click();
     if (upright) await page.keyboard.press('Escape'); // Out of the list of channels.

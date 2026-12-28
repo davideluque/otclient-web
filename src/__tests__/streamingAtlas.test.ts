@@ -104,6 +104,18 @@ it('loads nothing before something needs it, then swaps the picture into the sam
   expect(atlas.stream.stats.firstPictureMs).not.toBeNull();
 });
 
+it('keeps all four sampling edges inside the cell when the sheet arrives', async () => {
+  const { atlas, settle } = setup(things, sprites);
+  const texture = atlas.get(2)!;
+  await settle();
+  const { uvs, source } = texture;
+  expect(source.width).toBe(512);
+  expect(uvs.x0 * source.width).toBeGreaterThan(32);
+  expect(Math.floor(uvs.x1 * source.width)).toBe(63);
+  expect(uvs.y0 * source.height).toBeGreaterThan(0);
+  expect(Math.floor(uvs.y2 * source.height)).toBe(31);
+});
+
 it('a tile draws nothing while loading, then its picture, without being rebuilt', async () => {
   const { atlas, settle } = setup(things, sprites);
   const floor = new TileFloor(atlas.datIndex, atlas.get);

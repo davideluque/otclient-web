@@ -76,7 +76,8 @@ async function watchEdges(page) {
         for (let x = x1; x <= x2; x++) {
           const cell = cells.get(`${x - world.playerX},${y - world.playerY}`);
           const kind = !cell ? 'unsent' : !cell.known ? 'missing' : !cell.painted ? 'unpainted' : null;
-          if (kind) {
+          // Right after a second click the picture may be up to two tiles ahead, when an answer takes longer than a step.
+          if (kind && !(kind === 'unsent' && window.edgeFrames.key === 'changed' && ahead > 1 && ahead <= 2)) {
             // One count per frame, walking direction and kind of tile.
             const at = `${window.edgeFrames.key} ${kind}`;
             window.edgeFrames.bad[at] ??= { frames: new Set(), example: [x - world.playerX, y - world.playerY] };

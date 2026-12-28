@@ -94,6 +94,8 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }
   html:not(.tv-layout) .chat-open-btn { left:calc(var(--corner-left) + 2*var(--step)) }
   html:not(.tv-layout) .battle-list { --battle-top:calc(var(--map-top) + max(var(--map),66px) + 12px); top:var(--battle-top); max-height:calc(var(--world-bottom,40vh) - var(--battle-top) - 8px); right:var(--corner-right) }
+  /* Between the bars and the character. */
+  html:not(.tv-layout) .use-with-hint { top:calc(var(--map-top) + max(var(--map),66px) + 8px) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
   html:not(.tv-layout) { --bag-columns:4; --bag-cell:min(46px,calc((100vw - 51px) / 7)); --bags-bottom:calc(var(--above-joystick) + 52px) }
   html:not(.tv-layout) .container-pane { left:6px; bottom:var(--bags-bottom); max-height:calc(100vh - var(--bags-bottom) - var(--player-y) - .5*var(--world-tile) - 4px) }

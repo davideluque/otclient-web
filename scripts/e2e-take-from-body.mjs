@@ -72,7 +72,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     };
 
     await hold(spots[0]);
-    await expect(sheet.locator('button')).toHaveText(['Use','Loot','Use with…','Drop','Only a part…','Trade with…',way === 'mouse' ? 'Look (Shift)' : 'Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use','Put on a hotkey…','Loot','Use with…','Drop','Only a part…','Trade with…',way === 'mouse' ? 'Look (Shift)' : 'Look','Cancel']);
     await shot('menu');
     expect(moves).toEqual([]); // Letting go neither took it nor chose anything.
     await press(sheet.getByRole('button',{name:'Only a part…',exact:true}));

@@ -1,6 +1,7 @@
 import './hud.css';
 import { parseHotkey } from '../hotkey';
-import { drawHotkey } from './hotkeyArt';
+import { itemsKnown, whenItemsKnown } from '../items/hotkeyItems';
+import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { namedAction } from './actions';
 import { slotButtons } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
@@ -66,7 +67,7 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
     });
     return {list, slots};
   });
-  let drawnLayer = -1;
+  let drawnLayer = -1, drawn: readonly string[] = [];
 
   function drawSlot(slot: Slot, layer: number, index: number, words: string) {
     const command = namedAction(words);
@@ -80,7 +81,7 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
     flag(slot.el, 'cooling', false);
     flag(slot.el, 'fresh', false);
     drawKey(slot, layer, index);
-    slot.label.textContent = ' ' + (command?.label || hotkey?.label || '—');
+    slot.label.textContent = ' ' + (hotkey?.item ? hotkeyName(words) : command?.label || hotkey?.label || '—');
     drawHotkey(slot.art, words);
     flag(slot.el, 'tagged', !!hotkey?.tag);
   }
@@ -110,10 +111,14 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
     flag(slot.el, 'cooling', cooling);
   }
 
+  const drawAll = (): void => sets.forEach(({slots}, layer) => slots.forEach((slot, i) => drawSlot(slot, layer, i, drawn[layer * SLOTS + i] || '')));
+  // Then the items get their names too.
+  if (!itemsKnown()) whenItemsKnown(() => { if (el.isConnected) drawAll(); });
   return {
     sets,
     draw(bindings: readonly string[]) {
-      sets.forEach(({slots}, layer) => slots.forEach((slot, i) => drawSlot(slot, layer, i, bindings[layer * SLOTS + i] || '')));
+      drawn = [...bindings];
+      drawAll();
     },
     show(layer: number) {
       sets.forEach(({list}, i) => {

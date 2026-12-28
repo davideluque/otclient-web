@@ -362,8 +362,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       }
       const first = edge(button);
       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
-      if (repeatSlots?.[slot] && !oncePerPress(parseHotkey(words)) && (first || armed)) repeatingSlots |= 1 << i;
-      if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
+      const repeats = repeatSlots?.[slot] && !oncePerPress(parseHotkey(words)) && (first || armed);
+      if (repeats) repeatingSlots |= 1 << i;
+      if (first || (repeats && now >= prev.retryCastAt)) actions.push({ cast: words });
     });
   }
   if (walk !== null && look !== null) actions = faceBeforeCast(actions, look);

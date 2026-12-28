@@ -13,8 +13,8 @@ export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
 /** `none`: a character that has not chosen yet. */
 export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
 
-/** The words of the spells a new character has on its hotkeys. */
-export interface FirstSpells { healing: string; attack: string; light?: string }
+/** The first spells and optional potion for a new character. */
+export interface FirstSpells { healing: string; attack: string; light?: string; drink?: string }
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */

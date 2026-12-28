@@ -2,7 +2,7 @@
   "trigger": { "press": 0.25, "release": 0.1 },
   "hotkeys": {
     "base": ["exura", "exura vita", "utevo lux", "exana pox", "utamo vita", "utani hur"],
-    "first": { "cross": "healing", "square": "attack", "triangle": "light" },
+    "first": { "cross": "healing", "circle": "drink", "square": "attack", "triangle": "light" },
     "layers": { "l1": { "cross": "action:loot-nearby", "r1": "action:minimap-in", "r2": "action:minimap-out" } },
     "loot": "cross"
   },

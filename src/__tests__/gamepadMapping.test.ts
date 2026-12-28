@@ -61,6 +61,22 @@ it('retries an opted-in cast until release and disarms on layer, mode or device 
   frame(null); expect(frame(['cross'],'game',1200).actions).toEqual([]);
 });
 
+it('uses an item once, even if repeat was on or a repeating spell was replaced while held', () => {
+  let state = idle();
+  const frame = (held: boolean, word: string, time: number) => {
+    state = mapFrame(state, { pressed: new Set<Button>(held ? ['cross'] : []), left: [time ? 1 : 0, 0], right: [0, 0] }, 'game', [word], time, [true]);
+    return state.actions;
+  };
+  const potion = 'item:self:266';
+  frame(false, potion, 0);
+  expect(frame(true, potion, 50)).toEqual([{ cast: potion }]);
+  expect(state.held).toBe(Direction.East);
+  expect(frame(true, potion, 500)).toEqual([]);
+  frame(false, 'exura', 600);
+  frame(true, 'exura', 700);
+  expect(frame(true, potion, 1000)).toEqual([]);
+});
+
 it('opens the inventory on L1 + Create once and releases movement', () => {
   const frame = driver();
   frame([]);

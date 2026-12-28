@@ -511,6 +511,8 @@ export interface PartyProtocol {
 export interface UseOnItself { label: string | null; plain: boolean }
 
 export interface ActionsProtocol {
+  /** Finds an item by kind anywhere on the character, including closed bags. */
+  hotkeySource(thingId: number, subType: number): { position: WirePosition; thingId: number; stackPos: number };
   /** 0x8C — ask the server to describe the thing at a position. */
   buildLookAt(pos: WirePosition, spriteId: number, stackPos: number): OutputPacket;
   /** 0x82 — use the item at a position (ladders, doors, sewer grates...). */
@@ -678,6 +680,8 @@ export interface PlayerSkills {
 
 /** Server text message (status line / event feedback). */
 export interface TextMessageEvent {
+  /** The server counted the item just used. No number for an uncountable item. */
+  itemUse?: { name: string; left?: number };
   /** Time explicitly given by a server restart warning. */
   restartSeconds?: number;
   messageClass: TextMessageKind;

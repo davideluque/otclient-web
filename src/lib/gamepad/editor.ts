@@ -1,3 +1,5 @@
+import { parseHotkey } from '../hotkey';
+import { hotkeyItemName, hotkeyItemUse } from '../items/hotkeyItems';
 import { gestureLabel, gestureNames, slotGesture, type Gesture, type GestureBindings } from './gestures';
 import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
@@ -21,6 +23,8 @@ export function buttonFor(binding: string, words: readonly string[], gestures: G
 }
 
 export interface BindingsOptions {
+  /** From an item's menu. Choose the button, then the use if there are several. */
+  itemChoices?: string[];
   repeatSlots?: boolean[];
   gestures?: GestureBindings;
   /** Gets the focus when the page closes. */
@@ -47,7 +51,7 @@ export interface ControllerSettings {
 }
 
 /** The Hotkeys page, and behind it the choice of what a button does. */
-export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller, touch }: BindingsOptions = {}) {
+export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller, touch, itemChoices }: BindingsOptions = {}) {
   const panel = dialog('Hotkeys', touch ? null : undefined);
   panel.el.classList.add('pad-editor');
   let leave: (() => void) | null = null;
@@ -92,6 +96,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     selectedGesture = null;
     leave = drawHotkeysPage(panel, {
       words, repeatSlots, gestures, owner, chosen, change, touch: !!touch, directions: gestureGrid,
+      itemName: itemChoices && hotkeyItemName(parseHotkey(itemChoices[0]).item!),
       pick(edge) {
         if (edge && chosen.gesture && chosen.gesture !== 'stick') selectedGesture = {name:chosen.gesture, edge};
         picker();
@@ -201,8 +206,15 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
         if (repeatSlots && !repeatable(word)) repeatSlots[slot] = false;
       }
       change();
-      back();
+      if (itemChoices) panel.close(); else back();
     };
+    if (itemChoices) {
+      if (itemChoices.length === 1) { assign(itemChoices[0]); return; }
+      const list = panel.list();
+      for (const word of itemChoices) panel.button(hotkeyItemUse(parseHotkey(word).item!), () => assign(word), list);
+      list.querySelector('button')?.focus();
+      return;
+    }
     if (current) panel.button('Clear', () => assign(''));
     leave = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign });
   }

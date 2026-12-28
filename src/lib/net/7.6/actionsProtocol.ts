@@ -18,6 +18,10 @@ export function buildLookAtPacket(pos: WirePosition, spriteId: number, stackPos:
   return out;
 }
 
+export function hotkeySource(thingId: number, subType: number) {
+  return { position: { x: 0xffff, y: 0, z: 0 }, thingId, stackPos: subType };
+}
+
 export function buildUseItemPacket(pos: WirePosition, spriteId: number, stackPos: number, index = 0): OutputPacket {
   const out = new OutputPacket();
   out.addU8(ClientOp.UseItem);

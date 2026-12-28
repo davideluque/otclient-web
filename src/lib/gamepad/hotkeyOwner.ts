@@ -49,8 +49,8 @@ export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>
 /** Why this character cannot use a hotkey now, in a word or two; null when it can. */
 export function whyNot(binding: string, vocation: Vocation | null, level: number | null): string | null {
   if (!binding || namedAction(binding)) return null;
-  const { spell, text } = parseHotkey(binding);
-  if (!spell) return text !== undefined ? null : 'Not on this server';
+  const { spell, text, item } = parseHotkey(binding);
+  if (!spell) return text !== undefined || item ? null : 'Not on this server';
   if (!canLearn(spell, vocation)) return 'Other vocation';
   return level !== null && (spell.level ?? 0) > level ? 'Level ' + spell.level : null;
 }

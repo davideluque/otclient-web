@@ -70,7 +70,11 @@ After an unexpected connection loss the game goes back to the same character by 
 
 A control with only a press assignment fires immediately.
 
-**A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8 the game says once per login that the vocation has better spells, until you change them. It never changes your hotkeys by itself.
+**A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8, when you choose a vocation, the first set also gets a potion on ○ if the button is free.
+
+In the inventory, select an item and choose **More → Put on a hotkey…**, then pick a button. Or open **Hotkeys → Change… → Items** for what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows the number left when known and dims when you run out.
+
+Drink a potion without losing your target, or use a rune on the one you're attacking. With **You choose the target**, move the crosshair with the D-pad, press ✕ to use the item or ○ to cancel.
 
 In menus, ✕ selects and ○ goes back. The line at the bottom of a panel names its buttons, and only the panel in front shows one. Settings opens with its first setting selected.
 

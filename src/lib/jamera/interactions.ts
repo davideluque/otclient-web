@@ -598,7 +598,7 @@ export function bindInteractions(
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
-  let pressed: { x: number; y: number; creature: number | null; stood?: { x: number; y: number }; useWith: number | null; aiming: boolean } | null = null;
+  let pressed: { x: number; y: number; creature: number | null; stood?: { x: number; y: number }; useWith: number | null; armed: Armed | null } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
   function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
     const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
@@ -973,7 +973,9 @@ export function bindInteractions(
   }
 
   /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
-  const aiming = (): boolean => armed !== null || pressed?.aiming === true;
+  const aiming = (): boolean => armed !== null || !!pressed?.armed;
+  /** A hotkey can arm an item while a finger is on the way up: that press was never for it, and does nothing. */
+  const meantForArmed = (): boolean => !pressed || pressed.armed === armed;
 
   /** The tap or click that says what the armed item is for. */
   function fireArmed(clientX: number, clientY: number): void {
@@ -1072,7 +1074,7 @@ export function bindInteractions(
     if (again?.done) return; // The first one did it: a second would close the door, stop the attack or aim a rune at itself.
     if (aiming()) {
       if (firstClick) firstClick.done = true;
-      fireArmed(e.clientX, e.clientY);
+      if (meantForArmed()) fireArmed(e.clientX, e.clientY);
       return;
     }
     if (opts.oneButton) {
@@ -1152,7 +1154,7 @@ export function bindInteractions(
     firstClick = null;
     if (aimed) {
       // The right button is in it, also when both were pressed and it went up first.
-      if (e.button === 2 || press === 'shift' && !e.shiftKey) disarm(); else fireArmed(x, y);
+      if (e.button === 2 || press === 'shift' && !e.shiftKey) disarm(); else if (meantForArmed()) fireArmed(x, y);
     } else if (inPlayArea(e)) {
       const seen = seenAt(x, y, press), at = { by: 'mouse', x, y } as const;
       if (!act(deedOf(press, seen.what), seen, at)) openMenu(at);
@@ -1255,7 +1257,7 @@ export function bindInteractions(
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
       const creature = creatureAtPointer(x, y), at = creature === null ? undefined : world.getCreature(creature);
-      pressed = { x, y, creature, stood: at && { x: at.x, y: at.y }, useWith: useWithCreatureAt(x, y), aiming: armed !== null };
+      pressed = { x, y, creature, stood: at && { x: at.x, y: at.y }, useWith: useWithCreatureAt(x, y), armed };
     }
     if (e.button !== 0) return;
     // A mouse with all its buttons drags in itemDrag.ts, also into bags and out of them.
@@ -1352,8 +1354,8 @@ export function bindInteractions(
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
     if (wasTap) {
       lastTouchTapAt = Date.now();
-      if (aiming()) fireArmed(e.clientX, e.clientY);
-      else smartTouchTap(e.clientX, e.clientY);
+      if (!aiming()) smartTouchTap(e.clientX, e.clientY);
+      else if (meantForArmed()) fireArmed(e.clientX, e.clientY);
     }
     const was = pressed;
     cancelPress(e); // Last: the tap still asks what it went down on, and so does the click of a TV's pointer.

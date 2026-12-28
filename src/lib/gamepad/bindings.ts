@@ -21,6 +21,7 @@ export function validBinding(value: unknown): string {
   if (typeof value !== 'string') return '';
   if (value.startsWith('action:')) return namedAction(value) ? value : '';
   const hotkey = parseHotkey(value);
+  if (value.startsWith('item:')) return hotkey.item ? value : '';
   // A spell this server does not know stays, marked: another server may.
   return hotkey.text !== undefined || !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
 }
@@ -31,7 +32,7 @@ export function defaultBindings(): string[] {
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
-/** The first hotkeys: ✕ heals, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
+/** The first hotkeys: ✕ heals, ○ drinks, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
 export function firstBindings(spells: FirstSpells): string[] {
   return [...slots.map(button => spells[defaults.first[button]] ?? ''), ...modified];
 }

@@ -81,7 +81,7 @@ export function bindInventory(
     const item = items.get(wireSlot), { move } = opts;
     return carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
       ...move && item ? { move: send => move(item, send) } : {}, use: useOf(wireSlot, itemId),
-      toBackpack: wireSlot === PLAYER_BACKPACK_SLOT ? null : 'Unequip → backpack',
+      item, toBackpack: wireSlot === PLAYER_BACKPACK_SLOT ? null : 'Unequip → backpack',
       windowId: windowId(wireSlot, itemId), bags: opts.bags, show: menu => openMenu(wireSlot, menu, press),
     });
   };

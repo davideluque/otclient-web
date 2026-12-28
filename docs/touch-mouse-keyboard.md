@@ -38,6 +38,10 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
 
+Choose **Put on a hotkey…** in an item's menu, then pick a button. You can also pick a button in **Hotkeys** and open **Change… → Items** to see what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows how many are left when known and dims when you run out.
+
+**On yourself** leaves your attack and walk alone. **On your target** needs someone you're attacking. With **You choose the target**, tap or click the target, or press ✕ on the hint to cancel.
+
 The sign in the chat strip shows what the keys do, even when the strip is folded. With **Hotkeys on**, letters and numbers control the game. With **Chat on**, they write. **F1–F6** use your hotkeys either way. Press **Enter** with an empty field to go back to playing without sending anything.
 
 To send several lines in a row, press **Shift + Enter** or click **Hotkeys on**. Press **Esc**, press **Shift + Enter** again, click **Chat on** or click the game to go back to playing.

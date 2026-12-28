@@ -23,9 +23,9 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
 | Loot all bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
 | Take a thing from a dead body, the whole pile | Tap it. Swipe the row sideways when there are more | Click it |
-| Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it, then **Open**, **Eat**, **Use with…** | Click it |
-| Open a bag that lies in a bag in a new window | Tap it, then **Open in new window** | **Ctrl + click** it (or Cmd) |
-| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. In a dead body or on your backpack, hold a finger on it | Right-click it |
+| Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once, for the rest choose **Eat**, **Use with…** | Click it |
+| Open a bag that lies in a bag in a new window | Hold a finger on it, then **Open in new window** | **Ctrl + click** it (or Cmd) |
+| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. On a bag, on your backpack and in a dead body, hold a finger on it | Right-click it |
 | Move a thing to another open bag or the depot | Open its menu, then **Move to …** | Drag it there, or the same as with touch |
 | Move a thing between a bag, a dead body, your body and the floor | Open its menu, then **Wear**, **To backpack**, **Move to …** or **Drop** | Drag it there. On a bag that lies in a bag it goes into that one |
 | Move only a part of a pile | Open its menu, then **Only a part…**, how many and where to | Let go with **Shift** for one. Let go with **Ctrl** (or Cmd), choose how many and press **Enter**. Without a key the whole pile goes |

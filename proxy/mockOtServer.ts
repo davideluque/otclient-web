@@ -591,6 +591,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x88:
         if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
         else if (tileIsParent && payload[1] === corpseId) fixtureWindow(corpseId, 'Browse Field', [corpseItem]);
+        else if (carriedFixture && payload[1] === corpseWindow) fixtureWindow(corpseWindow, 'Mock corpse', foodInCorpse ? [foodId, bagId] : [bagId]);
         break;
       case 0x87:
         if (bags) { bags.close(payload[1]); break; }

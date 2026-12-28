@@ -57,6 +57,26 @@ it('takes from a body with one tap, and opens the menu in a bag', () => {
   expect(labels()).toContain('To backpack');
 });
 
+it('opens a bag in a bag with one tap, and its menu when the finger stays or a rune waits for its target', () => {
+  let aiming = false;
+  open([BAG], { isContainer: id => id === BAG, isAiming: () => aiming }, [BAG, SWORD]);
+  finger('pointerdown', cell(0));
+  vi.advanceTimersByTime(540);
+  expect(labels().slice(0, 2)).toEqual(['Open', 'Open in new window']);
+  lift(cell(0));
+  expect(sent).toEqual([]);
+  document.querySelector<HTMLElement>('.action-sheet .cancel')!.click();
+  aiming = true;
+  finger('pointerdown', cell(0)); lift(cell(0));
+  expect(sent).toEqual([]);
+  expect(labels()).toContain('Open');
+  document.querySelector<HTMLElement>('.action-sheet .cancel')!.click();
+  aiming = false;
+  finger('pointerdown', cell(0)); lift(cell(0));
+  expect(sent).toEqual([[0x82, 0xff, 0xff, 0x40, 0, 0, BAG & 255, BAG >> 8, 0, 0]]);
+  expect(labels()).toEqual([]);
+});
+
 it('opens the menu of a thing in a body when the finger stays, and takes nothing', () => {
   open([BODY, BAG]);
   finger('pointerdown', cell(0));
@@ -184,8 +204,7 @@ it('drops what waits when the body closes, and goes on after one that cannot go 
 it('moves nothing out of or into a window that is about to show another bag', () => {
   const binding = open([BAG], { isContainer: id => id === BAG }, [BAG, SWORD]);
   const sword = binding.manager.get(0)!.items[1], send = vi.fn(() => true), [bag] = binding.bags();
-  cell(0).click();
-  [...document.querySelectorAll('button')].find(button => button.textContent === 'Open')!.click(); // In the same window.
+  cell(0).click(); // Opens in the same window.
   binding.move(sword, send);
   expect([send.mock.calls.length, bag.open()]).toEqual([0, false]);
   binding.refused(); // It stays what it was.

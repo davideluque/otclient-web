@@ -90,7 +90,7 @@ function sheetButton(label: string): HTMLElement | undefined {
 }
 
 describe('container item tap → action sheet', () => {
-  it('offers Use first for food and Open first for a nested bag in the same window', () => {
+  it('offers Use first for food, and opens a nested bag at once in the same window', () => {
     const { client, dispatcher, sent } = makeClient();
     bindContainers(client, document.body, { isContainer: id => id === BAG_ID });
     dispatcher.dispatch(openFrame(3, [{ id: STACKABLE_ID, count: 2 }, { id: BAG_ID }]));
@@ -98,8 +98,7 @@ describe('container item tap → action sheet', () => {
     expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
     sheetButton('Use')!.click();
     containerCells()[1].click();
-    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Open');
-    sheetButton('Open')!.click();
+    expect(document.querySelector('.action-sheet')).toBeNull();
     expect(sent).toEqual([
       [0x82,0xff,0xff,0x43,0,0,0xd7,0x0b,0,0],
       [0x82,0xff,0xff,0x43,0,1,0x25,0x0b,1,3],
@@ -253,7 +252,7 @@ describe('equipment tap → unequip sheet', () => {
     expect(sent).toEqual([[0x8c, 0xff, 0xff, 1, 0, 0, 0x25, 0x0b, 1]]);
   });
 
-  it('offers plain Use on equipped items and opens equipped bags under a free window ID', () => {
+  it('offers plain Use on equipped items and opens equipped bags at once under a free window ID', () => {
     const { client, dispatcher, sent } = makeClient();
     bindInventory(client, document.body, { isContainer: id => id === BAG_ID, nextContainerId: () => 7 });
     equip(dispatcher, 5, STACKABLE_ID, 2);
@@ -262,7 +261,7 @@ describe('equipment tap → unequip sheet', () => {
     sheetButton('Use')!.click();
     equip(dispatcher, 6, BAG_ID);
     slotCell('#2853').click();
-    sheetButton('Open')!.click();
+    expect(document.querySelector('.action-sheet')).toBeNull();
     expect(sent).toEqual([
       [0x82,0xff,0xff,5,0,0,0xd7,0x0b,5,0],
       [0x82,0xff,0xff,6,0,0,0x25,0x0b,6,7],

@@ -2,10 +2,12 @@
 import {expect, test} from '@playwright/test';
 import {fakeController, openMenu, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
+import {hintsOff} from './letters-read.mjs';
 
 async function play(page, tv) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(({name,value}) => localStorage.setItem(name,value),hintsOff);
   if (tv) await page.addInitScript(fakeController);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?autologin=0&telemetry=0&tv=' + Number(tv));

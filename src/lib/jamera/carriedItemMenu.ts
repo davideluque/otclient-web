@@ -74,9 +74,9 @@ function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0])
 }
 
 /** Null from `windowId`: there is nothing to ask the server for. */
-export function openCarried(client: GameClient, from: ThingRef, windowId: () => number | null): void {
+export function openCarried(client: GameClient, from: ThingRef, windowId: () => number | null): boolean {
   const id = windowId();
-  if (id !== null) sendOf(client)(client.getProtocol().actions.buildUseItem(from.position, from.thingId, from.stackPos, id));
+  return id !== null && sendOf(client)(client.getProtocol().actions.buildUseItem(from.position, from.thingId, from.stackPos, id));
 }
 
 /**
@@ -103,7 +103,9 @@ export function carriedItemMenu(
   const intoBag = (bag: { id: number; open(): boolean }) => () => bag.open() ? containerSlotPosition(bag.id, ANY_SLOT) : null;
 
   const run = {
-    use: () => use(now => openCarried(client, now, kinds.isContainer(id) ? place.windowId : () => 0)),
+    use: () => use(now => {
+      if (openCarried(client, now, kinds.isContainer(id) ? place.windowId : () => 0)) kinds.onItemUse?.(id);
+    }),
     itself: () => use(now => { send(actions.buildUseItemWith(now.position, id, now.stackPos, now.position, id, now.stackPos)); }),
     self: useOnSelf && (() => use(useOnSelf)),
     with: armUseWith && (() => use(armUseWith)),

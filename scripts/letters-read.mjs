@@ -1,6 +1,9 @@
-/** Saved in the browser of every test: somebody who has read the letters for new players, so none comes over the game (e2e-letters.mjs has its own). */
+const name = 'otclient.letters', hints = {enabled:false};
+export const hintsOff = {name, value:JSON.stringify({hints})};
+
+/** A returning player who has read every letter and turned off hints. */
 export const lettersRead = {
-  name: 'otclient.letters',
-  value: JSON.stringify(Object.fromEntries(['welcome','two-spells','heal-early','attack','loot','ladder','talk','depot','new-spells','more-hotkeys']
-    .map(id => [id, true]))),
+  name,
+  value: JSON.stringify({letters: Object.fromEntries(['welcome','two-spells','heal-early','attack','loot','ladder','talk','depot','new-spells','more-hotkeys']
+    .map(id => [id, true])), hints}),
 };

@@ -121,8 +121,8 @@ export function letterButtons(way: Way, words: readonly string[], pad: { gesture
     return way === 'pad' ? `{${slotButtons[slot]}}` : way === 'touch' ? `[[${spell}]]` : String(touchNumber(slot));
   }
   function action(binding: string): string | null {
-    const button = (['r2', 'r3', 'l3'] as const).find(key => padHas(key) && pad?.gestures[key].press === binding);
-    return button ? `{${button}}` : null;
+    const button = (['r2', 'r3', 'l3', 'create'] as const).find(key => padHas(key) && pad?.gestures[key].press === binding);
+    return button ? `{${button}}` : press(binding);
   }
   return {
     heal: press(FIRST_SPELLS?.none.healing), strike: press(FIRST_SPELLS?.none.attack),

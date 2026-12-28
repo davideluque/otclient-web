@@ -316,5 +316,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (position) chosen.position.set(position.x * TILE_SIZE, position.y * TILE_SIZE);
     world.onChange?.();
   }
-  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,showButton,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); attackButton.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {get prompt() { return shownTarget; },canHear,personMenu,listWith(run: () => boolean) { anybody = run; },release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,showButton,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); attackButton.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

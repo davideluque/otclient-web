@@ -111,7 +111,7 @@ import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
 import { isStackableItem } from '../net/common/itemFlags';
-import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
+import { inventorySlotPosition, isWornBackpackPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
@@ -571,6 +571,7 @@ const login = mountLoginScreen(root, {
     teardownCombatModes.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
+    teardownCombat.onTarget?.(() => { if (teardownCombat?.targetId) letters.did('attack'); });
     hotkeyOwner = character ? {
       id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
       level: () => teardownStats?.level ?? null,
@@ -613,6 +614,7 @@ const login = mountLoginScreen(root, {
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
     teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg); });
+    teardownChat.manager.talk.subscribe(() => { if (teardownChat?.manager.talk.partners.length) letters.did('talk'); });
     teardownInventory?.destroy();
     // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
     const itemMenu = {
@@ -658,8 +660,12 @@ const login = mountLoginScreen(root, {
       onLost: itemGone,
     });
     teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
-    teardownInventory.subscribeItems(refreshHotkeyItems);
-    teardownContainers.manager.subscribe(refreshHotkeyItems);
+    const changed = () => {
+      refreshHotkeyItems();
+      letters.bags(teardownInventory?.items.get(PLAYER_BACKPACK_SLOT), teardownContainers?.manager.list ?? []);
+    };
+    teardownInventory.subscribeItems(changed);
+    teardownContainers.manager.subscribe(changed);
     teardownContainers.manager.subscribeKept(refreshHotkeyItems);
     teardownContainers.closeLeftovers();
     stopItemDrag?.();
@@ -822,6 +828,14 @@ const login = mountLoginScreen(root, {
       }]),
       playStyleSetting(() => !tvMode),
       {
+        kind: 'toggle', section: 'Gameplay', group: 'New players', label: 'Hints', defaultValue: true,
+        hint: 'Short tips appear beside the game while you learn.', get: letters.enabled, set: letters.enable,
+      },
+      {
+        kind: 'action', section: 'Gameplay', group: 'New players', label: 'Show the tips again',
+        hint: 'Mark your letters unread and start the hints over.', run: letters.again,
+      },
+      {
         kind: 'choice', section: 'Display', group: 'Lighting', defaultValue:1, label:'Day and night',
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
         getHint: () => loadLightMode() === 'follow' ? 'Nights are dark, days are bright.'
@@ -950,7 +964,10 @@ const login = mountLoginScreen(root, {
       { label: 'Outfit', onSelect: () => outfits?.request() },
     ]);
     const { isMonsterId, isNpcId } = client.getProtocol().creature;
-    letters.enter({ world, targetId: () => teardownCombat?.targetId ?? 0, interactions: () => teardownInteractions,
+    letters.enter({ world, hotkeys: characterHotkeys.words, fighting: () => teardownStatus?.bar.inFight ?? false,
+      targetId: () => teardownCombat?.targetId ?? 0, interactions: () => teardownInteractions,
+      padTarget: () => controller?.hintTarget ?? null, canLoot: () => controller?.canLoot ?? false,
+      isRope: id => assetPipeline.objectRoles?.ropes?.has(id) === true,
       isMonster: isMonsterId, isNpc: isNpcId, isBody, itemName: itemKinds.nameOf, level: () => teardownStats?.level ?? null });
     playtest?.enterGame({
       world,
@@ -1271,6 +1288,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onNoWay: () => teardownChat?.showGameMessage('statusSmall', 'There is no way.'),
         onServerWalk: () => leaveRoute(selfPrewalk, performance.now()),
         onUseWith: () => teardownContainers?.noteUse(),
+        onItemUse: letters.used, onRope: letters.roped,
         oneButton: tvMode,
         onTooLate: itemGone,
         creatureDrawnAt: liveCreatureDrawnAt,
@@ -1377,6 +1395,7 @@ const itemAttr = (id: number, name: DatAttr) => assetPipeline.atlas?.datIndex.ge
 
 /** What the client knows about items, for every menu of an item. Until the atlas is there it knows nothing. */
 const itemKinds: ItemKinds = {
+  onItemUse: id => letters.used(id),
   isContainer: id => itemAttr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true,
   needsTarget: id => itemAttr(id, DatAttr.MultiUse) === true,
   useVerb: id => teardownInteractions?.useVerbOf(id) ?? null,
@@ -1425,6 +1444,7 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
 function bindHotkeyItems(client: GameClient, world: GameWorld): void {
   setHotkeyItems({
     kinds: itemKinds, notice: showPopup,
+    assigned: () => letters.did('hotkey'),
     putOnHotkey: choices => {
       if (controller?.padUsed) controller.showEditor(undefined, choices);
       else void touchHotkeys?.edit(undefined, choices);
@@ -1442,7 +1462,7 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
     use: item => {
       const interactions = teardownInteractions;
       if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
-        actions: client.getProtocol().actions, send: packet => { client.send(packet); }, interactions,
+        actions: client.getProtocol().actions, send: packet => { if (client.send(packet)) letters.used(item.id); }, interactions,
         selfId: world.playerCreatureId, targetId: item.how === 'target' ? teardownCombat?.fairTargetId ?? 0 : 0,
         notice: showPopup, noteUse: () => teardownContainers?.noteUse(),
       });
@@ -1763,7 +1783,10 @@ function toggleInventory(): void {
 /** The large map (#777): from the menu, with M, or by holding the touchpad. */
 function openMap(): void {
   const memory = teardownMinimap?.memory;
-  if (memory && !mapScreen) mapScreen = openMapFor?.(memory) ?? null;
+  if (memory && !mapScreen) {
+    mapScreen = openMapFor?.(memory) ?? null;
+    if (mapScreen) letters.did('map');
+  }
 }
 function closeMap(): boolean {
   if (!mapScreen) return false;
@@ -1784,7 +1807,7 @@ const letters: Letters = createLetters({
   way: () => padInput() ? 'pad' : showsJoystick() ? 'touch' : 'keys',
   buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
   buttonName: () => padInput() ? controller?.buttonName ?? null : null,
-  free: () => !document.hidden && !paneOpen() && !takesKeys(document.activeElement) && !topSurface()
+  free: () => !document.hidden && !phoneChatOpen() && !paneOpen() && !takesKeys(document.activeElement) && !topSurface()
     && !teardownBattle?.visible && !controller?.occupied && !teardownInteractions?.isArmed,
 });
 characterHotkeys.onLearned = letters.spellsCame;

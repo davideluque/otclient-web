@@ -892,8 +892,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       host.client.send(actions.buildUseItem(position, thingId, stackPos, bag));
       chest = { id: bag, until: performance.now() + CHEST_MS };
     } else if (actions.useOnItself?.(item.id, count)) host.client.send(actions.buildUseItemWith(position, thingId, stackPos, position, thingId, stackPos));
-    else if (!host.needsTarget(item.id)) host.client.send(actions.buildUseItem(position, thingId, stackPos, 0));
-    else if (helpsYou(host.nameOf(item.id))) host.useOnSelf(from);
+    else if (!host.needsTarget(item.id)) {
+      if (host.client.send(actions.buildUseItem(position, thingId, stackPos, 0))) host.onItemUse?.(item.id);
+    } else if (helpsYou(host.nameOf(item.id))) host.useOnSelf(from);
     else {
       // It is addressed by its place: gone or moved up by then, another item would be used.
       const { containers } = host;
@@ -1046,6 +1047,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
+    get hintTarget() { return worldActions?.prompt ?? null; },
+    get canLoot() { return lootPad?.press === 'loot'; },
     get letterButtons() { return { gestures, loot: lootButton }; },
     get occupied() { return !!pick || !!aim || !!moving || !!looting?.open; },
     get hasDevice() { return id !== null; },

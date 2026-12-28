@@ -168,6 +168,8 @@ export interface ThingRef {
 }
 
 export interface InteractionsOptions {
+  onItemUse?(itemId: number, at: WirePosition): void;
+  onRope?(at: WirePosition): void;
   /**
    * Window id to put in 0x82's trailing index byte — the server opens a
    * used container under exactly this id (actions.cpp), so without it a
@@ -418,6 +420,7 @@ export function bindInteractions(
       containerId,
     ));
     if (sent && container) onContainer?.(containerId,target.thingId);
+    if (sent && !container) opts.onItemUse?.(target.thingId, target.position);
     return sent;
   }
 
@@ -702,7 +705,7 @@ export function bindInteractions(
       useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
       body: bodyOnWay(position, way),
       readable,
-      ropeSpot: spot !== null,
+      ropeSpot: !!spot && (!!way || useable?.verb !== 'Climb'),
       lookTarget: readable ? look : null,
       inReach: isWithinReach(position),
       walkOnTransition,
@@ -724,8 +727,11 @@ export function bindInteractions(
     if (!isWithinReach(position) || only && target?.item !== only) return false;
     return way ? useRope(way) : sendUseItem(target,onContainer);
   }
-  const useRope = ({ rope, spot }: { spot: TileThing; rope: ThingRef }): boolean =>
-    send(protocol.actions.buildUseItemWith(rope.position, rope.thingId, rope.stackPos, spot.position, spot.thingId, spot.stackPos));
+  function useRope({ rope, spot }: { spot: TileThing; rope: ThingRef }): boolean {
+    const sent = send(protocol.actions.buildUseItemWith(rope.position, rope.thingId, rope.stackPos, spot.position, spot.thingId, spot.stackPos));
+    if (sent) opts.onRope?.(spot.position);
+    return sent;
+  }
 
   function openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean {
     if (!isWithinReach(position)) return false;
@@ -1014,10 +1020,12 @@ export function bindInteractions(
   function consumeUseWith(target: ThingRef | null): boolean {
     const from = takeUseWith();
     if (!from || !target) return false;
-    return send(protocol.actions.buildUseItemWith(
+    const sent = send(protocol.actions.buildUseItemWith(
       from.position, from.thingId, from.stackPos,
       target.position, target.thingId, target.stackPos,
     ));
+    if (sent && opts.objectRoles?.ropes?.has(from.thingId) && ropeSpot(target.position)) opts.onRope?.(target.position);
+    return sent;
   }
 
   function useWithTile(position: WirePosition): boolean {

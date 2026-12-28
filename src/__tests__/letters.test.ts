@@ -122,7 +122,7 @@ describe('the mailbox', () => {
   it('keeps every letter, newest first, and all are unread again when asked for', () => {
     const box = createLetterBox();
     box.arrived(letter('welcome')); box.read(letter('welcome')); box.arrived(letter('loot'));
-    expect(JSON.parse(localStorage.getItem('otclient.letters')!)).toEqual({ welcome: true, loot: false });
+    expect(JSON.parse(localStorage.getItem('otclient.letters')!).letters).toEqual({ welcome: true, loot: false });
     const later = createLetterBox();
     expect(later.list().map(one => [one.id, later.isRead(one)])).toEqual([['loot', false], ['welcome', true]]);
     expect(later.unread()).toBe(1);
@@ -130,7 +130,7 @@ describe('the mailbox', () => {
     expect(createLetterBox().unread()).toBe(2);
     localStorage.setItem('otclient.letters', '{"x":[');
     expect(createLetterBox().list()).toEqual([]);
-    localStorage.setItem('otclient.letters', '{"loot":true,"other":false,"talk":7}');
+    localStorage.setItem('otclient.letters', '{"letters":{"loot":true,"other":false,"talk":7}}');
     const odd = createLetterBox();
     expect([odd.list().map(one => one.id), odd.isRead(letter('loot')), odd.unread()]).toEqual([['loot'], true, 0]);
   });

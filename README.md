@@ -25,6 +25,8 @@ One setting, the **profile**, chooses the version. What is special about one ver
 | `860` | 8.60, with TFS 1.8 Downgrade | Yes |
 | `860-canary` | Canary | Yes, but only an adapted copy |
 
+The page expects a server that starts a clicked way at once. Older 7.6 servers wait one step first, so a quick second click can end one tile beside the goal there.
+
 Canary is a server for recent Tibia versions that can also accept 8.60 clients. This client uses that 8.60 connection.
 
 ## Start it

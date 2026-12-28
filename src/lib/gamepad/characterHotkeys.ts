@@ -1,8 +1,8 @@
 import { parseHotkey } from '../hotkey';
-import { FIRST_SPELLS } from '../spells';
+import { FIRST_SPELLS, type Vocation } from '../spells';
 import { firstBindings, hasPresets, VOCATION_LEVEL } from './bindings';
 import { hotkeyName } from './hotkeyArt';
-import { loadVocation, type HotkeyOwner } from './hotkeyOwner';
+import { loadVocation, saveVocation, vocations, type HotkeyOwner } from './hotkeyOwner';
 import { createPresets } from './presets';
 
 /** The hotkeys of the character in the game: one place for the controller, the keys, the mouse and a finger. */
@@ -44,7 +44,7 @@ function createCharacterHotkeys() {
     },
     /**
      * The first hotkeys (#909, #965): a beginner gets the two spells everybody can cast, and from level 8 on those of
-     * the vocation, once it is known. Nobody is asked for it: until then nothing changes. Returns what to tell the player.
+     * the vocation, once the server has said it. Until then nothing changes. Returns what to tell the player.
      */
     level(level: number): string | null {
       if (!owner || !FIRST_SPELLS) return null;
@@ -55,8 +55,18 @@ function createCharacterHotkeys() {
       presets.begin();
       return null;
     },
-    /** The vocation has just become known. */
-    vocationChosen: (): string | null => waits() ? learn() : null,
+    /** Whether to ask the server for the vocation: it is not known, or there was none yet at the level that brings one. */
+    vocationMissing(): boolean {
+      if (!owner || !vocations.length) return false;
+      const vocation = loadVocation(owner);
+      return !vocation || vocation === 'none' && (owner.level() ?? 0) >= VOCATION_LEVEL;
+    },
+    /** The server has said it. Returns what to tell the player. */
+    vocationHeard(vocation: Vocation): string | null {
+      if (!owner) return null;
+      saveVocation(owner, vocation);
+      return waits() ? learn() : null;
+    },
   };
   return hotkeys;
 }

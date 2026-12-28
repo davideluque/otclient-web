@@ -52,6 +52,18 @@ function npcSays(dispatcher: PacketDispatcher, text: string, name = 'Sam'): void
 const glanceText = (): string => document.querySelector('.chat-glance-stack')!.textContent ?? '';
 const noticeText = (): string => document.querySelector('.game-message-overlay')!.textContent ?? '';
 
+it('shows nothing of a look the game asked for itself (#966)', () => {
+  const { client, dispatcher } = makeClient();
+  const onLook = vi.fn((text: string) => text.startsWith('You see yourself'));
+  const { manager } = bindChat(client, document.body, { onLook });
+  textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see yourself. You are a knight.');
+  textMessage(dispatcher, TextMessageClass.InfoDescription, 'Loot of a rat: nothing.');
+  expect(onLook).toHaveBeenCalledTimes(1);
+  expect(noticeText()).not.toContain('yourself');
+  textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.');
+  expect(manager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages.map(m => m.text)).toEqual(['Loot of a rat: nothing.', 'You see a sign.']);
+});
+
 describe('a tab for each kind of message, as in Tibia (#951)', () => {
   function setup() {
     const { client, dispatcher, sent } = makeClient();

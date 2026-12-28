@@ -60,6 +60,8 @@ export interface ChatBindingOptions {
    */
   onDeathMessage?: () => void;
   onSmallStatus?: (text: string) => void;
+  /** The answer to a Look. True when the game had asked by itself: then nobody sees it. */
+  onLook?: (text: string) => boolean;
   /** The server said that this attacker ("a snake") hurt the player. */
   onHitBy?: (attacker: string) => void;
   /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
@@ -246,6 +248,7 @@ export function bindChat(
     const { messageClass, text, restartSeconds, itemUse } = protocol.chat.parseTextMessage(p);
     if (itemUse) noteHotkeyUse(itemUse);
     lastTextKind = messageClass;
+    if (isLookText(messageClass, text) && opts.onLook?.(text)) return;
     const route = routeServerText(messageClass, text);
     if (restartSeconds !== undefined) gameMessages.restart(restartSeconds);
     else if (route.notice) gameMessages.show(messageClass, text, true);

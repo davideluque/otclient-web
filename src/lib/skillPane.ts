@@ -163,7 +163,7 @@ export function createSkillPane(
   }
   parent.appendChild(el);
   const stopFade = watchFade(el.querySelector('.skill-scroll') as HTMLElement);
-  const stopDragging = makeDraggable(el, el.querySelector('.head') as HTMLElement);
+  const stopDragging = makeDraggable(el, el.querySelector('.head') as HTMLElement, 'skills');
   // The battle list makes room at the left meanwhile (tv.css).
   const slot = paneSlot(() => opts.onClose?.());
   const mark = (open: boolean) => document.documentElement.classList.toggle('skills-open', open);

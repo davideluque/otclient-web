@@ -179,7 +179,7 @@ export function createContainerPane(
     }
     const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
-    stopWindowDrags.push(makeDraggable(el, head));
+    stopWindowDrags.push(makeDraggable(el, head, 'bags'));
     const grid = document.createElement('div');
     grid.className = 'grid';
     // A container can overfill past its nominal capacity (server-side

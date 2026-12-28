@@ -52,7 +52,7 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
   const actions = el.querySelector('.actions') as HTMLElement;
   const cancel = actions.querySelector('.cancel') as HTMLButtonElement;
   const save = actions.querySelector('.save') as HTMLButtonElement;
-  const stopDragging = makeDraggable(card, head);
+  const stopDragging = makeDraggable(card, head, 'letter');
 
   let stopFade = watchFade(content);
   let currentSave: ((text: string) => void) | undefined;

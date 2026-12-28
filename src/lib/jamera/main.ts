@@ -116,6 +116,7 @@ import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
 import { BAG } from '../gameMenu';
 import { hasChatStrip } from '../ui/chatStrip';
+import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
 
@@ -856,6 +857,12 @@ const login = mountLoginScreen(root, {
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
       battleSideSetting(),
+      {
+        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: hasChatStrip,
+        hint: 'Each window opens at its first place again.',
+        getValue: () => movedWindows() ? movedWindows() + ' moved' : 'None moved',
+        run: putWindowsBack,
+      },
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {
       buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, ...buildFact()],

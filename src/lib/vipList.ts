@@ -69,7 +69,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
 
   const card = el.querySelector('.card') as HTMLElement;
   const head = el.querySelector('.head') as HTMLElement;
-  const stopDragging = makeDraggable(card, head);
+  const stopDragging = makeDraggable(card, head, 'friends');
 
   const rowsEl = el.querySelector('.rows') as HTMLElement;
   const stopFade = watchFade(rowsEl);

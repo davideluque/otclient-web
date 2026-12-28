@@ -55,7 +55,7 @@ export function createChangelogPane(
   closeBtn.textContent = '✕';
   closeBtn.setAttribute('aria-label', 'Close changelog');
   head.append(title, closeBtn);
-  const stopDragging = makeDraggable(card, head);
+  const stopDragging = makeDraggable(card, head, 'news');
 
   const list = document.createElement('div');
   list.className = 'changelog-list gp-list';

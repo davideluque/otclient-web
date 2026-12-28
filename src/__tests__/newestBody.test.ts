@@ -9,6 +9,8 @@ import type { OutputPacket } from '../lib/net/common/OutputPacket';
 import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
 
+document.elementFromPoint = () => null; // Not in jsdom.
+
 const GROUND = 100, LADDER = 1948, RAT = 2813, WOLF = 2826, FIXED = 1770, GRATE = 435;
 const at = { x: 50, y: 50, z: 7 };
 /** Something in the backpack to use on the tile. */

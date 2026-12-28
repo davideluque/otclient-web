@@ -17,7 +17,7 @@ import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
 import type { ItemPlace } from './itemMoves';
 import type { MouseNote } from './mouseNotes';
-import { afterHold } from '../ui/holdPress';
+import { afterHold, longEnough } from '../ui/holdPress';
 import { onMousePress } from '../ui/mousePress';
 import { classicControls, deedOf, deedOfTap, type Deed, type MousePress, type Pressed } from '../ui/mouseRules';
 
@@ -598,7 +598,7 @@ export function bindInteractions(
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
-  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; aiming: boolean } | null = null;
+  let pressed: { x: number; y: number; creature: number | null; stood?: { x: number; y: number }; useWith: number | null; aiming: boolean } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
   function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
     const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
@@ -826,7 +826,8 @@ export function bindInteractions(
    */
   function doorwayMeant(clientX: number, clientY: number, id: number | null): WirePosition | null {
     const pointed = worldTileAtPointer(clientX, clientY), creature = id === null ? undefined : world.getCreature(id);
-    if (!creature || creature.x === pointed.x && creature.y === pointed.y) return creature && tileHasItem(pointed, isDoor) ? pointed : null;
+    const stood = pressed?.creature === id && pressed?.stood || creature; // It may have left the doorway since the press.
+    if (!creature || !stood || stood.x === pointed.x && stood.y === pointed.y) return creature && tileHasItem(pointed, isDoor) ? pointed : null;
     if (protocol.creature.isMonsterId(creature.id)) return null;
     const { x, y, z } = creature;
     return [pointed, { x, y, z }].find(at => tileHasItem(at, isDoor)) ?? null;
@@ -1182,7 +1183,7 @@ export function bindInteractions(
   let pressY = 0;
   let activePointerId: number | null = null;
   /** The finger that was held until the menu opened, until it is lifted: that does nothing any more. */
-  let held: number | null = null;
+  let held: PointerEvent | null = null;
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
@@ -1239,13 +1240,19 @@ export function bindInteractions(
     activePointerId = null;
     pressed = null;
   };
+  /** On a page that stood still the menu can open before a short press is heard to be over: nobody asked for that one. */
+  const endHold = (e: PointerEvent): void => {
+    if (held && !longEnough(held, e)) menu?.close();
+    held = null;
+  };
   const onPointerDown = (e: PointerEvent): void => {
     if (e.isPrimary) held = null; // Whatever became of the last one, this is a new first finger.
     if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
     if (e.button !== 0 && !(e.button === 2 && e.pointerType === 'mouse') || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
-      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
+      const creature = creatureAtPointer(x, y), at = creature === null ? undefined : world.getCreature(creature);
+      pressed = { x, y, creature, stood: at && { x: at.x, y: at.y }, useWith: useWithCreatureAt(x, y), aiming: armed !== null };
     }
     if (e.button !== 0) return;
     // A mouse with all its buttons drags in itemDrag.ts, also into bags and out of them.
@@ -1262,14 +1269,14 @@ export function bindInteractions(
     activePointerId = e.pointerId;
     pressX = e.clientX;
     pressY = e.clientY;
-    stopHold = afterHold(e, () => {
+    stopHold = afterHold(e, up => {
       stopHold = null;
       activePointerId = null;
       clearDrag();
-      held = e.pointerId;
+      held = e;
       // While armed, holding is the touch "never mind" — no menu.
       if (aiming()) disarm();
-      else openMenu({ by: 'finger', x: pressX, y: pressY, pointer: e.pointerId });
+      else openMenu({ by: 'finger', x: pressX, y: pressY, pointer: up ? undefined : e.pointerId });
       pressed = null;
     });
   };
@@ -1304,15 +1311,17 @@ export function bindInteractions(
   // walks via the click handler, which ignores synthesized post-touch
   // clicks by pointerType.)
   const onPointerUp = (e: PointerEvent): void => {
-    if (e.pointerId === activePointerId && !dragging && inPlayArea(e)
+    // A finger stays with the canvas until it is lifted, also over a button or a window: that is not the world.
+    const onWorld = inPlayArea(e) && (document.elementFromPoint(e.clientX, e.clientY) ?? canvas) === canvas;
+    if (e.pointerId === activePointerId && !dragging && onWorld
       && Math.abs(e.clientX - pressX) <= MOVE_TOLERANCE_PX && Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX) stopHold?.(e);
-    if (e.pointerId === held) {
-      held = null;
+    if (e.pointerId === held?.pointerId) {
+      endHold(e);
       if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
       else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
       return;
     }
-    if (!inPlayArea(e)) {
+    if (!onWorld) {
       if (e.pointerId === dragPointerId) clearDrag();
       cancelPress(e);
       return;
@@ -1348,7 +1357,7 @@ export function bindInteractions(
     if (e.pointerType !== 'touch') pressed = was;
   };
   const onPointerCancel = (e: PointerEvent): void => {
-    if (e.pointerId === held) held = null;
+    if (e.pointerId === held?.pointerId) endHold(e);
     cancelPress(e);
     if (activePointerId === null) pressed = null;
     if (e.pointerId === dragPointerId) clearDrag();

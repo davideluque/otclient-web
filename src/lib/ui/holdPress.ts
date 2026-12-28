@@ -4,18 +4,21 @@ export interface Press { by: 'finger' | 'mouse'; x: number; y: number; pointer?:
 const HOLD_MS = 500, SLACK_PX = 10;
 export const withKey = ({ shiftKey, ctrlKey, metaKey, altKey }: MouseEvent): boolean => shiftKey || ctrlKey || metaKey || altKey;
 
+/** Whether the finger was down long enough, as the hardware saw it. */
+export const longEnough = (down: PointerEvent, release: PointerEvent): boolean => release.timeStamp - down.timeStamp >= HOLD_MS;
+
 /**
  * Runs `held` once a press has lasted long enough. A page that stood still for a moment hears of the finger only with one of its
  * next two pictures, after the timer: so whatever still waits is heard first, and a movement can call it off. Returns how to.
- * Given the release, that does not call off a press that did last long enough: `held` runs then.
+ * Given the release, that does not call off a press that did last long enough: `held` runs then, and hears that the finger is up.
  */
-export function afterHold(down: PointerEvent, held: () => void): (release?: PointerEvent) => void {
+export function afterHold(down: PointerEvent, held: (up: boolean) => void): (release?: PointerEvent) => void {
   let frame = 0;
-  const timer = setTimeout(() => { frame = requestAnimationFrame(() => { frame = requestAnimationFrame(held); }); }, HOLD_MS);
+  const timer = setTimeout(() => { frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => held(false)); }); }, HOLD_MS);
   return release => {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
-    if (release && release.timeStamp - down.timeStamp >= HOLD_MS) held();
+    if (release && longEnough(down, release)) held(true);
   };
 }
 
@@ -27,11 +30,11 @@ export function afterHold(down: PointerEvent, held: () => void): (release?: Poin
  */
 export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hold?: (press: Press) => void, oneButton = false): void {
   let press: Press | null = null, stop: ReturnType<typeof afterHold> = () => {}, held = false;
-  const stayed = (): void => {
+  const stayed = (up = false): void => {
     stop();
     if (!press || held || !el.isConnected) return; // Some phones ask twice for one long press.
     held = true;
-    hold!(press);
+    hold!(up ? { ...press, pointer: undefined } : press);
   };
   el.addEventListener('pointerdown', event => {
     const { pointerType, pointerId, clientX: x, clientY: y, isPrimary, button } = event;

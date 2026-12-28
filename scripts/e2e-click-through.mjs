@@ -114,6 +114,15 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await expect(sheet).toBeVisible();
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await sheet.getByRole('button',{name:'Cancel',exact:true}).tap();
+
+      // Beside the button and lifted on it: that is no tap on the tile below the button.
+      const box = await button.boundingBox(), x = box.x + box.width / 2, before = walks();
+      await expect(sheet).toBeHidden();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:box.y - 4}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:box.y + 5}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await page.waitForTimeout(600);
+      expect(walks()).toBe(before);
     } else {
       await page.mouse.click(at.x, at.y, {button:'right'});
       await expect(sheet).toBeVisible();

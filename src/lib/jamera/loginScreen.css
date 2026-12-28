@@ -125,6 +125,7 @@ html.arranging .jamera-login { opacity:0 }
 .login-panel .status:empty, .login-panel .error:empty { display:none }
 .login-panel .status { padding:calc(6*var(--gp-u)) 0; font-size:max(16*var(--px),22*var(--gp-u)) }
 .login-panel .error { margin-top:calc(8*var(--gp-u)); color:var(--gp-danger) }
+html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe-area-inset-bottom)) }
 .jamera-login.busy .status::before { content:''; display:inline-block; box-sizing:border-box; width:calc(22*var(--gp-u)); height:calc(22*var(--gp-u)); margin-right:calc(12*var(--gp-u)); vertical-align:middle;
   border:calc(3*var(--gp-u)) solid var(--gp-divider); border-top-color:var(--gp-selected); border-radius:50%; animation:login-turn 1s linear infinite }
 @keyframes login-turn { to { transform:rotate(360deg) } }

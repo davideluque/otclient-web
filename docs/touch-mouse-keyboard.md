@@ -30,11 +30,15 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Leave a thing where it is after all | Tap **Cancel** | Press **Esc** or the right button while you drag |
 | Open your inventory, and close it again | Tap the button with the bag, or **Inventory** in the menu | Click **Inventory** in the menu, or press **I** |
 | Open the large map | Tap **Map** in the menu | Click **Map** in the menu, or press **M**. In the map, **M** sets a marker in the middle |
-| Open the chat | Tap the chat button. On an upright phone it stands below the game already; when it is closed, a tap on its last lines there opens it too | Click the chat button, or press **Enter**. The last lines over the game are not in the way: a press goes to the tile below them |
+| Write in chat | Tap the chat button. On an upright phone the chat sits below the game. If it is closed, tapping the last lines opens it too | Press **Enter** or click the field in the chat strip. **Enter** sends and returns to play. **Esc** returns to play and keeps your draft |
 | Read a long message or book again | In **Server Log**, tap the line with its time | In **Server Log**, click the line with its time |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
-| Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** ends a talk with an NPC, and else stops the attack and the walk |
+| Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
+
+The sign in the chat strip shows what the keys do, even when the strip is folded. With **Hotkeys on**, letters and numbers control the game. With **Chat on**, they write. **F1–F6** use your hotkeys either way. Press **Enter** with an empty field to go back to playing without sending anything.
+
+To send several lines in a row, press **Shift + Enter** or click **Hotkeys on**. Press **Esc**, press **Shift + Enter** again, click **Chat on** or click the game to go back to playing.
 
 The mouse works as in the Tibia of today: a click does what the thing is there for, a right click opens the menu. The menu names the key that does the same without it, as in **Look (Shift)**. A click on something farther away walks there first, up to the thing and not onto it; going elsewhere meanwhile calls it off. When the game does not know what a thing in a bag is good for, a click opens its menu, and on the floor it walks there. A second click right after the first one does nothing, so a double-click does not close the door again. No click ever turns secure mode off. Holding the left button opens nothing, it only drags. The pointer of an LG TV has no right button, so a click there does what a tap does, and holding it opens the menu.
 
@@ -54,6 +58,6 @@ Two open bags of the same name are numbered, on their windows and in the menu. T
 
 A thing you drag is moved only if it is still the same thing when its turn comes, and the bag still the same bag. If not, or if you let go where nothing can lie, it stays where it is and a line at the bottom says so.
 
-To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The line above the field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**, on a 7.6 server everybody around you. `bye`, walking away or closing the tab ends the talk.
+To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The text next to the field says who will read what you write. Depending on the server, only nearby NPCs or everyone around you can read the **NPCs** tab. `bye`, walking away or closing the tab ends the talk.
 
 On the keyboard, **F10** shows all keys.

@@ -1,12 +1,14 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
+import { hasChatStrip, stripField } from '../ui/chatStrip';
 import { classicControls } from '../ui/mouseRules';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, command: boolean, repeat: boolean, editing: boolean, shift = false, alt = false) {
   if (command || repeat || editing) return null;
   if (alt) return code === 'KeyQ' && !shift ? 'loot-nearby' : null;
+  if (shift && code === 'Enter') return 'stay';
   // Shift and not Ctrl, Cmd or Alt: browsers change tabs with those and a number.
   if (shift) return /^Digit[1-6]$/.test(code) ? Number(code[5]) + 5 : null;
   switch (code) {
@@ -34,7 +36,11 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
   let help: HTMLDialogElement | null = null;
   /** The player went to a button with Tab, and not with the mouse: then Space presses it. */
   let tabbed = false, attacked = false;
-  function pointerdown() { tabbed = false; }
+  function pointerdown(event: PointerEvent) {
+    tabbed = false;
+    const field = document.activeElement;
+    if (event.target instanceof HTMLCanvasElement && stripField(field)) field.blur();
+  }
   /** Firefox presses a button when Space is let go, whatever became of the press. */
   function keyup(e: KeyboardEvent) {
     if (e.code !== 'Space' || !attacked) return;
@@ -66,10 +72,14 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
     // Settings leave the focus on the menu button. Enter is the chat's there, unless the player went to it with Tab.
     const left = !tabbed && !!el?.closest('.game-menu-btn,.quick-chat.strip button') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
-    const action = shortcutFor(e.code,e.ctrlKey || e.metaKey,e.repeat,e.isComposing || (e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey,e.altKey);
+    // Only the strip gives its function keys to the game. A window over it still takes them.
+    const casting = /^F[1-6]$/.test(e.code) && stripField(el) && el === document.activeElement;
+    const editing = e.code === 'Escape' ? takesEscape(el) : takesKeys(casting ? el.parentElement : el);
+    const action = shortcutFor(e.code,e.ctrlKey || e.metaKey,e.repeat && !casting,e.isComposing || editing,e.shiftKey,e.altKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
-    if (action === null || help || e.defaultPrevented || (action === 'chat' && !left && el?.closest('button,a'))) return;
+    if (action === null || help || e.defaultPrevented || ((action === 'chat' || action === 'stay') && !left && el?.closest('button,a'))) return;
+    if (action === 'stay' && !hasChatStrip()) return;
     // Nobody attacks from the menu or the list of friends, or opens something beside them.
     if ((action === 'target' || action === 'inventory' || action === 'map') && document.querySelector('.game-menu-pane.open,.vip-list.open')) return;
     if (action === 'target') {
@@ -77,6 +87,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       attacked = true;
     }
     e.preventDefault();
+    if (e.repeat) return; // A held function key in the field must not reach the browser either.
     if (typeof action === 'number') hotkey(action);
     else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
@@ -85,6 +96,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     else if (action === 'inventory') inventory();
     else if (action === 'map') map();
     else if (action === 'chat') chat();
+    else if (action === 'stay') document.querySelector<HTMLButtonElement>('.quick-chat.strip.open .strip-mode')?.click();
     else {
       help = document.createElement('dialog');
       help.setAttribute('aria-label','Keyboard controls');
@@ -95,7 +107,10 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-wrap';
-      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nAlt + Q   Loot nearby (Option + Q on Mac)\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking\nF10   Show controls';
+      const strip = hasChatStrip();
+      const chatKeys = strip ? 'Enter   Write in chat, then send and play\nShift + Enter   Keep chatting after sending, or return to play\nEsc   Keep draft, close window or stop talking, attacking, walking'
+        : 'Enter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   ' + (strip ? 'Your hotkeys (F1–F6 work while writing too)' : 'Your hotkeys, as on the round buttons (F1–F6 too)') + '\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nAlt + Q   Loot nearby (Option + Q on Mac)\nI   Open and close your inventory\nM   Open the large map\n' + chatKeys + '\nF10   Show controls';
       lines.split('\n').forEach((line, i) => {
         const [key, does] = line.split('   '), name = document.createElement('b');
         name.style.cssText = 'color:var(--gp-gold);margin-right:.5em';

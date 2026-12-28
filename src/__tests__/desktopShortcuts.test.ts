@@ -19,7 +19,7 @@ describe('desktop shortcuts', () => {
     expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
       .toEqual([0,1,5,null,null,null]);
     expect(['Digit1','Digit6','Digit7','F1','KeyR','Enter'].map(code => shortcutFor(code,false,false,false,true)))
-      .toEqual([6,11,null,null,null,null]);
+      .toEqual([6,11,null,null,null,'stay']);
     expect([shortcutFor('KeyR',false,false,false), shortcutFor('KeyR',false,true,false), shortcutFor('KeyR',false,false,true)]).toEqual(['set',null,null]);
     expect(shortcutFor('KeyR',true,false,false)).toBeNull(); // Ctrl or Cmd + R loads the page again.
     expect(shortcutFor('KeyQ',false,false,false)).toBeNull(); // It walks.

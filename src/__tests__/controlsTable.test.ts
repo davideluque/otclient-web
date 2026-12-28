@@ -149,15 +149,18 @@ describe('the keys of the keyboard', () => {
     expect(row('Alt + Q')).toEqual(['loot-nearby']);
     expect(row('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(row('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(row('Shift + Enter')).toEqual(['stay']);
     expect(['R', 'Space', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'inventory', 'map', 'chat', 'stop', 'help']);
   });
 
   it('all stand in the list behind F10', () => {
     HTMLDialogElement.prototype.showModal ??= () => {};
+    document.documentElement.classList.add('computer');
     const stop = bindDesktopShortcuts(() => {}, () => {});
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
+    document.documentElement.classList.remove('computer');
     const lines = document.querySelector('dialog p')!.textContent.split('\n');
-    expect(lines).toHaveLength(17);
+    expect(lines).toHaveLength(18);
     expect(lines.flatMap(line => line.split('    ')).filter(line => !/click {3}|^Drag {3}/i.test(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
     stop();
   });

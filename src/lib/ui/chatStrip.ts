@@ -6,6 +6,8 @@ const MIN_ROWS = 7.5;
 const KEY = 'otclient.chat.strip';
 
 export const hasChatStrip = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
+export const stripField = (target: EventTarget | null): target is HTMLInputElement =>
+  target instanceof HTMLInputElement && target.matches('.quick-chat.strip.open .quick-chat-input-row input') && hasChatStrip();
 
 export interface StripChoice {
   height?: number;

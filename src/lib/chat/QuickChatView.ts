@@ -33,6 +33,7 @@ export interface QuickChatViewOptions {
   onClose: () => void;
   onExpand: () => void;
   onResize: (height: number, done: boolean) => void;
+  onStartWriting: () => void;
   onFinishWriting: () => void;
   /** Opens the channel list; without it there is no Channels button. */
   onChannels?: () => void;
@@ -207,16 +208,15 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   inputEl.dataset.padWords = '';
   inputEl.type = 'text';
   inputEl.className = 'gp-field';
-  inputEl.placeholder = 'Type a message…';
   inputEl.autocomplete = 'off';
   inputEl.setAttribute('aria-label', 'Chat message');
   /**
-   * After a finger the field stays ready, so the keyboard of a phone stays open for the next line. A mouse takes the
-   * focus out of the field, as everywhere: after it the arrow keys walk again.
+   * After a finger the field stays ready, so the keyboard of a phone stays open for the next line. In the strip a click
+   * on a tab or "Send" keeps the mode: who writes goes on writing, and who plays goes on playing.
    */
-  let byFinger = false;
+  let byFinger = false, stay = false;
   el.addEventListener('pointerdown', event => { byFinger = event.pointerType === 'touch'; }, true);
-  const keepKeyboard = (event: Event): void => { if (byFinger) event.preventDefault(); };
+  const keepKeyboard = (event: Event): void => { if (byFinger || hasChatStrip() && writing()) event.preventDefault(); };
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.textContent = 'Send';
@@ -256,7 +256,21 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   emergencyEl.className = 'quick-chat-emergency';
   parent.appendChild(emergencyEl);
 
-  let inputFocused = false;
+  const writing = (): boolean => document.activeElement === inputEl;
+  const finishWriting = (): void => {
+    inputEl.blur();
+    opts.onFinishWriting();
+  };
+  const mode = document.createElement('button');
+  mode.type = 'button';
+  mode.className = 'strip-mode';
+  mode.tabIndex = -1;
+  mode.addEventListener('mousedown', event => event.preventDefault());
+  mode.addEventListener('click', () => {
+    if (writing()) { finishWriting(); return; }
+    opts.onStartWriting();
+    stay = writing();
+  });
 
   const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
   const atNewest = (): boolean => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < readingMargin();
@@ -356,7 +370,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   const renderEmergency = (): void => {
     emergencyEl.replaceChildren();
-    const show = inputFocused && isLandscapeLayout() && keyboardOverlapHeight() > 0;
+    const show = writing() && isLandscapeLayout() && keyboardOverlapHeight() > 0;
     emergencyEl.classList.toggle('visible', show);
     if (!show || !opts.getEmergencySpells) return;
     for (const spell of opts.getEmergencySpells()) {
@@ -370,26 +384,25 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const draft = bindDraft(inputEl, opts.chatManager, opts.drafts);
-  const syncDraft = (): void => draft.show(document.activeElement !== inputEl);
+  const syncDraft = (): void => draft.show(!writing());
 
-  const handleSend = (): void => {
+  const handleSend = (event?: KeyboardEvent): void => {
+    const strip = hasChatStrip();
+    if (strip && event) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      if (event.shiftKey) { finishWriting(); return; }
+    }
     if (tooFarToTell(opts.chatManager, opts.protocol, inputEl.value)) return;
     const text = draft.take();
-    if (text) {
-      submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
-      opts.onFinishWriting();
-    }
+    if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
+    if (strip && !stay && (text || !inputEl.value.trim())) finishWriting();
   };
 
   draft.sendWith(sendBtn, handleSend);
-  inputEl.addEventListener('focus', () => {
-    inputFocused = true;
-    renderEmergency();
-    applyLayout();
-  });
+  inputEl.addEventListener('focus', () => applyLayout());
   inputEl.addEventListener('blur', () => {
-    inputFocused = false;
-    renderEmergency();
+    stay = false;
     applyLayout();
   });
 
@@ -404,10 +417,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   inputEl.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.isComposing || !(isUprightPhone() || hasChatStrip())) return;
     event.preventDefault();
-    if (!event.repeat) {
-      inputEl.blur();
-      if (hasChatStrip()) opts.onFinishWriting();
-    }
+    if (!event.repeat) finishWriting();
   });
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
@@ -416,6 +426,16 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     const folded = strip && opts.chatManager.presentationMode === 'glance';
     el.classList.toggle('strip', strip);
     el.classList.toggle('folded', folded);
+    inputEl.placeholder = strip ? '' : 'Type a message…';
+    if (strip) {
+      const beside = folded ? unread : reads.el;
+      if (mode.nextSibling !== beside) beside.before(mode);
+      mode.textContent = writing() ? 'Chat on · Esc for hotkeys' : 'Hotkeys on · Enter to chat';
+      mode.classList.toggle('writing', writing());
+    } else {
+      mode.remove();
+      stay = false;
+    }
     if (!folded && last.firstChild) last.replaceChildren();
     closeBtn.setAttribute('aria-label', strip ? folded ? 'Unfold chat' : 'Fold chat' : 'Close chat');
     closeBtn.textContent = strip ? folded ? '▲' : '▼' : '✕';
@@ -476,7 +496,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
     get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
     get scrolled() { return messagesEl.scrollTop; },
-    get writing() { return document.activeElement === inputEl; },
+    get writing() { return writing(); },
     get place() { return readingPlace(messagesEl, rows, readingMargin()); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     saveScroll,

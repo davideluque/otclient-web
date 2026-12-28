@@ -4,7 +4,10 @@ import type { Application } from 'pixi.js';
 import { ChatManager } from '../lib/chat/ChatManager';
 import { createDrafts } from '../lib/chat/drafts';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
+import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
 import { bindViewportCover, getPlayArea } from '../lib/jamera/viewport';
+import { createKeyboard } from '../lib/keyboard';
+import { takesKeys } from '../lib/typing';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { showBigScreen } from '../lib/tv/bigScreen';
 
@@ -20,9 +23,10 @@ function turn(to: 'upright' | 'sideways'): void {
   window.dispatchEvent(new Event('resize'));
 }
 function chat(manager = new ChatManager()) {
-  const presentation = createChatPresentation({ chatManager: manager, drafts: createDrafts(), protocol: new GameProtocol(), sendPacket: () => {} });
+  const sendPacket = vi.fn();
+  const presentation = createChatPresentation({ chatManager: manager, drafts: createDrafts(), protocol: new GameProtocol(), sendPacket });
   undo.push(() => presentation.destroy());
-  return { presentation, manager };
+  return { presentation, manager, sendPacket };
 }
 function world() {
   const screen = { width: 0, height: 0 }, canvas = document.createElement('canvas');
@@ -239,6 +243,134 @@ describe('the chat on a computer', () => {
     vi.stubGlobal('innerWidth', 1920);
     vi.stubGlobal('innerHeight', 1080);
     showBigScreen('medium');
+  });
+
+  function controls() {
+    const { presentation, manager, sendPacket } = chat(), hotkey = vi.fn(), stop = vi.fn();
+    const keyboard = createKeyboard({ blocked: takesKeys });
+    undo.push(keyboard.destroy, bindDesktopShortcuts(hotkey, () => presentation.openQuick(true), stop));
+    const field = one<HTMLInputElement>('.quick-chat input'), sign = one('.strip-mode');
+    const press = (code: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...init });
+      document.activeElement!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const write = (text: string) => { field.value = text; field.dispatchEvent(new Event('input')); };
+    return { manager, sendPacket, keyboard, hotkey, stop, field, sign, press, write };
+  }
+
+  it('lets go of a walk on Enter, writes letters and numbers and plays again after sending', () => {
+    const { keyboard, hotkey, field, sign, press, write, sendPacket } = controls();
+    expect(sign.textContent).toBe('Hotkeys on · Enter to chat');
+    press('Digit1');
+    press('KeyW');
+    expect(keyboard.heldDirection).not.toBeNull();
+    press('Enter');
+    expect(document.activeElement).toBe(field);
+    expect(sign.textContent).toBe('Chat on · Esc for hotkeys');
+    expect(keyboard.heldDirection).toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    expect(keyboard.takeTaps()).toEqual([]);
+    expect(press('KeyW')).toBe(false);
+    expect(press('Digit1')).toBe(false);
+    expect(hotkey).toHaveBeenCalledOnce();
+    expect(keyboard.heldDirection).toBeNull();
+    write('wasd 123456');
+    press('Enter');
+    expect(sendPacket).toHaveBeenCalledOnce();
+    expect(document.activeElement).not.toBe(field);
+    expect(sign.textContent).toBe('Hotkeys on · Enter to chat');
+    press('KeyW');
+    expect(keyboard.heldDirection).not.toBeNull();
+    press('Enter');
+    press('Enter');
+    expect(document.activeElement).not.toBe(field);
+    expect(sendPacket).toHaveBeenCalledOnce();
+    press('KeyW', { repeat: true });
+    expect(keyboard.heldDirection).toBeNull();
+  });
+
+  it('casts once per function key in the strip, never while composing or in another field or window', () => {
+    const { hotkey, field, press } = controls();
+    press('F6');
+    field.focus();
+    for (let i = 1; i <= 6; i++) {
+      expect(press('F' + i)).toBe(true);
+      expect(press('F' + i, { repeat: true })).toBe(true);
+    }
+    expect(press('F1', { isComposing: true })).toBe(false);
+    expect(press('F1', { ctrlKey: true })).toBe(false);
+    expect(press('F7')).toBe(false);
+    const pane = document.body.appendChild(document.createElement('div'));
+    pane.className = 'settings-pane open';
+    expect(press('F1')).toBe(false);
+    pane.remove();
+    document.body.appendChild(document.createElement('input')).focus();
+    expect(press('F1')).toBe(false);
+    expect(hotkey.mock.calls.flat()).toEqual([5, 0, 1, 2, 3, 4, 5]);
+  });
+
+  it('leaves the old field and keys to a controller', () => {
+    const { field, press, hotkey } = controls();
+    root.classList.add('pad-input');
+    document.dispatchEvent(new Event('pad-input-changed'));
+    expect(document.querySelector('.strip-mode')).toBeNull();
+    expect(field.placeholder).toBe('Type a message…');
+    expect(press('Enter', { shiftKey: true })).toBe(false);
+    press('Enter');
+    expect(document.activeElement).toBe(field);
+    expect(press('F1')).toBe(false);
+    expect(hotkey).not.toHaveBeenCalled();
+  });
+
+  it.each(['Escape', 'Shift + Enter', 'sign', 'game'])('%s keeps the draft and ends repeated sending', exit => {
+    const { field, sign, press, write, stop, sendPacket } = controls();
+    if (exit === 'sign') sign.click(); else press('Enter', { shiftKey: true });
+    for (const line of ['first', 'second']) {
+      expect(document.activeElement).toBe(field);
+      write(line);
+      press('Enter');
+    }
+    expect(document.activeElement).toBe(field);
+    write('later');
+    if (exit === 'sign') sign.click();
+    else if (exit === 'game') document.body.appendChild(document.createElement('canvas')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    else if (exit === 'Escape') press('Escape');
+    else press('Enter', { shiftKey: true });
+    expect(document.activeElement).not.toBe(field);
+    expect(document.activeElement).not.toBe(sign);
+    expect(stop).not.toHaveBeenCalled();
+    expect(sendPacket).toHaveBeenCalledTimes(2);
+    press('Escape');
+    expect(stop).toHaveBeenCalledOnce();
+    press('Enter');
+    expect(field.value).toBe('later');
+    press('Enter');
+    expect(sendPacket).toHaveBeenCalledTimes(3);
+    expect(document.activeElement).not.toBe(field);
+  });
+
+  it('keeps the mode on a click on a tab, and the recipient beside the sign with or without a draft', () => {
+    const { manager, field, sign, write } = controls();
+    expect(field.placeholder).toBe('');
+    expect(sign.nextElementSibling?.textContent).toBe('Nearby · everyone can read this');
+    manager.openPrivateChannel('Player');
+    const tab = (which: string) => {
+      const button = one(`.quick-chat-tabs button:${which}-child`);
+      if (button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))) button.focus();
+      button.click();
+    };
+    tab('last');
+    expect(document.activeElement).not.toBe(field); // Who only looks at a tab still walks with W.
+    expect(sign.textContent).toBe('Hotkeys on · Enter to chat');
+    expect(sign.nextElementSibling?.textContent).toBe('To Player · private');
+    sign.click();
+    tab('first'); tab('last');
+    expect(document.activeElement).toBe(field);
+    write('hello');
+    expect(sign.nextElementSibling?.textContent).toBe('To Player · private');
+    sign.click();
+    expect(document.activeElement).not.toBe(field);
   });
 
   it('keeps the canvas and the player above the strip and returns the whole window to a controller', () => {

@@ -129,12 +129,12 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
      * Enter in the field and a press on `button` send. A held Enter counts once: after an earlier message
      * the half-written text is in the field again, and must not go out by itself.
      */
-    sendWith(sendButton: HTMLElement, send: () => void): void {
-      sendButton.addEventListener('click', send);
+    sendWith(sendButton: HTMLElement, send: (event?: KeyboardEvent) => void): void {
+      sendButton.addEventListener('click', () => send());
       for (const el of [field, sendButton]) el.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         if (event.repeat) event.preventDefault(); // It would click the button again.
-        else if (el === field) send();
+        else if (el === field) send(event);
       });
     },
     hasEarlier: (): boolean => drafts.hasSent(shown),

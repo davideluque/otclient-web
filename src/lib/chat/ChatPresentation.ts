@@ -175,6 +175,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       showStrip({ height, folded: false });
       if (done) saveStrip(choice);
     },
+    onStartWriting: () => openQuick(true),
     onFinishWriting: () => { if (hasChatStrip() && folded()) setMode('glance'); },
     onExpand: openFull,
     onChannels: opts.channelActions ? openChannels : undefined,

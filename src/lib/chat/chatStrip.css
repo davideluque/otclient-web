@@ -2,8 +2,8 @@
 /* Beside the game, clear of the shade cast by its panels, like the HUD. */
 .quick-chat.strip { --px:var(--gp-u); top:var(--world-bottom); bottom:0; left:0; right:0; overflow:hidden; z-index:141;
   font-size:calc(17*var(--gp-u)); line-height:calc(22*var(--gp-u)) }
-/* The last row has the audience and the field side by side. Keep the heights in step with ui/chatStrip.ts. */
-.quick-chat.strip.open { display:grid; grid-template-columns:auto auto minmax(0,1fr); grid-template-rows:calc(8*var(--gp-u)) calc(36*var(--gp-u)) 1fr 0 calc(40*var(--gp-u)) }
+/* The last row has the mode, audience and field side by side. Keep the heights in step with ui/chatStrip.ts. */
+.quick-chat.strip.open { display:grid; grid-template-columns:auto auto auto minmax(0,1fr); grid-template-rows:calc(8*var(--gp-u)) calc(36*var(--gp-u)) 1fr 0 calc(40*var(--gp-u)) }
 .strip .strip-edge, .strip .quick-chat-head, .strip .quick-chat-messages, .strip .gp-new-place { grid-column:1 / -1 }
 .strip .strip-edge { display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--gp-raised) }
 .strip-edge::after { content:""; width:calc(60*var(--gp-u)); height:calc(3*var(--gp-u)); border-radius:2px; background:var(--gp-soft) }
@@ -14,11 +14,15 @@
 .strip .quick-chat-messages { padding:0 calc(12*var(--gp-u)); user-select:text; -webkit-user-select:text }
 .strip .quick-chat-messages .msg { margin:0 }
 .strip .quick-chat-messages .timestamp { line-height:1 }
-.strip .chat-audience { align-self:center; padding-top:0; max-width:32vw }
-.strip .quick-chat-npc { flex-wrap:nowrap; max-width:35vw; overflow-x:auto; padding:0; border:0; align-items:center; white-space:nowrap }
+.quick-chat.strip .strip-mode { flex:none; align-self:center; margin-left:calc(8*var(--gp-u)); padding:0 calc(8*var(--gp-u)); height:calc(30*var(--gp-u)); white-space:nowrap;
+  font-size:max(var(--readable),.9em); background:var(--gp-raised); color:var(--gp-text); border:1px solid var(--gp-frame); border-radius:3px;
+  min-width:11.8em } /* Both texts fit: the field beside it stays where it is. */
+.quick-chat.strip .strip-mode.writing { color:var(--gp-gold); border-color:var(--gp-gold) }
+.strip .chat-audience { align-self:center; padding-top:0; max-width:32vw; white-space:normal; overflow-wrap:anywhere; line-height:1.2 }
+.strip .quick-chat-npc { flex-wrap:nowrap; max-width:28vw; overflow-x:auto; padding:0; border:0; align-items:center; white-space:nowrap }
 .strip .quick-chat-npc > * { margin-top:0 }
 .strip .quick-chat-npc button { padding:0 calc(8*var(--gp-u)) }
-.strip .quick-chat-input-row { grid-column:3; padding:calc(4*var(--gp-u)) calc(8*var(--gp-u)) }
+.strip .quick-chat-input-row { grid-column:4; padding:calc(4*var(--gp-u)) calc(8*var(--gp-u)) }
 .strip .quick-chat-close, .strip .strip-unread { color:var(--gp-gold) }
 
 .quick-chat.strip.folded.open { display:flex }

@@ -1,4 +1,5 @@
 import { Direction } from './player';
+import { stripField } from './ui/chatStrip';
 import type { WalkDirection } from './net/common/types';
 
 /** Wire walk directions for the four diagonals (see WalkDirection). */
@@ -224,9 +225,17 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     taps = [];
   }
 
+  function onFocus(event: FocusEvent) {
+    if (!stripField(event.target)) return;
+    for (const code of heldKeys) spent.add(code);
+    letGo();
+    taps = [];
+  }
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
+  window.addEventListener('focusin', onFocus);
 
   return {
     get heldDirection() { return heldDirection !== null && opts.blocked?.(null) ? null : heldDirection; },
@@ -240,6 +249,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focusin', onFocus);
     },
   };
 }

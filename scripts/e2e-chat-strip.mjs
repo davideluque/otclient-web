@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { saveHotkeys } from './controller-flow.mjs';
+
+const playing = 'Hotkeys on · Enter to chat', writing = 'Chat on · Esc for hotkeys';
 
 async function enter(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -17,6 +20,56 @@ async function start(page, width, height) {
   await page.goto('/play.html?tv=0&autologin=0&telemetry=0');
   await enter(page);
 }
+
+test('the keys walk, write and walk again, and F1 still casts while writing', async ({page}) => {
+  await page.addInitScript(saveHotkeys, {words:['exura', ...Array(23).fill('')]});
+  await start(page,1280,720);
+  const strip = page.locator('.quick-chat.strip'), sign = strip.locator('.strip-mode'), field = strip.locator('input');
+  const position = () => page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY]);
+  const [x,y] = await position();
+  await expect(sign).toBeVisible();
+  await expect(sign).toHaveText(playing);
+  // Step west first. Another player stands just north of the starting tile.
+  await page.keyboard.press('a');
+  await expect.poll(position).toEqual([x-1,y]);
+  const place = await field.boundingBox();
+  await page.keyboard.press('Enter');
+  await expect(sign).toHaveText(writing);
+  expect(await field.boundingBox()).toEqual(place); // It does not jump under the text.
+  await page.keyboard.type('wasd 123456');
+  await page.keyboard.press('F1');
+  const messages = strip.locator('.quick-chat-messages');
+  await expect(messages).toContainText('exura');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('wasd 123456');
+  await page.keyboard.press('Enter');
+  await expect(messages).toContainText('wasd 123456');
+  await expect(field).not.toBeFocused();
+  await expect(sign).toHaveText(playing);
+  await page.keyboard.press('w');
+  await expect.poll(position).toEqual([x-1,y-1]);
+
+  await page.keyboard.press('Shift+Enter');
+  for (const line of ['first line','second line']) {
+    await page.keyboard.type(line);
+    await page.keyboard.press('Enter');
+    await expect(messages).toContainText(line);
+    await expect(field).toBeFocused();
+    await expect(sign).toHaveText(writing);
+  }
+  await page.keyboard.type('later');
+  await page.keyboard.press('Escape');
+  await expect(sign).toHaveText(playing);
+  await expect(field).toHaveValue('later');
+  await sign.click();
+  await expect(field).toBeFocused();
+  await sign.click();
+  await expect(sign).not.toBeFocused();
+  await expect(sign).toHaveText(playing);
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('later');
+});
 
 for (const [width,height] of [[1920,1080],[1440,900]]) {
   test('the chat has its own strip below the last playable row at ' + width, async ({page}) => {
@@ -94,8 +147,12 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
     await page.reload();
     await enter(page);
     await expect(fold).toHaveAccessibleName('Unfold chat');
+    const sign = chat.locator('.strip-mode');
+    await expect(sign).toBeVisible();
+    await expect(sign).toHaveText(playing);
     await page.keyboard.press('Enter');
     await expect(field).toBeFocused();
+    await expect(sign).toHaveText(writing);
     // Letters and digits are words here, never steps or spells.
     const did = sent.length;
     await page.keyboard.type('wasd 123456 qezc');
@@ -105,10 +162,15 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
     await field.fill('Hello there');
     await page.keyboard.press('Enter');
     await expect(field).toBeHidden();
+    await expect(sign).toBeVisible();
+    await expect(sign).toHaveText(playing);
     await expect(chat.locator('.strip-last')).toContainText('Hello there');
-    await page.keyboard.press('Enter');
+    await sign.click();
+    await expect(field).toBeFocused();
+    await expect(sign).toHaveText(writing);
     await page.keyboard.press('Escape');
     await expect(field).toBeHidden();
+    await expect(sign).toHaveText(playing);
     await fold.click();
     expect((await clear()).top).toBe(pulled.top);
 

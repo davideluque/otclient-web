@@ -599,7 +599,7 @@ describe('quick-chat spell buttons (#846)', () => {
     const { client, sent } = makeClient();
     const castSpell = vi.fn(() => false);
     const chat = bindChat(client, document.body, { castSpell });
-    document.querySelector<HTMLInputElement>('.quick-chat-bar input, .quick-chat input')!.dispatchEvent(new Event('focus'));
+    chat.presentation.openQuick(true);
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('.quick-chat-emergency button')];
     expect(buttons.length).toBeGreaterThan(0);
     sent.length = 0;

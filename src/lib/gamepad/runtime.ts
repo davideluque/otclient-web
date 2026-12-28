@@ -45,7 +45,7 @@ import { nearbyNpc, openQuickPhrases } from './phrases';
 import { createPadNews } from './padNews';
 import type { GameWorld } from '../GameWorld';
 import { hearingOf } from '../npcEarshot';
-import { buttonFor, openBindings } from './editor';
+import { openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
@@ -54,8 +54,7 @@ import { hotkeyItemHeals, useHotkeyItem } from '../items/hotkeyItems';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
-import { createSpellSetsTip } from './spellSetsTip';
-import { createAttackTip } from './attackTip';
+import type { Letters } from '../letters/binding';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
 import { toggleCombatMode } from '../combatButtons';
@@ -69,6 +68,7 @@ const CHEST_MS = 1500;
 export interface ControllerOptions {
   /** The pad whose press loaded controller support: it is connected at once. */
   firstPad?: number;
+  letters?: Pick<Letters, 'ready' | 'ok' | 'again'>;
   /** The controller became, or stopped being, the input in use. */
   /** The controller took over or left, or the look changed. */
   inputChanged?: () => void;
@@ -339,8 +339,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
   let swallowed = false;
-  /** The one-time tip about the L1 / L2 spell sets (#695). */
-  const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
   const padNews = createPadNews(tv);
@@ -521,12 +519,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets, itemChoices,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
-      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
+      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => options.letters?.again(), test: showTester,
         names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
   }
   function showSheet() {
     if (editor?.el.isConnected) editor.close();
-    else if (!currentScope()) { spellTip.dismiss(); showEditor(); }
+    else if (!currentScope()) showEditor();
   }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
@@ -611,7 +609,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, options.letters?.ready());
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     // Pressed as a hotkey: with a heal on it the next press may be one too.
     if (next.mode === 'game' && next.layer === 0 && next.pressed.has(lootButton) && !next.lootPresses?.has(lootButton)) looting?.buttonUsed(now);
@@ -721,6 +719,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
         else if (combat) closeSurfaces();
       }
+      else if (action === 'letter') options.letters?.ok();
       else if (action === 'use' && worldActions && !ui) {
         worldHint = worldActions.use(talk);
         hintUntil = now + 1200;
@@ -761,12 +760,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
-      // Taught once, never in a fight or over a menu, pane or the input of another device.
-      const calm = input.pad && !!snapshot && !ui && !looting?.open && !pick;
-      // L1 and L2 change what the button does: no advice while one is held.
-      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now});
-      const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
-      hud.tip(attack ? 'attack' : sets);
     }
   }, undefined, undefined, undefined, options.firstPad);
   /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */
@@ -977,7 +970,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : 'game';
       return mapFrame(state, normalize(pad,profile,state.pressed), mode, words, performance.now(), repeatSlots, gestures,
-        lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs).held === dir;
+        lootPad && { ...lootPad, dpad: !!pick || !!looting?.open }, holdMs, undefined, options.letters?.ready()).held === dir;
     },
     /** Directions that came and went since the last call. Call it at every look at heldDirection. */
     takeTaps() {
@@ -1001,8 +994,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       combat = binding;
       combatModes = modes;
       hud?.destroy();
-      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
-        () => buttonFor('action:attack', words, gestures) ?? buttonFor('action:next', words, gestures), gestures);
+      hud = createControllerHUD(document.body, gestures);
       reset();
     },
     /**
@@ -1054,6 +1046,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
+    get letterButtons() { return { gestures, loot: lootButton }; },
+    get occupied() { return !!pick || !!aim || !!moving || !!looting?.open; },
     get hasDevice() { return id !== null; },
     /** Which controller is in use, or null. */
     get device() { return id; },

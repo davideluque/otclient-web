@@ -27,6 +27,7 @@ export interface PageOptions {
   change(): void;
   /** The round buttons on the screen are meant, not a controller. */
   touch?: boolean;
+  tips?(): void;
   /** Opened from this item's menu. */
   itemName?: string;
 }
@@ -106,6 +107,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       return part;
     };
     if (loot) row('Loot button beside a body', keyBadge(loot.name()), loot.open);
+    const tips = controller?.tips ?? options.tips;
+    if (tips) row('Show the tips again', '', part => { tips(); part.textContent = 'You see the tips while you play'; });
     if (!controller) return;
     const seconds = () => controller.holdMs() / 1000 + ' s';
     const hold = row('Hold duration', seconds(), () => {
@@ -114,7 +117,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       showHold();
     });
     const showHold = () => { hold.querySelector('.pad-value')!.textContent = seconds(); };
-    row('Show the tips again', '', part => { controller.tips(); part.textContent = 'You see the tips while you play'; });
     row('Test the buttons', '', part => controller.test(part, showHold)); // It can change the duration too.
     row('Fix a wrong button', '', controller.trouble);
   }

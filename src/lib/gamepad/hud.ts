@@ -1,6 +1,5 @@
 import { coveredSlots, type GestureBindings } from './gestures';
 import { keyBadge } from '../ui/gamePanel';
-import { attackTip, spellSetsTip } from '../controllerHints';
 import { hotkeyName, symbols } from './hotkeyArt';
 import { createHotkeySlots, flag, part, said, type HudState } from './hotkeySlots';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
@@ -13,10 +12,7 @@ export function setLabels(bindings: readonly string[], layer: number): string[] 
     .map(hotkeyName);
 }
 
-/** Which one-time tip shows: the spell sets (#695) or the first fight. */
-type Tip = boolean | 'attack';
-
-export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined, nextTarget?: () => string | undefined, gestures?: GestureBindings) {
+export function createControllerHUD(parent: HTMLElement = document.body, gestures?: GestureBindings) {
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
@@ -35,17 +31,14 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     return {tag, set};
   });
   const notes = part(el, 'controller-hud-notes', 'div');
-  const tip = part(notes, 'controller-hud-tip', 'p');
-  tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
   // Always in the same corner, away from the chat: what R3 does here, and after it the held buttons without a picture (#950).
   const corner = part(el, 'controller-corner', 'div'), r3 = part(corner, 'controller-r3', 'p');
-  tip.hidden = prompt.hidden = r3.hidden = true;
+  prompt.hidden = r3.hidden = true;
   parent.appendChild(el);
 
   let drawnLayer = -1;
   let drawnSets = '';
-  let tipShown: Tip = false;
   let promptText = '';
   let lootShown = '';
   let r3Text = '';
@@ -74,15 +67,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       if (i) said(layerName).textContent = ' + ';
       layerName.appendChild(document.createElement('span')).textContent = buttonName(button);
     });
-  }
-
-  function showTip(show: Tip) {
-    if (show === tipShown && (!show || tip.dataset.family === family)) return;
-    tipShown = show;
-    const text = show === 'attack' ? attackTip(nextTarget?.()) : show ? spellSetsTip(buttonName, controls?.()) : null;
-    tip.hidden = !text;
-    tip.dataset.family = family;
-    tip.textContent = text ?? '';
   }
 
   /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */
@@ -137,8 +121,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     part(note, 'action').textContent = label;
     return { badge, remove: () => note.remove() };
   },
-  /** The one-time tips: true for the spell sets (#695), 'attack' for the first fight; false hides them. */
-  tip: showTip,
   /** Called every frame; touches the page only where something changed. */
   update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number, state?: HudState) {
     const renamed = family !== activeFamily();
@@ -148,6 +130,5 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     if (setKey !== drawnSets) { drawnSets = setKey; drawSets(bindings); }
     if (layer !== drawnLayer || renamed) { drawnLayer = layer; drawLayer(layer); }
     slots.update(layer, cooldown, now, state);
-    if (tipShown && tip.dataset.family !== family) showTip(tipShown);
   }, destroy: () => el.remove() };
 }

@@ -83,6 +83,10 @@ import { createJoystick } from '../joystick';
 import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createMouseNotes } from './mouseNotes';
 import { createKeyboard } from '../keyboard';
+import { createLetters, type Letters } from '../letters/binding';
+import { letterButtons } from '../letters/letters';
+import { paneOpen } from '../openPanes';
+import { topSurface } from '../ui/openWindows';
 import { takesKeys } from '../typing';
 import { DatAttr } from '../dat';
 import { LOGIN_SCENE } from './loginSceneFile';
@@ -226,7 +230,7 @@ function loadController(firstPad?: number) {
       const { client } = login, protocol = client.getProtocol();
       if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
       else client.send(protocol.chat.buildSay(text));
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
+    }, firstPad: pressedPad, letters, inputChanged: () => { settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner, teardownCombatModes); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
@@ -492,6 +496,7 @@ const login = mountLoginScreen(root, {
     outfits?.destroy(); outfits = null;
     questLog?.destroy(); questLog = null;
     choiceWindows?.destroy(); choiceWindows = null;
+    letters.leave();
     touchHotkeys?.destroy();
     touchHotkeys = null;
     setHotkeyItems(null);
@@ -566,7 +571,7 @@ const login = mountLoginScreen(root, {
     controller?.enter(teardownCombat, hotkeyOwner, teardownCombatModes);
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({
-      combat: () => teardownCombat, modes: teardownCombatModes, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
+      tips: letters.again, combat: () => teardownCombat, modes: teardownCombatModes, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
         inventory: () => teardownInventory?.toggle(), map: () => openMap(),
         'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
@@ -887,6 +892,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', icon: BAG, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
+      { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
@@ -928,11 +934,15 @@ const login = mountLoginScreen(root, {
     ], stats => {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); tellLevel(); }
       noticeOutfit();
+      letters.health(stats.health, stats.maxHealth);
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
       { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
       { label: 'Outfit', onSelect: () => outfits?.request() },
     ]);
+    const { isMonsterId, isNpcId } = client.getProtocol().creature;
+    letters.enter({ world, targetId: () => teardownCombat?.targetId ?? 0, interactions: () => teardownInteractions,
+      isMonster: isMonsterId, isNpc: isNpcId, isBody, itemName: itemKinds.nameOf, level: () => teardownStats?.level ?? null });
     playtest?.enterGame({
       world,
       chat: teardownChat,
@@ -1761,6 +1771,14 @@ function loadedPart(world: GameWorld, route: WalkDirection[]): WalkDirection[] {
   });
   return end < 0 ? route : route.slice(0, end);
 }
+const letters: Letters = createLetters({
+  way: () => padInput() ? 'pad' : showsJoystick() ? 'touch' : 'keys',
+  buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
+  buttonName: () => padInput() ? controller?.buttonName ?? null : null,
+  free: () => !document.hidden && !paneOpen() && !takesKeys(document.activeElement) && !topSurface()
+    && !teardownBattle?.visible && !controller?.occupied && !teardownInteractions?.isArmed,
+});
+characterHotkeys.onLearned = letters.spellsCame;
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;

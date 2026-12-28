@@ -9,6 +9,7 @@ interface Pane { close: () => void; asked: number }
 const ANSWER_MS = 1500;
 
 const open: Pane[] = [];
+export const paneOpen = (): boolean => open.length > 0;
 
 export interface PaneSlot {
   /** Opening one that is open already leaves it where it is in the order. */

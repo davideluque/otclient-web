@@ -34,7 +34,7 @@ export interface BindingsOptions {
   presets?: Presets;
   controller?: ControllerSettings;
   /** Opened with a finger or the mouse: the round buttons on the screen instead of a controller. `index`: starts at the choice for this one. */
-  touch?: { index?: number };
+  touch?: { index?: number; tips?(): void };
 }
 /** What belongs to the controller itself (#966). */
 export interface ControllerSettings {
@@ -95,7 +95,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     panel.el.classList.toggle('no-pad', !!touch);
     selectedGesture = null;
     leave = drawHotkeysPage(panel, {
-      words, repeatSlots, gestures, owner, chosen, change, touch: !!touch, directions: gestureGrid,
+      words, repeatSlots, gestures, owner, chosen, change, touch: !!touch, tips: touch?.tips, directions: gestureGrid,
       itemName: itemChoices && hotkeyItemName(parseHotkey(itemChoices[0]).item!),
       pick(edge) {
         if (edge && chosen.gesture && chosen.gesture !== 'stick') selectedGesture = {name:chosen.gesture, edge};

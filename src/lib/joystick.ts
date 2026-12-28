@@ -114,7 +114,7 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     'box-shadow:0 0 0 2px var(--gp-outline)',
     // Block native scroll/zoom gestures from interfering with the knob.
     'touch-action:none',
-    'z-index:50',
+    'z-index:37', // Below a letter, the menu and its shade.
     'display:none',
     'user-select:none',
   ].join(';');

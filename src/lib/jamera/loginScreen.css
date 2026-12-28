@@ -90,11 +90,12 @@ html.arranging .jamera-login { opacity:0 }
 .login-corner .login-setting .gp-button[aria-pressed=true]:focus, .pad-active .login-corner .login-setting .gp-button[aria-pressed=true]:focus { border-color:var(--gp-selected) }
 .login-corner .login-settings > .gp-button { margin:calc(4*var(--gp-u)) 0 0 }
 .login-corner .login-setting > span + .gp-button { margin-left:0 }
-/* A small window has no quiet corner: the server and the cog stay, below the panel. */
+/* A small window has no quiet corner: the cog stands beside the title, the server below the panel. */
 @media (max-width:959px), (max-height:539px) {
   .login-corner { position:static; margin-top:calc(10*var(--gp-u)) }
   .login-corner > .gp-button:not(.login-cog) { display:none; margin-left:0 }
-  .login-corner > .login-settings { position:fixed; right:auto; bottom:auto; top:50%; left:50%; transform:translate(-50%,-50%); max-height:96vh; overflow:auto }
+  .login-corner > .login-cog { position:absolute; top:calc(max(var(--game-inset-top,0px),env(safe-area-inset-top,0px)) + 12*var(--gp-u)); right:max(12*var(--gp-u),var(--game-inset-right,0px)) }
+  .login-corner > .login-settings { box-shadow:0 0 0 100vmax rgba(6,9,18,.8); position:fixed; right:auto; bottom:auto; top:50%; left:50%; transform:translate(-50%,-50%); max-height:96vh; overflow:auto }
   .login-corner .gp-button[data-role=server]:not([hidden]) { display:block }
 }
 @media (max-width:479px) {

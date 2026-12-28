@@ -249,7 +249,7 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
     await page.setViewportSize(size);
     const upright = size.height > size.width;
     const hide = page.getByRole('button',{name:upright ? 'Close chat' : 'Fold chat',exact:true});
-    await hide.click();
+    if (!upright) await hide.click(); // Upright it starts with its last lines.
     await expect(quick.locator('input')).toBeHidden();
     await page.getByRole('button',{name:upright ? 'Open chat' : 'Unfold chat',exact:true}).click();
     await quick.getByRole('button',{name:'Trade',exact:true}).click();

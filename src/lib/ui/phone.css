@@ -88,7 +88,7 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
 }
 /* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
 @media (orientation:landscape) and (max-width:799px) {
-  html:not(.tv-layout) .inventory-pane { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px; column-gap:1px;
+  html:not(.tv-layout) .inventory-pane { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px; display:grid; column-gap:1px;
     --bag-cell:clamp(32px,(100vw - var(--start) - var(--corner-right) - 286*var(--touch-u) - 9px) / 3,44px) }
   html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
   html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }

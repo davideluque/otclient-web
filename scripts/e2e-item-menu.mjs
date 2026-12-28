@@ -133,7 +133,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await page.locator('.inventory-pane .slot').nth(5).click({modifiers:['Control']});
       const box = await sheet.boundingBox();
       expect(box.x + box.width).toBeLessThanOrEqual(1280);
-      expect(box.y + box.height).toBeLessThanOrEqual(720);
+      expect(box.y + box.height).toBeLessThanOrEqual((await page.locator('.quick-chat').boundingBox()).y);
       const path = info.outputPath('corner.png');
       await page.screenshot({path});
       await info.attach('corner', {path, contentType:'image/png'});
@@ -164,7 +164,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     }).toPass({timeout:30_000});
     await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture inventory');
     await chat.getByRole('button',{name:'Send message'}).click();
-    await page.getByRole('button',{name:'Close chat',exact:true}).click();
+    if (touch) await page.getByRole('button',{name:'Close chat',exact:true}).click();
 
     const press = locator => touch ? locator.tap() : locator.click();
     await press(page.locator('.game-menu-btn'));

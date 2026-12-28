@@ -115,6 +115,7 @@ import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
 import { BAG } from '../gameMenu';
+import { hasChatStrip } from '../ui/chatStrip';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
 
@@ -849,7 +850,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       {
-        kind: 'toggle', section: 'Display', group: 'Map and chat', get defaultValue() { return isBigScreen(); }, label: 'Keep chat in view',
+        kind: 'toggle', section: 'Display', group: 'Map and chat', get defaultValue() { return isBigScreen(); }, label: 'Keep chat in view', visible: () => !hasChatStrip(),
         hint: 'Off: the messages fade when nobody talks.',
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },

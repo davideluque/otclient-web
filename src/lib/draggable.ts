@@ -1,4 +1,6 @@
 import { bindVisualViewport, readVisualViewport } from './chat/viewportChat';
+import { VIEWPORT_EVENT } from './jamera/viewport';
+import { hasChatStrip } from './ui/chatStrip';
 import { readPlayArea } from './safeArea';
 
 /** Make a fixed panel movable by dragging a dedicated header/handle. */
@@ -17,7 +19,8 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
 
   const moveTo = (x: number, y: number): void => {
     const viewport = readVisualViewport();
-    const area = readPlayArea(viewport.width, viewport.height);
+    const bottom = hasChatStrip() && parseFloat(document.documentElement.style.getPropertyValue('--world-bottom'));
+    const area = readPlayArea(viewport.width, bottom || viewport.height);
     const left = viewport.offsetLeft + area.x;
     // On a big screen the status area stays free too (#775).
     const status = document.documentElement.classList.contains('tv-layout') ? document.querySelector('.hud')?.getBoundingClientRect().bottom ?? 0 : 0;
@@ -72,6 +75,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
     panel.style.transform = 'none';
     panel.style.margin = '0';
     stopViewport ??= bindVisualViewport(keepInView);
+    window.addEventListener(VIEWPORT_EVENT, keepInView);
     // Another layout can make the panel larger where it stands.
     if (!sizes && typeof ResizeObserver === 'function') {
       sizes = new ResizeObserver(keepInView);
@@ -87,6 +91,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
   return () => {
     activePointer = null;
     stopViewport?.();
+    window.removeEventListener(VIEWPORT_EVENT, keepInView);
     sizes?.disconnect();
     handle.removeEventListener('pointerdown', onDown);
     window.removeEventListener('pointermove', onMove);

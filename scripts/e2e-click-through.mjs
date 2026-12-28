@@ -10,7 +10,7 @@ const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.touch
 for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () => {
   test.use(touch ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
 
-  test('the tiles below the chat lines', async ({page}) => {
+  test(touch ? 'the tiles below the chat lines' : 'tiles at the lower edge of the game', async ({page}) => {
     const sent = [];
     let server, game;
     await page.routeWebSocket(/\/game(\?|$)/, route => {
@@ -38,18 +38,17 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     server.send(frame(0x96, 1, words.length, 0, ...Buffer.from(words)));
     const lines = page.locator('.chat-glance-stack'), chat = page.locator('.quick-chat'), button = page.locator('.chat-open-btn'), sheet = page.locator('.action-sheet');
     for (const n of [1,2,3,4,5]) text(0x14, 'Line ' + n + ' of what stands over the tiles there');
-    await expect(lines).toContainText('Line 5');
+    if (touch) await expect(lines).toContainText('Line 5');
+    else await expect(chat).toBeVisible();
 
     /** The middle of a tile that lies below the lines, and where that is on the map. */
     const below = () => page.waitForFunction(() => {
       const app = window.jameraPixi, world = window.jameraWorld;
-      let plate = null;
-      const find = node => { if (node.text === 'Trinity') plate = node; node.children?.forEach(find); };
-      find(app.stage);
-      if (!plate) return null;
-      const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds(), size = 32 * app.stage.scale.x;
-      const at = {x:box.x + bounds.x + bounds.width / 2, y:box.y + bounds.y + bounds.height + size * .6};
-      const row = document.querySelector('.chat-glance-stack').getBoundingClientRect(), covers = document.querySelector('.chat-open-btn').getBoundingClientRect();
+      if (!app.stage.children.length) return null;
+      const box = app.canvas.getBoundingClientRect(), size = 32 * app.stage.scale.x, style = document.documentElement.style;
+      const at = {x:parseFloat(style.getPropertyValue('--player-x')), y:parseFloat(style.getPropertyValue('--player-y'))};
+      const row = document.querySelector('.quick-chat.strip') ? {left:box.left, right:box.right, top:box.bottom - size, bottom:box.bottom}
+        : document.querySelector('.chat-glance-stack').getBoundingClientRect(), covers = document.querySelector('.chat-open-btn').getBoundingClientRect();
       // The middle if there is one, else a little off it: the lines are only a few pixels high on a phone.
       for (const off of [0, -.3, .3]) for (let dy = 5; dy > -5; dy--) for (let dx = -2; dx > -8; dx--) {
         const x = at.x + dx * size, y = at.y + (dy + off) * size;
@@ -76,7 +75,8 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(page.locator('.status-bar .chip.on').first()).toBeVisible();
     const between = await page.evaluate(pressable => {
       const found = new Set(), canvas = window.jameraPixi.canvas;
-      for (let y = 4; y < innerHeight; y += 8) for (let x = 4; x < innerWidth; x += 8) {
+      const world = canvas.getBoundingClientRect();
+      for (let y = 4; y < world.bottom; y += 8) for (let x = world.left + 4; x < world.right; x += 8) {
         const top = document.elementFromPoint(x, y);
         if (top !== canvas && !top?.closest(pressable)) found.add(top?.className || top?.tagName);
       }
@@ -97,7 +97,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await page.mouse.move(at.x, at.y, {steps:6});
       await page.mouse.up();
       await expect.poll(() => packets('move').map(m => [m.readUInt16LE(8), m.readUInt16LE(11), m.readUInt16LE(13)])).toEqual([[STACK, ...at.tile]]);
-      await expect(chat).toBeHidden();
+      await expect(chat).toBeVisible({visible:!touch});
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     }
@@ -105,7 +105,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     const steps = walks();
     if (touch) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
     await expect.poll(walks).toBeGreaterThan(steps);
-    await expect(chat).toBeHidden();
+    await expect(chat).toBeVisible({visible:!touch});
 
     at = await still();
     if (touch) {
@@ -129,7 +129,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await page.keyboard.press('Escape');
     }
     await expect(sheet).toBeHidden();
-    await expect(chat).toBeHidden();
+    await expect(chat).toBeVisible({visible:!touch});
 
     if (!touch) {
       // The wheel did nothing there and still does nothing.
@@ -141,10 +141,9 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0,0]);
     }
 
-    // The button opens it, and so does Enter.
-    if (touch) await button.tap(); else await button.click();
-    await expect(chat).toBeVisible();
     if (touch) {
+      await button.tap();
+      await expect(chat).toBeVisible();
       // Upright the lines stand below the world, over no tile: there they still open the chat.
       await button.tap();
       await page.setViewportSize({width:390,height:844});
@@ -154,9 +153,10 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await lines.tap();
       await expect(chat).toBeVisible();
     } else {
-      await page.keyboard.press('Escape');
-      await expect(chat).toBeHidden();
       await page.keyboard.press('Enter');
+      await expect(chat.locator('input')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(chat.locator('input')).not.toBeFocused();
       await expect(chat).toBeVisible();
     }
   });

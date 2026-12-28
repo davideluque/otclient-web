@@ -119,7 +119,6 @@ export function publishPhoneScreen(screen: PhoneScreen | null, top: number, inse
   root.classList.toggle('phone-chat', !!screen && chatOpen);
   const set = (name: string, value: string | null): void => { if (value === null) root.style.removeProperty(name); else root.style.setProperty(name, value); };
   set('--page-top', screen && `${top}px`);
-  set('--world-bottom', screen && `${top + screen.worldBottom}px`);
   set('--chat-bottom', screen && `${top + screen.chatBottom}px`);
   set('--rows', screen && String(battleRows(screen.worldBottom, insetTop, chatOpen)));
 }

@@ -51,10 +51,10 @@ const places = (page, selectors) => page.evaluate(list => Object.fromEntries(lis
     return [selector + ' ' + i,[x,y,width,height].map(Math.round).join(' ')];
   }))), selectors);
 const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.login-panel form > .gp-button','.login-corner > .gp-button'];
-const inGame = ['canvas:not(.controller-hud canvas):not(.touch-hotkeys canvas):not(.button-icon)','.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.chat-glance-stack','.battle-list','.battle-list .entry','.status-bar'];
+const inGame = ['.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.status-bar'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['small','medium','large']) {
-  test('interface size ' + size + ' at ' + width + ': the controller and the mouse move nothing', async ({page}, info) => {
+  test('interface size ' + size + ' at ' + width + ': the bars and map stay put when the input changes', async ({page}, info) => {
     const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
     await page.setViewportSize({width,height});
     await open(page,{'otclient.display.size':size});
@@ -78,13 +78,17 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await page.keyboard.press('Enter');
     await page.getByRole('button',{name:/Trinity/}).click();
     await expect(page.locator('.hud')).toBeVisible();
-    await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
+    await expect(page.locator('.quick-chat.strip')).toBeVisible();
     const game = await places(page,inGame);
+    const mouseParts = ['body > canvas','.quick-chat','.battle-list','.battle-list .entry'];
+    const mouse = await places(page,mouseParts);
     await shot('game-mouse');
     await tap(page,OPTIONS); // Opens the menu: the controller is in use.
     await expect(page.locator('.game-menu-pane.open')).toHaveCount(1);
     await tap(page,OPTIONS);
     await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+    await expect(page.locator('.quick-chat')).toBeHidden();
+    await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
     expect(await places(page,inGame)).toEqual(game);
     await expect.poll(() => uiSize(page)).toBe(size);
     // Its buttons are there at every size, in the corner, and the ones for a finger are not.
@@ -95,6 +99,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     for (const touch of ['.touch-hotkeys','.chat-open-btn']) await expect(page.locator(touch).first()).toBeHidden();
     await shot('game-controller');
     await takeMouse(page);
+    await expect(page.locator('.quick-chat.strip')).toBeVisible();
+    expect(await places(page,mouseParts)).toEqual(mouse);
     expect(await places(page,inGame)).toEqual(game);
     await expect(page.locator('.controller-hud')).toBeHidden();
     await expect(page.locator('.touch-hotkeys')).toBeVisible();
@@ -196,11 +202,13 @@ test('the cog on the login page works with the controller, and the game keeps wh
   await expect(size.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   // One choice of size, no finer ones.
   await expect(settings.getByRole('group',{name:/Hotkey buttons|^Text$|Health and mana bars/})).toHaveCount(0);
-  // The names in the game world are as large as the text of the battle list, at every size.
+  // The names in the game world are as large as the text of the battle list, at every size. In a low window the tiles limit them.
+  await page.setViewportSize({width:1920,height:1080});
   const names = () => page.evaluate(() => {
     const find = node => node.text === 'Trinity' ? node : (node.children ?? []).map(find).find(Boolean);
     const stage = window.jameraPixi.stage, name = find(stage), list = document.querySelector('.battle-list');
-    return name && list ? Math.abs(Math.round(name.style.fontSize * name.scale.y * stage.scale.y - parseFloat(getComputedStyle(list).fontSize))) : null;
+    const most = parseFloat(document.documentElement.style.getPropertyValue('--world-tile')) * 9 / 32;
+    return name && list ? Math.abs(Math.round(name.style.fontSize * name.scale.y * stage.scale.y - Math.min(most,parseFloat(getComputedStyle(list).fontSize)))) : null;
   });
   await expect.poll(names).toBe(0);
   await size.getByRole('button',{name:'Small'}).click();
@@ -238,12 +246,11 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
   const quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
   for (const size of [{width:1280,height:720},{width:390,height:844}]) {
     await page.setViewportSize(size);
-    const upright = size.height > size.width, hide = page.getByRole('button',{name:'Close chat',exact:true});
-    // Upright the chat has its own place and is open from the start.
-    if (upright) await expect(quick).toBeVisible(); else await page.locator('.chat-open-btn').click();
+    const upright = size.height > size.width;
+    const hide = page.getByRole('button',{name:upright ? 'Close chat' : 'Fold chat',exact:true});
     await hide.click();
-    await expect(quick).toBeHidden();
-    await page.locator('.chat-open-btn').click();
+    await expect(quick.locator('input')).toBeHidden();
+    await page.getByRole('button',{name:upright ? 'Open chat' : 'Unfold chat',exact:true}).click();
     await quick.getByRole('button',{name:'Trade',exact:true}).click();
     await expect(quick).toBeVisible();
     await quick.getByRole('button',{name:upright ? 'Channels' : 'Expand to full chat',exact:true}).click();

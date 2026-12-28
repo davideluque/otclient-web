@@ -81,6 +81,9 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(shown('large')).toHaveCount(1);
 
     await tap(page,9);
+    // A hand moves the mouse to the button: on the way there the screen changes to the one for a mouse.
+    await page.mouse.move(5,5); await page.mouse.move(105,105);
+    await expect(page.locator('html')).not.toHaveClass(/pad-input/);
     await menu.getByRole('button',{name:'Leave full screen'}).click();
     await expect.poll(() => isFull(page)).toBe(false);
   });

@@ -3,6 +3,7 @@ import type { Application } from 'pixi.js';
 import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
+import { chatStrip, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
 import { KEYBOARD_PX, PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
 
 /**
@@ -107,12 +108,18 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   const apply = (): void => {
     const viewport = window.visualViewport;
-    const w = viewport?.width ?? window.innerWidth;
+    const width = viewport?.width ?? window.innerWidth;
     const visible = viewport?.height ?? window.innerHeight;
-    const left = viewport?.offsetLeft ?? 0;
+    const offset = viewport?.offsetLeft ?? 0;
     const top = viewport?.offsetTop ?? 0;
-    if (!(w >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
-    const free = readPlayArea(w, visible);
+    if (!(width >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
+    const strip = chatStrip();
+    const u = strip ? unit.getBoundingClientRect().width / 100 || 1 : 1;
+    const computer = strip && shareComputerScreen(visible, u, strip);
+    document.documentElement.classList.toggle('low-world', !!computer && computer.worldBottom < 555 * u);
+    const w = computer ? Math.min(width, LANDSCAPE_PLAY_TILES_X * computer.tile) : width;
+    const left = offset + (width - w) / 2;
+    const free = readPlayArea(w, computer?.worldBottom ?? visible);
     // Zoomed in, the visible part says nothing about a keyboard.
     let whole = viewport && viewport.scale > 1.01 ? visible : Math.max(visible, window.innerHeight);
     // Some browsers make the whole page lower for the keyboard. The world must not shrink with it.
@@ -123,10 +130,14 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
       ? sharePhoneScreen({ width: w, height: whole, visible, insetTop: free.y, insetBottom: visible - free.y - free.height, chatOpen: phoneChatOpen() }) : null;
     publishPhoneScreen(phone, top, free.y);
     // The canvas ends where the world does; the player stands in the middle of the play area.
-    const h = phone ? phone.worldBottom : visible;
+    const h = phone?.worldBottom ?? computer?.worldBottom ?? visible;
+    const style = document.documentElement.style;
+    if (phone || computer) style.setProperty('--world-bottom', (top + h) + 'px');
+    else style.removeProperty('--world-bottom');
     const area = phone ? { ...free, y: 2 * phone.playerY - h, height: 2 * (h - phone.playerY) } : free;
     if (area.width < 1 || area.height < 1) return;
-    const zoom = phone ? phone.tile / TILE_SIZE : computeViewportZoom(w, h, area);
+    const shared = phone ?? computer;
+    const zoom = shared ? shared.tile / TILE_SIZE : computeViewportZoom(w, h, area);
     const previous = playAreas.get(app);
     const areaChanged = previous?.x !== area.x || previous.y !== area.y
       || previous.width !== area.width || previous.height !== area.height;
@@ -147,7 +158,6 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     if (!sizeChanged && !positionChanged && !areaChanged && !ratioChanged && zoom === app.stage.scale.x) return;
     playAreas.set(app, area);
     // Fixed text follows the same tile as the camera, including the phone's reduced world and keyboard offset.
-    const style = document.documentElement.style;
     style.setProperty('--player-x', (left + area.x + area.width / 2) + 'px');
     style.setProperty('--player-y', (top + area.y + area.height / 2) + 'px');
     style.setProperty('--world-tile', (zoom * TILE_SIZE) + 'px');
@@ -188,6 +198,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   window.addEventListener('resize', schedule);
   window.addEventListener('orientationchange', schedule);
   window.addEventListener(PHONE_CHAT_EVENT, apply);
+  window.addEventListener(STRIP_EVENT, apply);
   // visualViewport tracks the actually-visible area (excludes the URL
   // bar) on mobile; its resize catches URL-bar reveal/hide and pinch.
   window.visualViewport?.addEventListener('resize', schedule);
@@ -209,7 +220,10 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   const unit = document.createElement('div');
   unit.className = 'world-unit';
   const units = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(([entry]) => { if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT)); }) : null;
+    ? new ResizeObserver(([entry]) => {
+      if (chatStrip()) apply();
+      if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT));
+    }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }
 
   apply();
@@ -228,7 +242,8 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   return () => {
     playAreas.delete(app);
-    for (const name of ['--player-x', '--player-y', '--world-tile', '--play-bottom']) document.documentElement.style.removeProperty(name);
+    document.documentElement.classList.remove('low-world');
+    for (const name of ['--player-x', '--player-y', '--world-tile', '--play-bottom', '--world-bottom']) document.documentElement.style.removeProperty(name);
     if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
     for (const t of settleTimers) clearTimeout(t);
     window.removeEventListener('pointerdown', onFirstTouch);
@@ -238,6 +253,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
     window.removeEventListener(PHONE_CHAT_EVENT, apply);
+    window.removeEventListener(STRIP_EVENT, apply);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);
   };

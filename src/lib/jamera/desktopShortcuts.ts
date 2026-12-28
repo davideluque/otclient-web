@@ -65,7 +65,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     // Nor does a button of the game that still has the focus hear Space or Enter behind an open window.
     if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
     // Settings leave the focus on the menu button. Enter is the chat's there, unless the player went to it with Tab.
-    const left = !tabbed && !!el?.classList.contains('game-menu-btn') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
+    const left = !tabbed && !!el?.closest('.game-menu-btn,.quick-chat.strip button') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
     const action = shortcutFor(e.code,e.ctrlKey || e.metaKey,e.repeat,e.isComposing || (e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey,e.altKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
@@ -88,7 +88,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     else {
       help = document.createElement('dialog');
       help.setAttribute('aria-label','Keyboard controls');
-      help.className = 'gp-panel';
+      help.className = 'gp-panel keyboard-controls';
       help.style.cssText = 'z-index:75;margin:0;bottom:auto;right:auto;top:50%;left:50%;transform:translate(-50%,-50%)';
       const heading = document.createElement('strong');
       heading.className = 'gp-title';

@@ -8,6 +8,9 @@ import { rowFits, rowsLost, SWITCHES_LEFT, SWITCHES_PX } from './ui/phoneScreen'
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { pointerKey, watchPress, watchRelease } from './pressHold';
+import { paneSlot } from './openPanes';
+import { isBigScreen, isFinger } from './screenLayout';
+import { onPress } from './ui/holdPress';
 
 export interface BattleEntry extends CreatureMarkers {
   id: number;
@@ -36,6 +39,8 @@ export interface BattleListOptions {
   onToggleSharedExp?: () => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
+  /** Fetch even the creatures beyond the compact list. */
+  onWhole?: () => void;
 }
 
 export interface BattleListHandle {
@@ -47,6 +52,7 @@ export interface BattleListHandle {
   setSharedExpLabel(label: string | null): void;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
+  readonly whole: boolean;
   destroy(): void;
 }
 
@@ -147,7 +153,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   closeBtn.className = 'gp-touch'; // A controller in use hides it.
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close battle list');
-  closeBtn.addEventListener('click', () => opts.onClose?.());
+  closeBtn.addEventListener('click', () => { if (whole) setWhole(false); else opts.onClose?.(); });
   dragHandle.append(spacer, title, closeBtn);
   const entriesEl = document.createElement('div');
   entriesEl.className = 'entries gp-list';
@@ -170,14 +176,34 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   moreEl.className = 'more';
   moreEl.hidden = true;
   dragHandle.append(moreEl);
-  // A phone has no room for the title. There the number stands below the rows (ui/phone.css).
-  const restEl = document.createElement('div');
+  const restEl = document.createElement('button');
+  restEl.type = 'button';
   restEl.className = 'rest';
   restEl.hidden = true;
   el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl, restEl);
   parent.appendChild(el);
 
   let visible = true;
+  let whole = false, compactTop = 0;
+  const slot = paneSlot(() => setWhole(false), 'whole-battle');
+  const phone = () => !isBigScreen() && !padInput() && isFinger();
+  onPress(restEl, () => {
+    if (!restEl.hidden && phone()) {
+      setWhole(true);
+      opts.onWhole?.();
+    }
+  });
+
+  function setWhole(open: boolean): void {
+    if (whole === open) return;
+    if (open) compactTop = entriesEl.scrollTop;
+    whole = open;
+    forgetPress();
+    slot.set(open);
+    el.classList.toggle('whole', open);
+    entriesEl.scrollTop = open ? 0 : compactTop;
+    countMore();
+  }
 
   function createRow(id: number) {
     const button = document.createElement('button');
@@ -218,12 +244,21 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   // Only the first finger or button counts. What others do on the list meanwhile selects nothing.
   let first: number | null = null, othersClick = false;
   const others = new Set<number>();
+  let pressedHere = false;
   const forgetPress = (): void => {
+    pressedHere = false;
     first = pressedId = null;
     others.clear();
     othersClick = false;
     cancelLongPress();
   };
+  // The opening finger (or one down when the phone turned) pressed nothing in the new place.
+  el.addEventListener('pointerdown', () => { pressedHere = true; }, true);
+  el.addEventListener('click', e => {
+    if (whole && e.detail && !pressedHere) e.stopPropagation();
+  }, true);
+  const turned = () => { if (whole) forgetPress(); };
+  window.addEventListener('resize', turned);
   const stopReleases = watchRelease((pointer) => {
     if (pointer === first) {
       first = null;
@@ -262,7 +297,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       const id = entryId(e.target);
       if (!isThere(id)) return;
       e.preventDefault();
-      if (longPressed) return; // Some phones send this for the same long press.
+      if (longPressed || whole && !pressedHere) return; // Some phones send this for the same long press.
       cancelLongPress();
       const shown = opts.onContext?.(id, { by: pressedBy, x: e.clientX, y: e.clientY, pointer: finger }) === true;
       longPressed = shown && finger !== undefined;
@@ -333,6 +368,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       }
     }
     total = all;
+    if (whole && (!all || !phone())) setWhole(false);
     const label = ' · ' + total;
     if (count.textContent !== label) count.textContent = label;
     if (!entries.length) {
@@ -379,19 +415,27 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
 
   /** Says how many creatures are not in view: beside the title for a controller, which cannot scroll the list, and below the rows on a phone. */
   function countMore(): void {
-    fitRows();
+    if (whole) {
+      moreEl.hidden = restEl.hidden = true;
+      return;
+    }
+    const expand = phone();
+    fitRows(expand);
     const { scrollTop, clientHeight } = entriesEl;
     // Half a row is no row.
     const seen = [...rows.values()].filter(({ button }) => !button.classList.contains('gone') && button.offsetTop >= scrollTop - 1
       && button.offsetTop + button.offsetHeight <= scrollTop + clientHeight + 1).length;
-    restEl.hidden = seen >= total;
+    if (!expand) restEl.hidden = seen >= total;
     moreEl.hidden = !padInput() || restEl.hidden;
     const line = '+' + (total - seen);
-    for (const el of [moreEl, restEl]) if (el.textContent !== line) el.textContent = line;
+    if (moreEl.textContent !== line) moreEl.textContent = line;
+    const label = expand ? (total - seen) + ' more ›' : line;
+    restEl.disabled = !expand;
+    if (restEl.textContent !== label) restEl.textContent = label;
   }
 
   /** On a phone the buttons of a party take the room of rows: the list never reaches the hotkeys or the chat (ui/phone.css). */
-  function fitRows(): void {
+  function fitRows(expand: boolean): void {
     // Only a phone has a number of rows.
     const most = Number(getComputedStyle(document.documentElement).getPropertyValue('--rows'));
     let value = '';
@@ -404,11 +448,21 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       // On an upright phone the two switches of the fight stand below the list, or at the left where even one row would have no room.
       if (el.offsetHeight) {
         const beside = root.classList.contains(SWITCHES_LEFT) ? SWITCHES_PX : 0;
-        root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared));
+        root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared, expand));
       }
-      const room = parseFloat(getComputedStyle(el).maxHeight), tight = shared > 0 && !rowFits(room, leave + shared);
+      let room = parseFloat(getComputedStyle(el).maxHeight);
+      // The inventory can stand directly below this list. Keep the way back to Battle clear.
+      const inventory = expand && document.querySelector('.inventory-pane.open')?.getBoundingClientRect();
+      if (inventory && inventory.height) room = Math.min(room, inventory.top - el.getBoundingClientRect().top - 4);
+      const tight = shared > 0 && !rowFits(room, leave + shared, expand);
       el.classList.toggle('tight', tight);
-      value = String(rowsLost(most, room, tight ? leave : leave + shared) || '');
+      let lost = rowsLost(most, room, tight ? leave : leave + shared, expand);
+      // Decide before reserving the last row, so an exact fit gets every row back.
+      if (expand) {
+        restEl.hidden = total <= most - lost;
+        if (!restEl.hidden) lost++;
+      }
+      value = String(lost || '');
     }
     if (el.style.getPropertyValue('--rows-lost') !== value) el.style.setProperty('--rows-lost', value);
   }
@@ -430,14 +484,17 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       showButton(sharedExpBtn, label !== null);
     },
     get visible() { return visible; },
+    get whole() { return whole; },
     setVisible: (v) => {
       visible = v;
       // '' (not 'block') so the stylesheet's display:flex keeps clipping
       // the entries scroller — same pitfall as the skill pane.
       el.style.display = v ? '' : 'none';
-      if (!v) forgetPress();
+      if (!v) { setWhole(false); forgetPress(); }
     },
     destroy: () => {
+      slot.set(false);
+      window.removeEventListener('resize', turned);
       stopFade();
       clearTimeout(resting);
       press.destroy();

@@ -123,7 +123,7 @@ export function createInventoryPane(
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close inventory');
   closeBtn.addEventListener('click', () => opts.onClose?.());
-  const slot = paneSlot(() => opts.onClose?.());
+  const slot = paneSlot(() => opts.onClose?.(), 'inventory');
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 
@@ -188,7 +188,11 @@ export function createInventoryPane(
         s.count.textContent = amountText({ id: itemId, count });
       }
     },
-    setVisible: (visible) => { el.style.display = visible ? 'grid' : 'none'; slot.set(visible); },
+    setVisible: (visible) => {
+      el.style.display = visible ? 'grid' : 'none';
+      el.classList.toggle('open', visible);
+      slot.set(visible);
+    },
     destroy: () => {
       slot.set(false);
       stopDragging();

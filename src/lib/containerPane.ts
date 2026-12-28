@@ -14,7 +14,7 @@ import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { VIEWPORT_EVENT } from './jamera/viewport';
 import { markBagCell } from './itemDrag';
-import { paneSlot, type PaneSlot } from './openPanes';
+import { closeWholeBattle, paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress } from './ui/mousePress';
 import type { MousePress } from './ui/mouseRules';
@@ -228,9 +228,13 @@ export function createContainerPane(
     if (!open.has(front)) front = Math.max(...ids);
   };
 
+  let shown: readonly OpenContainer[] = [];
   return {
     el,
     update: (containers, names) => {
+      // Another bag can open in the same window. A change to its contents keeps the same bag.
+      if (containers.some(bag => !shown.includes(bag))) closeWholeBattle();
+      shown = containers;
       noteOpen([...containers].map(container => container.id));
       const sorted = [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not

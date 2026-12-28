@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBattleList, healthColor } from '../lib/battleList';
 import { bindBattleList } from '../lib/jamera/battleBinding';
 import { keepInView } from '../lib/ui/gamePanel';
+import * as screenLayout from '../lib/screenLayout';
+import { createInventoryPane } from '../lib/inventoryPane';
+import { createContainerPane } from '../lib/containerPane';
 import { openCreatureMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameWorld } from '../lib/GameWorld';
@@ -49,34 +52,109 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
-  it('has a line under the rows with the number of the others, for a finger as well', () => {
+  it('counts the row given up for More, and gives it back as soon as everyone fits', () => {
+    vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
+    onPhone('4', '200px');
     const list = createBattleList({onSelect: vi.fn()});
-    const entries = list.el.querySelector<HTMLElement>('.entries')!, rest = list.el.querySelector<HTMLElement>('.rest')!;
+    const entries = list.el.querySelector<HTMLElement>('.entries')!, rest = list.el.querySelector<HTMLButtonElement>('button.rest')!;
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return [...entries.children].indexOf(this) * 44; });
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44);
-    const room = (rows: number) => Object.defineProperty(entries, 'clientHeight', {value: rows * 44, configurable: true});
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.style.display === 'none' ? 0 : 44; });
+    const lost = () => Number(list.el.style.getPropertyValue('--rows-lost'));
+    Object.defineProperty(entries, 'clientHeight', {get: () => (Number(getComputedStyle(document.documentElement).getPropertyValue('--rows')) - lost()) * 44});
     const rats = (n: number) => Array.from({length: n}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false}));
     try {
       expect(rest.hidden).toBe(true);
-      room(4);
-      list.setEntries(rats(8));
-      expect([rest.hidden, rest.textContent, list.el.lastElementChild === rest]).toEqual([false, '+4', true]);
+      list.setEntries(rats(12));
+      expect([rest.hidden, rest.disabled, rest.textContent, lost()]).toEqual([false, false, '9 more ›', 1]);
       list.setEntries(rats(4));
-      expect(rest.hidden).toBe(true);
+      expect([rest.hidden, lost()]).toEqual([true, 0]);
       list.setEntries(rats(5));
-      expect(rest.textContent).toBe('+1');
+      expect(rest.textContent).toBe('2 more ›');
       // The chat opens and leaves room for three: the number follows without waiting for the next refresh.
-      room(3);
+      onPhone('3', '150px');
       entries.dispatchEvent(new Event('scroll'));
-      expect(rest.textContent).toBe('+2');
+      expect(rest.textContent).toBe('3 more ›');
+      list.setEntries(rats(25), 30);
+      expect(rest.textContent).toBe('28 more ›');
+      list.setInParty(true);
+      expect([rest.textContent, lost()]).toEqual(['29 more ›', 2]);
       list.setEntries([]);
       expect(rest.hidden).toBe(true);
-    } finally { vi.restoreAllMocks(); list.destroy(); }
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); list.destroy(); }
   });
 
   /** What the style sheets of a phone say (ui/phone.css). */
   const onPhone = (rows: string, maxHeight: string) => vi.stubGlobal('getComputedStyle', () => ({
     maxHeight, fontSize: '12px', getPropertyValue: (name: string) => name === '--rows' ? rows : name === '--whole-rows' ? '1' : '' }));
+
+  it('needs a fresh press after opening or turning, and only the cross folds the same rows back', () => {
+    vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
+    onPhone('2', '120px');
+    const onSelect = vi.fn(), onClose = vi.fn(), onContext = vi.fn(() => true);
+    const list = createBattleList({onSelect, onClose, onContext});
+    const rest = list.el.querySelector<HTMLButtonElement>('.rest')!, close = list.el.querySelector<HTMLButtonElement>('.drag-handle button')!;
+    const finger = (el: Element, type: string) => el.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 1, bubbles: true}));
+    const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', {detail: 1, bubbles: true}));
+    try {
+      list.setEntries([7, 8, 9].map(id => ({id, name: 'Rat', healthPercent: 100, targeted: false})));
+      const row = list.el.querySelector('.entry')!;
+      finger(rest, 'pointerdown');
+      expect(list.whole).toBe(false);
+      finger(rest, 'pointerup');
+      click(rest);
+      expect(list.whole).toBe(true);
+      expect(rest.hidden).toBe(true);
+      click(row);
+      click(close);
+      row.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true}));
+      finger(row, 'pointerdown');
+      window.dispatchEvent(new Event('resize'));
+      finger(row, 'pointerup');
+      click(row);
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onContext).not.toHaveBeenCalled();
+      finger(row, 'pointerdown');
+      finger(row, 'pointerup');
+      click(row);
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({by: 'finger'}));
+      expect(list.whole).toBe(true);
+      close.click();
+      expect(list.whole).toBe(false);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(list.el.querySelector('.entry')).toBe(row);
+      rest.click();
+      expect(list.whole).toBe(true);
+      list.setEntries([]);
+      expect(list.whole).toBe(false);
+    } finally { list.destroy(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  it('shares the inventory place and folds back when a bag opens', () => {
+    vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
+    const inventory = createInventoryPane(document.body, {onClose: () => inventory.setVisible(false)});
+    const bags = createContainerPane();
+    const list = createBattleList({onSelect: vi.fn()});
+    const rest = list.el.querySelector<HTMLButtonElement>('.rest')!;
+    try {
+      onPhone('2', '120px');
+      list.setEntries([7, 8, 9].map(id => ({id, name: 'Rat', healthPercent: 100, targeted: false})));
+      inventory.setVisible(true);
+      rest.click();
+      expect(inventory.el.style.display).toBe('none');
+      expect(list.whole).toBe(true);
+      inventory.setVisible(true);
+      expect(list.whole).toBe(false);
+      rest.click();
+      const bag = {id: 1, name: 'Bag', itemId: 1, capacity: 1, hasParent: false, items: []};
+      bags.update([bag]);
+      expect(list.whole).toBe(false);
+      rest.click();
+      bags.update([bag]);
+      expect(list.whole).toBe(true);
+      bags.update([{...bag, hasParent: true}]);
+      expect(list.whole).toBe(false);
+    } finally { list.destroy(); bags.destroy(); inventory.destroy(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
 
   it('on a phone has fewer rows while the buttons of a party stand above them', () => {
     const list = createBattleList({onSelect: vi.fn()});
@@ -322,6 +400,25 @@ describe('createBattleList', () => {
 });
 
 describe('bindBattleList', () => {
+  it('includes even the farthest creatures while the whole list is open', () => {
+    vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
+    document.documentElement.style.setProperty('--rows', '3');
+    const creatures = Array.from({length: 30}, (_, i) => ({id: 0x40000001 + i, name: 'Rat ' + i, x: 101, y: 100, z: 7, health: 80}));
+    const world = Object.assign(new GameWorld(new GameProtocol()), {
+      playerCreatureId: 1, playerX: 100, playerY: 100, playerZ: 7, getAllCreatures: () => creatures,
+    });
+    const binding = bindBattleList(world, () => null);
+    const list = binding.list.el;
+    try {
+      expect(list.querySelectorAll('.entry')).toHaveLength(25);
+      list.querySelector<HTMLButtonElement>('.rest')!.click();
+      expect(list.querySelectorAll('.entry')).toHaveLength(30);
+      list.querySelector<HTMLButtonElement>('.drag-handle button')!.click();
+      binding.refresh();
+      expect(list.querySelectorAll('.entry')).toHaveLength(25);
+    } finally { binding.destroy(); document.documentElement.style.removeProperty('--rows'); vi.restoreAllMocks(); }
+  });
+
   it('lists same-floor living creatures by distance and routes taps to attackTarget', () => {
     const creatures = [
       { id: 1, name: 'me', x: 100, y: 100, z: 7, health: 100 },   // self

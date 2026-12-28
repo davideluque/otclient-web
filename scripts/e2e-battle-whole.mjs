@@ -79,7 +79,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   }
   async function opened(name) {
     await expect(list).toHaveClass(/whole/);
-    await expect(list.locator('.battle-title')).toHaveText('Battle',{useInnerText:true});
+    await expect(list.locator('.battle-title')).toHaveText('Battle · 12',{useInnerText:true});
     await expect(more).toBeHidden();
     await expect(creatures).toHaveCount(12);
     await expect(page.locator('.action-sheet,.inventory-pane:visible')).toHaveCount(0);
@@ -142,7 +142,12 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await opened('second');
   await page.setViewportSize({width:height,height:width});
   await page.waitForFunction(upright => document.documentElement.classList.contains('phone-upright') === upright, width > height);
-  await opened('turned');
+  // Only where the open chat leaves room for less than two rows the short list comes back.
+  if (height === 375) {
+    await expect(cross).toBeHidden();
+    await expect(creatures.first()).toBeInViewport({ratio:.999});
+    await picture('turned');
+  } else await opened('turned');
   await press(page.locator('.menu-quick-btn'),'inventory');
   await expect(inventory).toBeVisible();
   await expect(cross).toBeHidden();

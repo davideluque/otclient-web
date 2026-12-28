@@ -107,7 +107,7 @@ function ensureStyles(): void {
     .pad-input .battle-list .drag-handle { justify-content: center; }
     .battle-list .battle-title { display: flex; align-items: center; justify-content: center; }
     .battle-count { display: none; white-space: pre; }
-    .computer:not(.pad-input) .battle-count { display: inline; }
+    .computer:not(.pad-input) .battle-count, .battle-list.whole .battle-count { display: inline; }
     .battle-list .drag-handle .spacer { width: calc(14*var(--px)); }
     .battle-list .entry, .battle-list .empty { font-size: inherit; }
     .tv-layout .battle-list { width: calc(170*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
@@ -417,8 +417,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   function countMore(): void {
     if (whole) {
       moreEl.hidden = restEl.hidden = true;
-      // The open chat can take the room: then the short list shows more than this one.
-      if (el.offsetHeight && entriesEl.clientHeight < rows.values().next().value!.button.offsetHeight) setWhole(false);
+      // The open chat can take the room. With fewer than two rows the short list shows as much as this one.
+      const row = rows.values().next().value?.button.offsetHeight ?? 0;
+      if (entriesEl.clientHeight < Math.min(2, rows.size) * row) setWhole(false);
       return;
     }
     const expand = fitRows();

@@ -171,6 +171,17 @@ describe('refusals of the Canary server', () => {
     expect(canary('You may only login with 1 character\nof your account at the same time.')).toBe('later');
     expect(canary('You may only login with 2 characters\nof your account at the same time.')).toBe('later');
   });
+  it('does not take a character back that another device has now (#983)', async () => {
+    const { client, socket } = await enter(Object.assign(new GameProtocol(), { login: { ...new GameProtocol().login, classifyRefusal: canary } }));
+    socket.frame(PING);
+    const taken = 'You are already connected through another client. Please use only one client at a time!';
+    socket.frame(0x14, ...text(taken));
+    socket.onclose?.({ code: 1006, reason: '' });
+    expect(client.failure).toEqual({ text: taken, refusal: 'blocked' });
+  });
+  it('leaves it to the player when another kind of client has the character', () => {
+    expect(canary('This character is already online using client version 13.40. Please log out from that client before switching to version 8.60.')).toBe('final');
+  });
   it('sorts everything else as 8.60 does', () => {
     expect(canary('The game is just going down.\nPlease try again later.')).toBe('later');
     expect(canary('Your character has been namelocked.')).toBe('final');

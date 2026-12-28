@@ -60,8 +60,24 @@ function ensureStyles(): void {
     .shop-pane .total b { margin-left: .8em; color: var(--gp-gold); white-space: nowrap; }
     .shop-pane .total .gp-button { margin-left: .8em; }
     .shop-pane .summary { display: flex; flex: 1; min-width: 0; align-items: center; }
-    /* On a phone the selected row keeps its name: weight and price are in the total below. */
-    @media (max-width: 480px) { .shop-pane .weight, .shop-pane .row[aria-selected=true] .price { display: none; } }
+    /* On a phone the figures stay under the name, clear of the amount buttons on the right. */
+    html:not(.tv-layout) .shop-pane { padding: 10px; font-size: 18px; }
+    html:not(.tv-layout) .shop-pane .row {
+      display: grid; grid-template-columns: 50px auto 1fr auto auto; grid-template-rows: 24px auto;
+      height: auto; min-height: 56px; padding: 2px 6px; border-bottom-width: 2px;
+    }
+    html:not(.tv-layout) .shop-pane .gp-item { grid-area: 1 / 1 / 3 / 2; margin: 0; }
+    html:not(.tv-layout) .shop-pane .label { grid-area: 1 / 2 / 2 / 5; }
+    html:not(.tv-layout) .shop-pane .owned { grid-area: 2 / 2; width: 3.5em; margin-right: .4em; }
+    html:not(.tv-layout) .shop-pane .price { grid-area: 2 / 3; min-width: 0; margin: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    html:not(.tv-layout) .shop-pane .weight { grid-area: 2 / 4; }
+    html:not(.tv-layout) .shop-pane .gp-stepper { grid-area: 1 / 5 / 3 / 6; margin-left: 8px; }
+    @media (max-width: 480px) {
+      html:not(.tv-layout) .shop-pane .gp-head { flex-wrap: wrap; }
+      html:not(.tv-layout) .shop-pane .gp-title { flex-basis: calc(100% - 52px); }
+      html:not(.tv-layout) .shop-pane .gp-amount { order: 1; margin: 0 1em 0 0; }
+      html:not(.tv-layout) .shop-pane .weight { display: none; }
+    }
   `;
   document.head.appendChild(style);
 }

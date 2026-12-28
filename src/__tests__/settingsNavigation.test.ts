@@ -15,7 +15,7 @@ function setup() {
   const state = {chase:false, secure:true, stance:2, minimap:true, size:2, darkness:10, opened:0};
   const entries: SettingsEntry[] = [
     {kind:'toggle',section:'Gameplay',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
-    {kind:'toggle',section:'Gameplay',label:'Secure mode',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
+    {kind:'toggle',section:'Gameplay',label:'Secure mode',hint:'Protects players.',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
     {kind:'choice',section:'Gameplay',label:'Fighting style',defaultValue:2,
       options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
       get:()=>state.stance,set:v=>{state.stance=v;}},
@@ -217,6 +217,37 @@ describe('Settings with arrow keys', () => {
     key('Escape');
     expect(pane.el.classList.contains('open')).toBe(false);
   });
+});
+
+it('clears the explanation only when a finger scrolls the selected row out of view', () => {
+  const {pane, key} = setup();
+  root.classList.remove('pad-input');
+  pane.open();
+  const list = pane.el.querySelector<HTMLElement>('.settings-list')!;
+  const help = pane.el.querySelector('.settings-help')!;
+  const [chase, secure] = list.querySelectorAll<HTMLElement>('.settings-row');
+  list.getBoundingClientRect = () => new DOMRect(0, 100, 320, 150);
+  let top = 50;
+  chase.getBoundingClientRect = () => new DOMRect(0, top, 320, 50);
+  secure.getBoundingClientRect = () => new DOMRect(0, 120, 320, 50);
+  const scroll = () => list.dispatchEvent(new Event('scroll'));
+  scroll();
+  expect(help.textContent).toBe('Walks after the monster.');
+  list.dispatchEvent(new PointerEvent('pointerdown', {pointerType:'touch'}));
+  scroll();
+  expect(help.textContent).toBe('');
+  top = 51;
+  scroll();
+  expect(help.textContent).toBe('Walks after the monster.');
+  top = 250;
+  scroll();
+  expect(help.textContent).toBe('');
+  secure.querySelector<HTMLElement>('.gp-label')!.click();
+  expect(secure.classList.contains('selected')).toBe(true);
+  expect(help.textContent).toBe('Protects players.');
+  key('ArrowUp');
+  expect(help.textContent).toBe('Walks after the monster.');
+  pane.destroy();
 });
 
 describe('Settings with a mouse', () => {

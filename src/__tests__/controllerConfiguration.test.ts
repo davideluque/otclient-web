@@ -115,7 +115,7 @@ it('persists repeat for one slot and leaves the other 23 off', () => {
   localStorage.clear();
 });
 
-it.each([['Next target', 'action:next'], ['Chase', 'action:chase'], ['Secure mode', 'action:secure']])('assigns %s to one slot without losing other saved spells', (label, binding) => {
+it.each([['Next target', 'action:next'], ['Chase', 'action:chase'], ['Secure mode', 'action:secure'], ['Loot nearby', 'action:loot-nearby']])('assigns %s to one slot without losing other saved spells', (label, binding) => {
   localStorage.clear();
   const bindings = loadBindings();
   bindings[23] = 'exori';

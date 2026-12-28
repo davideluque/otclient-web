@@ -20,6 +20,7 @@ Classic sticks keep their presses in every set, with no hold. Assign Use in Hotk
 
 The six shared places, before any controller assignment, are exura, exura vita, utevo lux, exana pox, utamo vita, utani hur.
 
+- L1 + ✕ · Loot nearby
 - L1 + R1 · Zoom small map in
 - L1 + R2 · Zoom small map out
 
@@ -375,6 +376,7 @@ Who holds L1 or L2 wants a hotkey: looting never takes these. With "Repeat while
 
 - 2026-11-28, #427: Three more sets with L1, L2 and both
 - 2026-12-27, #1055: L1 with R1 and R2 zooms the small map, until you choose something else
+- 2026-12-28, #1139: L1 with ✕ starts with Loot nearby
 
 ### L1 L2
 
@@ -507,7 +509,7 @@ Always the way to the menu and back to the game.
 
 ## The keyboard
 
-These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes nothing about walking, and Shift only for W A S D. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl, Cmd or Alt no key is a shortcut.
+These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes only Q, and Shift only W A S D when walking. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl or Cmd no key is a shortcut.
 
 | Key | What it does | Why | Since |
 |---|---|---|---|
@@ -518,6 +520,7 @@ These are the keys of the game itself. While somebody types, every key is only t
 | Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
 | R | Next set of hotkeys | Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on. Whoever uses a controller in between is back on the first set. | 2026-12-27, #1045: The next set, on Q<br>2026-12-27, #1086: On R, because Q walks diagonally |
 | Space | Attack the next monster | The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody. | 2026-12-27, #1098: The next monster |
+| Alt + Q | Loot nearby (Option + Q on Mac) | Q alone walks. With Alt it takes everything from the bodies on your tile and the eight around it, where the server allows it. | 2026-12-28, #1139: Loot nearby |
 | I | Open and close your inventory | The first letter, as in many other games. It lies away from the keys that walk, because nobody needs it in a hurry. It does nothing in the menu and the list of friends. | 2026-12-27, #1066: The inventory |
 | M | Open the large map | The first letter, as in many other games. In the map the same key sets a marker, but only when it is pressed again: held, it is still the press that opened the map. Esc closes the map. It does nothing in the menu and the list of friends. | 2026-12-27, #1066: The large map |
 | Enter | Open chat | As in the original game and nearly every other one. With the focus on a button it presses that button. Only the menu button leaves it to the chat once the menu is closed, unless one went there with Tab. | 2026-11-28, #430: Opens the chat |

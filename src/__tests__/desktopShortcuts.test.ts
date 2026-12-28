@@ -4,6 +4,7 @@ import { ChatManager } from '../lib/chat/ChatManager';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { createDrafts } from '../lib/chat/drafts';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { createKeyboard, Diagonal } from '../lib/keyboard';
 import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
 import { paneSlot } from '../lib/openPanes';
@@ -34,6 +35,33 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('Escape',false,true,false)).toBeNull();
     expect(shortcutFor('Escape',false,false,true)).toBeNull();
   });
+});
+
+it('Alt + physical Q loots once, never walks on repeat or release, and leaves typing alone', () => {
+  const keys = createKeyboard(), loot = vi.fn();
+  const off = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, undefined, undefined, undefined, undefined, loot);
+  const field = document.body.appendChild(document.createElement('input'));
+  const press = (target: HTMLElement, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyQ', key: 'œ', altKey: true, ...init });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const up = () => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' }));
+  expect(press(field)).toBe(false);
+  expect(loot).not.toHaveBeenCalled();
+  expect(press(document.body)).toBe(true);
+  press(document.body, { repeat: true });
+  press(document.body, { repeat: true, altKey: false });
+  expect(keys.heldDirection).toBeNull();
+  up();
+  expect(keys.takeTaps()).toEqual([]);
+  press(document.body, { altKey: false });
+  expect(keys.heldDirection).toBe(Diagonal.NorthWest);
+  up();
+  expect(loot).toHaveBeenCalledTimes(1);
+  field.remove();
+  off();
+  keys.destroy();
 });
 
 describe('Space', () => {

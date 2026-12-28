@@ -8,6 +8,10 @@ export const stand = svg(`<circle cx="16" cy="4.8" r="3.3" fill="currentColor"/>
   <path d="M16 10.5V18.5M16 18.5L13.2 26M16 18.5L18.8 26M16 10.5L11.5 17M16 10.5L20.5 17" ${limbs}/>
   <path d="M7 29.5H25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`);
 
+export const loot = svg(`<path d="M16 2V14M10.5 8.5L16 14L21.5 8.5" ${limbs}/>
+  <path d="M8 12C-2 15 10 20 16 20S34 15 24 12M6 17L4 25Q4 30 10 30H22Q28 30 28 25L26 17"
+    fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>`);
+
 export const hand = svg(`<g fill="none" stroke="currentColor" stroke-linecap="round">
   <path d="M10.8 17V6.8M16.4 17V3.5M22 17V4.3M27.6 18V8.4" stroke-width="3.1"/>
   <path d="M12.4 25.2L4 17.5" stroke-width="3.9"/></g>

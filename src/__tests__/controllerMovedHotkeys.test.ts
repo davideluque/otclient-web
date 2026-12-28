@@ -152,7 +152,7 @@ it('leaves a new character with its two starting hotkeys and says nothing', asyn
   let told: string | null = null;
   for (const level of [1, 40]) {
     expect(enter(level)).toBeNull();
-    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur', 'action:minimap-in', 'action:minimap-out']);
+    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur', 'action:loot-nearby', 'action:minimap-in', 'action:minimap-out']);
   }
   expect(told).toBeNull(); // Nobody knows the vocation yet.
   // Somebody who began before the zoom hotkeys (#956) has nothing in those two places: they stay empty.

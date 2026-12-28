@@ -22,6 +22,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | R2 | RT | Attack the next monster |
 | L3 | LS | Next target. Hold to stop attacking |
 | ✕ | A | Take the loot after a fight, select in a menu |
+| L1 + ✕ | LB + A | Loot nearby bodies on servers that allow it |
 | ○ | B | Back, close |
 | R3 | RS | Use, climb or talk, even in a fight. Hold for the battle list or tile menu |
 | Touchpad, or L1 + Create | LB + View | Inventory |
@@ -64,6 +65,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | R2 | RT | Atacar al siguiente monstruo |
 | L3 | LS | Siguiente objetivo. Mantén pulsado para dejar de atacar |
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
+| L1 + ✕ | LB + A | Recoger el botín de todos los cadáveres cercanos si el servidor lo permite |
 | ○ | B | Volver, cerrar |
 | R3 | RS | Usar, subir, bajar o hablar, incluso en combate. Mantén pulsado para ver la lista de combate o el menú de la casilla |
 | Panel táctil, o L1 + Create | LB + View | Inventario |

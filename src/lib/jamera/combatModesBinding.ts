@@ -2,6 +2,7 @@ import { debugConsole } from '../debugConsole';
 import { createCombatModes, type CombatModesHandle, type CombatModesState } from '../combatModes';
 import { telemetry } from './telemetry';
 import type { GameClient } from '../net/common/GameClient';
+import { showPopup } from '../ui/popup';
 
 /**
  * Live combat modes: every change sends 0xA0 (fight/chase/secure) and
@@ -9,6 +10,8 @@ import type { GameClient } from '../net/common/GameClient';
  * every login so the server matches what Settings shows.
  */
 export interface CombatModesBindingHandle {
+  readonly canLootNearby: boolean;
+  lootNearby(): void;
   update(next: Partial<CombatModesState>): void;
   /** The modes in effect, including a walk or a fight that changes them temporarily. */
   subscribe(changed: (state: CombatModesState) => void): () => void;
@@ -85,6 +88,15 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   const modes = createCombatModes(load());
   send(modes.state, false);
 
+  const loot = client.getProtocol().lootNearby;
+  let canLootNearby = false;
+  if (loot) {
+    client.getDispatcher().on(loot.opcode, packet => {
+      if (loot.parseReply(packet)) canLootNearby = true;
+    });
+    client.send(loot.buildQuery(), false);
+  }
+
   function setSecure(on: boolean): void {
     modes.setState({ secure: on });
     send(modes.state);
@@ -109,6 +121,11 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
 
   return {
     modes,
+    get canLootNearby() { return canLootNearby; },
+    lootNearby() {
+      if (loot && canLootNearby) client.send(loot.buildLoot());
+      else showPopup('This server cannot loot nearby bodies.');
+    },
     subscribe(changed) {
       listeners.add(changed);
       return () => { listeners.delete(changed); };

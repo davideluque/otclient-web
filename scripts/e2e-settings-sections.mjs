@@ -259,7 +259,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(tester).toHaveCount(0);
     await expect(editor.getByRole('button',{name:'Test the buttons'})).toBeFocused();
     await press(page,4);
-    await select(page,'[data-pad-dialog]','L1 + ✕: Empty');
+    await select(page,'[data-pad-dialog]','L1 + ✕: Loot nearby');
     await press(page,4,false);
     await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
     await openGroup(page,'Conjure');

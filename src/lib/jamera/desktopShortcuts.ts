@@ -4,8 +4,9 @@ import { closeLastPane } from '../openPanes';
 import { classicControls } from '../ui/mouseRules';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
-export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
-  if (modified || repeat || editing) return null;
+export function shortcutFor(code: string, command: boolean, repeat: boolean, editing: boolean, shift = false, alt = false) {
+  if (command || repeat || editing) return null;
+  if (alt) return code === 'KeyQ' && !shift ? 'loot-nearby' : null;
   // Shift and not Ctrl, Cmd or Alt: browsers change tabs with those and a number.
   if (shift) return /^Digit[1-6]$/.test(code) ? Number(code[5]) + 5 : null;
   switch (code) {
@@ -29,7 +30,7 @@ const MOUSE = {
 };
 
 export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, nextMonster: () => void = () => {},
-  inventory: () => void = () => {}, map: () => void = () => {}) {
+  inventory: () => void = () => {}, map: () => void = () => {}, lootNearby: () => void = () => {}) {
   let help: HTMLDialogElement | null = null;
   /** The player went to a button with Tab, and not with the mouse: then Space presses it. */
   let tabbed = false, attacked = false;
@@ -65,7 +66,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }
     // Settings leave the focus on the menu button. Enter is the chat's there, unless the player went to it with Tab.
     const left = !tabbed && !!el?.classList.contains('game-menu-btn') && document.documentElement.classList.contains('computer') && !document.querySelector('.game-menu-pane.open');
-    const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,(e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey);
+    const action = shortcutFor(e.code,e.ctrlKey || e.metaKey,e.repeat,e.isComposing || (e.code === 'Escape' ? takesEscape : takesKeys)(el),e.shiftKey,e.altKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && !left && el?.closest('button,a'))) return;
@@ -80,6 +81,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
     else if (action === 'target') nextMonster();
+    else if (action === 'loot-nearby') lootNearby();
     else if (action === 'inventory') inventory();
     else if (action === 'map') map();
     else if (action === 'chat') chat();
@@ -93,12 +95,12 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-wrap';
-      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking\nF10   Show controls';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nAlt + Q   Loot nearby (Option + Q on Mac)\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking\nF10   Show controls';
       lines.split('\n').forEach((line, i) => {
         const [key, does] = line.split('   '), name = document.createElement('b');
         name.style.cssText = 'color:var(--gp-gold);margin-right:.5em';
         name.textContent = key;
-        keys.append(i ? '\n' : '', name, '   ' + does);
+        keys.append(key === 'M' ? '    ' : i ? '\n' : '', name, '   ' + does);
       });
       const done = document.createElement('button');
       done.className = 'gp-button';

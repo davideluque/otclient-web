@@ -749,6 +749,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
+      else if (action === 'loot-nearby') combatModes?.lootNearby();
       else if (action === 'chase' || action === 'secure') { if (combatModes) toggleCombatMode(combatModes, action, true); }
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }

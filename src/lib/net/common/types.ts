@@ -1051,6 +1051,13 @@ export interface QuestProtocol {
 }
 
 export interface GameProtocol {
+  /** Can ask about nearby loot. Only a positive reply enables it for this login. */
+  readonly lootNearby?: {
+    readonly opcode: number;
+    buildQuery(): OutputPacket;
+    parseReply(packet: InputPacket): boolean;
+    buildLoot(): OutputPacket;
+  };
   /** Question windows; absent on servers that never ask one. */
   readonly choiceWindows?: ChoiceWindowProtocol;
   /** The quest log; absent on servers without one. */

@@ -7,6 +7,8 @@ import { ClientOp as ClientOp76, ServerOp as ServerOp76 } from '../7.6/opcodes';
 
 export const ClientOp = {
   ...ClientOp76,
+  Extended: 0x32,
+  Loot: 0x8f,
   // parseEnableSharedPartyExperience :3242 (dispatched at :1968)
   EnableSharedPartyExperience: 0xa8,
   // parsePlayerPurchase :3101, parsePlayerSale :3113, playerCloseShop :1833
@@ -19,6 +21,7 @@ export const ClientOp = {
 
 export const ServerOp = {
   ...ServerOp76,
+  Extended: 0x32,
   // onConnect :1384 — first, unencrypted game-socket frame.
   GameChallenge: 0x1f,
   // login :793 — waiting list: String message, U8 retry seconds, then close.

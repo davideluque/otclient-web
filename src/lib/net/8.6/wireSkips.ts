@@ -11,6 +11,7 @@ import type { PacketDispatcher } from '../common/PacketDispatcher';
 import type { InputPacket } from '../common/InputPacket';
 import type { ChatChannelInfo, GameProtocol } from '../common/types';
 import { registerWireSkips as registerWireSkips76 } from '../7.6/wireSkips';
+import { lootNearby } from './lootNearby';
 import { parseShopGoods, parseShopOpen } from './shopProtocol';
 import { ServerOp } from './opcodes';
 
@@ -36,6 +37,7 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
   dispatcher.on(ServerOp.OutfitWindow, (p) => { protocol.outfits.parseWindow(p); }); // :5750
 
   // Opcodes 7.6 does not have.
+  dispatcher.on(ServerOp.Extended, lootNearby.parseReply);
   dispatcher.on(ServerOp.LoginQueue, (p) => { p.getString(); p.skip(1); }); // :793
   dispatcher.on(ServerOp.FYIBox, readString); // :4663
   dispatcher.on(ServerOp.CreatureWalkthrough, skipBytes(5)); // U32 id, U8 :3512

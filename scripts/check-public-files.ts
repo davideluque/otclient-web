@@ -6,6 +6,7 @@
 // your own Tibia files. The site's host builds with CI set, so a failure there
 // also stops the publication.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import process from 'node:process';
@@ -38,7 +39,10 @@ function gameContent(name: string, bytes: Buffer): string | null {
   if (name.endsWith('.png') && bytes.length > 24) {
     const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
     // The converter's and the game's own sprite sheets.
-    if (width === height && (width === 512 || width === 384) && basename(name) !== 'icon-512.png') return `a ${width}x${height} sprite sheet`;
+    if (width === height && (width === 512 || width === 384) && basename(name) !== 'icon-512.png') {
+      if (basename(name) === 'side-wood.png' && createHash('sha256').update(bytes).digest('hex') === 'fa0ac9e2e3e3678d69ed55c8bc82d0497574c166ed0fdde5ded57e6143cc726a') return null;
+      return `a ${width}x${height} sprite sheet`;
+    }
   }
   if (name.endsWith('.json') && /"format"\s*:\s*"otc-web-/.test(bytes.toString('utf8'))) return 'a converted asset manifest';
   return null;

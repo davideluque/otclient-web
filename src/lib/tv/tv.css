@@ -1,4 +1,11 @@
 html.tv-layout {font-size:min(var(--size)*(12px + .5vw),1.8vw,3.2vh);--hud-u:var(--gp-u)}
+/* Quiet wood beside the world (#1199). The world's 15 columns and the chat strip stay black behind the game,
+   also before the canvas paints its first frame. */
+html.tv-layout.in-game body {
+  background:linear-gradient(transparent var(--world-bottom,100vh),#000 0),
+    linear-gradient(#000,#000) top center / calc(15 * var(--world-tile,100vw)) 100% no-repeat,
+    #000 url('/side-wood.png');
+}
 /* Touch controls give way only to a controller in use (#707). */
 .tv-layout.pad-input:not(.own-joystick) .joystick,.tv-layout.pad-input .chat-open-btn {display:none!important}
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts

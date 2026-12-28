@@ -150,6 +150,28 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
+  it('does not take the answer to Esc for the end of the attack right after it', () => {
+    const {client, sent, dispatcher} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
+    const combat = bindCombat(client, makeWorld([wolf]), true);
+    combat.attackNextMonster();
+    sent.length = 0;
+    combat.stopAll();
+    combat.attackNextMonster();
+    expect(sent.map(([opcode]) => opcode)).toEqual([0xbe, 0x97]); // The attack waits until the stop is answered.
+    dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+    expect(combat.targetId).toBe(wolf.id);
+    combat.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1, 2, 0, 0, 0x40]);
+    expect(combat.targetId).toBe(wolf.id);
+    combat.stopAll();
+    combat.confirmStop();
+    sent.length = 0;
+    combat.stopAll(); // Nobody is attacked any more: this one is only for the walk.
+    expect(sent).toEqual([[0xbe]]);
+    combat.destroy();
+  });
+
   it('refuses a bare argument spell without sending or starting its cooldown', () => {
     const { client, sent } = makeClient();
     const combat = bindCombat(client, makeWorld([]));

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // #946: R3 held gives the D-pad to the Battle list, from the pressed button to what is sent.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Container } from 'pixi.js';
+import { CanvasTextMetrics, Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
@@ -17,10 +17,14 @@ import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
 import { CanaryGameProtocol } from '../lib/net/8.6/canary/CanaryGameProtocol';
 
-const CROSS = 0, CIRCLE = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, L3 = 10, R3 = 11, UP = 12, DOWN = 13;
+const CROSS = 0, CIRCLE = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R2 = 7, L3 = 10, R3 = 11, UP = 12, DOWN = 13;
 const SELF = 0x10000001, ANNA = 0x10000002, BEN = 0x10000003, SAM = 0x80000001;
 let cleanup: (() => void)[] = [];
-beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'Date'] }); });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'Date'] });
+  // There is no canvas here to measure the letters of the small button with.
+  vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation(text => ({ width: text.length * 6, height: 13 }) as CanvasTextMetrics);
+});
 afterEach(() => {
   for (const undo of cleanup.reverse()) undo();
   cleanup = [];
@@ -54,7 +58,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const battle = bindBattleList(world, () => combat);
   battle.setVisible(open);
   const interactions = {
-    describeTile: (p: { x: number; y: number }) => ({ inReach: true, use: null, creatureId: null, canLook: true, ...p.x === 100 && p.y === 100 ? tile : null }),
+    describeTile: (p: { x: number; y: number }) => ({ inReach: true, use: null, creatureId: null, canLook: true, ...p.x === 101 && p.y === 100 ? tile : null }),
     useTile: () => { used.push('use'); return true; }, containersOn: () => [], lookAtCreature: vi.fn(() => true), cancelArmed() {}, tooLate: vi.fn(),
     armPartner: vi.fn(), offerItem: vi.fn(),
   };
@@ -89,7 +93,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
 describe('R3 held', () => {
   it('opens the list with the mark on the nearest monster, and takes it away again', () => {
     const t = play();
-    expect(t.line()).toContain('Hold: Battle list');
+    expect(t.line()).toContain('Hold R3 · Battle list');
     expect(t.battle.visible).toBe(false);
     t.holdR3();
     expect([t.battle.visible, t.marked(), t.control.markedId]).toEqual([true, 'Wolf', t.WOLF]);
@@ -144,16 +148,16 @@ describe('R3 held', () => {
     expect(t.used).toHaveLength(2);
   });
 
-  it('while the list is open a press attacks nobody, and the line does not offer it; ✕ attacks the chosen one', () => {
+  it('while the list is open Use leaves the marked player alone', () => {
     const t = play();
-    expect(t.line()).toContain('Attack: Wolf');
+    expect(t.line()).not.toContain('Attack');
     t.holdR3(); t.tap(DOWN); t.tap(DOWN);
     expect([t.marked(), t.line(), document.querySelector<HTMLElement>('.controller-r3')!.hidden]).toEqual(['Anna', '', true]);
     t.tap(R3); t.wait(500);
     expect([t.sent, t.marked()]).toEqual([[], 'Anna']);
     t.tap(CIRCLE);
-    expect(t.line()).toContain('Attack: Wolf');
-    t.tap(R3);
+    expect(t.line()).not.toContain('Attack');
+    t.tap(R2);
     expect(t.sent).toEqual([t.attack(t.WOLF)]);
   });
 

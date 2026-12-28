@@ -1,4 +1,4 @@
-import { defaultGestures, gestureFrame, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
+import { defaultGestures, gestureFrame, slotGesture, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { oncePerPress, parseHotkey } from '../hotkey';
 import { namedAction } from './actions';
 import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
@@ -37,7 +37,7 @@ export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot ==
 /** Uses the selected item where it lies, and drops it on the floor (#947): the loot button itself comes first. */
 export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
 export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
-export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
+export type Action = 'activate' | 'back' | 'menu' | 'use' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
   | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
@@ -228,7 +228,7 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * `holds`: whether cross or circle has a second job when held in the panel in
  * front (#832). Without one it acts on the press.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, slowTap = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -292,7 +292,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     if (pressedNow.length) lootActions.push(pressedNow[0][1]);
   }
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'), slowTap);
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses);
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const uiPress: Mapping['uiPress'] = {};
@@ -351,7 +351,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
     slots.forEach((button, i) => {
-      if (lootPresses.has(button)) return;
+      if (lootPresses.has(button) || slotGesture(button, layer)) return;
       const slot = layer * slots.length + i;
       const words = bindings[slot];
       if (!words || !pressed.has(button)) return;

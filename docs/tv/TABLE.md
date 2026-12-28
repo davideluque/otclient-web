@@ -3,9 +3,222 @@
 Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.
 For playing, [All buttons on one page](BUTTONS.md) is easier to read.
 
-**What saves a life comes first, then the fight, then the rest.**
+**R2 attacks one monster per pull. R3 uses what is nearby, even in a fight.**
 
-A button with a second job for holding does the first one when you let go. Let go while the ring is closing, and it does nothing; only R3 at a ladder still counts as a press then.
+In play, a button with two jobs acts on release or when the hold completes. Releasing during the ring cancels except for Use, which still counts as a tap.
+
+R2 counts at 25% travel and resets below 10%. On an on/off trigger, pressing counts once and releasing arms the next press.
+
+Without a touchpad, use L1 + Create for inventory, L2 + Create for presets and Options → Map for the large map.
+
+Classic sticks keep their presses in every set, with no hold. Assign Use in Hotkeys to use a tile.
+
+- R3 (the same with L1 or L2 held) · Next target
+- L3 (the same with L1 or L2 held) · Stop attacking
+
+## Starting hotkeys
+
+The six shared places, before any controller assignment, are exura, exura vita, utevo lux, exana pox, utamo vita, utani hur.
+
+- L1 + R1 · Zoom small map in
+- L1 + R2 · Zoom small map out
+
+## Panels
+
+The same button works alone or with L1, L2 or both. A listed combination replaces the plain button. A dash in Hold means the press already did its job.
+
+### Game menu
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Select | – |
+| ○ | Back | – |
+| □ | - | – |
+| △ | - | – |
+| L1 | - | – |
+| R1 | - | – |
+| L2 | - | – |
+| R2 | - | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | - | – |
+| D-pad | Move | Repeat |
+| Left stick | Move | Repeat |
+| Right stick | - | – |
+
+### Inventory
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Use or put down | Pick up |
+| ○ | Back | Close inventory |
+| □ | Aim | – |
+| △ | More | – |
+| L1 | Previous section | – |
+| R1 | Next section | – |
+| L2 | Less | Repeat |
+| R2 | More items | Repeat |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | Close inventory | – |
+| D-pad | Move | Repeat |
+| Left stick | Move | Repeat |
+| Right stick | - | – |
+| L1 + Create | Close inventory | – |
+| L1 + L2 + Create | Close inventory | – |
+| L1 + Touchpad | - | – |
+| L1 + L2 + Touchpad | - | – |
+
+### Shop
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Trade | – |
+| ○ | Close shop | – |
+| □ | - | – |
+| △ | - | – |
+| L1 | Buy | – |
+| R1 | Sell | – |
+| L2 | Less | Repeat |
+| R2 | More items | Repeat |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | - | – |
+| D-pad | Choose item or amount | Repeat |
+| Left stick | Choose item or amount | Repeat |
+| Right stick | - | – |
+
+### NPC conversation
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Say | – |
+| ○ | Bye | – |
+| □ | - | – |
+| △ | Type | – |
+| L1 | - | – |
+| R1 | - | – |
+| L2 | - | – |
+| R2 | - | – |
+| L3 | - | – |
+| R3 | Say with stick centred | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | - | – |
+| D-pad | Move | Repeat |
+| Left stick | Move | Repeat |
+| Right stick | Scroll | Continue |
+
+### Chat
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Select | – |
+| ○ | Back | – |
+| □ | Private message | – |
+| △ | Close tab | – |
+| L1 | Previous tab | – |
+| R1 | Next tab | – |
+| L2 | Earlier draft | – |
+| R2 | Send | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | - | – |
+| D-pad | Move | Repeat |
+| Left stick | Move | Repeat |
+| Right stick | Scroll | Continue |
+
+### Large map
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Walk here | Set or edit marker |
+| ○ | Close map | – |
+| □ | Centre | – |
+| △ | - | – |
+| L1 | Floor up | – |
+| R1 | Zoom in | – |
+| L2 | Floor down | – |
+| R2 | Zoom out | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | Close map | – |
+| D-pad | Pan | Continue |
+| Left stick | Pan | Continue |
+| Right stick | Pan | Continue |
+
+### Login
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Select | – |
+| ○ | Back from characters | – |
+| □ | - | – |
+| △ | - | – |
+| L1 | - | – |
+| R1 | - | – |
+| L2 | - | – |
+| R2 | - | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | - | – |
+| Touchpad | - | – |
+| D-pad | Move | Repeat |
+| Left stick | Move | Repeat |
+| Right stick | - | – |
+
+### Aiming a rune
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Use here | – |
+| ○ | Cancel | – |
+| □ | - | – |
+| △ | - | – |
+| L1 | Previous target | – |
+| R1 | Next target | – |
+| L2 | - | – |
+| R2 | - | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Close all | – |
+| Touchpad | - | – |
+| D-pad | Aim | Repeat |
+| Left stick | Aim | Repeat |
+| Right stick | - | – |
+
+### After dying
+
+| Button | Press | Hold |
+|---|---|---|
+| ✕ | Continue | – |
+| ○ | Continue | – |
+| □ | - | – |
+| △ | - | – |
+| L1 | - | – |
+| R1 | - | – |
+| L2 | - | – |
+| R2 | - | – |
+| L3 | - | – |
+| R3 | - | – |
+| Create | - | – |
+| Options | Continue while connected | – |
+| Touchpad | - | – |
+| D-pad | - | – |
+| Left stick | - | – |
+| Right stick | - | – |
 
 ## What wins when several things are true
 
@@ -16,33 +229,31 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 | 1 | A panel or menu is open | Nothing you press in a panel may reach the game behind it. |
 | 2 | You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds | Only the very next press can close it again; after that every button is itself. |
 | 3 | The Battle list has the D-pad, after holding R3 | Who opened it wants to choose somebody. Walking with the stick, the shoulder buttons and every set with L1 or L2 go on. |
-| 4 | A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Leaving may save a life. With a creature on it you could not get there, so that one comes first. |
+| 4 | A way up or down underfoot, including a rope spot with a rope | Use climbs even with a body or monster on the tile. |
 | 5 | Bodies are open and an item is selected | A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds. |
 | 6 | Bodies are open and nothing is selected | Only the D-pad has a job here: it brings the selection back. |
-| 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | In a fight every hotkey is a hotkey. |
+| 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | Loot prompts yield to combat hotkeys. |
 | 8 | Your kill lies beside you | It comes after a fight, so it never takes a hotkey away in one. |
-| 9 | Another monster than your target within three tiles | The fight comes before doors, bodies and talking. |
-| 10 | Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | What you look at comes before a monster far away. |
-| 11 | A monster further away | Better than doing nothing. |
+| 9 | Another monster than your target within three tiles | Only Attack considers monsters. |
+| 10 | A known use nearby | Face a fixed object to prefer it over a ladder beside you. |
+| 11 | A monster further away | Attack also reaches monsters further away. |
 | 12 | Anybody the Battle list shows: a monster, a player or an NPC | The list needs somebody to choose. |
-| 13 | None of these | What the button always does. |
+| 13 | Walking or standing still | What the button always does. |
 
 ## Every control
 
 ### R3 (the same with L1 or L2 held)
 
-One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile. While the list is open R3 attacks nobody: two buttons that attack different ones would hit the wrong one.
+Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Finally greet a more distant NPC within hearing. Never guess or attack.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
-| The Battle list has the D-pad, after holding R3 | Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one | Close the list, or give the D-pad back |
-| A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Climb |  |
-| Another monster than your target within three tiles | Attack the nearest one, with every further press the next one |  |
-| Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | Use, open, read, eat or talk |  |
-| A monster further away | Attack the nearest one, with every further press the next one |  |
+| The Battle list has the D-pad, after holding R3 |  | Close the list, or give the D-pad back |
+| A way up or down underfoot, including a rope spot with a rope | Climb |  |
+| A known use nearby | Use, open, read, eat or talk |  |
 | Anybody the Battle list shows: a monster, a player or an NPC |  | Battle list: choose somebody with the D-pad |
-| Otherwise | Look at the tile, or show for a moment which one it tried | Everything you can do on that tile |
+| Otherwise | Nothing to use | Everything you can do on that tile |
 
 - 2026-12-23, #713: One rule for climbing, reading, eating and talking
 - 2026-12-26, #990: Attacks the nearest monster first, then each other one in turn
@@ -53,12 +264,12 @@ One button for what is around you. A second press within 0.6 seconds after climb
 
 ### L3 (the same with L1 or L2 held)
 
-Always the fight, so that you can stay on a ladder and fight there while R3 leaves.
+Change or stop the attack in any set.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
-| A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Next target | Stop attacking, following and walking |
+| A way up or down underfoot, including a rope spot with a rope | Next target | Stop attacking, following and walking |
 | Another monster than your target within three tiles | Next target | Stop attacking, following and walking |
 | A monster further away | Next target | Stop attacking, following and walking |
 | Otherwise | Next target | Stop attacking, following and walking |
@@ -131,7 +342,18 @@ While an item in a body is selected it is used right there, without taking it fi
 - 2026-12-27, #1038: Leads from the Battle list to the menu of the tile
 - 2026-12-27, #1051: Uses the selected item in a body
 
-### R1 R2
+### R2
+
+One pull takes the next monster. The spell in slot 6 stays saved for the keyboard and phone.
+
+| Situation | Press | Hold |
+|---|---|---|
+| A panel or menu is open | What the panel's own line says | – |
+| Otherwise | Attack the next monster | – |
+
+- 2026-11-28, #427: Six hotkeys on the pad
+
+### R1
 
 Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
 

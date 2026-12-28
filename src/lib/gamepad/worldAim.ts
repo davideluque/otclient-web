@@ -1,112 +1,86 @@
-import { Direction } from '../player';
 import type { WirePosition } from '../net/common/types';
 import type { TileActions, UseVerb } from '../jamera/interactions';
+import type { NearbyNpc } from './npcNearby';
 
-export function facingTile(self: WirePosition, direction: Direction): WirePosition {
-  const dx = direction === Direction.East ? 1 : direction === Direction.West ? -1 : 0;
-  const dy = direction === Direction.South ? 1 : direction === Direction.North ? -1 : 0;
-  return { x:self.x + dx, y:self.y + dy, z:self.z };
+// Wire directions list the four cardinal directions first, then the four diagonals.
+const clockwise = [[0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0], [-1,-1]];
+const facing = [0,2,4,6,1,3,5,7];
+export function facingTile(self: WirePosition, direction: number, turn = 0): WirePosition {
+  const [dx,dy] = clockwise[(facing[direction] + turn + 8) % 8] ?? [0,0];
+  return {x:self.x + dx, y:self.y + dy, z:self.z};
 }
-
-/** What a short R3 press does. The prompt names exactly this verb. */
-export type Verb = 'Attack' | 'Talk' | UseVerb | 'Look';
-/** How the verb reaches the server. */
-export type Method = 'attack' | 'talk' | 'use' | 'look';
-
-/**
- * The R3 rule (#703). Lower rank wins; front ranks 1–5, underfoot 6, and a
- * guess (fixed scenery with no known server action) ranks 7 and only Looks.
- * A way up or down comes before everything, fight or not: leaving may save a life, and L3 attacks at a ladder too (#1025).
- * Then a monster near you (#946), then these ranks; one further away only before a guess: see `decide` in worldControls.
- * An NPC close enough to hear but not in front (#694) talks at 6.5: it never
- * takes R3 from a door, ladder, sign or food, only from a guess or nothing.
- */
-export const Rank = { Attack:1, Talk:2, Certain:3, Read:4, Eat:5, Underfoot:6, NearbyTalk:6.5, FarAttack:6.8, Guess:7, None:99 } as const;
 
 export interface TileChoice {
   position: WirePosition;
   tile: TileActions;
-  verb: Verb | null;
-  method: Method | null;
-  rank: number;
-  monsterId: number | null;
+  verb: UseVerb | 'Talk' | null;
+  method: 'talk' | 'use' | 'look' | null;
   npcId: number | null;
 }
 
 export interface InteractionAim extends TileChoice {
-  hint: { binding:'action:interact' | 'action:tile-options'; label:Verb | 'Pick up' | 'Use with…' } | null;
-  /** The other tile's tap action, offered by the hold sheet. */
+  hint: { binding:'action:use' | 'action:tile-options'; label:UseVerb | 'Talk' | 'Pick up' | 'Use with…' } | null;
+  /** Holding still inspects the tile ahead or underfoot, even when a press reaches to the side. */
+  menu: TileChoice;
   other: TileChoice | null;
-  /** Identity of the decision: a press acts only while it still matches the prompt. */
   key: string;
 }
 
-export interface AimRules {
-  isMonster: (id: number) => boolean;
-  /** NPCs are creatures that are neither monsters nor players. */
-  isNpc?: (id: number) => boolean;
-}
-
-function inspectTile(position: WirePosition, tile: TileActions, rules: AimRules, underfoot: boolean): TileChoice {
-  const choice: TileChoice = { position, tile, verb:null, method:null, rank:Rank.None, monsterId:null, npcId:null };
-  // Only the character itself stands underfoot; it is never a target.
-  const creature = underfoot ? null : tile.creatureId;
-  if (creature !== null && rules.isMonster(creature)) choice.monsterId = creature;
-  else if (creature !== null && rules.isNpc?.(creature)) choice.npcId = creature;
-  if (!tile.inReach) return choice;
-  const set = (verb: Verb, method: Method, rank: number) => Object.assign(choice, { verb, method, rank });
-  if (choice.monsterId !== null) return set('Attack', 'attack', Rank.Attack);
-  if (choice.npcId !== null) return set('Talk', 'talk', Rank.Talk);
-  const useVerb = tile.useVerb ?? (tile.use === 'open' ? 'Open' : null);
-  if (useVerb && useVerb !== 'Eat') return set(useVerb, 'use', underfoot ? Rank.Underfoot : Rank.Certain);
-  if (tile.readable) return set('Read', 'look', underfoot ? Rank.Underfoot + .1 : Rank.Read);
-  if (useVerb === 'Eat') return set('Eat', 'use', underfoot ? Rank.Underfoot + .2 : Rank.Eat);
-  if (tile.use) return set('Look', 'look', underfoot ? Rank.Guess + .1 : Rank.Guess);
-  return choice;
-}
-
-function holdHint(choice: TileChoice): InteractionAim['hint'] {
-  if (choice.verb) return {binding:'action:interact',label:choice.verb};
-  if (choice.tile.inReach && choice.tile.canPickUp) return {binding:'action:tile-options',label:'Pick up'};
-  if (choice.tile.canUseWith) return {binding:'action:tile-options',label:'Use with…'};
-  return null;
-}
-
 export function choiceKey(choice: TileChoice): string {
+  if (choice.method === 'talk') return 'Talk:' + choice.npcId;
   const {x,y,z} = choice.position;
-  const item = choice.method === 'look' && choice.tile.lookTarget ? choice.tile.lookTarget : choice.tile.useTarget;
-  const target = choice.method === 'attack' ? 'c' + choice.monsterId
-    : choice.method === 'talk' ? 'c' + choice.npcId
-    : item ? item.thingId + '@' + item.stackPos : '';
-  return [x,y,z,choice.verb ?? '-',target].join(':');
+  const item = choice.method === 'look' ? choice.tile.lookTarget : choice.tile.useTarget;
+  return [x,y,z,choice.verb ?? '-',item?.thingId ?? ''].join(':');
 }
 
-/**
- * One rule for R3 on the faced tile and the tile underfoot:
- * 1 monster in front (Attack), 2 NPC in front (Talk), 3 a certain Use in
- * front (Open, Close, Climb, Use, Read by Use), 4 a sign in front (Read by
- * Look), 5 food in front (Eat), 6 the same three underfoot, 7 a guess (Look).
- * A ladder underfoot comes before all of them, except another one in front.
- */
+/** From ahead to behind, turning right before left at equal angles. */
+const around = [1,-1,2,-2,3,-3,4];
+
+/** One decision for both the prompt and the press (#1155). Only known actions in reach count. */
 export function chooseInteractionTile(self: WirePosition, direction: number,
-  describe: (position: WirePosition) => TileActions, rules: AimRules | ((id: number) => boolean)): InteractionAim {
-  const aimRules: AimRules = typeof rules === 'function' ? { isMonster: rules } : rules;
-  const finish = (chosen: TileChoice, other: TileChoice | null): InteractionAim =>
-    ({ ...chosen, hint:holdHint(chosen), other:other?.verb ? other : null, key:choiceKey(chosen) });
-  // This client turns in four directions. After a noncardinal server facing,
-  // underfoot is unambiguous until the next turn or movement update.
-  if (direction !== Direction.North && direction !== Direction.East &&
-      direction !== Direction.South && direction !== Direction.West) {
-    return finish(inspectTile(self, describe(self), aimRules, true), null);
+  describe: (position: WirePosition) => TileActions, isNpc: (id: number) => boolean, nearby?: NearbyNpc | null): InteractionAim {
+  function inspect(position: WirePosition): TileChoice {
+    const tile = describe(position);
+    const choice: TileChoice = { position, tile, verb:null, method:null, npcId:null };
+    if (!tile.inReach || tile.loaded === false) return choice;
+    const id = tile.creatureId;
+    if (tile.useVerb !== 'Climb' && position !== self && id != null && isNpc(id)) return {...choice, verb:'Talk', method:'talk', npcId:id};
+    const verb = tile.use === 'open' ? 'Open' : tile.use && tile.useVerb;
+    if (tile.moveableUse && (verb === 'Read' || verb === 'Use')) return choice;
+    if (verb) return {...choice, verb, method:'use'};
+    if (tile.readable) return {...choice, verb:'Read', method:'look'};
+    return choice;
   }
-  const frontPosition = facingTile(self, direction);
-  const front = inspectTile(frontPosition, describe(frontPosition), aimRules, false);
-  const underfoot = inspectTile(self, describe(self), aimRules, true);
-  const leave = underfoot.verb === 'Climb' && front.verb !== 'Climb';
-  // Before the faced tile arrives, R3 waits rather than guessing from underfoot. A ladder there is no guess.
-  if (front.tile.loaded === false) return leave ? finish(underfoot, null) : finish({...front, verb:null, method:null, rank:Rank.None}, null);
-  if (leave || underfoot.rank < front.rank) return finish(underfoot, front);
-  if (front.verb) return finish(front, underfoot);
-  // Neither tile has a tap action: keep the old hold hints, front first.
-  return holdHint(front) || !holdHint(underfoot) ? finish(front, null) : finish(underfoot, null);
+  const loose = ({verb,tile,method}: TileChoice) => verb === 'Eat' || method === 'use' && tile.use === 'open' && !tile.furniture;
+  const hold = ({tile}: TileChoice) => tile.inReach && tile.loaded !== false &&
+    (tile.canPickUp ? 'Pick up' : tile.canUseWith ? 'Use with…' : null);
+
+  const under = inspect(self);
+  const front = facing[direction] === undefined ? under : inspect(facingTile(self, direction));
+  const something = (choice: TileChoice) => choice.verb || hold(choice);
+  const menu = under.verb === 'Climb' || !something(front) && something(under) ? under : front;
+  const other = menu === under ? front : under;
+  function finish(choice: TileChoice): InteractionAim {
+    const label = hold(menu);
+    return { ...choice, menu, other:other !== menu && other.verb ? other : null, key:choiceKey(choice),
+      hint:choice.verb ? {binding:'action:use', label:choice.verb} : label ? {binding:'action:tile-options', label} : null };
+  }
+
+  if (under.verb === 'Climb') return finish(under);
+  if (front !== under && front.verb && !loose(front)) return finish(front);
+  let fixed: TileChoice | undefined;
+  let floor = loose(front) ? front : loose(under) ? under : undefined;
+  if (front !== under) for (const turn of around) {
+    const tile = inspect(facingTile(self, direction, turn));
+    if (tile.verb === 'Climb') return finish(tile);
+    if (!tile.verb) continue;
+    if (loose(tile)) floor ??= tile;
+    else fixed ??= tile;
+  }
+  if (fixed) return finish(fixed);
+  if (floor) return finish(floor);
+  if (nearby?.canHear && nearby.distance > 1) {
+    return finish({position:nearby.position, tile:describe(nearby.position), verb:'Talk', method:'talk', npcId:nearby.id});
+  }
+  return finish({...menu, verb:null, method:null, npcId:null});
 }

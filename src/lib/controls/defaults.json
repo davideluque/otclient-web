@@ -1,0 +1,23 @@
+{
+  "trigger": { "press": 0.25, "release": 0.1 },
+  "hotkeys": {
+    "base": ["exura", "exura vita", "utevo lux", "exana pox", "utamo vita", "utani hur"],
+    "first": { "cross": "healing", "square": "attack", "triangle": "light" },
+    "layers": { "l1": { "r1": "action:minimap-in", "r2": "action:minimap-out" } },
+    "loot": "cross"
+  },
+  "gestures": {
+    "r3": { "press": "action:use", "hold": "action:battle" },
+    "l3": { "press": "action:next", "hold": "action:stop" },
+    "r2": { "press": "action:attack", "hold": "" },
+    "create": { "press": "action:chat", "hold": "action:quick-chat" },
+    "l1Create": { "press": "action:inventory", "hold": "" },
+    "l2Create": { "press": "action:next-preset", "hold": "" },
+    "touchpad": { "press": "action:inventory", "hold": "action:map" },
+    "l1Touchpad": { "press": "action:next-preset", "hold": "" }
+  },
+  "classic": {
+    "r3": { "press": "action:next", "hold": "" },
+    "l3": { "press": "action:stop", "hold": "" }
+  }
+}

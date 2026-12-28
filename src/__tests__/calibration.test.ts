@@ -171,3 +171,11 @@ it('reads old profiles without a touchpad and leaves the system button unbound',
   expect(normalize(raw,standardProfile()).pressed).toEqual(new Set(['touchpad']));
   expect(normalize(raw,saved!).pressed.size).toBe(0);
 });
+
+it('takes a trigger that was never moved for let go, also where it rests at -1', () => {
+  const profile = { ...standardProfile(), l2: { axis: 2, neutral: -1, active: 1 }, r2: { axis: 5, neutral: -1, active: 1 } };
+  const pad = { id: 'test', mapping: '', axes: Array<number>(8).fill(0), buttons: [] };
+  expect([...normalize(pad, profile).pressed]).toEqual([]);
+  pad.axes[5] = -.4; // 30 %
+  expect([...normalize(pad, profile).pressed]).toEqual(['r2']);
+});

@@ -256,8 +256,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
   }
 
-  let worldFixture = false;
-  /** Takes the rat (two tiles south) or the wolf (four) away: with a monster in view, R3 is for fighting. */
+  let worldFixture = false, locked = false;
+  /** Takes the rat (two tiles south) or the wolf (four) away for a new fixture. */
   const gone = new Set<number>();
   function takeAway(w: FrameWriter, ...south: number[]): FrameWriter {
     for (const dy of south) if (!gone.has(dy)) {
@@ -267,23 +267,31 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
     return w;
   }
-  function placeWorldFixture(loose: boolean): void {
+  function placeWorldFixture(loose: boolean, rats = false): void {
     worldFixture = true;
     const w = takeAway(new FrameWriter(), 2, 4);
     // Protocol76::sendAddTileItem. Client DAT flags determine their stack priority.
-    for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : corpseItem]]) {
+    const items = [[100,100,loose ? 113 : corpseItem]];
+    if (!lootFixture) items.push([101,100,108],[99,100,110],[100,101,111]);
+    for (const [x,y,id] of items) {
       w.u8(0x6a).pos(x,y,7).u16(id);
+    }
+    if (rats) {
+      writeCreature76(w.u8(0x6a).pos(99,100,7), 0x40000100, 'Rat');
+      writeCreature76(w.u8(0x6a).pos(100,102,7), 0x40000101, 'Rat');
     }
     send(w);
   }
   // A standing sign east of the spawn and three blueberries on an empty bush south of it.
   let readFixture = false;
   let berries = 0;
-  function placeReadFixture(): void {
+  function placeReadFixture(food: boolean): void {
     readFixture = true;
     berries = 3;
-    send(takeAway(new FrameWriter(), 2, 4).u8(0x6a).pos(101,100,7).u16(115)
-      .u8(0x6a).pos(100,101,7).u16(116).u8(0x6a).pos(100,101,7).u16(117).u8(berries));
+    const w = takeAway(new FrameWriter(), 2, 4);
+    if (food) w.u8(0x6a).pos(100,101,7).u16(116).u8(0x6a).pos(100,101,7).u16(117).u8(berries);
+    else w.u8(0x6a).pos(101,100,7).u16(115);
+    send(w);
   }
   function lookWorldItem(p: Buffer): void {
     if (!readFixture || p.length !== 9) return;
@@ -304,7 +312,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     if (!worldFixture || p.length !== 10 || p[5] !== player.z) return;
     const x = p.readUInt16LE(1), y = p.readUInt16LE(3), id = p.readUInt16LE(6), stack = p[8];
     if (Math.max(Math.abs(x-player.x), Math.abs(y-player.y)) > 1) return;
-    if (x === 101 && y === 100 && id === 108 && stack === 1 ||
+    if (x === 101 && y === 100 && id === 109 && stack === 1) {
+      send(new FrameWriter().u8(0x6b).pos(x,y,7).u8(stack).u16(108));
+    } else if (locked && id === 108) {
+      send(new FrameWriter().u8(0xb4).u8(0x17).str('It is locked.'));
+    } else if (x === 101 && y === 100 && id === 108 && stack === 1 ||
       x === 100 && y === 101 && id === 111 && stack === 1) {
       send(new FrameWriter().u8(0x6b).pos(x,y,7).u8(stack).u16(id+1));
     } else if (x === 99 && y === 100 && id === 110 && stack === 1) {
@@ -719,12 +731,19 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
             .u8(0xb4).u8(0x14).str('You lose 30 hitpoints due to an attack by ' + (text.endsWith('hit') ? 'Other player.' : 'a snake.')));
           break;
         }
-        if (text === 'fixture world read') {
-          placeReadFixture();
+        if (text === 'fixture world dog') {
+          worldFixture = locked = true;
+          const w = takeAway(new FrameWriter(), 2, 4).u8(0x6a).pos(101,100,7).u16(109);
+          writeCreature76(w.u8(0x6a).pos(103,100,7), 0x40000100, 'Dog');
+          send(w);
           break;
         }
-        if (text === 'fixture world use' || text === 'fixture world pickup') {
-          placeWorldFixture(text === 'fixture world pickup');
+        if (text === 'fixture world read' || text === 'fixture world food') {
+          placeReadFixture(text === 'fixture world food');
+          break;
+        }
+        if (text === 'fixture world use' || text === 'fixture world pickup' || text === 'fixture world rats') {
+          placeWorldFixture(text === 'fixture world pickup', text === 'fixture world rats');
           break;
         }
         if (text === 'fixture drop session' || text === 'fixture refuse game reconnect' || text === 'fixture refuse reconnect') {

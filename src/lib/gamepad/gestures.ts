@@ -1,5 +1,6 @@
+import { controllerDefaults } from '../controls/defaults';
 import { Direction } from '../player';
-import type { Snapshot } from './mapping';
+import type { Button, Snapshot } from './mapping';
 import { bindingLabel } from './actions';
 import { arrows, buttonName, combo, hasTouchpad } from './buttonNames';
 import { DEFAULT_HOLD_MS, RING_MS } from '../holdTime';
@@ -13,12 +14,15 @@ export const turnBindings = [
 ] as const;
 /** What a stick or hold does, in words. */
 export const gestureBinding = (binding: string): string => turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
-const clicks = ['l3','r3','touchpad','create'] as const;
+// These clicks have a controller assignment on the base set and shared hotkeys on the other sets.
+export const coveredSlots = ['r2'] as const;
+const clicks = [...coveredSlots,'l3','r3','touchpad','create'] as const;
 const physical = [...clicks, ...stick] as const;
+const sharedHotkey = (name: Gesture, l1: boolean, l2: boolean) => (l1 || l2) && coveredSlots.some(key => name === key);
 type Physical = typeof physical[number];
 /** L1 and L2 only pick a hotkey set while held. */
 export type Gesture = Physical | 'l1Create' | 'l1Touchpad' | 'l2Create';
-export const gestureNames: readonly Gesture[] = ['l3','r3','touchpad','create','l1Create','l1Touchpad','l2Create','stickNorth','stickEast','stickSouth','stickWest'];
+export const gestureNames: readonly Gesture[] = [...clicks,'l1Create','l1Touchpad','l2Create',...stick];
 /** The drawn name of a gesture for the active pad family. */
 export function gestureLabel(gesture: Gesture): string {
   switch (gesture) {
@@ -38,18 +42,8 @@ export function defaultGestures(classic: boolean): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
-  result.create = {press:'action:chat', hold:'action:quick-chat'};
-  result.l1Create.press = 'action:inventory'; // Also on pads without a touchpad.
-  // On every pad, and nothing anybody presses in a fight: a whole preset must not change by accident.
-  result.l1Touchpad.press = result.l2Create.press = 'action:next-preset';
-  result.touchpad = {press:'action:inventory', hold:'action:map'};
-  if (classic) {
-    result.r3.press = 'action:next';
-    result.l3.press = 'action:stop';
-  } else {
-    result.r3 = {press:'action:interact', hold:'action:battle'};
-    result.l3 = {press:'action:next', hold:'action:stop'};
-  }
+  const chosen = {...controllerDefaults.gestures, ...classic ? controllerDefaults.classic : {}};
+  for (const key of gestureNames) if (chosen[key]) result[key] = {...chosen[key]};
   return result;
 }
 
@@ -57,7 +51,7 @@ export interface GestureDown<K extends string = Gesture> {
   key: K;
   since: number;
   finished: boolean;
-  /** The ring showed: letting go now does nothing. */
+  /** The ring showed. Only Use still counts on release. */
   ring?: boolean;
 }
 interface GestureFrame {
@@ -70,12 +64,18 @@ interface GestureFrame {
 
 const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
 
+/** An unmodified slot with a controller assignment covers the shared hotkey. */
+export function slotGesture(button: Button, layer: number): Gesture | undefined {
+  return layer === 0 ? clicks.find(input => input === button) : undefined;
+}
+
 /** Whether this pad can do it now: with L1 or L2 held some buttons do something else, and not every pad has a touchpad. */
 export function gestureThere(name: Gesture, l1: boolean, l2: boolean): boolean {
+  if (sharedHotkey(name, l1, l2)) return false;
   if (!hasTouchpad() && (name === 'touchpad' || name === 'l1Touchpad')) return false;
   return physical.some(input => gestureKey(input, l1, l2) === name);
 }
-/** The sticks do the same in every set (#966): who holds L1 for a spell still changes the target with R3. */
+/** The sticks do the same in every set (#966): who holds L1 for a spell can still change the target. */
 export function gestureKey(input: Physical, l1: boolean, l2: boolean): Gesture {
   if (input === 'create' && l2 && !l1) return 'l2Create';
   if (input === 'create' && l1) return 'l1Create';
@@ -110,10 +110,9 @@ export function pollGesture<K extends string>(old: GestureDown<K> | undefined, k
 /** A gesture is armed by its physical edge. Suspension or a modifier
  * change consumes it through release, including when the game reopens.
  * `stickTaken` drops what the right stick was doing without firing it.
- * `r3Taken`: this press of R3 did its work already.
- * `slowTap`: R3 let go before the hold is complete is still a press, not a hold called off. */
+ * `taken`: these presses already looted. Use still fires on a slow release before the hold completes. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, r3Taken = false, slowTap = false): GestureFrame {
+  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, taken?: ReadonlySet<Button>): GestureFrame {
   const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
     !clicks.some(button => pad.pressed.has(button))) return idleGestures;
@@ -134,7 +133,8 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
     const key = gestureKey(input, l1, l2);
     const choice = layout[key];
     // The original layout gave Stop priority when both sticks clicked together.
-    const allow = enabled && !(input === 'r3' && r3Taken) && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
+    const allow = enabled && !taken?.has(input as Button) && !sharedHotkey(input, l1, l2)
+      && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
     if (active) {
       if (!old) {
         const finished = !allow || !choice.hold;
@@ -142,13 +142,13 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
         if (allow && !choice.hold && choice.press) bindings.push(choice.press);
       } else if (old.finished) {
         down[input] = old;
-      } else if (!enabled || old.key !== key || now - old.since >= holdMs) {
+      } else if (!allow || old.key !== key || now - old.since >= holdMs) {
         down[input] = {...old, finished:true};
-        if (enabled && old.key === key && choice.hold) bindings.push(choice.hold);
+        if (allow && old.key === key && choice.hold) bindings.push(choice.hold);
       } else {
         down[input] = now - old.since >= RING_MS ? {...old, ring:true} : old;
       }
-    } else if (enabled && old && !old.finished && (!old.ring || slowTap && old.key === 'r3')) {
+    } else if (enabled && old && !old.finished && (!old.ring || layout[old.key].press === 'action:use')) {
       // A release observed after a delayed frame does not establish that the
       // button was still down at the hold deadline. Only a held sample can.
       const press = layout[old.key].press;

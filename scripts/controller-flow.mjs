@@ -214,8 +214,8 @@ export async function controllerFlow(page, url, production = false, interruptedL
   const reply = word => until(() => page.evaluate(word => window.mockReplies.messages.some(m => m.endsWith(word)),word),word);
   await reply('exura');
   if (!production) assert.equal(await page.evaluate(() => window.jameraWorld.playerX > 100 && window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura')),true);
-  await tapStick(page,10); await reply('Target 1073741825');
-  await tapStick(page,10); await reply('Target 1073741826');
+  await tap(page,7); await reply('Target 1073741825');
+  await tap(page,7); await reply('Target 1073741826');
   await press(page,10);
   try {
     await until(() => page.evaluate(() => window.mockReplies.messages.filter(m => m.endsWith('Target 0')).length === 2), 'explicit stop after switching');

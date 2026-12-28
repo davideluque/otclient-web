@@ -1,4 +1,4 @@
-import { gestureLabel, gestureNames, type Gesture, type GestureBindings } from './gestures';
+import { gestureLabel, gestureNames, slotGesture, type Gesture, type GestureBindings } from './gestures';
 import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
 import { dialog, selectAndBack } from './focus';
@@ -14,7 +14,7 @@ export function buttonFor(binding: string, words: readonly string[], gestures: G
   const available = (name: Gesture) => name !== 'touchpad' && name !== 'l1Touchpad' || hasTouchpad();
   const gesture = gestureNames.find(name => gestures[name].press === binding && available(name));
   if (gesture) return gestureLabel(gesture);
-  const slot = words.indexOf(binding);
+  const slot = words.findIndex((word, i) => word === binding && !(i < slotButtons.length && slotGesture(slotButtons[i], 0)));
   if (slot >= 0) return slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length);
   const hold = gestureNames.find(name => gestures[name].hold === binding && available(name));
   return hold ? 'Hold ' + gestureLabel(hold) : undefined;

@@ -12,6 +12,7 @@ const shown = page => page.evaluate(() => {
 });
 const names = page => page.locator('.controller-hud,.touch-hotkeys').filter({visible:true}).locator('ul.on .pad-key').allTextContents();
 
+const onPad = slots => slots.map(slot => slot.replace('r2 utani hur ', 'r2 action:attack '));
 const SPELLS = ['exori vis','exura vita','utevo lux','exana pox','utamo vita','utani hur','exura',...Array(17).fill('')];
 /** In the game, with a controller that is still switched off. */
 async function play(page, query = '') {
@@ -41,7 +42,9 @@ async function usePad(page) {
   await press(page,13,false);
 }
 
-test('the controller and the keyboard show the same hotkeys, also when it is connected in the game and after another set', async ({page}) => {
+const castSix = page => expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('utani hur')))).toBe(true);
+
+test('the keyboard keeps its sixth spell when the controller takes over and hands it back', async ({page}) => {
   await play(page,'tv=0&');
   const html = page.locator('html'), [first] = await shown(page);
   expect(first[0]).toMatch(/^cross exori vis /);
@@ -51,7 +54,7 @@ test('the controller and the keyboard show the same hotkeys, also when it is con
   await page.keyboard.press('r');
   await expect.poll(async () => (await shown(page))[0][0]).toMatch(/^cross exura /);
   await usePad(page);
-  await expect.poll(() => shown(page)).toEqual([first]);
+  await expect.poll(() => shown(page)).toEqual([onPad(first)]);
   expect(await names(page)).toEqual(['✕','○','□','△','R1','R2']);
 
   // A set that is only held on the controller is over with it, too.
@@ -61,6 +64,8 @@ test('the controller and the keyboard show the same hotkeys, also when it is con
   await page.keyboard.press('ArrowLeft');
   await expect(html).not.toHaveClass(/pad-input/);
   await expect.poll(() => shown(page)).toEqual([first]);
+  await page.keyboard.press('6');
+  await castSix(page);
 });
 
 test.describe('on a phone', () => {
@@ -72,8 +77,13 @@ test.describe('on a phone', () => {
       await page.touchscreen.tap(5,5);
       await expect(page.locator('html')).not.toHaveClass(/pad-input/);
       const [finger] = await shown(page);
+      expect(finger[5]).toMatch(/^r2 utani hur /);
+      if (width === 390) {
+        await page.locator('.touch-hotkeys ul.on [data-key=r2]').tap();
+        await castSix(page);
+      }
       await usePad(page);
-      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([finger]);
+      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([onPad(finger)]);
     }
   });
 });

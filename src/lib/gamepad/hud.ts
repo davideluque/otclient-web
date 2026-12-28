@@ -1,3 +1,4 @@
+import { coveredSlots, type GestureBindings } from './gestures';
 import { keyBadge } from '../ui/gamePanel';
 import { attackTip, spellSetsTip } from '../controllerHints';
 import { hotkeyName, symbols } from './hotkeyArt';
@@ -15,7 +16,7 @@ export function setLabels(bindings: readonly string[], layer: number): string[] 
 /** Which one-time tip shows: the spell sets (#695) or the first fight. */
 type Tip = boolean | 'attack';
 
-export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined, nextTarget?: () => string | undefined) {
+export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined, nextTarget?: () => string | undefined, gestures?: GestureBindings) {
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
@@ -49,8 +50,11 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   let lootShown = '';
   let r3Text = '';
 
+  const onButton = (button: typeof coveredSlots[number]) => gestures?.[button].press || gestures?.[button].hold || '';
   function drawSets(bindings: readonly string[]) {
-    slots.draw(bindings);
+    const shown = [...bindings];
+    if (gestures) for (const button of coveredSlots) shown[slotButtons.indexOf(button)] = onButton(button);
+    slots.draw(shown);
     const names = layerNames();
     for (const {tag, set} of tags) {
       tag.textContent = names[set];
@@ -140,7 +144,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     const renamed = family !== activeFamily();
     family = activeFamily();
     // The editor changes bindings in place: compare their content, not the array.
-    const setKey = family + '|' + bindings.join('|');
+    const setKey = family + '|' + coveredSlots.map(onButton).join('|') + '|' + bindings.join('|');
     if (setKey !== drawnSets) { drawnSets = setKey; drawSets(bindings); }
     if (layer !== drawnLayer || renamed) { drawnLayer = layer; drawLayer(layer); }
     slots.update(layer, cooldown, now, state);

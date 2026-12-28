@@ -133,6 +133,8 @@ export interface TileActions {
   use: 'open' | 'use' | null;
   /** That container is part of the room, like a depot locker: open it, but do not empty it in one go. */
   furniture?: boolean;
+  /** Whether the use target itself can move, even when other items share the tile. */
+  moveableUse?: boolean;
   /** The certain result of Use, or null when Use is absent or only a guess. */
   useVerb?: UseVerb | null;
   /** The server's Use target, so a press can check it is still the same thing. */
@@ -717,6 +719,7 @@ export function bindInteractions(
       items: { use: useable?.item, useWith: useWith?.item, rotate: rotate?.item, look: itemInView(position)?.item },
       loaded: world.getTile(position.x, position.y, position.z) !== undefined,
       useVerb: useable?.verb ?? null,
+      moveableUse: !!useable && !!opts.moveableIds?.has(useable.thingId),
       useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
       body: bodyOnWay(position, way),
       readable,

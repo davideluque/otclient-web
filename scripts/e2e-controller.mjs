@@ -379,7 +379,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     expect(battle.y + battle.height).toBeLessThanOrEqual(hotkeys.y);
     expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     await expect(page.locator('.controller-hud ul.on li')).toHaveText([
-      '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
+      '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 Attack',
     ]);
     await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
   }
@@ -702,7 +702,7 @@ for (const [width, height, keyWidth, keyHeight] of [[1280,720,63,49],[1920,1080,
     await expect(page.getByLabel('Password',{exact:true})).toHaveValue('Hi! See you @ 8');
   });
 }
-test('a right-stick assignment and R3 picking the target use their distinct targets', async ({page}) => {
+test('a right-stick assignment picks the next target once per push', async ({page}) => {
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();

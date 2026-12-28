@@ -14,7 +14,7 @@ import type { GameClient } from '../../lib/net/common/GameClient';
 import type { WirePosition } from '../../lib/net/common/types';
 
 /** The real controller and the real fight on a stand-in for the map: from the pressed button to what is sent. */
-export const L1 = 4, L2 = 6, L3 = 10, R3 = 11, SELF = 0x10000001, RAT = 0x40000001, WOLF = 0x40000002, NPC = 0x80000001, ANNA = 0x10000002;
+export const L1 = 4, L2 = 6, R2 = 7, L3 = 10, R3 = 11, SELF = 0x10000001, RAT = 0x40000001, WOLF = 0x40000002, NPC = 0x80000001, ANNA = 0x10000002;
 let controller: ReturnType<typeof mountController> | undefined;
 let combat: ReturnType<typeof bindCombat> | undefined;
 let battle: ReturnType<typeof bindBattleList> | undefined;
@@ -70,11 +70,12 @@ export function play(start: Record<string, Partial<TileActions>>) {
   const change = (next: Record<string, Partial<TileActions>>) => { Object.assign(tiles, next); (world as { tileRevision: number }).tileRevision++; };
   const line = () => document.querySelector('.controller-r3')!.textContent;
   /** The picture of a button in the world: its name, and the creature or the tile it is at. */
-  const picture = () => {
+  const pictures = () => {
     const drawn = (parent: Container) => parent.children.find(child => child.label === 'Controller button' && child.alpha > 0);
-    const [at, shown] = [...[...plates].map(([id, plate]) => [id, drawn(plate)] as const), ['', drawn(root)] as const].find(([, child]) => child) ?? [];
-    return shown ? (shown.children[1] as Text).text + ' at ' + (at || Math.floor(shown.x / 32) + ',' + Math.ceil(shown.y / 32)) : null;
+    return [...[...plates].map(([id, plate]) => [id, drawn(plate)] as const), ['', drawn(root)] as const]
+      .flatMap(([at, shown]) => shown ? [(shown.children[1] as Text).text + ' at ' + (at || Math.floor(shown.x / 32) + ',' + Math.floor((shown.y + 9) / 32))] : []);
   };
+  const picture = () => pictures()[0] ?? null;
   hold(4, true); hold(4, false); wait(700);
-  return { pad, root, plates, picture, world, creatures, combat, interactions, climbed, tiles, bodies, wait, hold, tap, change, line, goTo(x: number, y: number, z = 7) { Object.assign(world, { playerX: x, playerY: y, playerZ: z }); } };
+  return { pad, root, plates, picture, pictures, world, creatures, combat, interactions, climbed, tiles, bodies, wait, hold, tap, change, line, goTo(x: number, y: number, z = 7) { Object.assign(world, { playerX: x, playerY: y, playerZ: z }); } };
 }

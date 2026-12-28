@@ -11,7 +11,7 @@ import { watchPress } from '../pressHold';
  * on every screen (see battleOrder), refreshed on a timer (the renderer
  * owns world.onChange).
  * Tapping a monster routes through the combat binding's attackTarget —
- * the red button, the space bar, R3 and the highlight all stay
+ * the red button, the space bar, Attack and the highlight all stay
  * in sync because the combat binding owns the single source of truth.
  */
 export interface BattleBindingHandle {

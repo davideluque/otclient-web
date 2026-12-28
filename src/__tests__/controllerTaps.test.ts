@@ -88,7 +88,7 @@ it('does the same with both sticks pressed while a set is held (#966)', () => {
     const step = pad();
     step(10, held);
     step(20, [...held, 'r3']);
-    expect(step(60, held)).toEqual(['interact']);
+    expect(step(60, held)).toEqual(['use']);
     step(70, [...held, 'r3']); step(500, [...held, 'r3']);
     expect(step(580, [...held, 'r3'])).toEqual(['battle']);
     step(600, held);
@@ -100,5 +100,16 @@ it('does the same with both sticks pressed while a set is held (#966)', () => {
 it('a stick already pressed keeps its press when L1 comes or goes', () => {
   const step = pad();
   step(10, ['r3']); step(20, ['r3', 'l1']);
-  expect(step(60, ['l1'])).toEqual(['interact']);
+  expect(step(60, ['l1'])).toEqual(['use']);
+});
+
+for (const held of [['l1'], ['l2'], ['l1','l2']] as Button[][]) it('keeps a trigger pull in its original set with ' + held.join('+'), () => {
+  const step = pad();
+  step(0, held);
+  expect(step(20, [...held, 'r2'])).toEqual([]);
+  expect(step(40, ['r2'])).toEqual([]);
+  step(60, []);
+  expect(step(80, ['r2'])).toEqual(['next']);
+  expect(step(100, [...held, 'r2'])).toEqual([]);
+  expect(step(120, [])).toEqual([]);
 });

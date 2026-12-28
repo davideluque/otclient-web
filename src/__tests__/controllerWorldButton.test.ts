@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
-// #1117: the picture of R3 at a monster, a body or a door says what the line at the bottom left says, and nothing else.
+// Combat and use have separate pictures, both named by the active bindings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import type { WorldCreature } from '../lib/GameWorld';
-import { saveLootButton } from '../lib/gamepad/bindings';
+import { loadBindings, saveBindings, saveLootButton } from '../lib/gamepad/bindings';
 import { setFamilyChoice } from '../lib/gamepad/buttonNames';
 import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import { savePlayStyle } from '../lib/playStyle';
 import { setWorldTextUnit, setWorldTextZoom } from '../lib/render/worldText';
-import { ANNA, door, endPlay, L1, L2, ladder, NPC, play, R3, RAT, SELF, startClock, WOLF } from './helpers/controllerPlay';
+import { ANNA, door, endPlay, L1, L2, L3, ladder, NPC, play, R2, R3, RAT, SELF, startClock, WOLF } from './helpers/controllerPlay';
 
 const RIGHT = 15, CIRCLE = 1;
 const body: Partial<TileActions> = { use: 'open', useVerb: 'Open', useTarget: { thingId: 9, stackPos: 1 } };
@@ -25,21 +25,21 @@ function alone(tiles: Record<string, Partial<TileActions>>) {
 }
 
 describe('the button at a monster', () => {
-  it('is at the one the line names, and at the next one after each press', () => {
+  it('marks the next target after each attack, leaving the line for use', () => {
     const t = play({});
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Attack: Rat'), 'R3 at ' + RAT]);
-    t.tap(R3); t.wait(50);
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Attack: Wolf'), 'R3 at ' + WOLF]);
+    expect([t.line(), t.picture()]).toEqual([expect.not.stringContaining('Attack'), 'R2 at ' + RAT]);
+    t.tap(R2); t.wait(50);
+    expect([t.line(), t.picture()]).toEqual([expect.not.stringContaining('Attack'), 'R2 at ' + WOLF]);
   });
 
   it('is gone where a press only goes on with the fight', () => {
     const t = play({});
     t.creatures.length = 1; t.world.creatureRevision++;
-    t.tap(R3); t.wait(50);
+    t.tap(R2); t.wait(50);
     expect(t.combat.targetId).toBe(RAT);
     expect(t.picture()).toBeNull();
-    t.change({ '101,100': door }); t.wait(50); // The door is for a hold.
-    expect(t.picture()).toBeNull();
+    t.change({ '101,100': door }); t.wait(50);
+    expect(t.picture()).toBe('R3 at 101,100');
   });
 
   it('is there only while you stand, like the line', () => {
@@ -49,30 +49,30 @@ describe('the button at a monster', () => {
     t.hold(RIGHT, false);
     expect([t.line(), t.picture()]).toEqual(['', null]);
     t.wait(400);
-    expect(t.picture()).toBe('R3 at ' + RAT);
+    expect(t.picture()).toBe('R2 at ' + RAT);
   });
 
-  it('stays with the one that was named while the button is down', () => {
+  it('follows the next target even while use is down', () => {
     const t = play({});
     t.hold(R3, true);
     Object.assign(t.creatures[0], { x: 97 }); Object.assign(t.creatures[1], { y: 101 }); t.world.creatureRevision++;
     t.wait(50);
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('Attack: Rat'), 'R3 at ' + RAT]);
+    expect([t.line(), t.picture()]).toEqual([expect.not.stringContaining('Attack'), 'R2 at ' + WOLF]);
   });
 
-  it('goes to one of two at the same distance, the one of the line', () => {
+  it('matches the attack when two monsters are at the same distance', () => {
     const t = play({});
     Object.assign(t.creatures[1], { x: 100, y: 101 }); t.world.creatureRevision++;
     t.wait(50);
-    const name = t.picture() === 'R3 at ' + RAT ? 'Rat' : 'Wolf';
-    expect(t.picture()).not.toBeNull();
-    expect(t.line()).toContain('Attack: ' + name);
+    const picture = t.picture();
+    t.tap(R2);
+    expect(picture).toBe('R2 at ' + t.combat.targetId);
   });
 
   it('leaves one that dies, changes floor or is gone, and comes back with a new name plate', () => {
     const t = play({});
     t.creatures[0].health = 0; t.world.creatureRevision++; t.wait(50);
-    expect(t.picture()).toBe('R3 at ' + WOLF);
+    expect(t.picture()).toBe('R2 at ' + WOLF);
     t.creatures[1].z = 6; t.world.creatureRevision++; t.wait(50);
     expect(t.picture()).toBeNull();
     t.creatures[1].z = 7; t.world.creatureRevision++;
@@ -80,7 +80,7 @@ describe('the button at a monster', () => {
     t.plates.delete(WOLF); t.wait(50);
     expect(t.picture()).toBeNull();
     t.plates.set(WOLF, new Container()); t.wait(50);
-    expect(t.picture()).toBe('R3 at ' + WOLF);
+    expect(t.picture()).toBe('R2 at ' + WOLF);
     t.creatures.length = 0; t.world.creatureRevision++; t.wait(50);
     expect(t.picture()).toBeNull();
   });
@@ -92,16 +92,25 @@ describe('the button at a thing', () => {
     expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · ' + tile.useVerb), 'R3 at 101,100']);
   });
 
+  it('keeps the two buttons apart when a rat stands on the ladder', () => {
+    const t = play({ '99,100': ladder() });
+    expect(t.pictures()).toEqual(['R2 at ' + RAT, 'R3 at 99,100']);
+    expect(t.root.getChildByLabel('Controller button')!.y).toBeGreaterThan(100 * 32);
+    t.tap(R3);
+    expect(t.climbed).toEqual(['99,100,7']);
+    expect(t.combat.targetId).toBe(0);
+  });
+
   it('is at your own health bar for a body underfoot', () => {
     const t = alone({ '100,100': body });
     expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Open'), 'R3 at ' + SELF]);
   });
 
-  it('is not at a ladder, a lever or an NPC, which only the line names', () => {
+  it('marks ladders and levers and leaves an NPC to the line', () => {
     const t = alone({ '101,100': ladder() });
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('Climb'), null]);
+    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('Climb'), 'R3 at 101,100']);
     t.change({ '101,100': { ...door, useVerb: 'Use' } }); t.wait(50);
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Use'), null]);
+    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Use'), 'R3 at 101,100']);
     t.change({ '101,100': {} });
     t.creatures.push({ id: NPC, name: 'Sam', x: 101, y: 100, z: 7, health: 100 } as WorldCreature); t.world.creatureRevision++; t.wait(50);
     expect([t.line(), t.picture()]).toEqual([expect.stringContaining('Talk: Sam'), null]);
@@ -129,31 +138,63 @@ describe('the button at a thing', () => {
 
 describe('the button itself', () => {
   it('has the name that the line gives it, on every controller', () => {
-    const t = play({});
+    const t = play({ '101,100': door });
     setFamilyChoice('xbox'); t.wait(50);
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('RS · Attack: Rat'), 'RS at ' + RAT]);
+    expect(t.line()).toContain('RS · Open');
+    expect(t.pictures()).toEqual(['RT at ' + RAT, 'RS at 101,100']);
     setFamilyChoice('auto');
   });
 
-  it('is the one that attacks when R3 has another job, and none when no button does', () => {
+  it('follows both jobs when the sticks are swapped, including a slow press and a hold', () => {
     const gestures = loadGestures();
-    gestures.r3.press = 'action:next'; gestures.touchpad.press = 'action:interact';
+    gestures.l3 = gestures.r3;
+    gestures.r3 = {press:'action:attack',hold:'action:stop'};
+    gestures.r2 = {press:'exura',hold:''};
     saveGestures(gestures);
-    const t = play({});
-    expect([t.line(), t.picture()]).toEqual([expect.stringContaining('Touchpad · Attack: Rat'), 'Touchpad at ' + RAT]);
-    endPlay(); startClock();
-    gestures.touchpad.press = '';
-    saveGestures(gestures);
-    const none = play({});
-    expect(none.line()).not.toContain('Attack');
-    expect(none.picture()).toBeNull();
+    const t = play({ '101,100': door });
+    expect(t.line()).toContain('L3 · Open');
+    expect(t.picture()).toBe('R3 at ' + RAT);
+    expect(document.querySelector('.controller-hud-tip')?.textContent).toContain('Press R3 to attack');
+    t.tap(L3, 400);
+    expect(t.climbed).toEqual(['101,100,7']);
+    t.tap(R3);
+    expect(t.combat.targetId).toBe(RAT);
+    t.tap(R3, 700);
+    expect(t.combat.targetId).toBe(0);
+    t.tap(L3, 700);
+    expect(document.querySelector('.battle-pick')).not.toBeNull();
   });
 
-  it('stays with L1 or L2 held, as the line does', () => {
+  it('has no attack picture without an attack button', () => {
+    const gestures = loadGestures();
+    gestures.l3.press = gestures.r2.press = '';
+    saveGestures(gestures);
+    const t = play({});
+    expect(t.picture()).toBeNull();
+  });
+
+  it('follows Attack and Use on ordinary hotkey buttons', () => {
+    const gestures = loadGestures();
+    gestures.r2.press = gestures.r3.press = '';
+    saveGestures(gestures);
+    const words = loadBindings();
+    words[2] = 'action:attack';
+    words[4] = 'action:use';
+    saveBindings(words);
+    const t = play({ '101,100': door });
+    expect(t.pictures()).toEqual(['□ at ' + RAT, 'R1 at 101,100']);
+    expect(t.line()).toContain('R1 · Open');
+    t.tap(2);
+    expect(t.combat.targetId).toBe(RAT);
+    t.tap(5);
+    expect(t.climbed).toEqual(['101,100,7']);
+  });
+
+  it('shows Next target while a modifier gives the trigger to its hotkey', () => {
     const t = play({});
     for (const button of [L1, L2]) {
       t.hold(button, true);
-      expect([t.line(), t.picture()]).toEqual([expect.stringContaining('R3 · Attack: Rat'), 'R3 at ' + RAT]);
+      expect([t.line(), t.picture()]).toEqual([expect.not.stringContaining('Attack'), 'L3 at ' + RAT]);
       t.hold(button, false);
     }
   });
@@ -163,7 +204,7 @@ describe('the button itself', () => {
     t.hold(R3, true); t.wait(700); t.hold(R3, false); t.wait(50);
     expect([t.line(), t.picture()]).toEqual([expect.not.stringContaining('Attack'), null]);
     t.tap(CIRCLE); t.wait(100);
-    expect(t.picture()).toBe('R3 at ' + RAT);
+    expect(t.picture()).toBe('R2 at ' + RAT);
   });
 
   it('is gone while the menu of a door is open', async () => {
@@ -181,14 +222,14 @@ describe('the button itself', () => {
     savePlayStyle(style);
     const t = play({});
     for (const pointerType of ['mouse', 'touch']) {
-      expect(t.picture()).toBe('R3 at ' + RAT);
+      expect(t.picture()).toBe('R2 at ' + RAT);
       window.dispatchEvent(new PointerEvent('pointerdown', { pointerType }));
       expect(t.picture()).toBeNull();
       t.wait(500);
       expect(t.picture()).toBeNull();
       t.tap(L1); t.wait(400);
     }
-    expect(t.picture()).toBe('R3 at ' + RAT);
+    expect(t.picture()).toBe('R2 at ' + RAT);
     t.pad.connected = false; t.wait(50);
     expect(t.picture()).toBeNull();
   });
@@ -211,9 +252,9 @@ describe('the button itself', () => {
     const draws = vi.spyOn(Graphics.prototype, 'clear'), hangs = vi.spyOn(Container.prototype, 'addChild'), leaves = vi.spyOn(Container.prototype, 'removeChild');
     t.wait(1000);
     t.hold(RIGHT, true); t.hold(RIGHT, false); t.wait(400);
-    expect(t.picture()).toBe('R3 at ' + RAT);
-    t.tap(R3); t.wait(50);
-    expect(t.picture()).toBe('R3 at ' + WOLF);
+    expect(t.picture()).toBe('R2 at ' + RAT);
+    t.tap(R2); t.wait(50);
+    expect(t.picture()).toBe('R2 at ' + WOLF);
     expect(draws).not.toHaveBeenCalled();
     expect(hangs).toHaveBeenCalledTimes(1); // To the wolf.
     setWorldTextZoom(4); setWorldTextUnit(1.4); t.wait(100);

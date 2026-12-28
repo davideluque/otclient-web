@@ -1,3 +1,4 @@
+import { controllerDefaults } from '../controls/defaults';
 import { pushedSticks } from '../firstTouch';
 import { buttons, type Button, type Snapshot } from './mapping';
 
@@ -67,7 +68,7 @@ export function rawButtons(pad: Pick<RawPad, 'buttons'>): number[] {
   return pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? [i] : []);
 }
 
-export function normalize(pad: RawPad, profile: Profile): Snapshot {
+export function normalize(pad: RawPad, profile: Profile, previous?: ReadonlySet<Button>): Snapshot {
   const rawButtons = pad.buttons, axes = pad.axes;
   function value(control: Control): number {
     const src = profile[control];
@@ -85,6 +86,8 @@ export function normalize(pad: RawPad, profile: Profile): Snapshot {
     if (control === 'up' || control === 'down' || control === 'left' || control === 'right') {
       return Math.abs(raw - src.active) < 0.12 ? 1 : 0;
     }
+    // Some browsers say 0 until a trigger was moved once, also where it rests at -1: that is not half a pull.
+    if ((control === 'l2' || control === 'r2') && raw === 0) return 0;
     return Math.max(0, Math.min(1, (raw - src.neutral) / (src.active - src.neutral)));
   }
   const hat = calibratedHat(profile);
@@ -93,8 +96,12 @@ export function normalize(pad: RawPad, profile: Profile): Snapshot {
     const distance = Math.abs(raw-s.value);
     return distance <= hat.tolerance && distance < Math.abs(raw-hat.rest);
   }) : undefined;
-  const pressed = new Set(buttons.filter(name => hat && cardinals.includes(name as Cardinal)
-    ? sector?.directions.includes(name as Cardinal) : value(name) > 0.5));
+  const pressed = new Set(buttons.filter(name => {
+    // The long triggers count early and stay down until clearly let go. Both alike: L2 with R2 is a spell, not an attack.
+    if (name === 'l2' || name === 'r2') return value(name) >= (previous?.has(name) ? controllerDefaults.trigger.release : controllerDefaults.trigger.press);
+    if (hat && cardinals.includes(name as Cardinal)) return sector?.directions.includes(name as Cardinal);
+    return value(name) > .5;
+  }));
   return {
     pressed,
     hatDiagonal: sector?.directions.length === 2,

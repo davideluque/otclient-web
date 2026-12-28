@@ -1,3 +1,4 @@
+import { namedAction } from '../../lib/gamepad/actions';
 import type { Cells, Control, ControlTable, KeyControl } from '../../lib/controls/table';
 
 /** PlayStation names, as in the other documents. */
@@ -13,7 +14,8 @@ export const controlName = (control: Control): string => withNames(control) + co
 
 /** The table as a page to read: docs/tv/TABLE.md. */
 export function controlsPage(table: ControlTable, keyboard: { rule: string; keys: KeyControl[] }): string {
-  const { situations, actions, controls } = table;
+  const { situations, actions, controls, trigger, pads } = table;
+  const job = (binding: string) => namedAction(binding)?.label ?? '–';
   const line = (cells: Cells, id: string) => cells[id] === '-' ? '' : actions[cells[id]].name;
   const hold = (control: Control, id: string): string => typeof control.hold !== 'string' ? line(control.hold, id)
     : line(control.press, id) && (control.hold === 'once' ? '–' : 'Goes on while held');
@@ -23,6 +25,22 @@ export function controlsPage(table: ControlTable, keyboard: { rule: string; keys
     'For playing, [All buttons on one page](BUTTONS.md) is easier to read.', '',
     '**' + table.rule + '**', '',
     table.holding, '',
+    `R2 counts at ${trigger.press * 100}% travel and resets below ${trigger.release * 100}%. ${pads.digital}`, '',
+    pads.noTouchpad, '', pads.classic, '',
+    ...controls.flatMap(control => control.classic ? [`- ${controlName(control)} · ${job(control.classic.press)}`] : []), '',
+    '## Starting hotkeys', '',
+    'The six shared places, before any controller assignment, are ' + table.hotkeys.base.join(', ') + '.', '',
+    ...Object.entries(table.hotkeys.layers).flatMap(([held, set]) => Object.entries(set).map(([key, binding]) =>
+      '- ' + [...held.split('+'),key].map(nameOf).join(' + ') + ' · ' + job(binding))), '',
+    '## Panels', '',
+    'The same button works alone or with L1, L2 or both. A listed combination replaces the plain button. A dash in Hold means the press already did its job.', '',
+    ...Object.values(table.panels).flatMap(panel => [
+      '### ' + panel.name, '', '| Button | Press | Hold |', '|---|---|---|',
+      ...Object.entries(panel.buttons).map(([key, action]) => {
+        const [press, held] = typeof action === 'string' ? [action, '–'] : action;
+        return `| ${key.split('+').map(nameOf).join(' + ')} | ${press} | ${held} |`;
+      }), '',
+    ]),
     '## What wins when several things are true', '',
     'The higher one wins. A button that has nothing to do there goes on to the next one that is true.', '',
     '| | Situation | Why here |', '|---|---|---|',

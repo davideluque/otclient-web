@@ -7,6 +7,7 @@ import type { MapTileItem, WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { ThingRef } from './interactions';
 import type { SendMove } from './itemMoves';
+import type { Press } from '../ui/holdPress';
 import { deedOf, type MousePress } from '../ui/mouseRules';
 
 /** What the menu needs from the game. What is absent (tests) is not offered; without the kinds an item is just an item. */
@@ -160,9 +161,12 @@ export function carriedItemMenu(
   return { menu: { title: itemTitle(kinds, id), actions: list }, look, use: certain ?? null, window: inNewWindow };
 }
 
-/** Whether a plain left click uses the thing at once. Otherwise it opens the menu, as a tap does. */
-export const leftUses = (opts: CarriedItemOptions, { use }: ItemAnswers): boolean =>
-  use !== null && !opts.oneButton && !opts.isAiming?.() && deedOf('left', 'thing') === 'use';
+/**
+ * Whether a tap or a plain left click uses the thing at once. Otherwise it opens the menu. A tap, and a pointer with one button,
+ * only opens bags: nobody shall eat, drink or aim something by accident.
+ */
+export const pressUses = (opts: CarriedItemOptions, { use }: ItemAnswers, itemId: number, press: Press | null): boolean =>
+  use !== null && !opts.isAiming?.() && (press?.by === 'mouse' && !opts.oneButton ? deedOf('left', 'thing') === 'use' : opts.isContainer?.(itemId) === true);
 
 /**
  * The mouse on a carried thing, as in the world (interactions.ts): what waits for a target comes first, the right button calls it off.

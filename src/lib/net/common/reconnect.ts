@@ -150,8 +150,9 @@ export function createReconnector(options: ReconnectorOptions) {
 
   return {
     get phase() { return phase; },
-    /** The game connection dropped unexpectedly. */
-    lost(): void {
+    /** The game connection dropped unexpectedly, or because somebody else has the character now ('blocked'). */
+    lost(refusal?: RefusalKind): void {
+      if (refusal === 'blocked') { stop('blocked'); return; }
       if (startedAt === null || now() - enteredAt >= STABLE_SESSION_MS) fresh();
       else failures++;
       schedule();

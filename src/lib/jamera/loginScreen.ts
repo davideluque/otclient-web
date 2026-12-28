@@ -557,7 +557,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
         hadGame = true;
-        reconnector.lost();
+        reconnector.lost(client.failure?.refusal);
       } else {
         forgetSelection();
         // Back to the characters, once the client is done with this session.

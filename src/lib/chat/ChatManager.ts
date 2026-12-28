@@ -373,7 +373,11 @@ export class ChatManager {
     }
 
     // Lines kept out of the preview were already shown elsewhere on screen: not unread.
-    if (msg.inPreview !== false) { this.latest = msg; this.bumpUnread(); }
+    if (msg.inPreview !== false) {
+      this.latest = msg;
+      // The number on the chat button means people. NPCs have their own on their tab.
+      if (msg.announcement || !msg.system && !msg.fromNpc && !msg.own) this.bumpUnread();
+    }
     for (const listener of this.messageListeners) listener(msg);
   }
 

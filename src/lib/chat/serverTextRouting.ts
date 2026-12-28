@@ -9,7 +9,7 @@ import type { TextMessageKind } from '../net/common/types';
 export interface ServerTextRoute {
   /** Shown over the game, in the place for this kind of message. */
   notice: boolean;
-  /** Shown in the left-hand chat preview, and counted as unread. */
+  /** Shown in the left-hand chat preview. */
   preview: boolean;
   /** Kept in the chat history (quick and full chat). */
   history: boolean;

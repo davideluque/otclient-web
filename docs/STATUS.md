@@ -94,10 +94,10 @@ A fault of the game server is written as an issue in the server's own repository
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done. Only in the chat does every way out keep the text, for each tab, and R2 sends it (#901). A quick phrase beside an NPC speaks at once.
 - "Remember me" stays, with the password unencrypted on the player's own device (`src/lib/jamera/loginMemory.ts`): this is a hobby game, and it is the player's own choice. The CodeQL alert is dismissed with that reason, and the guide for friends warns about shared computers.
-- Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
+- Hotkey presets (`otclient.controllerPresets`) are saved for each character by server, profile, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Game messages use outlined letters (#1100). What you look at or read appears in green on your character, loot in green above, news in white below, warnings in red a little lower and short answers in white at the lower edge of the world. Important messages wait their turn. During one, refusals stay in the Server Log. A timed restart warning counts down in place, in seconds for the last minute. The log keeps the server's words and the time they arrived.
-- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the inventory, L2 + Create the next preset of hotkeys.
-- Markers on the large map (`map-markers`) are saved on the device for each character. The marks a server sends are not shown yet.
+- Create (`otclient.pad.phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the inventory, L2 + Create the next preset of hotkeys.
+- Markers on the large map (`otclient.map.markers`) are saved on the device for each character. The marks a server sends are not shown yet.
 - The ports of the SSH tunnel open on 127.0.0.1 only. The machine's name stays in `.env.tv.local`.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
 - Many chat tabs wrap to two rows instead of one long row.

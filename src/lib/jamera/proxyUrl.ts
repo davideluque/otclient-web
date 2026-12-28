@@ -106,7 +106,7 @@ export interface ServerSources {
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
 }
 
-const SERVER_KEY = 'jamera.server';
+const SERVER_KEY = 'otclient.server';
 const LOCAL_BRIDGE = 'ws://localhost:8090';
 
 /**

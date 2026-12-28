@@ -33,7 +33,7 @@ describe('the line under the bars (#814)', () => {
     if (capacity.kind === 'toggle') capacity.set(false);
     expect(changed).toHaveBeenCalledTimes(2);
     expect(loadHudSkills()).toEqual({ first: 'auto', second: 'magic', capacity: false });
-    localStorage.setItem('jamera.hud.skills', '{"first":"nonsense"}');
+    localStorage.setItem('otclient.hud.skills', '{"first":"nonsense"}');
     expect(loadHudSkills()).toEqual({ first: 'Fist', second: 'magic', capacity: true });
   });
 });

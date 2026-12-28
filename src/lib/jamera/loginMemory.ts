@@ -4,7 +4,7 @@
  */
 import type { PlayerOutfit } from '../net/common/types';
 
-const ACCOUNT = 'jamera.tv.account', PASSWORD = 'jamera.tv.password', CHARACTER = 'jamera.tv.character', PLAYED = 'jamera.characters';
+const ACCOUNT = 'otclient.tv.account', PASSWORD = 'otclient.tv.password', PLAYED = 'otclient.characters';
 const MOST_CHARACTERS = 30;
 
 export interface SavedLogin {
@@ -42,7 +42,6 @@ export function forgetLogin(server?: string): void {
   try {
     localStorage.removeItem(keyFor(PASSWORD, server));
     localStorage.removeItem(keyFor(ACCOUNT, server));
-    localStorage.removeItem(keyFor(CHARACTER, server)); // From earlier versions.
   } catch { /* Nothing was saved. */ }
 }
 

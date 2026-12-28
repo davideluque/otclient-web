@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import type { WorldCreature } from '../lib/GameWorld';
-import { loadBindings, saveBindings, saveLootButton } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
+import { saveLootButton } from '../lib/gamepad/bindings';
 import { setFamilyChoice } from '../lib/gamepad/buttonNames';
 import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
@@ -177,10 +178,10 @@ describe('the button itself', () => {
     const gestures = loadGestures();
     gestures.r2.press = gestures.r3.press = '';
     saveGestures(gestures);
-    const words = loadBindings();
+    const presets = createPresets(), { words } = presets;
     words[2] = 'action:attack';
     words[4] = 'action:use';
-    saveBindings(words);
+    presets.save();
     const t = play({ '101,100': door });
     expect(t.pictures()).toEqual(['□ at ' + RAT, 'R1 at 101,100']);
     expect(t.line()).toContain('R1 · Open');

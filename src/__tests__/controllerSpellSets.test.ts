@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // #695: the L1 / L2 spell sets are visible at rest, obvious when held, and taught once.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadBindings } from '../lib/gamepad/bindings';
+import { defaultBindings } from '../lib/gamepad/bindings';
 import { resetButtonNames, setDetectedPad, slotCombo } from '../lib/gamepad/buttonNames';
 import { buttonFor } from '../lib/gamepad/editor';
 import { closeDialog } from '../lib/gamepad/focus';
@@ -21,7 +21,7 @@ afterEach(() => {
 
 /** The default 24 slots with L1 partly filled: two spells and one action. */
 function partlyFilled() {
-  const words = loadBindings();
+  const words = defaultBindings();
   words[11] = '';
   words[6] = 'exura gran';
   words[8] = 'exura';
@@ -37,7 +37,7 @@ const slots = (hud: Hud) => items(hud).map(li => li.textContent);
 describe('the L1 and L2 tags at rest', () => {
   it('show the base set and say aloud what the others hold on a fresh profile', () => {
     const hud = createControllerHUD();
-    hud.update(0, loadBindings(), () => 0, 0);
+    hud.update(0, defaultBindings(), () => 0, 0);
     expect(hud.el.querySelector('strong')!.textContent).toBe('Base');
     expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['L1', 'L2']);
     expect([1, 2].map(set => tag(hud, set).getAttribute('aria-label'))).toEqual(['L1: Loot nearby, Zoom small map in, Zoom small map out', 'L2: empty']);
@@ -64,7 +64,7 @@ describe('what a slot shows', () => {
   const free = {mana: 100, manaCost: () => 0, pressed: none, taken: none};
   it('counts the seconds of a cooldown, sweeps over its whole length and glows once when ready', () => {
     const hud = createControllerHUD();
-    const words = loadBindings();
+    const words = defaultBindings();
     words[0] = 'exori'; // 4 s
     hud.update(0, words, () => 0, 0, free);
     const [first] = items(hud);
@@ -84,7 +84,7 @@ describe('what a slot shows', () => {
 
   it('does not glow for a spell that became ready while its set was hidden', () => {
     const hud = createControllerHUD();
-    const words = loadBindings();
+    const words = defaultBindings();
     hud.update(0, words, () => 1000, 0, free);
     hud.update(1, words, () => 1000, 500, free);
     hud.update(0, words, () => 1000, 4000, free);
@@ -94,7 +94,7 @@ describe('what a slot shows', () => {
 
   it('does not glow either when the player returns just after the deadline', () => {
     const hud = createControllerHUD();
-    const words = loadBindings();
+    const words = defaultBindings();
     words[0] = 'exori';
     hud.update(0, words, () => 4000, 1000, free);
     hud.update(1, words, () => 4000, 2000, free);
@@ -105,7 +105,7 @@ describe('what a slot shows', () => {
 
   it('never counts more seconds than the spell has, though the cast is stamped later than the frame', () => {
     const hud = createControllerHUD();
-    const words = loadBindings();
+    const words = defaultBindings();
     words[0] = 'exori'; // 4 s
     hud.update(0, words, w => w === 'exori' ? 5012 : 0, 1000, free);
     expect(items(hud)[0].querySelector<HTMLElement>('.pad-seconds')!.dataset.seconds).toBe('4');
@@ -116,16 +116,16 @@ describe('what a slot shows', () => {
   it('gives screen readers only the set in use', () => {
     const hud = createControllerHUD();
     const spoken = () => [...hud.el.querySelectorAll('ul')].map(list => list.getAttribute('aria-hidden'));
-    hud.update(0, loadBindings(), () => 0, 0, free);
+    hud.update(0, defaultBindings(), () => 0, 0, free);
     expect(spoken()).toEqual(['false', 'true', 'true', 'true']);
-    hud.update(2, loadBindings(), () => 0, 1, free);
+    hud.update(2, defaultBindings(), () => 0, 1, free);
     expect(spoken()).toEqual(['true', 'true', 'false', 'true']);
     hud.destroy();
   });
 
   it('dims a spell the player has no mana for, never one of unknown cost or an action', () => {
     const hud = createControllerHUD();
-    const words = loadBindings();
+    const words = defaultBindings();
     words[0] = 'exura'; words[1] = 'exura vita'; words[2] = 'action:next';
     const manaCost = (w: string) => ({exura: 25, 'action:next': 999}[w] ?? 0);
     const short = () => items(hud).slice(0, 3).map(li => li.dataset.unusable);
@@ -189,7 +189,7 @@ describe('a held set', () => {
     [2, 'L2', ['L2 + ✕ ', 'L2 + ○ ', 'L2 + □ ', 'L2 + △ ', 'L2 + R1 ', 'L2 + R2 ']],
     [3, 'L1 + L2', ['L1 + L2 + ✕ ', 'L1 + L2 + ○ ', 'L1 + L2 + □ ', 'L1 + L2 + △ ', 'L1 + L2 + R1 ', 'L1 + L2 + R2 ']],
   ])('set %i lights its badge and names the whole combination on every slot', (layer, name, prefixes) => {
-    const words = loadBindings();
+    const words = defaultBindings();
     for (let i = 0; i < 6; i++) words[layer * 6 + i] = 'exura';
     const hud = createControllerHUD();
     hud.update(layer, words, () => 0, 0);
@@ -214,12 +214,12 @@ describe('a held set', () => {
 
   it('an empty held set shows its buttons and writes nothing, with the pad in use (#948)', () => {
     const hud = createControllerHUD();
-    hud.update(2, loadBindings(), () => 0, 0);
+    hud.update(2, defaultBindings(), () => 0, 0);
     expect(items(hud).every(li => li.dataset.empty === 'true')).toBe(true);
     expect([...hud.el.querySelectorAll<HTMLElement>('.controller-hud-notes > *')].filter(note => !note.hidden)).toEqual([]);
     expect(hud.el.textContent).not.toContain('No hotkeys');
     setDetectedPad(XBOX);
-    hud.update(2, loadBindings(), () => 0, 1);
+    hud.update(2, defaultBindings(), () => 0, 1);
     expect(hud.el.querySelector('strong')!.textContent).toBe('LT');
     expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['LB', 'LT']);
     hud.destroy();
@@ -273,7 +273,7 @@ describe('the one-time spell sets tip', () => {
   });
 
   it('the HUD words it with the pad in use', () => {
-    const words = loadBindings(), gestures = defaultGestures(false);
+    const words = defaultBindings(), gestures = defaultGestures();
     const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
     hud.update(0, words, () => 0, 0);
     const box = hud.el.querySelector<HTMLElement>('.controller-hud-tip')!;
@@ -290,7 +290,7 @@ describe('the one-time spell sets tip', () => {
   });
 
   it('looks up the controls shortcut again when the tip returns', () => {
-    const words = loadBindings(), gestures = defaultGestures(false);
+    const words = defaultBindings(), gestures = defaultGestures();
     const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
     const box = hud.el.querySelector('.controller-hud-tip')!;
     gestures.l1Create.press = 'action:inventory';

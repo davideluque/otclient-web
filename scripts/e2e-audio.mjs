@@ -65,11 +65,11 @@ const streamFor = mood => request => {
 test('music stays unloaded while it is off, and its volume switches it on',async({page}) => {
   const requests = [];
   page.on('request',req => { if (/\/(?:src\/lib\/audio|audio)\//.test(new URL(req.url()).pathname)) requests.push(req.url()); });
-  await page.addInitScript(() => { if (!localStorage.getItem('jamera.audio.v2')) localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true})); });
+  await page.addInitScript(() => { if (!localStorage.getItem('otclient.audio')) localStorage.setItem('otclient.audio',JSON.stringify({music:12,effects:0,mute:true})); });
   await login(page,'1',0);
   await pageDelay(page,3300);
   expect(requests).toEqual([]);
-  await page.evaluate(() => localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:4,mute:true})));
+  await page.evaluate(() => localStorage.setItem('otclient.audio',JSON.stringify({music:12,effects:4,mute:true})));
   await login(page,'1',1);
   await pageDelay(page,3300);
   expect(requests).toEqual([]);
@@ -82,7 +82,7 @@ test('music stays unloaded while it is off, and its volume switches it on',async
   await volume.focus();
   await page.keyboard.press('ArrowRight');
   await expect(volume).toHaveValue('13');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.audio.v2')))).toEqual({music:13,effects:4,mute:false});
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('otclient.audio')))).toEqual({music:13,effects:4,mute:false});
   await expect(page.getByRole('switch',{name:'Play music',exact:true})).toHaveAttribute('aria-checked','true');
   await expect.poll(() => requests.length).toBeGreaterThan(0);
 });

@@ -4,7 +4,7 @@ import { openBindings } from '../lib/gamepad/editor';
 import { resetButtonNames, setDetectedPad, type FamilyChoice } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { createPresets } from '../lib/gamepad/presets';
-import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { defaultBindings, loadLootButton, saveLootButton } from '../lib/gamepad/bindings';
 beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
 const tab = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role=tab]')).find(b => b.textContent === label)!.click();
@@ -15,7 +15,7 @@ const choose2 = (label: string) => Array.from(document.querySelectorAll('button'
 const choose = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-choice')).find(b => b.querySelector('span:last-child')?.firstChild?.textContent === title)!.click();
 
 it('assigns and clears one later-layer slot without changing the others', () => {
-  const words = loadBindings();
+  const words = defaultBindings();
   const change = vi.fn();
   const editor = openBindings(words,change);
   const pick = (label: string) => editor.el.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!.click();
@@ -34,7 +34,7 @@ it('assigns and clears one later-layer slot without changing the others', () => 
 
 it('clicking the picker Back hint returns to the slots without changing the hotkey', () => {
   const change = vi.fn();
-  const editor = openBindings(loadBindings(), change);
+  const editor = openBindings(defaultBindings(), change);
   spot(0).click();
   const back = editor.el.querySelectorAll<HTMLElement>('.gp-hint > :not(.gp-key)')[1];
   expect(back.textContent).toBe('Back');
@@ -46,7 +46,7 @@ it('clicking the picker Back hint returns to the slots without changing the hotk
 });
 
 it('asks who a spell is for, and saves the name with it', () => {
-  const words = loadBindings(), change = vi.fn();
+  const words = defaultBindings(), change = vi.fn();
   const editor = openBindings(words,change);
   const names = () => document.querySelector<HTMLElement>('.pad-names')!;
   const press = (label: string) => Array.from(names().querySelectorAll('button')).find(b => b.textContent === label)!.click();
@@ -66,7 +66,7 @@ it('asks who a spell is for, and saves the name with it', () => {
 });
 
 it('lets another button loot, remembered for each character (#766)', () => {
-  const words = loadBindings();
+  const words = defaultBindings();
   const editor = openBindings(words, () => {},
     { loot: { get: () => loadLootButton('knight'), set: button => saveLootButton(button, 'knight') } });
   document.querySelector<HTMLElement>('.pad-more button')!.click();
@@ -83,7 +83,7 @@ it('lets another button loot, remembered for each character (#766)', () => {
 });
 
 it('keeps a text of my own with its short name, and never repeats it', () => {
-  const words = loadBindings(), repeat = loadRepeatSlots().fill(true);
+  const words = defaultBindings(), repeat = Array<boolean>(24).fill(true);
   const editor = openBindings(words, () => {}, { repeatSlots: repeat });
   spot(0).click();
   tab('Custom');
@@ -101,29 +101,29 @@ it('keeps a text of my own with its short name, and never repeats it', () => {
 
 it('persists repeat for one slot and leaves the other 23 off', () => {
   localStorage.clear();
-  const repeat = loadRepeatSlots();
+  const presets = createPresets(), { repeat } = presets;
   expect(repeat).toEqual(Array(24).fill(false));
-  const editor = openBindings(Array<string>(24).fill('exori'),() => saveRepeatSlots(repeat),{ repeatSlots: repeat });
+  const editor = openBindings(presets.words.fill('exori'), presets.save, { repeatSlots: repeat });
   showSet(2);
   spot(12).focus();
   const toggle = () => editor.el.querySelector<HTMLButtonElement>('.pad-card [aria-pressed]')!;
   expect(toggle().getAttribute('aria-pressed')).toBe('false');
   toggle().click();
   expect(toggle().getAttribute('aria-pressed')).toBe('true');
-  expect(loadRepeatSlots().map((on,i) => on ? i : -1).filter(i => i >= 0)).toEqual([12]);
+  expect(createPresets().repeat.map((on,i) => on ? i : -1).filter(i => i >= 0)).toEqual([12]);
   editor.close();
   localStorage.clear();
 });
 
 it.each([['Next target', 'action:next'], ['Chase', 'action:chase'], ['Secure mode', 'action:secure'], ['Loot nearby', 'action:loot-nearby']])('assigns %s to one slot without losing other saved spells', (label, binding) => {
   localStorage.clear();
-  const bindings = loadBindings();
+  const presets = createPresets(), bindings = presets.words;
   bindings[23] = 'exori';
-  const editor = openBindings(bindings, () => saveBindings(bindings));
+  const editor = openBindings(bindings, presets.save);
   spot(0).click();
   tab('Actions');
   choose(label);
-  const saved = loadBindings();
+  const saved = createPresets().words;
   expect(saved[23]).toBe('exori');
   expect(saved[0]).toBe(binding);
   editor.close();
@@ -133,7 +133,7 @@ it.each([['Next target', 'action:next'], ['Chase', 'action:chase'], ['Secure mod
 
 it('offers the quick phrases in the slot and stick pickers', () => {
   const words = Array<string>(24).fill('');
-  const gestures = defaultGestures(false);
+  const gestures = defaultGestures();
   const editor = openBindings(words, () => {}, { gestures });
   spot(4).click();
   tab('Actions');
@@ -152,7 +152,7 @@ it('offers the quick phrases in the slot and stick pickers', () => {
 
 /** The page as the controller sees it: loaded from storage nothing, everything on it given here. */
 function page(words = ['exura', 'exori', 'action:next', ...Array<string>(21).fill('')]) {
-  const repeatSlots = Array<boolean>(24).fill(false), gestures = defaultGestures(false), change = vi.fn();
+  const repeatSlots = Array<boolean>(24).fill(false), gestures = defaultGestures(), change = vi.fn();
   const editor = openBindings(words, change, { repeatSlots, gestures });
   const press = (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
   const hold = (layer: number) => editor.el.dispatchEvent(new CustomEvent('pad-layer', { detail: layer }));
@@ -280,8 +280,8 @@ it('chooses another button when the new controller does not have it (#966)', () 
 
 /** The page with presets, as the game opens it. */
 function withPresets() {
-  const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
-  const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets });
+  const presets = createPresets(), { words, repeat: repeatSlots } = presets;
+  const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(), presets });
   const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('.pad-presets button'));
   return { words, presets, editor, tabs, names: () => tabs().map(tab => tab.firstChild!.textContent),
     press: (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } })) };
@@ -348,7 +348,7 @@ it('has what belongs to the controller itself below the chosen button (#966)', (
   let holdMs = 500, names = 'auto' as FamilyChoice;
   const controller = { holdMs: () => holdMs, setHoldMs: (ms: number) => { holdMs = ms; }, tips: vi.fn(), test: vi.fn((_from: HTMLElement, changed: () => void) => { holdMs = 1000; changed(); }), names: () => names,
     setNames: (choice: FamilyChoice) => { names = choice; }, calibrate: vi.fn(), standard: vi.fn(), forget: vi.fn() };
-  const editor = openBindings(loadBindings(), () => {}, { controller });
+  const editor = openBindings(defaultBindings(), () => {}, { controller });
   const row = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-more button')).find(b => b.textContent!.startsWith(title))!;
   expect(row('Hold duration').textContent).toBe('Hold duration0.5 s');
   row('Hold duration').click();
@@ -383,9 +383,9 @@ describe('every page of Hotkeys says what its buttons do', () => {
     ['Loot button', () => more('Loot button')],
     ['Controller', () => more('Fix a wrong button')],
   ])('%s', (title, open) => {
-    const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
+    const presets = createPresets(), { words, repeat: repeatSlots } = presets;
     const controller = { holdMs: () => 500, setHoldMs() {}, tips() {}, test() {}, names: () => 'auto' as FamilyChoice, setNames() {}, calibrate() {}, standard() {}, forget() {} };
-    const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets, controller, loot: { get: () => 'cross', set() {} } });
+    const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(), presets, controller, loot: { get: () => 'cross', set() {} } });
     const hints = () => Array.from(editor.el.querySelectorAll('.gp-hint > :not(.gp-key)')).map(word => word.textContent);
     expect(hints()).toContain('Back');
     open();
@@ -398,7 +398,7 @@ describe('every page of Hotkeys says what its buttons do', () => {
 });
 
 it('assigns Attack and Use and resets the controller button without changing the saved spell', () => {
-  const t = page(loadBindings());
+  const t = page(defaultBindings());
   const spell = t.words[5];
   expect(spot('r2').getAttribute('aria-label')).toBe('R2: Attack');
   spot('r2').click();

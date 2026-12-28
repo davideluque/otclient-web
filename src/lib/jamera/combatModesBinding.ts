@@ -32,7 +32,7 @@ export interface CombatModesBindingHandle {
   readonly secureLifted: boolean;
 }
 
-const STORAGE_KEY = 'jamera.combatModes';
+const STORAGE_KEY = 'otclient.combatModes';
 
 function load(): Partial<CombatModesState> {
   try {
@@ -57,7 +57,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   };
 
   let overrideEnabled = true;
-  try { overrideEnabled = localStorage.getItem('jamera.manualChaseOverride') !== 'false'; } catch { /* Session default. */ }
+  try { overrideEnabled = localStorage.getItem('otclient.manualChaseOverride') !== 'false'; } catch { /* Session default. */ }
   let suppressed = false;
   let holdingDirection = false;
   let movementRevision = 0;
@@ -137,7 +137,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     get overrideEnabled() { return overrideEnabled; },
     setOverrideEnabled(on) {
       overrideEnabled = on;
-      try { localStorage.setItem('jamera.manualChaseOverride',String(on)); } catch { /* Session only. */ }
+      try { localStorage.setItem('otclient.manualChaseOverride',String(on)); } catch { /* Session only. */ }
     },
     get movementRevision() {
       sampleDirection(isHeld());

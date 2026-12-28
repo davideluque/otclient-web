@@ -58,7 +58,7 @@ describe('bindCombatModes', () => {
   });
 
   it('falls back to safe defaults when persisted combat modes are invalid', () => {
-    localStorage.setItem('jamera.combatModes', JSON.stringify({ fightMode: 0, chase: 'yes', secure: 'no' }));
+    localStorage.setItem('otclient.combatModes', JSON.stringify({ fightMode: 0, chase: 'yes', secure: 'no' }));
     const { client, sent } = makeClient();
 
     const binding = bindCombatModes(client);

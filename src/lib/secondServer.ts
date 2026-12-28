@@ -18,7 +18,7 @@ export interface SecondServer {
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
-const KEY = 'jamera.secondServer';
+const KEY = 'otclient.secondServer';
 
 export function parseSecondServer(raw: string | undefined): SecondServer | null {
   if (!raw?.trim()) return null;

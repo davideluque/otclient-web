@@ -47,7 +47,7 @@ export function minimapIndexToRgb(index: number): number {
  */
 const RADII = [10, 14, 20, 28, 40, 56, 63];
 const USUAL = 28;
-const zoomKey = 'jamera.minimap.radius';
+const zoomKey = 'otclient.minimap.radius';
 function savedRadius(): number {
   try { return RADII.find(radius => radius === Number(localStorage.getItem(zoomKey))) ?? USUAL; } catch { return USUAL; }
 }

@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, press} from './controller-flow.mjs';
+import {fakeController, press, saveHotkeys} from './controller-flow.mjs';
 
 /** The hotkeys on the screen, whatever they are for: which one is where, and how large. */
 const shown = page => page.evaluate(() => {
@@ -17,10 +17,8 @@ const SPELLS = ['exori vis','exura vita','utevo lux','exana pox','utamo vita','u
 /** In the game, with a controller that is still switched off. */
 async function play(page, query = '') {
   await page.addInitScript(fakeController);
-  await page.addInitScript(spells => {
-    window.testPad.connected = false;
-    localStorage.setItem('jamera.controllerSpells',JSON.stringify(spells));
-  },SPELLS);
+  await page.addInitScript(saveHotkeys, {words:SPELLS});
+  await page.addInitScript(() => { window.testPad.connected = false; });
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name,r => r.fulfill({body}));
   await page.goto('/play.html?' + query + 'autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');

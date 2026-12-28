@@ -48,7 +48,7 @@ export interface LightingOptions {
 }
 
 /** localStorage key + defaults for the player's brightness preference. */
-const BRIGHTNESS_KEY = 'jamera.brightness';
+const BRIGHTNESS_KEY = 'otclient.brightness';
 /** Brightness at night, in per cent, for whoever never chose one: as in Tibia. */
 export const NIGHT_BRIGHTNESS = 20;
 export const FIXED_BRIGHTNESS = 100;
@@ -57,7 +57,7 @@ export const FIXED_BRIGHTNESS = 100;
 // and localStorage.getItem is synchronous blocking I/O. Null: nothing chosen.
 let brightnessCache: number | null | undefined;
 export type LightMode = 'follow' | 'fixed';
-const MODE_KEY = 'jamera.lightMode';
+const MODE_KEY = 'otclient.lightMode';
 let modeCache: LightMode | null = null;
 
 export function loadLightMode(): LightMode {
@@ -66,9 +66,7 @@ export function loadLightMode(): LightMode {
     const saved = localStorage.getItem(MODE_KEY);
     if (saved === 'follow' || saved === 'fixed') return modeCache = saved;
   } catch { /* storage blocked */ }
-  // An existing dimmer preference is closest to fixed daylight brightness.
-  modeCache = (chosenBrightness() ?? 100) < 100 ? 'fixed' : 'follow';
-  return modeCache;
+  return modeCache = 'follow';
 }
 
 export function saveLightMode(mode: LightMode): void {
@@ -97,9 +95,6 @@ export function loadBrightness(): number {
 
 export function saveBrightness(pct: number): void {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-  // Pin the mode before editing the legacy key, so the next page load
-  // can distinguish a new Follow slider value from an old dimmer setting.
-  saveLightMode(loadLightMode());
   brightnessCache = clamped;
   try {
     localStorage.setItem(BRIGHTNESS_KEY, String(clamped));

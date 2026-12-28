@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../lib/controls/controller.json?raw';
 import { controlTable, decided, keyTable, panelAction, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
-import { namedAction, namedActions } from '../lib/gamepad/actions';
-import { loadBindings, loadLootButton } from '../lib/gamepad/bindings';
+import { namedActions } from '../lib/gamepad/actions';
+import { defaultBindings, loadLootButton } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
 import { createKeyboard, DEFAULT_BINDINGS, Diagonal } from '../lib/keyboard';
 import { Direction } from '../lib/player';
@@ -169,10 +169,10 @@ const words = Array.from({ length: 24 }, (_, i) => 'word ' + i);
 const names = (now: Set<string>) => [...now].join(' + ') || 'nothing';
 
 /** Presses this control in the real rules for the buttons, and says what comes out, by the table's own names for it. */
-function runs(button: string, held: With, now: Set<string>, long: boolean, classic = false): string[] {
+function runs(button: string, held: With, now: Set<string>, long: boolean): string[] {
   const mode: Mode = now.has('panel') ? 'ui' : 'game';
   const loot = lootPadIn(now);
-  const layout = defaultGestures(classic);
+  const layout = defaultGestures();
   const mods = held.split('+').filter(Boolean) as Button[];
   const pad = (down: boolean): Snapshot => ({
     pressed: new Set([...mods, ...!down || button.endsWith('Stick') ? [] : [button === 'dpad' ? 'up' : button as Button]]),
@@ -212,10 +212,6 @@ describe('the buttons do what the table says', () => {
         expect(runs(button, held, now, true), at(now, true)).toEqual([controlTable.actions[long].runs]);
       }
       for (const long of [false, true]) {
-        if (control.classic) {
-          const {press, hold} = control.classic;
-          expect(runs(button, held, new Set(), long, true)).toEqual([namedAction(long && hold || press)!.action]);
-        }
         // Panel presses and holds, including their modifiers, cannot leak into the game.
         const inPanel = runs(button, held, new Set(['panel', 'items', 'kill']), long);
         if (button === 'options') expect(inPanel).toEqual(['menu']);
@@ -257,7 +253,7 @@ describe('the buttons do what the table says', () => {
   });
 
   it('a new player starts with what the table says', () => {
-    const start = defaultGestures(false), told = new Set<string>();
+    const start = defaultGestures(), told = new Set<string>();
     const named = new Map<string, string>(namedActions.map(({ id, action }) => [id, action]));
     for (const { buttons: [button], with: held, default: said, press, hold } of controlTable.controls) {
       if (!said) continue;
@@ -274,7 +270,7 @@ describe('the buttons do what the table says', () => {
     }
     expect([...told].sort()).toEqual([...gestureNames].sort());
     expect(loadLootButton()).toBe(controlTable.hotkeys.loot);
-    const words = loadBindings();
+    const words = defaultBindings();
     expect(words.slice(0, slots.length)).toEqual(controlTable.hotkeys.base);
     for (const [layer, held] of everyWith.entries()) if (held) {
       const set = controlTable.hotkeys.layers[held];

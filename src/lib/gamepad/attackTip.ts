@@ -3,7 +3,7 @@
  * without a target that spell only goes where the character looks. The tip shows while a monster is in view, and goes
  * away for good at the first target, however it was chosen, or when it was in view long enough to read.
  */
-const key = 'jamera.controller.attackTip';
+const key = 'otclient.controller.attackTip';
 /** How long the tip stays in view before it counts as read. */
 export const ATTACK_TIP_READ_MS = 20000;
 

@@ -65,7 +65,7 @@ describe('defaultProxyUrl', () => {
 describe('resolveServer', () => {
   const LIVE = 'wss://game.example/ws';
   function storage(initial?: string) {
-    const values = new Map(initial === undefined ? [] : [['jamera.server', initial]]);
+    const values = new Map(initial === undefined ? [] : [['otclient.server', initial]]);
     return { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); } };
   }
   const dev = (over: Partial<ServerSources> = {}) => resolveServer({

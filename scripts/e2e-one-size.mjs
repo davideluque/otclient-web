@@ -8,17 +8,14 @@ const OPTIONS = 9, CIRCLE = 1;
 /** Their room is what the window leaves: the map, the rows of the menu (closer together when all 13 have to fit) and the picture of the outfit. */
 const FILLS = ['.map-view canvas', '.game-menu-list', '.outfit-picture canvas'];
 const SIZES = ['small','medium','large'];
-/** The TV's own sizes and the old choices, saved long ago. None of them counts any more. */
-const OLD = {'jamera.display.layout':'big', 'jamera.tv.textSize':'3', 'jamera.tv.hudSize':'3', 'jamera.tv.hotkeySize':'3'};
-
 async function open(page, width, height, saved = {}) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   await page.addInitScript(values => {
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
-    localStorage.setItem('jamera.controller.spellSetsTip','seen');
-    localStorage.setItem('jamera.controller.attackTip','seen');
+    localStorage.setItem('otclient.controller.spellSetsTip','seen');
+    localStorage.setItem('otclient.controller.attackTip','seen');
   }, saved);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
@@ -149,7 +146,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath('pad-' + name + '-' + width + '.png')});
     // As many presets as there can be, with the longest names.
     const list = [1,2,3,4,5].map(i => ({name:'WWWWWWWWWWWW ' + i, words:Array(24).fill(''), repeat:Array(24).fill(false)}));
-    await open(page,width,height,{'jamera.controllerPresets':JSON.stringify({active:4,list})});
+    await open(page,width,height,{'otclient.controllerPresets':JSON.stringify({active:4,list})});
     await enterGame(page);
     await tap(page,CIRCLE);
     await expect(page.locator('html.pad-input')).toHaveCount(1);
@@ -202,20 +199,3 @@ async function fits(page, selector, shot) {
     before = got;
   }
 }
-
-test('what was saved for the old sizes changes nothing, on a computer and on a TV', async ({browser}) => {
-  const seen = [];
-  for (const query of ['','&tv=1']) for (const saved of [{}, OLD]) {
-    const page = await browser.newPage();
-    await open(page,1280,720,saved);
-    if (query) { await page.goto(page.url() + query); await expect(page.locator('html.tv-layout')).toHaveCount(1); }
-    // On a TV the hints of the controller come a moment later.
-    if (query) await expect(page.getByText('Press any button on your controller.')).toBeVisible();
-    await page.waitForTimeout(500);
-    seen.push(await measure(page));
-    expect(await page.evaluate(() => document.documentElement.dataset.uiSize)).toBe('medium');
-    await page.close();
-  }
-  expect(seen[1]).toEqual(seen[0]);
-  expect(seen[3]).toEqual(seen[2]);
-});

@@ -10,13 +10,13 @@
   function read(params) {
     try {
       var stored = {};
-      try { ['origin', 'proxyPort', 'proxyPath'].forEach(function (key) { stored[key] = localStorage.getItem(key) || ''; }); } catch (_) {}
+      try { ['origin', 'proxyPort', 'proxyPath'].forEach(function (key) { stored[key] = localStorage.getItem('otclient.tv.' + key) || ''; }); } catch (_) {}
       var result = tvDestination(params, window.tvDefaults, stored);
       destination = result.url;
       protectedSite = result.protectedSite;
       try {
         Object.keys(result.store).forEach(function (key) {
-          if (result.store[key]) localStorage.setItem(key, result.store[key]); else localStorage.removeItem(key);
+          if (result.store[key]) localStorage.setItem('otclient.tv.' + key, result.store[key]); else localStorage.removeItem('otclient.tv.' + key);
         });
       } catch (_) {}
     } catch (_) {
@@ -58,7 +58,7 @@
   /** Open a server from the menu. Only the player's own choice is remembered. */
   function open(name, remember) {
     stopCountdown();
-    if (remember) { try { localStorage.setItem('server', name); } catch (_) {} }
+    if (remember) { try { localStorage.setItem('otclient.tv.server', name); } catch (_) {} }
     opened = true;
     read(tvChoose(name, launchParams, window.tvDefaults));
     connect();
@@ -87,7 +87,7 @@
   }
   function launch(params) {
     var remembered = '';
-    try { remembered = localStorage.getItem('server') || ''; } catch (_) {}
+    try { remembered = localStorage.getItem('otclient.tv.server') || ''; } catch (_) {}
     var preselected = tvPreselect(params, window.tvDefaults, remembered);
     launchParams = params;
     menu = preselected !== null;

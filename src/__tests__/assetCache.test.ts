@@ -37,6 +37,8 @@ describe('assetCache', () => {
     const bundle = makeBundle(7);
     identifyAsset(bundle.otbm, 'my-map.otbm');
     await putCached('760', bundle);
+    expect(localStorage.getItem('otclient.assets.cached:760')).toBe('1');
+    expect(await indexedDB.databases()).toContainEqual(expect.objectContaining({ name: 'otclient-assets' }));
 
     const got = await getCached('760');
     expect(got).not.toBeNull();

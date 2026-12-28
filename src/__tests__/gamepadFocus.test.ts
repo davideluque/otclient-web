@@ -187,7 +187,7 @@ it('stays on a phrase row horizontally and visits the adjacent row vertically', 
 });
 
 it('offers quick words and saved phrases only where something is said (#810)', () => {
-  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['Follow me, please']));
+  localStorage.setItem('otclient.pad.phrases', JSON.stringify(['Follow me, please']));
   const field = document.createElement('input');
   field.type = 'text';
   document.body.appendChild(field);

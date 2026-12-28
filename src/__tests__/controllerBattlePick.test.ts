@@ -5,7 +5,7 @@ import { CanvasTextMetrics, Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
-import { saveBindings } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
 import { mountController } from '../lib/gamepad/runtime';
 import { bindBattleList } from '../lib/jamera/battleBinding';
 import { bindCombat } from '../lib/jamera/combatBinding';
@@ -104,7 +104,11 @@ it('L1 + cross loots once even when held with no bodies around', () => {
 });
 
 it('switches chase and secure mode once per controller press, even when held', () => {
-  saveBindings(['action:chase', '', 'action:secure', ...Array(21).fill('')]);
+  const presets = createPresets();
+  presets.words.fill('');
+  presets.words[0] = 'action:chase';
+  presets.words[2] = 'action:secure';
+  presets.save();
   const t = play();
   t.tap(CROSS, 700);
   expect(document.querySelector('.gp-popup')?.textContent).toBe('Chase: on');

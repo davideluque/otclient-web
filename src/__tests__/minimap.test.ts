@@ -76,7 +76,7 @@ describe('the zoom of the minimap', () => {
   });
 
   it('starts as usual when what was saved is no zoom it has', () => {
-    localStorage.setItem('jamera.minimap.radius', '9999');
+    localStorage.setItem('otclient.minimap.radius', '9999');
     expect(make().radius).toBe(28);
   });
 });

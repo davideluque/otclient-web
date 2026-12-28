@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { saveBindings } from '../lib/gamepad/bindings';
 import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
@@ -130,8 +129,8 @@ it('lets go of a held button when another preset has something else there, and w
 
 it('takes the question for a name away with the game', async () => {
   vi.useRealTimers();
-  saveBindings(filled([0, 'exura sio "?"']), friend.id);
   characterHotkeys.enter(friend);
+  Object.assign(characterHotkeys.words, filled([0, 'exura sio "?"']));
   const touch = bindTouchHotkeys({ combat: () => null, mana: () => 50, say: vi.fn(), actions: {} });
   press(shown(touch.el)[0]);
   await vi.waitFor(() => expect(document.querySelector('.pad-names')).not.toBeNull(), 5000);
@@ -140,8 +139,8 @@ it('takes the question for a name away with the game', async () => {
 });
 
 it('says why the Loot nearby hotkey cannot run on this server', () => {
-  saveBindings(filled([0, 'action:loot-nearby']), friend.id);
   characterHotkeys.enter(friend);
+  Object.assign(characterHotkeys.words, filled([0, 'action:loot-nearby']));
   const send = vi.fn();
   const modes = bindCombatModes({ getProtocol: () => new GameProtocol(), send } as unknown as GameClient);
   const touch = bindTouchHotkeys({ combat: () => null, modes, mana: () => null, say: vi.fn(), actions: {} });
@@ -153,8 +152,8 @@ it('says why the Loot nearby hotkey cannot run on this server', () => {
 });
 
 it('toggles both combat modes by key or tap and briefly shows the effective state', () => {
-  saveBindings(filled([0, 'action:chase'], [2, 'action:secure']), friend.id);
   characterHotkeys.enter(friend);
+  Object.assign(characterHotkeys.words, filled([0, 'action:chase'], [2, 'action:secure']));
   const modes = bindCombatModes({ getProtocol: () => new GameProtocol(), send: vi.fn() } as unknown as GameClient);
   const touch = bindTouchHotkeys({ combat: () => null, modes, mana: () => 50, say: vi.fn(), actions: {} });
   const message = () => document.querySelector('.gp-popup')?.textContent;
@@ -177,8 +176,8 @@ it('toggles both combat modes by key or tap and briefly shows the effective stat
 });
 
 it('fights with the same hotkeys in the game', () => {
-  saveBindings(filled([0, 'exura'], [1, '"hello'], [2, 'action:next']), friend.id);
   characterHotkeys.enter(friend);
+  Object.assign(characterHotkeys.words, filled([0, 'exura'], [1, '"hello'], [2, 'action:next']));
   const combat = { targetId: 0, cast: vi.fn(), attackNextMonster: vi.fn(), cooldownUntil: () => 0, manaCost: () => 0 };
   const map = vi.fn();
   const touch = bindTouchHotkeys({ combat: () => combat as unknown as CombatBindingHandle, mana: () => 50, say: vi.fn(), actions: { map } });

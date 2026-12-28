@@ -210,7 +210,7 @@ export function stickTurns(layout: GestureBindings): boolean {
     !layout[key].hold && (!layout[key].press || turnBindings.some(turn => turn.id === layout[key].press)));
 }
 
-const defaults = defaultGestures(false);
+const defaults = defaultGestures();
 /** Puts a turn to `look` before the first cast aimed where the character faces. */
 function faceBeforeCast(actions: Action[], look: Direction): Action[] {
   const at = actions.findIndex(action => typeof action === 'object' && 'cast' in action && !!parseHotkey(action.cast).spell?.facing);

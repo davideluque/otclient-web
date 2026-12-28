@@ -132,7 +132,7 @@ describe('explored map storage round trip', () => {
     await storage.flush(); // waits for the database to open
     await new Promise<void>(resolve => {
       map.set(1, 1, 7, 5);
-      const open = factory.open('jamera-explored-map');
+      const open = factory.open('otclient-explored-map');
       open.onsuccess = () => {
         const prototype = Object.getPrototypeOf(open.result) as IDBDatabase;
         open.result.close();

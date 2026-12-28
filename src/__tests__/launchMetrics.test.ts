@@ -126,10 +126,10 @@ describe('launch metrics flag (#692)', () => {
   it('lets Settings turn off a readout the launch flag turned on, and saves only that choice', () => {
     const metrics = bind('1');
     metrics.enterGame();
-    expect(localStorage.getItem('jamera.settings.v1.device.showMetrics')).toBeNull();
+    expect(localStorage.getItem('otclient.settings.device.showMetrics')).toBeNull();
     metrics.setByPlayer(false);
     expect(readout()).toBeNull();
-    expect(localStorage.getItem('jamera.settings.v1.device.showMetrics')).toBe('false');
+    expect(localStorage.getItem('otclient.settings.device.showMetrics')).toBe('false');
     metrics.destroy();
   });
 

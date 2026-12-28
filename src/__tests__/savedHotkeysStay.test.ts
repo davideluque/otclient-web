@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #966: what somebody could cast before an update, they can cast after it. Every button is pressed in every set.
+// Press every button in every set after reloading the saved preset.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
 import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
@@ -7,7 +7,7 @@ import { mountController } from '../lib/gamepad/runtime';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 
-const ME = 'main:me', SPELLS = 'jamera.controllerSpells', REPEAT = 'jamera.controllerRepeat', GESTURES = 'jamera.controllerGestures.default';
+const ME = 'main:me', PRESETS = 'otclient.controllerPresets', GESTURES = 'otclient.controllerGestures.default';
 const L1 = 4, L2 = 6, BUTTONS = { cross: 0, circle: 1, square: 2, triangle: 3, r1: 5, r2: 7, create: 8, l3: 10, r3: 11, touchpad: 17 };
 const SETS = { alone: [], L1: [L1], L2: [L2], both: [L1, L2] };
 const pad = { index: 0, id: 'DualSense (Vendor: 054c Product: 0ce6)', mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
@@ -62,9 +62,12 @@ const slots = (list: readonly string[]) => {
   return Object.fromEntries(list.flatMap((word, i) => word && i !== 5 ? [[`${Object.keys(SETS)[Math.floor(i / 6)]} ${buttons[i % 6]} pressed`, [word]]] : []));
 };
 
-describe.each([['of this character', ':' + ME], ['from before characters had their own', '']])('hotkeys saved by an older version, %s', (_, who) => {
+describe.each([['of this character', ':' + ME], ['shared on the device', '']])('hotkeys %s', (_, who) => {
+  const savePreset = (repeat = Array<boolean>(24).fill(false)) =>
+    save(PRESETS + who, { active: 0, list: [{ name: 'Hunting', words: words(24), repeat }] });
+
   it('keeps all 24 spells saved and covers only the plain trigger on the controller', () => {
-    save(SPELLS + who, words(24));
+    savePreset();
     for (let i = 0; i < 2; i++) {
       login();
       const casts = everything();
@@ -77,7 +80,7 @@ describe.each([['of this character', ':' + ME], ['from before characters had the
   });
 
   it('what was on R3 and L3 stays there, pressed and held', () => {
-    save(SPELLS + who, words(24));
+    savePreset();
     save(GESTURES, { r3: { press: 'exori r', hold: 'exori s' }, l3: { press: 'exori t', hold: 'exori u' } });
     for (let i = 0; i < 2; i++) {
       login();
@@ -85,23 +88,8 @@ describe.each([['of this character', ':' + ME], ['from before characters had the
     }
   });
 
-  it('nothing that could be cast is gone when it was on a button that has no hotkey now', () => {
-    const some = words(24).map((word, i) => i % 6 > 3 ? '' : word);
-    save(SPELLS + who, some);
-    save(GESTURES, { l1R3: { press: 'exori r', hold: 'exori s' }, l1L3: { press: 'exori t' }, l1: { press: 'exori u' }, l2: { press: 'exori v' } });
-    for (let i = 0; i < 2; i++) {
-      login();
-      const all = everything();
-      expect(all).toMatchObject(slots(some));
-      const castable = new Set([...Object.values(all).flat()]);
-      hold(L1, true); hold(L1, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      hold(L2, true); hold(L2, false); wait(700); cast.mock.calls.forEach(([word]) => castable.add(String(word)));
-      expect(['exori r', 'exori s', 'exori t', 'exori u', 'exori v'].filter(word => !castable.has(word))).toEqual([]);
-    }
-  });
-
   it('those that repeat while held still do', () => {
-    save(SPELLS + who, words(24)); save(REPEAT + who, Array.from({ length: 24 }, (_, i) => i === 7));
+    savePreset(Array.from({ length: 24 }, (_, i) => i === 7));
     login();
     const casts = (button: number, modifiers: number[]) => {
       for (const modifier of modifiers) hold(modifier, true);

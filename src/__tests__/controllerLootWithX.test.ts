@@ -8,7 +8,8 @@ import { resetButtonNames } from '../lib/gamepad/buttonNames';
 import { mountController } from '../lib/gamepad/runtime';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { saveGestures } from '../lib/gamepad/gesturePreferences';
-import { loadBindings, saveBindings, saveLootButton, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
+import { saveLootButton } from '../lib/gamepad/bindings';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { InteractionsHandle, OpenableThing } from '../lib/jamera/interactions';
 import { GameProtocol } from '../lib/net/8.6/GameProtocol';
@@ -42,9 +43,9 @@ function setup() {
   const pad = { index: 0, id: 'DualSense (Vendor: 054c Product: 0ce6)', mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
   vi.stubGlobal('navigator', { getGamepads: () => [pad] });
-  const words = loadBindings();
+  const presets = createPresets(), { words } = presets;
   Object.assign(words, { 0: 'exori', 1: 'exura', 2: 'exori gran', 3: 'utani hur', 4: 'utevo lux', 6: 'exura vita' });
-  saveBindings(words);
+  presets.save();
 
   const manager = new ContainerManager(), armUseWith = vi.fn();
   const sent: Uint8Array[] = [];
@@ -157,8 +158,9 @@ describe('one press is one thing', () => {
     expect(t.combat.cast).not.toHaveBeenCalled();
   });
   it('goes on repeating a held hotkey after the kill', () => {
-    const repeats = Array<boolean>(24).fill(false); repeats[0] = true;
-    saveRepeatSlots(repeats);
+    const presets = createPresets();
+    presets.repeat[0] = true;
+    presets.save();
     const t = setup();
     t.monster(101); t.press(X);
     t.creatures.pop(); t.kill(101); t.tick(400); t.tick(400);
@@ -372,7 +374,7 @@ it('loots with R3 when that is chosen, and does not use the tile as well', () =>
 
 it('a heal on R3 as loot button is kept like any other', () => {
   saveLootButton('r3');
-  const gestures = defaultGestures(false); gestures.r3 = { press: 'exura', hold: '' };
+  const gestures = defaultGestures(); gestures.r3 = { press: 'exura', hold: '' };
   saveGestures(gestures);
   const t = setup();
   t.control.health(100, 200);

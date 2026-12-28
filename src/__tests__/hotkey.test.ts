@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { askEachTime, isReady, oncePerPress, parseHotkey, sayHotkey, withName } from '../lib/hotkey';
 
-it('reads the hotkeys that older versions saved', () => {
+it('recognizes spells and checks whether they are ready to cast', () => {
   expect(parseHotkey('exura')).toMatchObject({ label: 'exura', ask: false, spell: { name: 'Light Healing' } });
   expect(isReady(parseHotkey('exura'))).toBe(true);
   expect(isReady(parseHotkey('exura sio'))).toBe(false);

@@ -280,10 +280,10 @@ export async function checkLayout(page, info, width, height) {
   await shot('error-banner');
   // The next start with a saved login: straight to the characters, the last one selected.
   await page.evaluate(() => {
-    const look = {lookType:1,head:0,body:0,legs:0,feet:0}, key = 'jamera.characters';
+    const look = {lookType:1,head:0,body:0,legs:0,feet:0}, key = 'otclient.characters';
     localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map(c => ({...c,look}))));
-    localStorage.setItem('jamera.tv.account','1');
-    localStorage.setItem('jamera.tv.password','1');
+    localStorage.setItem('otclient.tv.account','1');
+    localStorage.setItem('otclient.tv.password','1');
   });
   await page.reload();
   const again = page.getByRole('button',{name:/Trinity/});
@@ -324,7 +324,7 @@ function cutOff(panel) {
 /** Every panel at Medium and Large (#802): inside the margins of the screen, below the status, and nothing cut off. */
 export async function checkPanels(page, info, width, height) {
   await page.setViewportSize({width,height});
-  await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases',JSON.stringify(['Follow me, please']))); // Another row on the keyboard.
+  await page.addInitScript(() => localStorage.setItem('otclient.pad.phrases',JSON.stringify(['Follow me, please']))); // Another row on the keyboard.
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));

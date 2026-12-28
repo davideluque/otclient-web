@@ -28,7 +28,7 @@ it('offers the last place of the same world to a character that was never played
 it('keeps only a few characters, the ones played last', () => {
   for (let i = 0; i < 12; i++) rememberPlacePicture({ ...ada, name: 'N' + i }, need(i));
   expect(recallPlacePicture({ ...ada, name: 'N11' })).toEqual(need(11));
-  expect(JSON.parse(localStorage.getItem('jamera.placePictures')!)).toHaveLength(8);
+  expect(JSON.parse(localStorage.getItem('otclient.placePictures')!)).toHaveLength(8);
   // The first ones are gone: such a character gets the newest place of the world instead.
   expect(recallPlacePicture({ ...ada, name: 'N0' })).toEqual(need(11));
 });
@@ -36,9 +36,9 @@ it('keeps only a few characters, the ones played last', () => {
 it('does not save an empty picture, and survives storage that is broken or full of something else', () => {
   rememberPlacePicture(ada, { set: 'a', textures: [], images: [] });
   expect(recallPlacePicture(ada)).toBeNull();
-  localStorage.setItem('jamera.placePictures', '{"not":"a list"}');
+  localStorage.setItem('otclient.placePictures', '{"not":"a list"}');
   expect(recallPlacePicture(ada)).toBeNull();
-  localStorage.setItem('jamera.placePictures', JSON.stringify([{ ...ada, need: { set: 'a', textures: ['x', 2.5, -1, 4], images: 'no' } }, 5, null]));
+  localStorage.setItem('otclient.placePictures', JSON.stringify([{ ...ada, need: { set: 'a', textures: ['x', 2.5, -1, 4], images: 'no' } }, 5, null]));
   expect(recallPlacePicture(ada)).toEqual({ set: 'a', textures: [4], images: [] });
   rememberPlacePicture(bob, need(9));
   expect(recallPlacePicture(bob)).toEqual(need(9));

@@ -14,7 +14,7 @@ import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 import { paneSlot } from '../openPanes';
 
 /** An upright phone has a place of its own for the chat, so it is open there until the player hides it. Sideways it would cover the game. */
-const UPRIGHT_KEY = 'jamera.chat.upright';
+const UPRIGHT_KEY = 'otclient.chat.upright';
 const openUpright = (): boolean => { try { return localStorage.getItem(UPRIGHT_KEY) !== 'hidden'; } catch { return true; } };
 function rememberUpright(open: boolean): void {
   try { localStorage.setItem(UPRIGHT_KEY, open ? 'open' : 'hidden'); } catch { /* Session only. */ }

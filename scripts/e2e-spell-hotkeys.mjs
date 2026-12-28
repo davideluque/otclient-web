@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { saveHotkeys } from './controller-flow.mjs';
 
 test('the mouse fills an empty hotkey, and its key casts it', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('jamera.controllerSpells', JSON.stringify(['', '', '', 'utevo lux', ...Array(20).fill('')]));
-  });
+  await page.addInitScript(saveHotkeys, {words:['', '', '', 'utevo lux', ...Array(20).fill('')]});
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
   }

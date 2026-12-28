@@ -46,7 +46,7 @@ it('gives a beginner the two spells it can cast: ✕ heals, □ attacks', async 
   expect(keys.words.slice(6)).toEqual(['action:loot-nearby', '', '', '', 'action:minimap-in', 'action:minimap-out', ...Array(12).fill('')]); // #956
 });
 
-it('leaves the places of the zoom empty for who began without them or cleared them (#956)', async () => {
+it('keeps the zoom hotkeys empty when the player cleared them (#956)', async () => {
   const { reach, choose, keys } = await play(1);
   reach();
   keys.words[10] = keys.words[11] = '';
@@ -110,7 +110,8 @@ it('gives them at level 8 when the vocation is known before', async () => {
 });
 
 it('leaves a character alone that has hotkeys of its own', async () => {
-  localStorage.setItem('jamera.controllerSpells:main:Ann', JSON.stringify(['exura', ...Array(23).fill('')]));
+  const words = ['exura', ...Array(23).fill('')];
+  localStorage.setItem('otclient.controllerPresets:main:Ann', JSON.stringify({ active: 0, list: [{ name: 'Hunting', words, repeat: Array(24).fill(false) }] }));
   const { reach, choose, set } = await play(40);
   expect(reach()).toBeNull();
   expect(choose('knight')).toBeNull();
@@ -134,15 +135,15 @@ it('changes nothing on a server without such spells', async () => {
 it('takes what another tab saved, and does nothing when that one was first', async () => {
   const { reach, choose, set, keys } = await play(1);
   reach(); reach(8);
-  const saved = () => JSON.parse(localStorage.getItem('jamera.controllerPresets:main:Ann')!);
+  const saved = () => JSON.parse(localStorage.getItem('otclient.controllerPresets:main:Ann')!);
   const other = saved();
   other.list[0].words[4] = 'hello';
-  localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));
+  localStorage.setItem('otclient.controllerPresets:main:Ann', JSON.stringify(other));
   expect(choose('knight')).toMatch(/^New hotkeys/);
   expect(set()).toEqual(['exura ico', '', 'exori infir min', 'utevo lux', 'hello', '']);
   keys.enter(keys.owner);
   other.beginner = false;
-  localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));
+  localStorage.setItem('otclient.controllerPresets:main:Ann', JSON.stringify(other));
   expect(choose('druid')).toBeNull();
   expect(saved().list[0].words[4]).toBe('hello');
 });

@@ -54,7 +54,7 @@ for (const [name, options, inputs] of [
   test('a fixed way of playing wins in the running game over every input, and never changes the size', async ({page}) => {
     test.slow();
     await page.addInitScript(fakeController);
-    await page.addInitScript(() => localStorage.setItem('jamera.display.size','large'));
+    await page.addInitScript(() => localStorage.setItem('otclient.display.size','large'));
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
     await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');

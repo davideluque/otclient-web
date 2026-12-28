@@ -18,7 +18,7 @@ describe('How are you playing?', () => {
     expect(loadPlayStyle()).toBe('automatic');
     savePlayStyle('phone');
     expect(loadPlayStyle()).toBe('phone');
-    expect(localStorage.getItem('jamera.play.style')).toBe('phone');
+    expect(localStorage.getItem('otclient.play.style')).toBe('phone');
   });
 
   it.each<[PlayStyle, boolean | null, boolean, boolean]>([

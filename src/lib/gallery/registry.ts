@@ -10,7 +10,7 @@
  */
 
 import { createControllerHUD } from '../gamepad/hud';
-import { loadBindings } from '../gamepad/bindings';
+import { createPresets } from '../gamepad/presets';
 import { createJoystick } from '../joystick';
 import { createDevControls } from '../devControls';
 import { createTouchHotkeys } from '../touchHotkeys';
@@ -559,7 +559,7 @@ export const ENTRIES: GalleryEntry[] = [
     name: 'Controller HUD', description: 'Controller spell words and readiness on each modifier layer.',
     mount({ knobs }) {
       const hud = createControllerHUD();
-      const bindings = loadBindings();
+      const bindings = createPresets().words;
       let layer = 0;
       const draw = () => hud.update(layer, bindings, () => 0, performance.now());
       knobs.button('Next layer', () => { layer = (layer + 1) % 4; draw(); });

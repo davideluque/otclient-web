@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
 import { mountController } from '../lib/gamepad/runtime';
-import { loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { createPresets } from '../lib/gamepad/presets';
 import { showActionSheet } from '../lib/actionSheet';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -113,12 +113,12 @@ it('sends no repeated move when a closed modal hands D-pad right to the open bod
 });
 
 it('preserves active targeting and repeating spells when another corpse opens', () => {
-  const previous = loadRepeatSlots();
-  const repeats = [...previous];
-  repeats[4] = true;
-  saveRepeatSlots(repeats);
+  const presets = createPresets();
+  presets.repeat[4] = true;
+  presets.save();
   const {open,tick,button,combat} = fixture();
-  saveRepeatSlots(previous);
+  presets.repeat[4] = false;
+  presets.save();
   open(1); tick(32);
   button(5,true); button(10,true); tick(48);
   expect(combat.cast.mock.calls).toEqual([['utamo vita']]);

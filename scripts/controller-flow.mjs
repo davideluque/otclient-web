@@ -8,6 +8,10 @@ export async function openMenu(page) {
   else await page.evaluate(() => document.querySelector('.game-menu-btn').click());
 }
 
+export function saveHotkeys({words, repeat = Array(24).fill(false)}) {
+  localStorage.setItem('otclient.controllerPresets', JSON.stringify({active:0, list:[{name:'Hunting', words, repeat}]}));
+}
+
 // These functions are also serialized into Chromium 79 by Puppeteer 2.
 export function fakeController() {
   // The controller tests are written for the big arrangement, in a window with room for it.
@@ -300,7 +304,7 @@ export async function verifyHatRoll(page) {
   await page.evaluate(() => {
     const pad = window.testPad;
     const profile = {};
-    for (const name of ['cross','circle','square','triangle','r1','r2','l1','l2','options','create','l3','r3','leftX+','leftX-','leftY+','leftY-','rightX+','rightX-','rightY+','rightY-']) {
+    for (const name of ['cross','circle','square','triangle','r1','r2','l1','l2','options','create','l3','r3','touchpad','leftX+','leftX-','leftY+','leftY-','rightX+','rightX-','rightY+','rightY-']) {
       profile[name] = null;
     }
     profile.cross = {button:0}; profile.circle = {button:1}; profile.options = {button:9};
@@ -308,7 +312,7 @@ export async function verifyHatRoll(page) {
       profile[name] = {axis:0,neutral:1.29,active};
     }
     pad.id = 'Calibrated hat fixture';
-    localStorage.setItem('jamera.pad.' + pad.id,JSON.stringify(profile));
+    localStorage.setItem('otclient.pad.' + pad.id,JSON.stringify(profile));
     pad.mapping = '';
     pad.axes[0] = 1.29;
   });

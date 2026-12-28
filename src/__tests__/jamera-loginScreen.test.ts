@@ -654,13 +654,13 @@ describe('coming back', () => {
     field('remember').click();
     expect(role('remember-note').hidden).toBe(false);
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+    expect(localStorage.getItem('otclient.tv.password')).toBeNull();
     list('Ada');
-    expect(localStorage.getItem('jamera.tv.password')).toBe('wrong');
+    expect(localStorage.getItem('otclient.tv.password')).toBe('wrong');
     state('disconnected');
     field('remember').click();
-    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
-    expect(localStorage.getItem('jamera.tv.account')).toBeNull();
+    expect(localStorage.getItem('otclient.tv.password')).toBeNull();
+    expect(localStorage.getItem('otclient.tv.account')).toBeNull();
   });
 
   it('never saves the password where only the account may be saved', () => {
@@ -671,8 +671,8 @@ describe('coming back', () => {
     expect(role('remember-note').hidden).toBe(true);
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     list('Ada');
-    expect(localStorage.getItem('jamera.tv.account')).toBe('1');
-    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+    expect(localStorage.getItem('otclient.tv.account')).toBe('1');
+    expect(localStorage.getItem('otclient.tv.password')).toBeNull();
   });
 
   it('goes straight to the characters with a saved login, the last one selected', async () => {
@@ -714,21 +714,21 @@ describe('coming back', () => {
     state('disconnected');
     expect(root.querySelector('form')!.hidden).toBe(false);
     expect([field('account').value, field('password').value]).toEqual(['', '']);
-    expect(localStorage.getItem('jamera.tv.password')).toBe('pw');
+    expect(localStorage.getItem('otclient.tv.password')).toBe('pw');
     mounted.back();
     expect(login).toHaveBeenLastCalledWith('1', 'pw');
     expect(field('remember').checked).toBe(true);
   });
 
   it('does not start saving a password for someone who saved only the account name', () => {
-    localStorage.setItem('jamera.tv.account', '1');
+    localStorage.setItem('otclient.tv.account', '1');
     mount();
     expect(field('account').value).toBe('1');
     expect(field('remember').checked).toBe(false);
     field('password').value = 'pw';
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     list('Ada');
-    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+    expect(localStorage.getItem('otclient.tv.password')).toBeNull();
   });
 
   it('asks the next account anew whether to save its password', async () => {
@@ -743,7 +743,7 @@ describe('coming back', () => {
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     list('Cy');
     expect(JSON.stringify({ ...localStorage })).not.toContain('second');
-    expect(localStorage.getItem('jamera.tv.password')).toBe('pw');
+    expect(localStorage.getItem('otclient.tv.password')).toBe('pw');
   });
 
   it('tries again when the game server does not answer, with the same character', async () => {

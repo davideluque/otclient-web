@@ -3,7 +3,7 @@ import { checkLayout, checkPanels } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import {controllerFlow, fakeController, hotkeyFiles, openMenu, press, select, tap, tapStick, verifyHatRoll, openPhrases} from './controller-flow.mjs';
+import {controllerFlow, fakeController, hotkeyFiles, openMenu, press, select, tap, tapStick, verifyHatRoll, openPhrases, saveHotkeys} from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -209,20 +209,20 @@ test('attached pad leaves keyboard walk and remote activation available', async 
 test('launch reset and green remote key recover an unusable profile', async ({page}) => {
   await page.addInitScript(fakeController);
   await page.addInitScript(() => {
-    localStorage.setItem('jamera.pad.old','old');
-    localStorage.setItem('keep','yes');
+    localStorage.setItem('otclient.pad.old','old');
+    localStorage.setItem('otclient.keep','yes');
   });
   await page.goto('/play.html?tv=1&autologin=0&reset-pad=1');
   await expect.poll(() => new URL(page.url()).searchParams.has('reset-pad')).toBe(false);
-  expect(await page.evaluate(() => [localStorage.getItem('jamera.pad.old'),localStorage.getItem('keep')])).toEqual([null,'yes']);
+  expect(await page.evaluate(() => [localStorage.getItem('otclient.pad.old'),localStorage.getItem('otclient.keep')])).toEqual([null,'yes']);
   await tap(page,9);
   const green = () => page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:404,bubbles:true})));
   await green();
   await expect(page.getByRole('button',{name:'Recalibrate'})).toBeFocused();
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.pad.' + window.testPad.id)))).toBe('standard');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('otclient.pad.' + window.testPad.id)))).toBe('standard');
   await green(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => localStorage.getItem('jamera.pad.' + window.testPad.id))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('otclient.pad.' + window.testPad.id))).toBeNull();
   await green(); await page.getByText('Continue without controller',{exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Controller recovery'})).toHaveCount(0);
 });
@@ -400,7 +400,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     await expect(page.getByRole('switch',{name})).toBeFocused();
   }
   await tapStick(page,0);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('otclient.combatModes')));
   expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
   await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();
 });
@@ -422,10 +422,8 @@ test('remote can leave login fields while enumerated pads are idle', async ({pag
 });
 
 test('holding an opted-in slot recasts through the shared cooldown', async ({page}) => {
-  await page.addInitScript(() => {
-    const repeat = Array(24).fill(false); repeat[0] = true;
-    localStorage.setItem('jamera.controllerRepeat',JSON.stringify(repeat));
-  });
+  const repeat = Array(24).fill(false); repeat[0] = true;
+  await page.addInitScript(saveHotkeys, {words:['exura', ...Array(23).fill('')], repeat});
   await fallbackSession(page);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.evaluate(() => { window.mockExuraTimes = []; });

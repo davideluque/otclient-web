@@ -11,11 +11,6 @@ R2 counts at 25% travel and resets below 10%. On an on/off trigger, pressing cou
 
 Without a touchpad, use L1 + Create for inventory, L2 + Create for presets and Options → Map for the large map.
 
-Classic sticks keep their presses in every set, with no hold. Assign Use in Hotkeys to use a tile.
-
-- R3 (the same with L1 or L2 held) · Next target
-- L3 (the same with L1 or L2 held) · Stop attacking
-
 ## Starting hotkeys
 
 The six shared places, before any controller assignment, are exura, exura vita, utevo lux, exana pox, utamo vita, utani hur.

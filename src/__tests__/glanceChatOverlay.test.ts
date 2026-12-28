@@ -79,7 +79,7 @@ it('keeps the latest lines on the big screen, old ones too, unless the setting i
   keepChatInView(false);
   chat.render();
   expect(lines()).toEqual(['b', 'c', 'd']);
-  expect(localStorage.getItem('jamera.chat.fades')).toBe('on');
+  expect(localStorage.getItem('otclient.chat.fades')).toBe('on');
   chat.destroy();
 });
 

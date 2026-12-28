@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
+import { saveHotkeys } from './controller-flow.mjs';
 
 test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
 
@@ -19,8 +20,8 @@ const openSettings = async page => {
 
 for (const party of [false,true]) test('on a phone everything has its own place, and every button is big enough for a finger' + (party ? ', also as the leader of a party' : ''),async({page}) => {
   // A hotkey in another set: the button that turns the sets is there.
-  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
-  await page.addInitScript(() => localStorage.setItem('jamera.settings.v1.device.showMetrics','true'));
+  await page.addInitScript(saveHotkeys, {words:['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita']});
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.showMetrics','true'));
   await play(page);
   if (!await page.locator('.battle-list').isVisible()) {
     await page.locator('.game-menu-btn').tap();
@@ -177,7 +178,7 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   // The arrows of a choice: from Balanced to Defensive.
   const style = page.locator('.settings-row').filter({hasText:'Fighting style'});
   await style.locator('button').last().tap();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('otclient.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
 });
 
 test('on the Hotkeys page Close is a small button of its own, and a finger scrolls the rest',async({page}, info) => {
@@ -212,7 +213,7 @@ test('the red button attacks one monster with each press, and none by itself',as
   const attacks = [];
   page.on('websocket',socket => socket.on('framesent',({payload}) => { if (Buffer.isBuffer(payload) && payload[2] === 0xa1) attacks.push(payload.readUInt32LE(3)); }));
   // This server lets the first monster die as soon as it is attacked.
-  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['say:Loss|fixture target loss',...Array(23).fill('')])));
+  await page.addInitScript(saveHotkeys, {words:['say:Loss|fixture target loss',...Array(23).fill('')]});
   await play(page);
   await page.locator('.touch-hotkeys ul.on li').first().tap();
   const red = page.locator('.touch-attack');
@@ -226,7 +227,7 @@ test('the red button attacks one monster with each press, and none by itself',as
 });
 
 test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','','','','','',...Array(17).fill(''),'utevo lux'])));
+  await page.addInitScript(saveHotkeys, {words:['exura','','','','','',...Array(17).fill(''),'utevo lux']});
   await play(page);
   await page.evaluate(() => { window.__said = []; window.jameraChat.manager.subscribe(m => window.__said.push(m.text)); });
   const button = name => page.locator('.touch-hotkeys ul.on').getByRole('button',{name});

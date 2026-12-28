@@ -28,7 +28,7 @@ export interface MarkerStore {
 
 /** `owner`: the character, as an id that no other character has. */
 export function openMarkers(owner: string): MarkerStore {
-  const key = 'jamera.map.markers:' + owner;
+  const key = 'otclient.map.markers:' + owner;
   let list: MapMarker[] = [];
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) || '[]');

@@ -2,7 +2,6 @@
   "rule": "R2 attacks one monster per pull. R3 uses what is nearby, even in a fight.",
   "holding": "In play, a button with two jobs acts on release or when the hold completes. Releasing during the ring cancels except for Use, which still counts as a tap.",
   "pads": {
-    "classic": "Classic sticks keep their presses in every set, with no hold. Assign Use in Hotkeys to use a tile.",
     "noTouchpad": "Without a touchpad, use L1 + Create for inventory, L2 + Create for presets and Options → Map for the large map.",
     "digital": "On an on/off trigger, pressing counts once and releasing arms the next press."
   },

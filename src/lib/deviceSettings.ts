@@ -2,9 +2,8 @@
 export const defaults = { tapToWalk: true, classicControls: false, showMetrics: false, showBusy: false };
 type Setting = keyof typeof defaults;
 
-const legacyKeys: Partial<Record<Setting,string>> = { tapToWalk: 'jamera.tapToWalk' };
 const cache = new Map<Setting,boolean>();
-const storageKey = (setting: Setting) => 'jamera.settings.v1.device.' + setting;
+const storageKey = (setting: Setting) => 'otclient.settings.device.' + setting;
 
 export function saveDeviceSetting(setting: Setting, enabled: boolean): void {
   cache.set(setting, enabled);
@@ -16,12 +15,7 @@ export function deviceSetting(setting: Setting): boolean {
   if (cached !== undefined) return cached;
   let value = defaults[setting];
   try {
-    let stored = localStorage.getItem(storageKey(setting));
-    const legacy = legacyKeys[setting];
-    if (stored === null && legacy) {
-      stored = localStorage.getItem(legacy);
-      if (stored === 'true' || stored === 'false') saveDeviceSetting(setting, stored === 'true');
-    }
+    const stored = localStorage.getItem(storageKey(setting));
     if (stored === 'true' || stored === 'false') value = stored === 'true';
   } catch { /* Privacy settings can disable storage entirely. */ }
   cache.set(setting, value);

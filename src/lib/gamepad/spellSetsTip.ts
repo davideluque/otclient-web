@@ -5,7 +5,7 @@
  * layout, or has had it in view long enough to read. Hotkeys
  * can ask for it again.
  */
-const key = 'jamera.controller.spellSetsTip';
+const key = 'otclient.controller.spellSetsTip';
 /** How long the tip stays in view (counting calm frames only) before it counts as read. */
 export const SPELL_TIP_READ_MS = 12000;
 

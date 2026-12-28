@@ -15,9 +15,5 @@
     "l2Create": { "press": "action:next-preset", "hold": "" },
     "touchpad": { "press": "action:inventory", "hold": "action:map" },
     "l1Touchpad": { "press": "action:next-preset", "hold": "" }
-  },
-  "classic": {
-    "r3": { "press": "action:next", "hold": "" },
-    "l3": { "press": "action:stop", "hold": "" }
   }
 }

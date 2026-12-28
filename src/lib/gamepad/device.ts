@@ -118,10 +118,8 @@ export function hasNavigation(profile: Profile): boolean {
 
 export function loadProfile(pad: RawPad): Profile | null {
   try {
-    const saved = JSON.parse(localStorage.getItem('jamera.pad.' + pad.id) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem('otclient.pad.' + pad.id) ?? 'null');
     if (saved === 'standard') return standardProfile();
-    // Profiles saved before touchpad calibration have no entry for it.
-    if (saved && typeof saved === 'object' && !('touchpad' in saved)) saved.touchpad = null;
     if (saved && controls.every((name) => {
       const src = saved[name];
       if (src === null) return true;
@@ -133,7 +131,7 @@ export function loadProfile(pad: RawPad): Profile | null {
   return pad.mapping === 'standard' ? standardProfile() : null;
 }
 export function saveProfile(id: string, profile: Profile | 'standard'): void {
-  try { localStorage.setItem('jamera.pad.' + id, JSON.stringify(profile)); } catch { /* Session profile remains usable. */ }
+  try { localStorage.setItem('otclient.pad.' + id, JSON.stringify(profile)); } catch { /* Session profile remains usable. */ }
 }
 
 export function createDevice(onFrame: (pad: Gamepad | null, time: number, switching: boolean, pads: readonly (Gamepad | null)[]) => void,
@@ -217,7 +215,7 @@ export function captureSource(pad: RawPad, neutral: readonly number[]): Source |
 }
 
 export function forgetProfile(id: string): void {
-  try { localStorage.removeItem('jamera.pad.' + id); } catch { /* Storage unavailable. */ }
+  try { localStorage.removeItem('otclient.pad.' + id); } catch { /* Storage unavailable. */ }
 }
 export function consumeProfileReset(): void {
   const url = new URL(location.href);
@@ -225,7 +223,7 @@ export function consumeProfileReset(): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
-      if (key?.startsWith('jamera.pad.')) localStorage.removeItem(key);
+      if (key?.startsWith('otclient.pad.')) localStorage.removeItem(key);
     }
   } catch { /* Storage unavailable. */ } finally {
     url.searchParams.delete('reset-pad');

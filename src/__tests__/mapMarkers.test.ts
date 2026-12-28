@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { MARKER_TEXT_MAX, markerNear, openMarkers } from '../lib/map/markers';
 
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
-const key = 'jamera.map.markers:me';
+const key = 'otclient.map.markers:me';
 
 it('keeps one mark a tile and short words', () => {
   const store = openMarkers('me');

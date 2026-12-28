@@ -333,32 +333,7 @@ describe('tryAutoload', () => {
     expect(await getCached('760')).toBeNull();
   });
 
-  it('boots from a bundle cached under the pre-#681 key and moves it to the new key', async () => {
-    // A VITE_CLIENT_VERSION=761 build used to cache its 7.6 assets under '761'.
-    vi.stubEnv('VITE_CLIENT_VERSION', '761');
-    const files = {
-      dat: new Uint8Array([7]).buffer,
-      spr: new Uint8Array([7]).buffer,
-      otb: new Uint8Array([7]).buffer,
-      otbm: new Uint8Array([7]).buffer,
-    };
-    await putCached('761', files);
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as typeof fetch;
-    const opts = makeOptions();
-
-    expect(await tryAutoload(opts)).toBe(true);
-    expect(opts.startApp).toHaveBeenCalledTimes(1);
-    expect(opts.startApp.mock.calls[0][1]).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await vi.waitFor(async () => expect(await getCached('761')).toBeNull());
-    expect(new Uint8Array((await getCached('760'))!.dat)).toEqual(new Uint8Array([7]));
-  });
-
-  it('never boots another asset set from a legacy key', async () => {
-    // Old builds keyed the cache by any ?version=, even in production; an
-    // 8.60 bundle under '860' must not start a 7.6 production page.
+  it('never boots another asset set from the cache in production', async () => {
     await putCached('860', {
       dat: new Uint8Array([8]).buffer,
       spr: new Uint8Array([8]).buffer,

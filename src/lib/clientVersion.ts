@@ -18,7 +18,7 @@
 
 import { chosenSecondServer } from './secondServer';
 import { isDevServer } from './devServer';
-import { PROFILE_INFO, isKnownProfileVersion, selectProfileVersion } from './net/profiles';
+import { PROFILE_INFO, selectProfileVersion } from './net/profiles';
 
 export interface ClientVersion {
   /** Protocol profile key (a key of net/profiles.ts); see net/createProtocol.ts. */
@@ -59,31 +59,6 @@ export function resolveClientVersion(): ClientVersion {
     typeof window === 'undefined' ? '' : window.location.search,
     chosenSecondServer?.profile ?? import.meta.env.VITE_CLIENT_VERSION as string | undefined,
     isDevServer(),
-  );
-}
-
-const LEGACY_DEFAULT_KEY = '760';
-
-/**
- * Asset cache keys written before #681 for the same asset set as `assetsDir`.
- * Back then the key was the raw `?version=` (in every build), else the raw
- * VITE_CLIENT_VERSION, else '760' — so a VITE_CLIENT_VERSION=761 build cached
- * its 7.6 assets under '761'. Only keys naming a profile on the same asset
- * set are returned (never another set's bundle), excluding the current key.
- */
-export function legacyCacheKeysFrom(search: string, envVersion: string | undefined, current: ClientVersion): string[] {
-  const oldKey = new URLSearchParams(search).get('version') || envVersion || LEGACY_DEFAULT_KEY;
-  const profile = oldKey.trim();
-  if (oldKey === current.assetKey || !isKnownProfileVersion(profile)) return [];
-  return PROFILE_INFO[profile].assetsDir === current.assetsDir ? [oldKey] : [];
-}
-
-/** legacyCacheKeysFrom for this page. */
-export function resolveLegacyCacheKeys(): string[] {
-  return legacyCacheKeysFrom(
-    typeof window === 'undefined' ? '' : window.location.search,
-    import.meta.env.VITE_CLIENT_VERSION as string | undefined,
-    resolveClientVersion(),
   );
 }
 

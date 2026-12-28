@@ -5,7 +5,7 @@
  */
 import type { PictureNeed } from './streamingAtlas';
 
-const KEY = 'jamera.placePictures';
+const KEY = 'otclient.placePictures';
 const MOST_CHARACTERS = 8;
 
 export interface PlaceOwner { server: string; world: string; name: string }

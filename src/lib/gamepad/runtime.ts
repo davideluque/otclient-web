@@ -2,8 +2,7 @@ import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { gesturesSavedElsewhere, goneButtons, loadGestures, saveGestures } from './gesturePreferences';
-import { hotkeyName } from './hotkeyArt';
+import { gesturesSavedElsewhere, loadGestures, saveGestures } from './gesturePreferences';
 import { showPopup } from '../ui/popup';
 import { createLooting, type Looting } from './looting';
 import { createLootRow } from './lootRow';
@@ -140,7 +139,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A controller connected in the game uses what the player has there, also what could not be saved.
   if (!document.documentElement.classList.contains('in-game')) characterHotkeys.enter(null);
   let owner: HotkeyOwner | null = null;
-  let levelKnown = false;
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -509,20 +507,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
-  /**
-   * Hotkeys on buttons that are gone move to free ones, and the player hears it once (#966). It waits for the level,
-   * and for the controller: a browser shows it only after a press, and without it the buttons have no names.
-   */
-  function settleHotkeys(): void {
-    if (!combat || !levelKnown) return;
-    const news = presets.settle(goneButtons(), binding => gestureNames.some(name => gestureThere(name, name.startsWith('l1'), name.startsWith('l2')) && (gestures[name].press === binding || gestures[name].hold === binding)));
-    if (!news) return;
-    const name = (binding: string) => hotkeyName(binding) || binding;
-    const lines = news.moved.map(({ binding, slot }) => name(binding) + ' is now on ' + slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length) + '.');
-    if (news.without.length) lines.push(news.without.map(name).join(', ') + (news.without.length > 1 ? ' have' : ' has') + ' no button now. Put it on one in Hotkeys.');
-    if (news.others) lines.push('Your other presets changed too: see Hotkeys.');
-    showPopup(lines.join(' '), { title: 'Some hotkeys have a new button', ms: 12000 });
-  }
   function nextPreset(now: number) {
     const several = presets.names().length > 1;
     presets.next();
@@ -532,7 +516,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    settleHotkeys();
     editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
@@ -557,7 +540,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       pick?.close(); // Its mark holds the order of the list.
       id = pad?.id ?? null;
       setDetectedPad(id);
-      if (pad) settleHotkeys();
       deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
@@ -1002,16 +984,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level(level: number): string | null {
-      const text = characterHotkeys.level(level);
-      levelKnown = true;
-      if (id !== null) settleHotkeys();
-      return text;
+      return characterHotkeys.level(level);
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null, modes: CombatModesBindingHandle | null = null) {
       pick?.close();
       owner = who;
-      levelKnown = false;
       if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
       lootButton = loadLootButton(who?.id);
       combat = binding;

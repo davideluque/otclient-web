@@ -5,10 +5,7 @@ import { createSoundOutput, volumeKnown } from './soundOutput';
 import { hidePopup, showPopup } from '../ui/popup';
 import type { startMusic } from '../audio/player';
 
-const key = 'jamera.audio.v2';
-/** Before, the volume was the strength of the sound itself, and 50% was far too loud (#964). */
-const oldKey = 'jamera.audio.v1';
-/** As loud as the 12% it was then. */
+const key = 'otclient.audio';
 const defaultVolume = percentOf(.12);
 /** On the login page most people click or type by themselves in this time. */
 const TIME_TO_SIGN_IN_MS = 4000;
@@ -19,12 +16,10 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
   const validVolume = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
   try {
-    const now = localStorage.getItem(key), saved = JSON.parse(now ?? localStorage.getItem(oldKey) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (saved && typeof saved.mute === 'boolean' && validVolume(saved.music) && validVolume(saved.effects)) {
-      // A volume chosen before sounds as it did.
-      const same = (volume: number): number => now === null ? percentOf(volume / 100) : volume;
-      values.music = same(saved.music);
-      values.effects = same(saved.effects);
+      values.music = saved.music;
+      values.effects = saved.effects;
       values.mute = saved.mute;
     }
   } catch { /* Device settings can be unavailable. */ }

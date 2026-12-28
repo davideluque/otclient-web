@@ -73,7 +73,7 @@ describe('button names by position', () => {
     setFamilyChoice('playstation');
     setDetectedPad('Xbox 360 Controller (XInput STANDARD GAMEPAD)');
     expect(activeFamily()).toBe('playstation');
-    expect(localStorage.getItem('jamera.controller.buttonNames')).toBe('playstation');
+    expect(localStorage.getItem('otclient.controller.buttonNames')).toBe('playstation');
     resetButtonNames();
     expect(familyChoice()).toBe('playstation');
   });

@@ -10,9 +10,9 @@
       window.addEventListener('error', function (e) {
         if (!(e.target instanceof HTMLScriptElement) || e.target.type !== 'module') return;
         try {
-          var last = Number(sessionStorage.getItem('startup-reload') || 0);
+          var last = Number(sessionStorage.getItem('otclient.startup-reload') || 0);
           if (Date.now() - last < 60000) return;
-          sessionStorage.setItem('startup-reload', String(Date.now()));
+          sessionStorage.setItem('otclient.startup-reload', String(Date.now()));
         } catch (_) { return; }
         location.reload();
       }, true);

@@ -1,7 +1,7 @@
 // #695: the L1 / L2 spell sets on the controller HUD, the one-time tip and Create's pad picture.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openHotkeys, press, select, tap} from './controller-flow.mjs';
+import {fakeController, openHotkeys, press, select, tap, saveHotkeys} from './controller-flow.mjs';
 
 const L1 = 4, L2 = 6, OPTIONS = 9, CIRCLE = 1, UP = 12;
 // L1 partly filled, L2 full, L1 + L2 empty: every state of a set on one profile.
@@ -16,13 +16,13 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
-  await page.addInitScript(words => {
-    if (!sessionStorage.getItem('seeded')) {
-      sessionStorage.setItem('seeded','1');
-      localStorage.setItem('jamera.controller.attackTip','seen'); // Else it takes the place of this one.
-      localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
+  await page.addInitScript(saveHotkeys, {words:spells});
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('otclient.seeded')) {
+      sessionStorage.setItem('otclient.seeded','1');
+      localStorage.setItem('otclient.controller.attackTip','seen'); // Else it takes the place of this one.
     }
-  }, spells);
+  });
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);

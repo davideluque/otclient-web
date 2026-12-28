@@ -54,7 +54,7 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
     gone: (id: number) => { around.splice(around.findIndex(other => other.id === id), 1); },
     /** The server ends an attack: refused, dead or out of sight. */
     cancel: () => { dispatcher.dispatch(new InputPacket(Uint8Array.of(protocol.serverOpcodes.CancelTarget, 0, 0, 0, 0).buffer)); },
-    saved: () => (JSON.parse(localStorage.getItem('jamera.combatModes') ?? '{}') as { secure?: boolean }).secure,
+    saved: () => (JSON.parse(localStorage.getItem('otclient.combatModes') ?? '{}') as { secure?: boolean }).secure,
     isOff: () => !modes.modes.state.secure };
 }
 

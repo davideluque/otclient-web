@@ -73,7 +73,7 @@ export function padName(id: string): string {
   return letters.length > 70 ? letters.slice(0, 69).join('') + '…' : name;
 }
 
-const choiceKey = 'jamera.controller.buttonNames';
+const choiceKey = 'otclient.controller.buttonNames';
 function loadChoice(): FamilyChoice {
   try {
     const saved = localStorage.getItem(choiceKey);

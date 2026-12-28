@@ -124,7 +124,7 @@ export class ExploredMap {
 function openDatabase(): Promise<IDBDatabase | null> {
   return new Promise(resolve => {
     try {
-      const request = indexedDB.open('jamera-explored-map',1);
+      const request = indexedDB.open('otclient-explored-map',1);
       request.onupgradeneeded = () => request.result.createObjectStore('chunks');
       request.onerror = () => resolve(null);
       request.onsuccess = () => {

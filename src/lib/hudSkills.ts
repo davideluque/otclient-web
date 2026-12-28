@@ -10,7 +10,7 @@ type Pick = 'off' | 'auto' | 'magic' | SkillName;
 const picks: readonly Pick[] = ['off', 'auto', 'magic', 'Sword', 'Axe', 'Club', 'Distance', 'Fist', 'Shielding', 'Fishing'];
 const labels: Partial<Record<Pick, string>> = { off: 'Off', auto: 'Automatic', magic: 'Magic level' };
 const WEAPONS: readonly SkillName[] = ['Sword', 'Axe', 'Club', 'Distance', 'Fist'];
-const KEY = 'jamera.hud.skills';
+const KEY = 'otclient.hud.skills';
 
 export interface HudSkillChoice { first: Pick; second: Pick; capacity: boolean }
 /** What a new player sees: everybody starts with bare fists and without a vocation (#909). */

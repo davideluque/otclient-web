@@ -5,7 +5,7 @@ const devServer = vi.hoisted(() => ({ value: false }));
 vi.mock('../lib/devServer', () => ({ isDevServer: () => devServer.value }));
 
 import {
-  legacyCacheKeysFrom, resolveClientVersion, resolveClientVersionFrom, resolveLegacyCacheKeys, resolveVersion, resolveVersionNumber,
+  resolveClientVersion, resolveClientVersionFrom, resolveVersion, resolveVersionNumber,
 } from '../lib/clientVersion';
 import { isDevServer as realIsDevServer } from '../lib/devServer';
 import { datAttrRemap } from '../lib/dat';
@@ -53,21 +53,6 @@ describe('resolveClientVersionFrom', () => {
       expect(v.datVersion).toBe(profile.datVersion);
       expect(() => datAttrRemap(v.datVersion)).not.toThrow();
     }
-  });
-});
-
-describe('legacyCacheKeysFrom', () => {
-  it('returns the pre-#681 key when it named a profile on the same asset set', () => {
-    const current = resolveClientVersionFrom('', '761', false);
-    expect(legacyCacheKeysFrom('', '761', current)).toEqual(['761']);
-    expect(legacyCacheKeysFrom('?version=761', undefined, resolveClientVersionFrom('', undefined, false))).toEqual(['761']);
-  });
-
-  it('returns nothing when the key is unchanged, unknown, or for another asset set', () => {
-    expect(legacyCacheKeysFrom('', undefined, resolveClientVersionFrom('', undefined, false))).toEqual([]);
-    expect(legacyCacheKeysFrom('', '760', resolveClientVersionFrom('', '760', false))).toEqual([]);
-    expect(legacyCacheKeysFrom('?version=800', undefined, resolveClientVersionFrom('?version=800', undefined, false))).toEqual([]);
-    expect(legacyCacheKeysFrom('?version=860', undefined, resolveClientVersionFrom('?version=860', undefined, false))).toEqual([]);
   });
 });
 
@@ -119,6 +104,5 @@ describe('resolveClientVersion', () => {
     vi.stubGlobal('window', undefined);
     vi.stubEnv('VITE_CLIENT_VERSION', '860');
     expect(resolveClientVersion().assetsDir).toBe('assets/860');
-    expect(resolveLegacyCacheKeys()).toEqual([]);
   });
 });

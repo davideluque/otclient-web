@@ -123,7 +123,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
 
 for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium'],[844,390,'medium']]) {
   test('what a held button does stays off the bodies and the chat, at '+width+' '+size+' (#950)',async({page},info)=>{
-    await page.addInitScript(()=>localStorage.setItem('jamera.pad.holdMs','1000'));
+    await page.addInitScript(()=>localStorage.setItem('otclient.pad.holdMs','1000'));
     await start(page,width,height);
     await page.evaluate(size=>{document.documentElement.dataset.uiSize=size;},size);
     await open(page);

@@ -68,16 +68,18 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
 
   if (under.verb === 'Climb') return finish(under);
   if (front !== under && front.verb && !loose(front)) return finish(front);
-  let fixed: TileChoice | undefined;
+  let fixed: TileChoice | undefined, sign: TileChoice | undefined;
   let floor = loose(front) ? front : loose(under) ? under : undefined;
   if (front !== under) for (const turn of around) {
     const tile = inspect(facingTile(self, direction, turn));
     if (tile.verb === 'Climb') return finish(tile);
     if (!tile.verb) continue;
     if (loose(tile)) floor ??= tile;
+    else if (tile.verb === 'Read') sign ??= tile; // It must not take the press from a door to flee through.
     else fixed ??= tile;
   }
-  if (fixed) return finish(fixed);
+  const beside = fixed ?? sign;
+  if (beside) return finish(beside);
   if (floor) return finish(floor);
   if (nearby?.canHear && nearby.distance > 1) {
     return finish({position:nearby.position, tile:describe(nearby.position), verb:'Talk', method:'talk', npcId:nearby.id});

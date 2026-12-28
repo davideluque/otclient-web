@@ -496,6 +496,13 @@ describe('reconnect screen', () => {
     expect(panel().textContent).toContain('The game does not try again by itself.');
     vi.advanceTimersByTime(300_000);
     expect(login).not.toHaveBeenCalled();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(panel().textContent).toContain('no network connection');
+    onLine.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    expect(panel().textContent).toContain('You are already connected through another client.');
+    expect(login).not.toHaveBeenCalled();
     failure = null;
     vi.advanceTimersByTime(2000);
     button('try-now').click();

@@ -459,7 +459,7 @@ export class GameClient {
       quiet = conn.takeHeard() ? 0 : quiet + 1;
       if (quiet < SILENCE_CHECKS) return;
       conn.disconnect();
-      this.lastFailure = { text: 'The server stopped answering.' };
+      this.lastFailure ??= { text: 'The server stopped answering.' };
       this.setState('disconnected');
       this.events.onDisconnect?.();
     }, timeout / SILENCE_CHECKS);

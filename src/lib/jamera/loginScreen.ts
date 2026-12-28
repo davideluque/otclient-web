@@ -481,8 +481,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     presentAt = Date.now();
     reconnector.wake();
   }
-  const online = (): void => { reconnector.wake(); };
   const offline = (): void => { reconnector.refresh(); };
+  const online = (): void => { offline(); reconnector.wake(); }; // The words first: a stopped one stays stopped.
   document.addEventListener('visibilitychange', wake);
   window.addEventListener('pageshow', wake);
   window.addEventListener('online', online);

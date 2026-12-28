@@ -53,7 +53,6 @@ const SWORDS = 'M4 3.500l12.500 12.500M20 3.500L7.500 16M13.500 19l5.500-5.500M1
 const FIST = [4, 8, 12, 16].map(x => `M${x} 6a1.750 1.750 0 0 1 3.500 0v5h-3.500z`).join('')
   + 'M4 12h15.500v2.500c0 2-1 3.300-2.500 4.200V22H7v-3.300c-1.800-.9-3-2.400-3-4.200z';
 const CHIPS: ReadonlyArray<{ bit: number; color: string; name: string; title?: string; icon: IconShape[] }> = [
-  { bit: StatusIcon.SecureOff, name: 'Secure mode off', title: 'Secure mode is off: you can hit players', color: '#ff3b30', icon: [{ d: FIST }] },
   { bit: StatusIcon.Poison, name: 'Poisoned', color: '#8fd694', icon: [{ d: 'M12 2.5c-5.200 0-8.700 3.500-8.700 8.200 0 3 1.300 5 3.500 6.300v3.500h3v-2h1.200v2h2v-2h1.200v2h3V17c2.200-1.300 3.500-3.300 3.500-6.300 0-4.700-3.500-8.200-8.700-8.200zM8.500 9a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400zm7 0a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z', evenOdd: true }] },
   { bit: StatusIcon.Burn, name: 'Burning', color: '#ff9a4d', icon: [{ d: 'M13 2c1 4 6 6.500 6 12a7 7 0 0 1-14 0c0-3 1.500-5 3-6.500 0 2 .8 3 2 3.500C9.500 7.500 11 4.500 13 2z' }] },
   { bit: StatusIcon.Energy, name: 'Electrified', color: '#c9a6ff', icon: [{ d: 'M14 2L5 13.500h5.500L9 22l10-12.500h-6z' }] },
@@ -72,6 +71,7 @@ const CHIPS: ReadonlyArray<{ bit: number; color: string; name: string; title?: s
   { bit: StatusIcon.Dazzled, name: 'Dazzled', color: '#ffe27a', icon: [{ d: 'M12 7.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9z' }, { d: 'M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3M4.600 4.600l2.100 2.100M17.300 17.300l2.100 2.100M19.400 4.600l-2.100 2.100M6.700 17.300l-2.100 2.100', line: 2 }] },
   { bit: StatusIcon.Cursed, name: 'Cursed', color: '#b79ad6', icon: [{ d: 'M12 2.500a7.500 7.500 0 0 0-7.500 7.500v11.500l2.500-2 2.500 2 2.500-2 2.500 2 2.500-2 2.500 2V10A7.500 7.500 0 0 0 12 2.500zM9 9a1.600 1.600 0 1 1 0 3.200A1.600 1.600 0 0 1 9 9zm6 0a1.600 1.600 0 1 1 0 3.200A1.600 1.600 0 0 1 15 9z', evenOdd: true }] },
   { bit: StatusIcon.Strengthened, name: 'Strengthened', color: '#a7e07a', icon: [{ d: 'M12 21V5M5 11.500l7-7 7 7', line: 3 }] },
+  { bit: StatusIcon.SecureOff, name: 'Secure mode off', title: 'Secure mode is off: you can hit players', color: '#ff3b30', icon: [{ d: FIST }] },
 ];
 
 export interface StatusBarHandle {
@@ -124,7 +124,7 @@ export function createStatusBar(parent: HTMLElement = document.body): StatusBarH
   const chips: Array<{ bit: number; node: HTMLElement; timer?: ReturnType<typeof setTimeout> }> = [];
   for (const { bit, icon, name, title = name, color } of CHIPS) {
     const chip = document.createElement('div');
-    chip.className = 'chip';
+    chip.className = bit === StatusIcon.SecureOff ? 'chip secure-off' : 'chip'; // Hidden where the button shows it (combatButtons.css).
     const picture = createIcon(icon);
     picture.style.color = color;
     chip.append(picture, Object.assign(document.createElement('b'), { textContent: name }));

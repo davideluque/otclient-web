@@ -102,7 +102,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     if (!touch) {
       // Secure mode is on for a new character, and no click ever turns it off: the player is not attacked, and one line says why.
       await at('Other player');
-      await expect(page.getByText('Turn off Secure mode in the Settings to attack a player.')).toBeVisible();
+      await expect(page.getByText('Turn off Secure mode to attack a player.')).toBeVisible();
       expect(packets('attack').filter(message => message.readUInt32LE(3) !== 0)).toHaveLength(0);
       expect(sent.filter(message => message[2] === 0xa0 && message[5] === 0)).toHaveLength(0);
       await expect(sheet).toHaveCount(0);

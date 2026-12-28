@@ -14,3 +14,5 @@
 html:not(.tv-layout) .combat-buttons { --side:44px }
 body > .combat-buttons { position:fixed; z-index:24; left:var(--glance-left); bottom:calc(64*var(--gp-u) + var(--chat-height,0px) + 8px) }
 .pad-input body > .combat-buttons, .tv-layout:not(.computer) body > .combat-buttons, .phone-typing body > .combat-buttons { display:none }
+/* Where the fist is on the screen, the bar at the top need not say it again. */
+html:not(.pad-input):not(.tv-layout) .status-bar .secure-off, .computer:not(.pad-input) .status-bar .secure-off { display:none }

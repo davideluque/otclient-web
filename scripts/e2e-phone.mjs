@@ -151,6 +151,8 @@ test('one tap or click switches a combat mode without pressing the tile or takin
     await secure.click();
     await expect(chase).toHaveAttribute('aria-pressed',String(on));
     await expect(secure).toHaveAttribute('aria-pressed',String(!on));
+    if (on) await expect(page.locator('.status-bar .secure-off')).toHaveClass(/\bon\b/);
+    await expect(page.locator('.status-bar .secure-off')).toBeHidden(); // The fist says it.
     expect(await pair.evaluate(el => {
       const box = el.getBoundingClientRect();
       return [...document.querySelectorAll('.status-bar,.chat-glance-stack,.quick-chat,.chat-open-btn,.touch-hotkeys')].filter(other => {

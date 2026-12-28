@@ -431,7 +431,6 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   let panelShownAt = 0;
   const reconnector = createReconnector({
     attempt: reconnect,
-    abort: () => client.disconnect(),
     changed: (status) => { showReconnect(status); },
     idleMs: () => Date.now() - Math.max(presentAt, client.lastActionAt),
   });
@@ -543,8 +542,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       selectionGeneration++;
       disarmAutoCharacterPick();
     }
-    if (state === 'queued') reconnector.queued();
-    if (state === 'entering_game') reconnector.progress();
+    if (state === 'queued') reconnector.refresh();
+    if (state === 'entering_game') reconnector.refresh();
     if (state === 'in_game') {
       leaveScene();
       reconnector.entered();
@@ -571,16 +570,17 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         forgetSelection();
         retypePassword = true;
       }
-      else if (failure?.refusal === 'turnedAway' && !hadGame) forgetSelection();
+      // So it is when a first login is refused; only a server that does not answer is tried again.
+      else if (!hadGame && failure?.refusal && failure.refusal !== 'later') forgetSelection();
       else {
-        lossReason = failure?.text ?? 'The server did not answer in time.';
+        lossReason = failure?.text ?? 'The server does not answer.';
         reconnector.failed(failure?.refusal);
       }
     } else if (state === 'disconnected' && (lastState === 'logging_in' || lastState === 'entering_game' && selectedCharacter) && !cancelled) {
       // The server is off or restarting: it is tried again until it answers. A refusal needs the player.
       const failure = client.failure;
       if (failure?.refusal === undefined || failure.refusal === 'later') {
-        lossReason = failure?.text ?? 'The server did not answer in time.';
+        lossReason = failure?.text ?? 'The server does not answer.';
         clearError(ui);
         hadGame = false;
         reconnector.lost();

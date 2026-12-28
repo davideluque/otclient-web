@@ -47,7 +47,7 @@ function walk(segments: Segment[], ground: (x: number, y: number) => number, one
     getHeldDirection: () => segments.find((s) => performance.now() - t0 < s.until)?.dir ?? null,
     stepMs: (tile) => ground(tile.x, tile.y),
     onStepSent: (dir, now) => {
-      const from = prewalkContinuation(pw) ?? { x: world.playerX, y: world.playerY, z: 7 };
+      const from = prewalkContinuation(pw, now) ?? { x: world.playerX, y: world.playerY, z: 7 };
       const to = stepDestination(from, dir);
       beginStep(pw, { x: world.playerX, y: world.playerY, z: 7 }, dir, now, ground(to.x, to.y) * (dir >= 4 ? 2 : 1));
       setTimeout(() => mock.request(NAMES[dir]), oneWay);

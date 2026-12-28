@@ -109,6 +109,7 @@ describe('long-press pointer tracking', () => {
     onNoWay?: () => void;
     onTapWalk?: () => void;
     onServerWalk?: () => void;
+    serverTile?: InteractionsOptions['serverTile'];
     oneButton?: boolean;
     carried?: InteractionsOptions['carried'];
   }, protocol: GameProtocol | Protocol86 = new GameProtocol()) {
@@ -269,6 +270,14 @@ describe('long-press pointer tracking', () => {
     things.pop();
     tap(432);
     expect(sent).toHaveLength(1);
+    handle.destroy();
+  });
+
+  it('a second click while walking starts from the tile the server has reached', () => {
+    const { handle, sent, touch } = mount(plain, { serverTile: () => ({ x: 101, y: 200 }) });
+    touch('pointerdown', 1, 400 + 64, 300);
+    touch('pointerup', 1, 400 + 64, 300);
+    expect(sent).toEqual([[0x64, 1, 1]]);
     handle.destroy();
   });
 

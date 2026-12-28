@@ -3,6 +3,7 @@ import {
   PREWALK_CATCHUP_MS,
   PREWALK_CONFIRM_GRACE_MS,
   beginRoute,
+  prewalkServerTile,
   beginStep,
   confirmSelfMoves,
   confirmStep,
@@ -358,28 +359,37 @@ describe('settlePrewalk', () => {
 
 describe('prewalkContinuation', () => {
   it('is null on an empty chain — the next step leaves the anchor', () => {
-    expect(prewalkContinuation(createPrewalk())).toBeNull();
+    expect(prewalkContinuation(createPrewalk(), 0)).toBeNull();
   });
 
   it('is the chain tail for held-direction steps', () => {
     const pw = createPrewalk();
     heldWalkEast(pw, 1000, 2);
-    expect(prewalkContinuation(pw)).toEqual({ x: 102, y: 200, z: 7 });
+    expect(prewalkContinuation(pw, 1000)).toEqual({ x: 102, y: 200, z: 7 });
   });
 
-  it('skips the unconfirmed tail of a route — a manual step will drop it', () => {
+  it('skips the tail of a route that has not begun — a manual step will drop it', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, [1, 1, 2], 1000, () => SLOW_STEP_MS);
-    // Nothing confirmed: the interrupting step leaves the anchor, so its
-    // duration must come from the anchor tile, not the route's tail.
-    expect(prewalkContinuation(pw)).toBeNull();
+    // The server has begun the first step: the manual step chains off it,
+    // confirmed or not, and not off the route's tail.
+    expect(prewalkContinuation(pw, 1050)).toEqual({ x: 101, y: 200, z: 7 });
     confirmSelfMoves(pw, 1, { x: 101, y: 200, z: 7 }, 1100);
-    // One confirmed step: the manual step chains off it.
-    expect(prewalkContinuation(pw)).toEqual({ x: 101, y: 200, z: 7 });
+    expect(prewalkContinuation(pw, 1100)).toEqual({ x: 101, y: 200, z: 7 });
   });
 });
 
 describe('beginRoute (tap-to-walk prediction)', () => {
+  it('a second route goes on from the step the server has begun, confirmed or not', () => {
+    const pw = createPrewalk(), { x, y, z } = ANCHOR;
+    beginRoute(pw, ANCHOR, [1, 1, 1], 1000, () => 400);
+    expect(prewalkServerTile(pw, 1100)).toEqual({ x: x + 1, y });
+    beginRoute(pw, ANCHOR, [2], 1100, () => 400);
+    expect(pw.steps.map(s => [s.toX - x, s.toY - y, s.startAt])).toEqual([[1, 0, 1000], [1, 1, 1400]]);
+    expect(confirmStep(pw, { x: x + 1, y, z }, 1200)).toBe(true);
+    expect(confirmStep(pw, { x: x + 1, y: y + 1, z }, 1600)).toBe(true);
+  });
+
   const flatStepMs = (): number => SLOW_STEP_MS;
   // east, east, south — a plain three-tile tap.
   const ROUTE: WalkDirection[] = [1, 1, 2];
@@ -434,9 +444,10 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, ROUTE, 1000, flatStepMs);
     beginRoute(pw, ANCHOR, [0], 1200, flatStepMs);
-    expect(pw.steps).toHaveLength(1);
-    expect(prewalkStateAt(pw, 1200 + SLOW_STEP_MS))
-      .toEqual({ x: 100, y: 199, moving: false });
+    // The step it has begun stays; nothing else of the old route does.
+    expect(pw.steps).toHaveLength(2);
+    expect(prewalkStateAt(pw, 1000 + 2 * SLOW_STEP_MS))
+      .toEqual({ x: 101, y: 199, moving: false });
   });
 
   it('server confirmations retire route steps oldest-first', () => {
@@ -455,14 +466,14 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     expect(prewalkStateAt(pw, 1700)).toBeNull();
   });
 
-  it('a manual step during an unconfirmed route restarts the chain from the anchor', () => {
+  it('a manual step during an unconfirmed route goes on from the step the server has begun', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, ROUTE, 1000, flatStepMs);
     // The player grabs the keyboard mid-route: the server drops the
     // route, so the prediction must not chain off the route's tail.
     beginStep(pw, ANCHOR, 2, 1300, SLOW_STEP_MS);
-    expect(pw.steps).toHaveLength(1);
-    expect(pw.steps[0]).toMatchObject({ fromX: 100, fromY: 200, toX: 100, toY: 201 });
+    expect(pw.steps).toHaveLength(2);
+    expect(pw.steps[1]).toMatchObject({ fromX: 101, fromY: 200, toX: 101, toY: 201, startAt: 1000 + SLOW_STEP_MS });
     expect(pw.fromRoute).toBe(false);
   });
 
@@ -500,7 +511,7 @@ describe('a replacement at the server’s single queued move', () => {
     expect(confirmStep(pw, north, 250)).toBe(true);
     expect(prewalkStateAt(pw, 250)).toMatchObject({ x: seen.x, y: seen.y });
     expect(prewalkStateAt(pw, 250 + PREWALK_CATCHUP_MS)).toMatchObject({ x: north.x, y: north.y });
-    expect(prewalkContinuation(pw)).toEqual(north);
+    expect(prewalkContinuation(pw, 250)).toEqual(north);
   });
 
   it('glides back to the west neighbour on a reversal without changing the confirmed facing', () => {
@@ -549,7 +560,7 @@ describe('a confirmation one tile off the prediction (#450)', () => {
     expect(confirmStep(pw, north, now)).toBe(true);
     expect(prewalkStateAt(pw, now)).toMatchObject({ x: seen.x, y: seen.y });
     expect(prewalkStateAt(pw, now + PREWALK_CATCHUP_MS)).toMatchObject({ x: 96, y: 99, moving: false });
-    expect(prewalkContinuation(pw)).toEqual(north);
+    expect(prewalkContinuation(pw, now)).toEqual(north);
   });
 
   it('still flushes a confirmation two tiles away or on another floor', () => {
@@ -577,16 +588,16 @@ describe('manual diagonal prediction (#504)', () => {
 });
 
 describe('leaveRoute: a manual walk that is not drawn still ends the route (#849)', () => {
-  it('drops the steps the server has not confirmed and keeps those it has', () => {
+  it('drops the steps the server has not begun and keeps the others', () => {
     const pw = createPrewalk();
     beginRoute(pw, { x: 100, y: 100, z: 7 }, [1, 1, 1], 1000, () => 200);
     pw.steps[0].confirmed = true;
-    leaveRoute(pw);
+    leaveRoute(pw, 1150);
     expect(pw.fromRoute).toBe(false);
     expect(pw.steps.map((s) => s.toX)).toEqual([101]);
     // Steps of held walking are not a route: nothing is taken from them.
     beginStep(pw, { x: 100, y: 100, z: 7 }, 1, 1300, 200);
-    leaveRoute(pw);
+    leaveRoute(pw, 1300);
     expect(pw.steps.map((s) => s.toX)).toEqual([101, 102]);
   });
 });

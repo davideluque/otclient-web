@@ -27,8 +27,8 @@ export interface MockWalkerOptions {
 //   ground is the tile the player stands on, i.e. the tile entered.
 // - A diagonal or a floor change costs the step twice (lastStepCost = 2).
 // - A move into a blocked tile fails with 0xB5 and no step (lastStep stays).
-// - A route steps on its own event: the first after a full step from rest
-//   (getEventStepTicks), each failure sends 0xB5 and the route goes on.
+// - A route steps on its own event: from rest at once (a server without that
+//   change waits a full step), each failure sends 0xB5 and the route goes on.
 // - A teleport counts as a step for timing (onCreatureMove sets lastStep).
 export function createMockWalker(execute: (direction: MockDirection, at: number) => void, occupiedTileDuration: () => number,
   options: MockWalkerOptions = {},
@@ -85,9 +85,9 @@ export function createMockWalker(execute: (direction: MockDirection, at: number)
     move(direction, now);
   }
 
-  function scheduleRoute(): void {
+  function scheduleRoute(atRest = stepDuration()): void {
     const sleep = sleepTicks(performance.now());
-    routeTimer = setTimeout(routeStep, Math.max(50, sleep > 0 ? sleep : stepDuration()));
+    routeTimer = setTimeout(routeStep, sleep > 0 ? Math.max(50, sleep) : atRest);
   }
 
   function routeStep(): void {
@@ -106,7 +106,7 @@ export function createMockWalker(execute: (direction: MockDirection, at: number)
     timer = undefined;
     clearTimeout(routeTimer);
     route = [...directions];
-    if (route.length > 0) scheduleRoute();
+    if (route.length > 0) scheduleRoute(0);
   }
 
   /** Creature::onCreatureMove with teleport: a step for timing, and the route ends. */

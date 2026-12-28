@@ -161,7 +161,8 @@ function buildWalkRoute(
 /**
  * A* from the player to (goalX, goalY) on the player's floor. Returns
  * the step directions first-step-first, [] when already there, or null
- * when the goal is unknown/blocked/unreachable.
+ * when the goal is unknown/blocked/unreachable. `from`: the tile the
+ * server has reached meanwhile, ahead of the confirmed one.
  */
 export function findWalkRoute(
   world: GameWorld,
@@ -169,10 +170,11 @@ export function findWalkRoute(
   goalX: number,
   goalY: number,
   floorChangeIds?: Set<number>,
+  from?: { x: number; y: number } | null,
 ): WalkDirection[] | null {
   const z = world.playerZ;
-  const sx = world.playerX;
-  const sy = world.playerY;
+  const sx = from?.x ?? world.playerX;
+  const sy = from?.y ?? world.playerY;
   if (sx === goalX && sy === goalY) return [];
   if (!isWorldTileWalkable(world, datIndex, goalX, goalY, z, floorChangeIds)) return null;
 

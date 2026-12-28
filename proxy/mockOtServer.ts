@@ -712,6 +712,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
           break;
         }
+        if (text === 'fixture text' || text === 'fixture long text') {
+          const lines = ['Welcome to the island!', '', ...Array.from({length: 24}, (_, i) => i % 4 === 3 ? '' : `Line ${i + 1}: a cave in the north-east with a helmet.`), 'The end.'];
+          send(new FrameWriter().u8(0x96).u32(1).u16(GROUND_ID).u16(4).str(text === 'fixture text' ? 'Home' : lines.join('\n')).str(''));
+          break;
+        }
         if (text === 'fixture inventory') {
           bags = mockBags(send, () => new FrameWriter(), () => player);
           break;

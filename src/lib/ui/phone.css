@@ -40,6 +40,8 @@ html:not(.tv-layout) .container-pane > * + * { margin-top:4px }
 html:not(.tv-layout) .container-pane .window { flex:0 1 auto; display:flex; flex-direction:column; box-sizing:border-box; width:calc(var(--bag-columns)*(var(--bag-cell) + 3px) + 7px); min-height:calc(46px + var(--few-rows)*(var(--bag-cell) + 3px)); padding:4px }
 html:not(.tv-layout) .container-pane .head { flex:none; padding:0 0 4px 4px }
 html:not(.tv-layout) .container-pane .head button { width:36px; height:32px }
+/* Three columns leave little room for a name: "Depot box I" and "Depot chest" take two lines. */
+html:not(.tv-layout) .container-pane .head .name { max-height:32px; font-size:14px; line-height:16px; white-space:normal }
 html:not(.tv-layout) .container-pane .grid { display:grid; grid-template-columns:repeat(var(--bag-columns),var(--bag-cell)); grid-auto-rows:var(--bag-cell); gap:3px; overflow-y:auto }
 html:not(.tv-layout) .container-pane .note { max-width:calc(var(--bag-columns)*(var(--bag-cell) + 3px)) }
 html:not(.tv-layout) .container-pane.one-open .window:not(.front) { flex:none; min-height:0 }

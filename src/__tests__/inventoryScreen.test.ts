@@ -581,7 +581,9 @@ describe('inventory screen', () => {
 
     it.each(['health potion', 'healing rune', 'sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
-      expect(t.hints()).toContain('on yourself');
+      const good = [null, 'health potion', 'healing rune'].includes(name);
+      expect(t.hints().includes('on yourself')).toBe(good);
+      if (!good) { t.press('hold-cross'); expect(useOnSelf).not.toHaveBeenCalled(); }
       t.press('activate');
       expect(useOnSelf).not.toHaveBeenCalled();
       expect(armUseWith).toHaveBeenCalledOnce();

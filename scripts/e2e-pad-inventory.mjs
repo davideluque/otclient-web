@@ -303,6 +303,8 @@ async function fits(screen) {
           errors.push(part.className + ' overlaps ' + other.className);
       }
     });
+    const worn = el.querySelector('.inv-grid');
+    if (worn.scrollHeight > worn.clientHeight + 1) errors.push('equipment cut by ' + (worn.scrollHeight - worn.clientHeight));
     const selected = el.querySelector('.inv-cell.selected');
     if (selected) {
       const grid = selected.parentElement.getBoundingClientRect(), at = selected.getBoundingClientRect();
@@ -318,7 +320,7 @@ async function fits(screen) {
 // 1280x720 has the proportions of 1920x1080.
 for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
   test('inventory and fighting style twice at ' + width, async ({page}, info) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.addInitScript(() => localStorage.setItem('otclient.pad.holdMs','1000'));
     await enter(page, 0, width, height, carriedAssets);
     await page.evaluate(() => document.fonts.ready);

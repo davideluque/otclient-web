@@ -8,7 +8,7 @@ import type { MapTileItem, WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { hotkeyAction } from '../items/hotkeyItems';
 import { itemAmount } from '../items/itemAmount';
-import { itemTitle, wearSlot, type ItemKinds } from '../items/itemVerb';
+import { helpsYou, itemTitle, wearSlot, type ItemKinds } from '../items/itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import type { DropAim } from './useWithAim';
 import { buttonName, onFamilyChange } from './buttonNames';
@@ -296,6 +296,11 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     host.offer?.give(ref);
   }
   const targets = (item: Readonly<MapTileItem>) => !host.isContainer(item.id) && !onItself(item) && host.needsTarget(item.id);
+  /** Not a rope or an attack rune. A thing without a known name may be a potion. */
+  const goodForYou = (item: Readonly<MapTileItem>) => {
+    const name = host.nameOf(item.id);
+    return targets(item) && (name === null || helpsYou(name));
+  };
   function move(ref: ThingRef, to: WirePosition, count: number): void {
     send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, to, count));
   }
@@ -481,7 +486,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       case 'activate': if (!repeat) onPressed('cross', use); break;
       case 'hold-cross': if (!repeat && !carried) onPressed('cross', () => {
         const found = itemAt(cursor);
-        if (found && !host.offer && targets(found.item)) host.useOnSelf(found.ref);
+        if (found && !host.offer && goodForYou(found.item)) host.useOnSelf(found.ref);
       }); break;
       case 'square': case 'hold-square': if (!repeat) onPressed('square', () => drop(input === 'hold-square')); break;
       case 'triangle': more(); break;
@@ -639,7 +644,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
         const { item } = found, count = chosen(found), itself = onItself(item);
         if (offers(item)) add('cross', 'Offer');
         else if (host.isContainer(item.id)) add('cross', 'Open');
-        else if (!itself || itself.plain) add('cross', 'Use', targets(item) ? 'on yourself' : undefined);
+        else if (!itself || itself.plain) add('cross', 'Use', goodForYou(item) ? 'on yourself' : undefined);
         add('square', count > 1 ? 'Drop ' + count : 'Drop', 'choose the place');
       }
       if (cursor.index === UP) add('cross', 'Open');

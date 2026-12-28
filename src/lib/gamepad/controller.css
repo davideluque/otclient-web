@@ -238,7 +238,8 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 /* Keep room for both bags from the first frame. Only the grids scroll. */
 .inventory-open .container-pane, .inventory-open .body-row, .inventory-open .inventory-pane { display:none !important }
 .inventory-open .game-message-overlay, .inventory-open .look-text { z-index:61 }
-.inventory-screen { --inv-cell:calc(59*var(--gp-u)); --inv-space:calc(5*var(--gp-u)); --gp-fade:1em;
+/* The four rows of the equipment always fit: 67 is a quarter of what stands above and below them, and a gap. */
+.inventory-screen { --room:90vh; --inv-cell:min(calc(59*var(--gp-u)),calc(var(--room)/4 - 67*var(--gp-u))); --inv-space:calc(5*var(--gp-u)); --gp-fade:1em;
   z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); width:min(calc(1016*var(--gp-u)),90vw); height:calc(504*var(--gp-u)); max-height:90vh }
 .inv-shoulders { margin-left:1em; color:var(--gp-soft); font-size:.86em }
 .inv-body { display:grid; flex:1; min-height:0; grid-template-columns:28% 1fr 1fr; grid-template-rows:minmax(0,1fr) auto;
@@ -290,7 +291,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 @media (max-width:899px), (max-height:499px) {
   html:not(.tv-layout) .inventory-screen { --gp-u:min(100vw / 1136,100vh / 620);
     --top:calc(var(--hud-top) + (83 + var(--hud-line,0))*var(--hud-u));
-    top:calc((98vh + var(--top)) / 2); max-height:calc(98vh - var(--top)) }
+    top:calc((98vh + var(--top)) / 2); --room:calc(98vh - var(--top)); max-height:var(--room) }
   .inventory-screen .gp-hints, .inventory-screen .gp-key, .inv-section .gp-tabs, .inv-style, .inv-words { font-size:max(11px,18*var(--gp-u)) }
   .inventory-screen .inv-item b { font-size:calc(19*var(--gp-u)) }
 }

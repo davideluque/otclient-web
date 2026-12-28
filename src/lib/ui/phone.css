@@ -94,9 +94,11 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }
   html:not(.tv-layout) .chat-open-btn { left:calc(var(--corner-left) + 2*var(--step)) }
   /* Between the map with its line and the two switches. */
-  html:not(.tv-layout) .battle-list { --battle-top:calc(var(--below-map) + 8px); top:var(--battle-top); max-height:calc(var(--world-bottom,40vh) - var(--battle-top) - 60px); right:var(--corner-right) }
-  html:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 4px) }
-  html.metrics-shown:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 20px) }
+  html:not(.tv-layout) .battle-list { --battle-top:calc(var(--below-map) + 4px); top:var(--battle-top); max-height:calc(var(--world-bottom,40vh) - var(--battle-top) - var(--switches,56px)); right:var(--corner-right) }
+  html.phone-upright:not(.phone-strip):not(.phone-chat) { --switches:112px } /* The chat lines are below them there. */
+  html.phone-upright.switches-left { --switches:6px !important }
+  html:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px)) }
+  html.metrics-shown:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 16px) }
   /* Between the bars and the character. */
   html:not(.tv-layout) .use-with-hint { top:calc(var(--below-map) + 4px) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
@@ -112,7 +114,8 @@ html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--
 html:not(.tv-layout) .chat-glance-msg { -webkit-line-clamp:2 }
 html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding:4px 8px max(4px,var(--strip) - 2.6em - 10px); background:none; border:0; opacity:1; visibility:visible }
 html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
-html.phone-upright body > .combat-buttons { left:auto; right:var(--corner-right); top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
+html.phone-upright:not(.switches-left) body > .combat-buttons { left:auto; right:var(--corner-right) }
+html.phone-upright body > .combat-buttons { top:calc(var(--world-bottom) - 6px); bottom:auto; transform:translateY(-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat):not(.body-open) body > .combat-buttons { top:calc(var(--world-bottom) - var(--chat-height) - 8px) }
 html.phone-upright.body-open body > .combat-buttons { top:calc(min(var(--world-bottom),var(--row-top)) - 8px) }
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }

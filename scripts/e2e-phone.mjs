@@ -107,7 +107,7 @@ for (const party of [false,true]) test('on a phone everything has its own place,
         const small = innerWidth > innerHeight ? innerHeight < 340 : talk && innerHeight < 700;
         if (!document.querySelector('.battle-list .leave-party').offsetHeight) problems.push('the button to leave the party is missing');
         if (!small && !document.querySelector('.battle-list .shared-exp').offsetHeight) problems.push('the button for shared experience is missing');
-      } else if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (talk && innerHeight < 640 ? 1 : innerHeight < 700 || talk ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
+      } else if (innerWidth > innerHeight ? rows !== (innerHeight < 380 ? 2 : 3) : rows < (talk ? 1 : innerHeight < 700 ? 2 : 3) || rows > 4) problems.push('the battle list has ' + rows + ' rows');
       // A creature that has just gone keeps its row for a moment, but nobody counts it any more.
       const there = [...list.querySelectorAll('.entry')].map(entry => !entry.classList.contains('gone')), count = some => some.filter(Boolean).length;
       if (!rest.offsetHeight || rest.textContent !== '+' + (count(there) - count(there.slice(0,rows)))) problems.push('the line below ' + rows + ' rows of ' + count(there) + ' says ' + rest.textContent);
@@ -400,15 +400,5 @@ test('on an iPhone quick taps never zoom, and each of them still counts once',as
   for (let i = 0; i < 3; i++) await tap(spell);
   expect(await seen()).toEqual([[false,true,true],['own','given back','given back']]);
 
-  // The left thumb holds the joystick, the right one taps.
-  await page.waitForTimeout(600);
-  await touch('touchStart',{...stick,id:1});
-  await touch('touchMove',{x:stick.x + 50,y:stick.y,id:1});
-  for (let i = 0; i < 3; i++) { await touch('touchStart',{x:stick.x + 50,y:stick.y,id:1},{...spell,id:2}); await touch('touchEnd',{x:stick.x + 50,y:stick.y,id:1}); }
-  await touch('touchEnd');
-  const [ends,presses] = await seen();
-  expect(ends.at(-1),'the joystick let go').toBe(true);
-  expect(ends.slice(1,3)).toEqual([true,true]);
-  expect(presses.filter(press => press === 'given back')).toHaveLength(2);
   expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
 });

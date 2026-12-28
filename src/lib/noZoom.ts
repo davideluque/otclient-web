@@ -30,7 +30,7 @@ export function stopSafariZoom(doc: Document = document): () => void {
       e.preventDefault();
       const tapped = start && e.timeStamp - start.at < TAP_MS && Math.hypot(clientX - start.x, clientY - start.y) < TAP_PX;
       if (tapped && !stick) {
-        target.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX, clientY, pointerType: 'touch' }));
+        target.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1, clientX, clientY, pointerType: 'touch' }));
       }
     }
   };

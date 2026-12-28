@@ -48,6 +48,9 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-remember input::after { content:''; position:absolute; top:calc(3*var(--gp-u)); left:calc(4*var(--gp-u)); width:calc(16*var(--gp-u)); height:calc(16*var(--gp-u)); border-radius:50%; background:var(--gp-soft) }
 .login-remember input:checked { background:var(--gp-key-edge) }
 .login-remember input:checked::after { left:auto; right:calc(4*var(--gp-u)); background:#fff }
+/* How to start the music. Its line is always there, so nothing moves when the words come and go. */
+.login-panel .login-music { min-height:1.3em; margin-top:calc(8*var(--gp-u)); color:var(--gp-soft); font-size:max(14*var(--px),18*var(--gp-u)); text-align:center; opacity:0; transition:opacity .8s }
+.login-panel .login-music.shown { opacity:1 }
 .login-panel .login-row[data-role=to-signup] { justify-content:center; margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent }
 .login-panel .login-row[data-role=to-signup]:focus { border-bottom-color:var(--gp-selected) }
 .login-signup .login-note { margin-left:0; margin-right:0 }

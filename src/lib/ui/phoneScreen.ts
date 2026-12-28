@@ -94,6 +94,9 @@ const SMALL_WORLD_PX = 470;
 export const battleRows = (worldBottom: number, insetTop: number, chatOpen: boolean): number =>
   clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - REST_PX - FRAME_PX - 8) / ROW_PX), 1, chatOpen || worldBottom < SMALL_WORLD_PX ? 3 : 4);
 
+/** On <html>: the battle list needs the place of the two switches of the fight (ui/phone.css). */
+export const SWITCHES_LEFT = 'switches-left';
+
 /** Is there place for one row below what stands above the rows (`above`)? `room` as for rowsLost. */
 export const rowFits = (room: number, above: number): boolean => !(room - above - REST_PX - FRAME_PX < ROW_PX);
 

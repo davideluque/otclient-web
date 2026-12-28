@@ -1,10 +1,13 @@
+/**
+ * @vitest-environment jsdom
+ */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stopSafariZoom } from '../lib/noZoom';
 
 /** A touch of one finger on `el`; true when the browser may still answer it by itself. */
-function touch(type: string, el: Element, at: number, x = 100, y = 100): boolean {
+function touch(type: string, el: Element, at: number, x = 100, y = 100, identifier = 1): boolean {
   const e = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperties(e, { timeStamp: { value: at }, changedTouches: { value: [{ identifier: 1, clientX: x, clientY: y }] } });
+  Object.defineProperties(e, { timeStamp: { value: at }, changedTouches: { value: [{ identifier, clientX: x, clientY: y }] } });
   return el.dispatchEvent(e);
 }
 const tap = (el: Element, at: number, x?: number, y?: number): boolean => { touch('touchstart', el, at, x, y); return touch('touchend', el, at + 60, x, y); };
@@ -24,6 +27,18 @@ describe('stopSafariZoom', () => {
   it('lets no tap on the joystick become a zoom', () => {
     const knob = document.querySelector('.joystick i')!;
     expect([tap(knob, 1000), tap(knob, 1200)]).toEqual([false, false]);
+  });
+
+  it('gives every tap back while the other thumb holds the joystick', () => {
+    const knob = document.querySelector('.joystick i')!, spell = (at: number): boolean => {
+      touch('touchstart', button, at, 300, 100, 2);
+      return touch('touchend', button, at + 60, 300, 100, 2);
+    };
+    touch('touchstart', knob, 900);
+    expect([spell(1000), spell(1200), spell(1400)]).toEqual([true, false, false]);
+    expect(clicks).toBe(2);
+    expect(touch('touchend', knob, 1500, 150, 100)).toBe(false);
+    expect(clicks).toBe(2);
   });
 
   it('stops the second of two quick taps and presses the button itself', () => {

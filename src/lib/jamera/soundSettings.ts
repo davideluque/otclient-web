@@ -45,12 +45,22 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     telling = setTimeout(() => {
       if (document.hidden) return; // The player tries again when the page comes back.
       told = howToStart();
-      showPopup(told, {ms: 8000});
+      const line = document.querySelector('.login-music');
+      if (!line?.getClientRects().length) { showPopup(told, {ms: 8000}); return; }
+      line.textContent = told;
+      line.classList.add('shown');
+      for (const press of ['pointerdown', 'keydown']) addEventListener(press, hideLine, true);
     }, position() ? 0 : TIME_TO_SIGN_IN_MS);
+  }
+  /** The first press is all it asks for, also while the music still loads. */
+  function hideLine() {
+    for (const press of ['pointerdown', 'keydown']) removeEventListener(press, hideLine, true);
+    document.querySelector('.login-music')?.classList.remove('shown');
   }
   function waitsNoMore() {
     waits = false;
     clearTimeout(telling);
+    hideLine();
     if (told && document.querySelector('.gp-popup')?.textContent === told) hidePopup();
   }
 

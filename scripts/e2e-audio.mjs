@@ -134,11 +134,18 @@ test('a browser that waits for a click says so on the login page, and one click 
     };
   });
   await page.goto('/play.html?autologin=0&telemetry=0');
-  const popup = page.locator('.gp-popup');
-  await expect(popup).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
+  const line = page.locator('.login-music'), login = page.getByRole('button',{name:'Log in'});
+  const before = await login.boundingBox();
+  await expect(line).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
+  await expect(line).toHaveCSS('opacity','1');
+  await expect(page.locator('.gp-popup')).toHaveCount(0);
+  const [button,words] = [await login.boundingBox(),await line.boundingBox()];
+  expect(button).toEqual(before); // Nothing moves when it comes.
+  expect(words.y).toBeGreaterThanOrEqual(button.y + button.height);
+  expect(Math.abs(words.x + words.width / 2 - button.x - button.width / 2)).toBeLessThan(1);
   await page.mouse.click(5,5);
-  await expect(popup).toHaveCount(0,{timeout:4000}); // It goes when the music starts. By itself it would stay twice as long.
-  expect(await page.evaluate(() => !window.music.paused)).toBe(true);
+  await expect(line).toHaveCSS('opacity','0');
+  await expect.poll(() => page.evaluate(() => !window.music.paused)).toBe(true);
 });
 
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {

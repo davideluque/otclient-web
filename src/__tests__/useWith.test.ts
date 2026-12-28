@@ -19,6 +19,8 @@ import type { Application } from 'pixi.js';
 import { GameWorld } from '../lib/GameWorld';
 import type { MapTile } from '../lib/net/common/types';
 
+document.elementFromPoint = () => null; // Not in jsdom.
+
 const ROPE_ID = 3031; // 0x0bd7
 const BAG_ID = 2853; // 0x0b25
 

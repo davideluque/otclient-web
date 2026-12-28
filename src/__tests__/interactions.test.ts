@@ -115,6 +115,7 @@ describe('long-press pointer tracking', () => {
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
     document.body.appendChild(canvas);
+    document.elementFromPoint = () => canvas; // Not in jsdom.
     const defaultTile: MapTile = {
       x: 100,
       y: 200,
@@ -1161,6 +1162,53 @@ describe('long-press pointer tracking', () => {
         expect([sent.map(p => p[0]), handle.useWithArmed, onMenu.mock.calls]).toEqual([codes, false, []]);
         handle.destroy();
       }
+    });
+
+    it('a finger lifted over a button does nothing to the tile below it', () => {
+      const { canvas, handle, sent, touch } = scene({ '100,200': [1987] }, { moveableIds: new Set([1987]) }), button = document.createElement('button');
+      const press = (x: number) => { touch('pointerdown', 1, 400, 300); touch('pointermove', 1, x, 300); touch('pointerup', 1, x, 300); };
+      document.elementFromPoint = () => button;
+      press(464); // Dragged there.
+      handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: RUNE, stackPos: 0 });
+      press(405);
+      expect([sent, handle.useWithArmed]).toEqual([[], true]);
+      document.elementFromPoint = () => canvas;
+      press(405);
+      expect(sent.map(p => p[0])).toEqual([0x83]);
+      press(464);
+      expect(sent.map(p => p[0])).toEqual([0x83, 0x78]);
+      handle.destroy();
+    });
+
+    it('closes the door also when the monster leaves the doorway before the release', () => {
+      const who = { id: RAT, x: 101, y: 200 }, { canvas, handle, sent, onCreatureTap, world } = scene({ '101,200': [OPEN] }, {}, who);
+      const at = { button: 0, detail: 1, clientX: 432, clientY: 300, bubbles: true, pointerType: 'mouse', pointerId: 1 };
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+      Object.assign(world.getCreature(RAT)!, { x: 102 });
+      canvas.dispatchEvent(new PointerEvent('pointerup', at));
+      canvas.dispatchEvent(new MouseEvent('click', at));
+      expect([onCreatureTap.mock.calls, sent.map(p => [p[0], p[1]])]).toEqual([[], [[0x82, 101]]]);
+      handle.destroy();
+    });
+
+    it.each([['pointerup', 100, true], ['pointercancel', 100, true], ['pointerup', 700, false]] as const)('a menu that opened on a page that stood still: %s after %i ms, closed %s', (type, after, closed) => {
+      const close = vi.fn(), { canvas, handle } = scene({}, { onMenu: () => ({ close }) as never }), { down } = late(canvas, 0, 'touch');
+      down();
+      vi.advanceTimersByTime(540);
+      const end = new PointerEvent(type, { pointerType: 'touch', pointerId: 1, button: 0, isPrimary: true, clientX: 432, clientY: 300, bubbles: true });
+      Object.defineProperty(end, 'timeStamp', { value: 1000 + after });
+      canvas.dispatchEvent(end);
+      expect(close.mock.calls.length > 0).toBe(closed);
+      handle.destroy();
+    });
+
+    it('a menu opened by the release does not wait for that finger any more', () => {
+      const { canvas, handle, onMenu } = scene({}, { oneButton: true }), { down, up } = late(canvas, 510, 'mouse');
+      down();
+      vi.advanceTimersByTime(505);
+      up();
+      expect(onMenu.mock.calls.map((call: unknown[]) => call[1])).toEqual([{ by: 'finger', x: 432, y: 300, pointer: undefined }]);
+      handle.destroy();
     });
 
     it('the second click of a double-click does not aim a rune at itself', () => {

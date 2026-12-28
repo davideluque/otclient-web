@@ -41,7 +41,7 @@ export function ensureHintStyles(): void {
     .use-with-hint {
       position: fixed; top: calc(${space.lg}px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
       left: 50%; transform: translateX(-50%); z-index: ${zIndex.hud};
-      display: flex; align-items: center;
+      display: flex; align-items: center; pointer-events: none; /* Only its button: the target can lie below. */
       padding: ${space.lg}px ${space.xl}px;
       background: ${surface.panelBg}; border: 1px solid ${surface.panelBorder};
       border-radius: ${radius.lg}px; color: ${surface.textPrimary};
@@ -50,7 +50,7 @@ export function ensureHintStyles(): void {
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .use-with-hint > * + * { margin-left: ${space.lg}px; }
     .use-with-hint button {
-      background: none; border: none; color: ${surface.textMuted};
+      background: none; border: none; color: ${surface.textMuted}; pointer-events: auto;
       font-size: ${font.sizeLg}rem; cursor: pointer; padding: 0 ${space.sm}px;
     }
   `;

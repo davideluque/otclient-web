@@ -43,8 +43,9 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     /* Plain lines on a soft shade in the corner (#693, #808), a few rows high. The lines fill it from
-       the bottom, and the first that does not fit whole wraps to a next column, out of sight. */
-    .chat-glance-stack {
+       the bottom, and the first that does not fit whole wraps to a next column, out of sight.
+       They only show something: a press goes to the tile below them (#1131). */
+    .chat-glance-stack { pointer-events: none;
       position: fixed; z-index: 19; display: flex; flex-direction: column-reverse; /* The newest line comes first. */ user-select: none;
       left: var(--glance-left); bottom: var(--glance-bottom); color: var(--gp-text);
       box-sizing: border-box; width: var(--glance-width); padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
@@ -62,7 +63,7 @@ function ensureStyles(): void {
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
     .chat-glance-msg {
-      box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0; cursor: pointer;
+      box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0;
       flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .chat-glance-msg .timestamp { display: none; }

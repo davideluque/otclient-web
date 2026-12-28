@@ -14,6 +14,8 @@ import type { MapCreature, MapTile } from '../lib/net/common/types';
 import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
 
+document.elementFromPoint = () => null; // Not in jsdom.
+
 const GROUND = 100, ROPE = 2120, BAG = 1987, CHAIR = 1650, COIN = 2148;
 const ME = 0x10000001, SAM = 0x20000002, EVA = 0x20000003;
 const at = { x: 51, y: 50, z: 7 };

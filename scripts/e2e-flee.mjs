@@ -93,15 +93,18 @@ for (const input of ['controller','keyboard','touch']) {
       await page.waitForTimeout(1000);
       expect(await page.evaluate(()=>window.jameraWorld.playerX)).toBeGreaterThanOrEqual(fled);
       expect(modes.at(-1)).toBe(0);
+      const told=modes.length;
       await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(wolf);
+      await page.waitForTimeout(300);
+      expect(modes.slice(told)).toEqual([]);
       if (pad) {
         await press(page,10);
         try {await expect.poll(()=>attacks.at(-1)).toBe(0);}
         finally {await press(page,10,false);}
       } else await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(0);
-      expect(modes.at(-1)).toBe(0);
+      expect(modes.slice(told)).toEqual([]);
 
     });
   });

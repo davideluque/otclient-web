@@ -6,7 +6,7 @@ import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
 const OPTIONS = 9, CIRCLE = 1;
 /** Their room is what the window leaves: the map, the bags at the edge, the rows of the menu (closer together when all 13 have to fit) and the picture of the outfit. */
-const FILLS = ['.map-view canvas', '.container-pane', '.game-menu-list', '.outfit-picture canvas'];
+const FILLS = ['.map-view canvas', '.container-pane', '.window .grid .cell', '.game-menu-list', '.outfit-picture canvas'];
 const SIZES = ['small','medium','large'];
 async function open(page, width, height, saved = {}) {
   await page.setViewportSize({width,height});

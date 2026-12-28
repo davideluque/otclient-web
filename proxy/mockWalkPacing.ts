@@ -94,8 +94,10 @@ export function createMockWalker(execute: (direction: MockDirection, at: number)
     routeTimer = undefined;
     const now = performance.now();
     if (sleepTicks(now) <= 0) {
-      const direction = route.shift();
-      if (direction) move(direction, now);
+      const direction = route.shift(), due = lastStepAt + stepDuration() + extra;
+      // A slow test machine wakes this late. The next step still counts from when this one was due,
+      // or a long route would fall further behind with each step.
+      if (direction) move(direction, now - due < 250 ? due : now);
     }
     if (route.length > 0) scheduleRoute();
   }

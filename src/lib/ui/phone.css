@@ -32,6 +32,9 @@ html:not(.tv-layout) .hud { width:calc(510*var(--hud-u)) }
 html:not(.tv-layout) .hud .num small { font-size:max(10px,19*var(--hud-u)) }
 html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:none }
 .no-minimap:not(.tv-layout) { --map:0px }
+/* Measured for the words in the world (render/worldText.ts): upright they start below the bars and the map, sideways beside the chat, whose width this is. */
+html:not(.tv-layout) .world-unit { height:max(calc(var(--map-top) + var(--map)),calc(var(--under-bars) - 32px)) }
+@media (orientation:landscape) { html:not(.tv-layout) .world-unit { height:1px; left:max(240px,min(38vw,420px)) } }
 
 /* Bags on the left and the inventory on the right, each always in the same place: never over the character, the joystick, the buttons or Attack.
    Bags share their room, and each scrolls by itself. Without room for two rows of each only one is open (containerPane.ts). */

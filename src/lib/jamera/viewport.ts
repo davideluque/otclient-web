@@ -1,6 +1,6 @@
 import { readPlayArea, type PlayArea } from '../safeArea';
 import type { Application } from 'pixi.js';
-import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
+import { setWorldTextCovered, setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
 import { chatStrip, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
@@ -197,7 +197,8 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   window.addEventListener('resize', schedule);
   window.addEventListener('orientationchange', schedule);
-  window.addEventListener(PHONE_CHAT_EVENT, apply);
+  const chatMoved = (): void => { cover(); apply(); };
+  window.addEventListener(PHONE_CHAT_EVENT, chatMoved);
   window.addEventListener(STRIP_EVENT, apply);
   // visualViewport tracks the actually-visible area (excludes the URL
   // bar) on mobile; its resize catches URL-bar reveal/hide and pinch.
@@ -219,9 +220,12 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   // The unit of the interface follows the window and the chosen size. The style sheets know it, so it is measured.
   const unit = document.createElement('div');
   unit.className = 'world-unit';
+  // Sideways the open chat covers the world's left part, up to where the unit lies.
+  const cover = (): void => { const box = unit.getBoundingClientRect(); setWorldTextCovered(box.height, phoneChatOpen() && !isUprightPhone() ? box.left : 0); };
   const units = typeof ResizeObserver === 'function'
     ? new ResizeObserver(([entry]) => {
       if (chatStrip()) requestAnimationFrame(apply); // At once it would change sizes that are just being reported.
+      cover();
       if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT));
     }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }
@@ -252,7 +256,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     unit.remove();
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
-    window.removeEventListener(PHONE_CHAT_EVENT, apply);
+    window.removeEventListener(PHONE_CHAT_EVENT, chatMoved);
     window.removeEventListener(STRIP_EVENT, apply);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);

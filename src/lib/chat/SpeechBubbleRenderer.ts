@@ -1,6 +1,6 @@
-import { Container, TextStyle, type Text } from 'pixi.js';
+import { CanvasTextMetrics, Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
-import { createWorldText, WORLD_TEXT, worldNameHeight, worldTextScale } from '../render/worldText';
+import { createWorldText, WORLD_TEXT, worldNameHeight, worldTextCovered, worldTextScale } from '../render/worldText';
 import { BAR_TOP, nameBottom } from '../render/nameplate';
 import { floorLayerOffset } from '../render/floorStack';
 import { TILE_SIZE } from '../../constants';
@@ -27,6 +27,9 @@ function makeStyle(fill: string): TextStyle {
   });
 }
 
+/** On a phone, over a small world and with the chat below it, only the newest words and not more lines than this. */
+const PHONE_LINES = 2;
+
 interface View { left: number; right: number; top: number; bottom: number }
 
 /**
@@ -48,9 +51,18 @@ export function composeSpeech(bubble: SpeechBubble): { text: string; monster: bo
   }
 }
 
+/** The newest thing said, cut after the lines a phone has room for. */
+function shorten(said: string, style: TextStyle): string {
+  const newest = said.slice(said.lastIndexOf('\n') + 1), { lines } = CanvasTextMetrics.measureText(newest, style);
+  return lines.length > PHONE_LINES ? lines.slice(0, PHONE_LINES).join('\n').trimEnd() + '…' : newest;
+}
+
 interface BubbleSprite {
   text: Text;
   bubble: SpeechBubble;
+  /** What was shortened last, and at which width, so that it is measured once. */
+  said?: string;
+  short?: string;
 }
 
 /**
@@ -101,26 +113,31 @@ export class SpeechBubbleRenderer {
     }
 
     // Wrap in text units, leaving room for the outline and pixel rounding.
-    const width = view ? Math.floor((view.right - view.left - 2) / worldTextScale() - STROKE) : WRAP_WIDTH;
+    const covered = worldTextCovered(), taken: View[] = [];
+    const width = view ? Math.floor((view.right - view.left - covered.left - 2) / worldTextScale() - STROKE) : WRAP_WIDTH;
     const wrap = Math.max(1, Math.min(WRAP_WIDTH, width));
     if (this.playerStyle.wordWrapWidth !== wrap) {
       this.playerStyle.wordWrapWidth = this.monsterStyle.wordWrapWidth = wrap;
     }
 
-    // Update positions and text
-    for (let i = 0; i < bubbles.length; i++) {
+    // Update positions and text, the newest first: on a phone it stays where two would lie on each other.
+    for (let i = bubbles.length - 1; i >= 0; i--) {
       const bubble = bubbles[i];
       const sprite = this.sprites[i];
       sprite.bubble = bubble;
       sprite.text.visible = isDrawn(bubble.z);
       if (!sprite.text.visible) continue;
       const { text, monster } = composeSpeech(bubble);
-      sprite.text.text = text;
       // Only swap styles on an actual change — assignment dirties the
       // PIXI text layout even for the identical object, and this runs
       // every frame.
       const style = monster ? this.monsterStyle : this.playerStyle;
       if (sprite.text.style !== style) sprite.text.style = style;
+      if (covered.top && sprite.said !== wrap + text) {
+        sprite.said = wrap + text;
+        sprite.short = composeSpeech({ ...bubble, text: shorten(bubble.text, style) }).text;
+      }
+      sprite.text.text = covered.top ? sprite.short! : text;
       // Slightly right of tile center, bottom edge just above the name.
       const offset = floorLayerOffset(bubble.z, playerZ);
       const x = (bubble.x + offset.x) * TILE_SIZE, y = (bubble.y + offset.y) * TILE_SIZE;
@@ -133,8 +150,12 @@ export class SpeechBubbleRenderer {
         continue;
       }
       const half = sprite.text.width / 2 + 1;
-      sprite.text.x = Math.max(view.left + half, Math.min(sprite.text.x, view.right - half));
-      sprite.text.y = Math.max(sprite.text.y, view.top + sprite.text.height + 1);
+      sprite.text.x = Math.max(view.left + covered.left + half, Math.min(sprite.text.x, view.right - half));
+      sprite.text.y = Math.max(sprite.text.y, view.top + covered.top + sprite.text.height + 1);
+      if (!covered.top) continue;
+      const place = { left: sprite.text.x - half, right: sprite.text.x + half, top: sprite.text.y - sprite.text.height, bottom: sprite.text.y };
+      if (taken.some(other => other.left < place.right && place.left < other.right && other.top < place.bottom && place.top < other.bottom)) sprite.text.visible = false;
+      else taken.push(place);
     }
   }
 

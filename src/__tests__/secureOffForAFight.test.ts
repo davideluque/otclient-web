@@ -431,7 +431,7 @@ describe('what is remembered', () => {
     first.leave();
     expect([first.sent, first.isOff(), first.saved()]).toEqual([[], !chosen, chosen]);
     const again = game();
-    expect(again.atLogin).toEqual([chosen ? SECURE_ON : SECURE_OFF]);
+    expect(again.atLogin).toEqual([chosen ? SECURE_ON : SECURE_OFF, [0x32, 70, 3, 0, 103, 101, 116]]);
     expect([again.isOff(), again.combat.attackNeeds(ANNA)]).toEqual([!chosen, chosen ? 'hold' : 'press']);
   });
 

@@ -117,7 +117,7 @@ describe('the keys of the keyboard', () => {
     return turned.length ? 'turn ' + turned[0] : way !== null ? 'walk ' + way : null;
   };
   /** All that a key does. Walking and the shortcuts are two listeners: a key in both would do two things at once. */
-  const all = (code: string, held = '') => [walked(code, held), shortcutFor(code, ['ctrl', 'cmd', 'alt'].includes(held), false, false, held === 'shift')].filter(one => one !== null);
+  const all = (code: string, held = '') => [walked(code, held), shortcutFor(code, ['ctrl', 'cmd'].includes(held), false, false, held === 'shift', held === 'alt')].filter(one => one !== null);
   const row = (name: string) => keyTable.keys.find(one => one.name === name)!.keys.flatMap(key => { const [code, held] = key.split('+').reverse(); return all(code, held); });
   /** What walks on with these held. Anything else with them needs a line of its own. */
   const walksOn = { shift: /./, alt: /./, ctrl: /^Numpad/, cmd: /^$/ };
@@ -146,6 +146,7 @@ describe('the keys of the keyboard', () => {
     expect(row('Arrows or W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'walk ' + way));
     expect(row('Q E Z C')).toEqual([...corners, ...corners].map(way => 'walk ' + way));
     expect(row('Shift + W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'turn ' + way));
+    expect(row('Alt + Q')).toEqual(['loot-nearby']);
     expect(row('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(row('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
     expect(['R', 'Space', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'inventory', 'map', 'chat', 'stop', 'help']);
@@ -156,7 +157,8 @@ describe('the keys of the keyboard', () => {
     const stop = bindDesktopShortcuts(() => {}, () => {});
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
     const lines = document.querySelector('dialog p')!.textContent.split('\n');
-    expect(lines.filter(line => !/click {3}|^Drag {3}/i.test(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
+    expect(lines).toHaveLength(17);
+    expect(lines.flatMap(line => line.split('    ')).filter(line => !/click {3}|^Drag {3}/i.test(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
     stop();
   });
 });

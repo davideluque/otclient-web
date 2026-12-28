@@ -150,6 +150,13 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
     if (action.type === 'move') {
       if (!e.repeat) spent.delete(e.code);
+      // Alt + Q belongs to the loot shortcut, even if Alt is released first.
+      if (e.code === 'KeyQ' && e.altKey) {
+        spent.add(e.code);
+        unseen.delete(e.code);
+        release(e.code);
+        return;
+      }
       const letter = e.code.startsWith('Key'), command = e.ctrlKey || e.metaKey;
       const turns = opts.onTurn && action.dir < 4 && (e.code.startsWith('Arrow') ? command
         // Whoever walks with W held and presses Shift + 1 walks on.

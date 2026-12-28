@@ -40,7 +40,7 @@ describe('the L1 and L2 tags at rest', () => {
     hud.update(0, loadBindings(), () => 0, 0);
     expect(hud.el.querySelector('strong')!.textContent).toBe('Base');
     expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['L1', 'L2']);
-    expect([1, 2].map(set => tag(hud, set).getAttribute('aria-label'))).toEqual(['L1: Zoom small map in, Zoom small map out', 'L2: empty']);
+    expect([1, 2].map(set => tag(hud, set).getAttribute('aria-label'))).toEqual(['L1: Loot nearby, Zoom small map in, Zoom small map out', 'L2: empty']);
     expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual(['false', 'false']);
     expect(slots(hud)[0]).toMatch(/^✕ /);
     hud.destroy();

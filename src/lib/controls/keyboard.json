@@ -1,5 +1,5 @@
 {
-  "rule": "These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes nothing about walking, and Shift only for W A S D. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl, Cmd or Alt no key is a shortcut.",
+  "rule": "These are the keys of the game itself. While somebody types, every key is only text. While a window that takes the keys is open, like Settings, a shop, a trade, a book, the large map or a menu of a tile, no key reaches the game and nobody walks; it has some keys of its own, like the arrows, Space and Tab. The bars, the battle list, the inventory and open bags stand beside the game, and every key goes on there. The numbers and letters count by their place on the keyboard, so they are the same places on a French or a German one. Alt changes only Q, and Shift only W A S D when walking. With Ctrl no letter starts a walk, and with Cmd no key at all: those belong to the browser. Cmd also ends a walk, because a Mac does not tell which key is let go while it is down. With Ctrl or Cmd no key is a shortcut.",
   "keys": [
     {
       "name": "Arrows or W A S D", "does": "Walk",
@@ -42,6 +42,12 @@
       "keys": ["Space"],
       "why": "The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody.",
       "history": [{ "date": "2026-12-27", "pr": 1098, "what": "The next monster" }]
+    },
+    {
+      "name": "Alt + Q", "does": "Loot nearby (Option + Q on Mac)",
+      "keys": ["alt+KeyQ"],
+      "why": "Q alone walks. With Alt it takes everything from the bodies on your tile and the eight around it, where the server allows it.",
+      "history": [{ "date": "2026-12-28", "pr": 1139, "what": "Loot nearby" }]
     },
     {
       "name": "I", "does": "Open and close your inventory",

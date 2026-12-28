@@ -413,6 +413,16 @@ function gameSession(socket: net.Socket): void {
     const opcode = reader.u8();
     switch (opcode) {
       case 0x14: socket.end(); break; // logout
+      case 0x32:
+        if (payload.equals(new FrameWriter().u8(0x32).u8(70).str('get').payload())) {
+          send(new FrameWriter().u8(0x32).u8(70).str('can loot-nearby'));
+        }
+        break;
+      case 0x8f:
+        if (reader.left === 1 && reader.u8() === 2) {
+          send(new FrameWriter().u8(0xb4).u8(MESSAGE_INFO_DESCR).str('You took the loot from nearby bodies.'));
+        }
+        break;
       case 0x65: case 0x66: case 0x67: case 0x68:
       case 0x6a: case 0x6b: case 0x6c: case 0x6d:
         walker.request(moveOpcodes[payload[0] as keyof typeof moveOpcodes]);
@@ -451,6 +461,10 @@ function gameSession(socket: net.Socket): void {
         if (speakClass !== 1) break; // only plain say is echoed
         const text = reader.str();
         if (partyFixture(text)) break;
+        if (text === 'fixture body') {
+          send(new FrameWriter().u8(0x6a).pos(player.x, player.y, player.z).u8(2).u16(118));
+          break;
+        }
         // An item's bytes are the same as in 7.6, so the bags are too; a new thing on a tile also has its place.
         if (text === 'fixture inventory') {
           bags = mockBags(send, () => new FrameWriter(), () => player, true);

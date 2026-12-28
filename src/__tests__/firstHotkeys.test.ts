@@ -43,7 +43,7 @@ it('gives a beginner the two spells it can cast: ✕ heals, □ attacks', async 
   expect(reach()).toBeNull();
   expect(set()).toEqual(['exura dis', '', 'exevo dis flam hur', '', '', '']);
   expect(keys.words).toHaveLength(24);
-  expect(keys.words.slice(6)).toEqual(['', '', '', '', 'action:minimap-in', 'action:minimap-out', ...Array(12).fill('')]); // #956
+  expect(keys.words.slice(6)).toEqual(['action:loot-nearby', '', '', '', 'action:minimap-in', 'action:minimap-out', ...Array(12).fill('')]); // #956
 });
 
 it('leaves the places of the zoom empty for who began without them or cleared them (#956)', async () => {
@@ -53,7 +53,7 @@ it('leaves the places of the zoom empty for who began without them or cleared th
   keys.presets.save();
   reach(8);
   expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, Lesser Front Sweep and Light.');
-  expect(keys.words.slice(6)).toEqual(Array(18).fill(''));
+  expect(keys.words.slice(6)).toEqual(['action:loot-nearby', ...Array(17).fill('')]);
 });
 
 it('gives the spells of the vocation at level 8 and says which', async () => {

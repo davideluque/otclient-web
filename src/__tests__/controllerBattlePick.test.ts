@@ -12,7 +12,8 @@ import { bindCombat } from '../lib/jamera/combatBinding';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import type { GameClient } from '../lib/net/common/GameClient';
-import type { OutputPacket } from '../lib/net/common/OutputPacket';
+import { InputPacket } from '../lib/net/common/InputPacket';
+import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
@@ -81,7 +82,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const holdR3 = () => { hold(R3, true); wait(700); hold(R3, false); wait(32); };
   hold(L1, true); hold(L1, false); wait(700);
   sent.length = 0;
-  return { control, combat, modes, battle, creatures, sent, used, interactions, fullChat, openPrivate, potion, pad, wait, hold, tap, holdR3, WOLF, RAT,
+  return { control, combat, modes, dispatcher, battle, creatures, sent, used, interactions, fullChat, openPrivate, potion, pad, wait, hold, tap, holdR3, WOLF, RAT,
     attack: (id: number) => [...protocol.actions.buildAttack(id).toUint8Array()],
     gone: (id: number) => { creatures.splice(creatures.findIndex(c => c.id === id), 1); },
     marked: () => document.querySelector('.battle-list .marked .name')?.textContent ?? null,
@@ -90,6 +91,17 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
     menu: () => [...document.querySelectorAll('.action-sheet .gp-list button')].map(b => b.textContent),
     line: () => document.querySelector('.controller-r3')!.textContent };
 }
+
+it('L1 + cross loots once even when held with no bodies around', () => {
+  const t = play();
+  const reply = new OutputPacket();
+  reply.addU8(0x32); reply.addU8(70); reply.addString('can loot-nearby');
+  t.dispatcher.dispatch(new InputPacket(reply.toArrayBuffer()));
+  t.hold(L1, true);
+  t.tap(CROSS, 700);
+  t.hold(L1, false);
+  expect(t.sent).toEqual([[0x8f, 2]]);
+});
 
 it('switches chase and secure mode once per controller press, even when held', () => {
   saveBindings(['action:chase', '', 'action:secure', ...Array(21).fill('')]);

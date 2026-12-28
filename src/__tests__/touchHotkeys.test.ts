@@ -139,6 +139,19 @@ it('takes the question for a name away with the game', async () => {
   expect(document.querySelector('[data-pad-dialog]')).toBeNull();
 });
 
+it('says why the Loot nearby hotkey cannot run on this server', () => {
+  saveBindings(filled([0, 'action:loot-nearby']), friend.id);
+  characterHotkeys.enter(friend);
+  const send = vi.fn();
+  const modes = bindCombatModes({ getProtocol: () => new GameProtocol(), send } as unknown as GameClient);
+  const touch = bindTouchHotkeys({ combat: () => null, modes, mana: () => null, say: vi.fn(), actions: {} });
+  send.mockClear();
+  press(shown(touch.el)[0]);
+  expect(document.querySelector('.gp-popup')?.textContent).toBe('This server cannot loot nearby bodies.');
+  expect(send).not.toHaveBeenCalled();
+  touch.destroy();
+});
+
 it('toggles both combat modes by key or tap and briefly shows the effective state', () => {
   saveBindings(filled([0, 'action:chase'], [2, 'action:secure']), friend.id);
   characterHotkeys.enter(friend);
@@ -253,7 +266,7 @@ it('presses the second set with 7 to 12 whatever set is on, and turns only when 
   touch.key(0);
   expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
   // The zoom that everybody starts with is no second set, but its keys work.
-  words.splice(0, 24, ...filled([0, 'exura'], [10, 'action:minimap-in']));
+  words.splice(0, 24, ...filled([0, 'exura'], [6, 'action:loot-nearby'], [10, 'action:minimap-in']));
   touch.update();
   expect(touch.nextSet()).toBeNull();
   touch.key(7);

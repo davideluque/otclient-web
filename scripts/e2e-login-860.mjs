@@ -116,12 +116,7 @@ for (const { version, account, message } of [
   });
 }
 
-test('8.60: invite, share experience as leader, and leave from the Battle list', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (/Unhandled opcode|dropped (corrupt frame|malformed packet)/i.test(message.text())) errors.push(message.text());
-  });
+async function play(page) {
   await page.route('**/assets/860/*', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
     if (name === 'manifest.json') {
@@ -137,13 +132,6 @@ test('8.60: invite, share experience as leader, and leave from the Battle list',
   await page.getByRole('button', { name: /Trinity/ }).click();
   await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0);
 
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button', { name: 'Battle', exact: true }).click();
-  const player = page.locator('.battle-list button.entry').filter({ hasText: 'Other player' });
-  await expect(player).toBeVisible();
-  const markers = player.locator('.markers');
-  const sharedExp = page.locator('.battle-list .shared-exp');
-  const leave = page.locator('.battle-list .leave-party');
   const say = async (text) => {
     await page.keyboard.press('Enter');
     const chat = page.getByRole('dialog', { name: 'Quick chat' });
@@ -151,6 +139,60 @@ test('8.60: invite, share experience as leader, and leave from the Battle list',
     await chat.getByRole('button', { name: 'Send message' }).click();
     await page.keyboard.press('Escape');
   };
+  return say;
+}
+
+test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({ page }) => {
+  const say = await play(page);
+  const row = page.locator('body > .combat-buttons');
+  const loot = row.getByRole('button', { name: 'Loot nearby', exact: true });
+  const chase = row.locator('.chase'), hand = row.locator('.secure');
+  await expect(hand).toBeVisible();
+  await expect(loot).toBeHidden();
+  const before = await hand.boundingBox();
+  await say('fixture body');
+  await expect(loot).toBeVisible();
+  await expect(loot).not.toHaveAttribute('aria-pressed');
+  expect((await hand.boundingBox()).x).toBe(before.x);
+  expect((await loot.boundingBox()).x).toBeGreaterThan(before.x);
+  const answer = page.locator('.game-message-overlay').getByText('You took the loot from nearby bodies.');
+  await loot.click();
+  await expect(answer).toBeVisible();
+
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => {
+      const bag = await loot.boundingBox(), left = await chase.boundingBox(), right = await hand.boundingBox();
+      return bag && left && right && bag.width === 44 && bag.height === 44 && bag.y === left.y
+        && (width > height ? bag.x < left.x : bag.x > right.x);
+    }).toBe(true);
+  }
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => window.jameraWorld.playerX >= 102);
+    await expect(loot).toBeHidden();
+  } finally {
+    await page.keyboard.up('ArrowRight');
+  }
+  await expect(answer).toBeHidden();
+  await page.keyboard.press('Alt+KeyQ');
+  await expect(answer).toBeVisible();
+});
+
+test('8.60: invite, share experience as leader, and leave from the Battle list', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (/Unhandled opcode|dropped (corrupt frame|malformed packet)/i.test(message.text())) errors.push(message.text());
+  });
+  const say = await play(page);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button', { name: 'Battle', exact: true }).click();
+  const player = page.locator('.battle-list button.entry').filter({ hasText: 'Other player' });
+  await expect(player).toBeVisible();
+  const markers = player.locator('.markers');
+  const sharedExp = page.locator('.battle-list .shared-exp');
+  const leave = page.locator('.battle-list .leave-party');
   const selfSharedExp = () => page.evaluate(() => {
     const w = window.jameraWorld;
     const self = w.getCreature(w.playerCreatureId);

@@ -39,6 +39,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     stop: () => host.combat()?.stopAll(),
     chase: () => { if (host.modes) toggleCombatMode(host.modes, 'chase', true); },
     secure: () => { if (host.modes) toggleCombatMode(host.modes, 'secure', true); },
+    'loot-nearby': () => host.modes?.lootNearby(),
     sheet: () => void edit(),
     'next-preset': () => {
       presets.next();
@@ -49,6 +50,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   function press(binding: string, held: boolean): void {
     const action = namedAction(binding)?.action;
     if (action) {
+      if (held) return;
       const run = actions[action];
       if (run) run(); else showPopup('This hotkey needs a controller. Without one, tap or click the thing itself.');
       return;

@@ -491,8 +491,6 @@ const login = mountLoginScreen(root, {
     choiceWindows?.destroy(); choiceWindows = null;
     touchHotkeys?.destroy();
     touchHotkeys = null;
-    stopCombatButtons?.();
-    stopCombatButtons = null;
     teardownCombatModes = null;
     teardownStatus?.destroy();
     teardownStatus = null;
@@ -593,8 +591,6 @@ const login = mountLoginScreen(root, {
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
-    stopCombatButtons?.();
-    stopCombatButtons = showCombatButtons(teardownCombatModes);
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
@@ -1277,6 +1273,9 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
+    const buttons = teardownCombatModes && teardownInteractions
+      ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody) : null;
+    if (buttons) app.ticker.add(buttons.updateLoot);
     const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
@@ -1316,6 +1315,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     );
     const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
     teardownRenderer = () => {
+      if (buttons) { app.ticker.remove(buttons.updateLoot); buttons.destroy(); }
       hideProgress?.();
       unbindRenderer();
     };
@@ -1544,7 +1544,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     () => touchHotkeys?.nextSet(),
     () => teardownCombat?.attackNextMonster(),
-    toggleInventory, openMap);
+    toggleInventory, openMap, () => teardownCombatModes?.lootNearby());
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the
@@ -1725,7 +1725,6 @@ let questLog: QuestLogHandle | null = null;
 let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let touchHotkeys: TouchHotkeysBinding | null = null;
-let stopCombatButtons: (() => void) | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;
 let teardownStatus: StatusBindingHandle | null = null;
 let metricsOverlay: MetricsOverlayHandle | null = null;

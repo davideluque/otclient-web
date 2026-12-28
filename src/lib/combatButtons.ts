@@ -1,5 +1,7 @@
 import './combatButtons.css';
-import { chase, stand, hand, fist } from './combatIcons';
+import { chase, stand, hand, fist, loot } from './combatIcons';
+import type { GameWorld } from './GameWorld';
+import type { InteractionsHandle } from './jamera/interactions';
 import type { CombatModesState } from './combatModes';
 import type { CombatModesBindingHandle } from './jamera/combatModesBinding';
 import { showPopup } from './ui/popup';
@@ -19,19 +21,20 @@ export function toggleCombatMode(binding: CombatModesBindingHandle, mode: Mode, 
 export function createCombatButtons(binding: CombatModesBindingHandle) {
   const el = document.createElement('div');
   el.className = 'combat-buttons';
-  function button(mode: Mode) {
+  function button(name: string, press: () => void) {
     const b = el.appendChild(document.createElement('button'));
     b.type = 'button';
-    b.className = mode;
+    b.className = name;
     b.addEventListener('pointerdown', event => { event.preventDefault(); event.stopPropagation(); });
     b.addEventListener('mousedown', event => event.preventDefault());
     b.addEventListener('click', event => {
       event.stopPropagation();
-      toggleCombatMode(binding, mode);
+      press();
     });
     return b;
   }
-  const follow = button('chase'), safe = button('secure');
+  const follow = button('chase', () => toggleCombatMode(binding, 'chase'));
+  const safe = button('secure', () => toggleCombatMode(binding, 'secure'));
   function draw(b: HTMLButtonElement, mode: Mode, on: boolean, hint: string, icon: string) {
     if (b.getAttribute('aria-pressed') === String(on)) return;
     b.setAttribute('aria-pressed', String(on));
@@ -45,17 +48,38 @@ export function createCombatButtons(binding: CombatModesBindingHandle) {
   }
   update(binding.modes.state);
   const stop = binding.subscribe(update);
-  return { el, buttons: [follow, safe], destroy() { stop(); el.remove(); } };
+  return { el, buttons: [follow, safe], button, destroy() { stop(); el.remove(); } };
 }
 
 /** On a computer the chat and its last lines start at the same height from the bottom. */
-export function showCombatButtons(binding: CombatModesBindingHandle) {
+export function showCombatButtons(binding: CombatModesBindingHandle, world: GameWorld,
+  containersOn: InteractionsHandle['containersOn'], isBody: (id: number) => boolean | null) {
   const pair = createCombatButtons(binding);
+  const take = pair.button('loot-nearby', binding.lootNearby);
+  take.title = 'Loot nearby';
+  take.setAttribute('aria-label', take.title);
+  take.innerHTML = loot;
+  take.hidden = true;
+  let revision = -1, x = -1, y = -1, z = -1;
+  function updateLoot() {
+    if (!binding.canLootNearby) return;
+    if (revision === world.tileRevision && x === world.playerX && y === world.playerY && z === world.playerZ) return;
+    revision = world.tileRevision;
+    x = world.playerX; y = world.playerY; z = world.playerZ;
+    for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) {
+      if (containersOn({ x: i, y: j, z }).some(thing => isBody(thing.thingId))) {
+        take.hidden = false;
+        return;
+      }
+    }
+    take.hidden = true;
+  }
+  updateLoot();
   document.body.appendChild(pair.el);
   const chat = [...document.querySelectorAll<HTMLElement>('.chat-glance-stack,.quick-chat')];
   const place = () => pair.el.style.setProperty('--chat-height', Math.max(0, ...chat.map(el => el.offsetHeight)) + 'px');
   const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   chat.forEach(el => sizes?.observe(el));
   place();
-  return () => { sizes?.disconnect(); pair.destroy(); };
+  return { updateLoot, destroy() { sizes?.disconnect(); pair.destroy(); } };
 }

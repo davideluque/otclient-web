@@ -44,8 +44,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
   });
   let set = 0, drawn = '', held: { index: number; pointer: number; binding: string } | null = null;
-  // Everybody starts with the zoom on the second set (#956). For that alone there is no button to turn with: the wheel does it too, and a finger opens the large map.
-  const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !word.startsWith('action:minimap-')));
+  // Everybody starts with looting nearby and the zoom on the second set. For those alone there is no button to turn with: looting has its own, the wheel zooms, and a finger opens the large map.
+  const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
   function release(pointer?: number): void {
     if (!held || pointer !== undefined && pointer !== held.pointer) return;

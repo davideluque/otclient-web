@@ -160,7 +160,7 @@ export function createInventoryPane(
     slots.set(name, state);
   }
   parent.appendChild(el);
-  const stopDragging = makeDraggable(el, dragHandle);
+  const stopDragging = makeDraggable(el, dragHandle, 'inventory');
 
   return {
     el,

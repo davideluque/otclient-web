@@ -166,7 +166,7 @@ export function bindTrade(
     actions.append(cancel, accept);
     pane.append(head, offers, actions);
     if (isNew) { parent.appendChild(pane); slot.set(true); }
-    stopDrag = makeDraggable(pane, head);
+    stopDrag = makeDraggable(pane, head, 'trade');
   };
 
   dispatcher.on(op.TradeRequest, (packet) => {

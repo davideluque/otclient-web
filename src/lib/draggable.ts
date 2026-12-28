@@ -3,8 +3,36 @@ import { VIEWPORT_EVENT } from './jamera/viewport';
 import { hasChatStrip } from './ui/chatStrip';
 import { readPlayArea } from './safeArea';
 
-/** Make a fixed panel movable by dragging a dedicated header/handle. */
-export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => void {
+type Place = [left: number, top: number];
+const KEY = 'otclient.windows', PUT_BACK = 'otclient:windows-put-back';
+let kept: Record<string, Place> | null = null;
+
+/** Where the windows of a computer were moved to, by name. */
+function keptPlaces(): Record<string, Place> {
+  if (kept) return kept;
+  kept = {};
+  try {
+    for (const [name, place] of Object.entries(JSON.parse(localStorage.getItem(KEY) ?? '{}'))) {
+      if (Array.isArray(place) && place.length === 2 && place.every(Number.isFinite)) kept[name] = place as Place;
+    }
+  } catch { /* As if none was moved. */ }
+  return kept;
+}
+
+function keepPlaces(places: Record<string, Place>): void {
+  kept = places;
+  try { localStorage.setItem(KEY, JSON.stringify(places)); } catch { /* Session only. */ }
+}
+
+export const movedWindows = (): number => Object.keys(keptPlaces()).length;
+
+export function putWindowsBack(): void {
+  keepPlaces({});
+  window.dispatchEvent(new Event(PUT_BACK));
+}
+
+/** Make a fixed panel movable by dragging a dedicated header/handle. With mouse and keyboard its place is kept under its name. */
+export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: string): () => void {
   handle.style.cursor = 'grab';
   handle.style.touchAction = 'none';
 
@@ -13,41 +41,68 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
   let offsetY = 0;
   let panelWidth = 0;
   let panelHeight = 0;
+  let moved = false;
 
-  let stopViewport: (() => void) | undefined;
-  let sizes: ResizeObserver | undefined;
+  /** Where the player put it. In a smaller window it stands elsewhere meanwhile. */
+  let wanted: Place | null = null;
 
   const moveTo = (x: number, y: number): void => {
     const viewport = readVisualViewport();
     const bottom = hasChatStrip() && parseFloat(document.documentElement.style.getPropertyValue('--world-bottom'));
     const area = readPlayArea(viewport.width, bottom || viewport.height);
     const left = viewport.offsetLeft + area.x;
-    // On a big screen the status area stays free too (#775).
-    const status = document.documentElement.classList.contains('tv-layout') ? document.querySelector('.hud')?.getBoundingClientRect().bottom ?? 0 : 0;
-    const top = Math.max(viewport.offsetTop + area.y, status);
     const maxLeft = left + Math.max(0, area.width - panelWidth);
+    const placed = Math.min(maxLeft, Math.max(left, x));
+    // On a big screen the status area stays free too (#775).
+    const status = document.documentElement.classList.contains('tv-layout') ? document.querySelector('.hud')?.getBoundingClientRect() : undefined;
+    const top = Math.max(viewport.offsetTop + area.y, status && placed < status.right ? status.bottom : 0);
     const maxTop = Math.max(top, viewport.offsetTop + area.y + area.height - panelHeight);
-    panel.style.left = `${Math.min(maxLeft, Math.max(left, x))}px`;
+    panel.style.left = `${placed}px`;
     panel.style.top = `${Math.min(maxTop, Math.max(top, y))}px`;
   };
 
-  const keepInView = (): void => {
+  /** Centered and right-anchored panels get an explicit viewport point, or their first place back. */
+  const pin = (on: boolean): void => {
+    Object.assign(panel.style, on
+      ? { position: 'fixed', right: 'auto', bottom: 'auto', transform: 'none', margin: '0' }
+      : { position: '', left: '', top: '', right: '', bottom: '', transform: '', margin: '' });
+  };
+
+  const settle = (): void => {
+    // Several bags share one block: only the title in the hand moves it.
+    if (activePointer === null && panel.dataset.inHand) return;
+    if (activePointer === null && document.documentElement.classList.contains('computer')) {
+      wanted = hasChatStrip() ? keptPlaces()[name] ?? null : null;
+      pin(wanted !== null);
+    }
+    if (!wanted) return;
     const rect = panel.getBoundingClientRect();
     // A hidden panel reports zero. Its last visible size still keeps its
     // saved position reachable when reopened after a rotation.
     if (rect.width) panelWidth = rect.width;
     if (rect.height) panelHeight = rect.height;
-    moveTo(parseFloat(panel.style.left), parseFloat(panel.style.top));
+    moveTo(...wanted);
   };
+
+  const putBack = (): void => { wanted = null; pin(false); };
 
   const onMove = (event: PointerEvent): void => {
     if (event.pointerId !== activePointer) return;
     event.preventDefault();
     moveTo(event.clientX - offsetX, event.clientY - offsetY);
+    wanted = [parseFloat(panel.style.left), parseFloat(panel.style.top)];
+    moved = true;
+  };
+
+  const keep = (): void => {
+    if (activePointer !== null) delete panel.dataset.inHand;
+    if (moved && wanted && hasChatStrip()) keepPlaces({ ...keptPlaces(), [name]: wanted });
+    moved = false;
   };
 
   const finish = (event: PointerEvent): void => {
     if (event.pointerId !== activePointer) return;
+    keep();
     activePointer = null;
     handle.style.cursor = 'grab';
     window.removeEventListener('pointermove', onMove);
@@ -62,25 +117,15 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
       || event.target.closest('button, input, select, textarea, a')) return;
     const rect = panel.getBoundingClientRect();
     activePointer = event.pointerId;
+    panel.dataset.inHand = 'yes';
     offsetX = event.clientX - rect.left;
     offsetY = event.clientY - rect.top;
     panelWidth = rect.width;
     panelHeight = rect.height;
-    // Convert centered/right-anchored panels to an explicit viewport point.
-    panel.style.position = 'fixed';
+    wanted = [rect.left, rect.top];
+    pin(true);
     panel.style.left = `${rect.left}px`;
     panel.style.top = `${rect.top}px`;
-    panel.style.right = 'auto';
-    panel.style.bottom = 'auto';
-    panel.style.transform = 'none';
-    panel.style.margin = '0';
-    stopViewport ??= bindVisualViewport(keepInView);
-    window.addEventListener(VIEWPORT_EVENT, keepInView);
-    // Another layout can make the panel larger where it stands.
-    if (!sizes && typeof ResizeObserver === 'function') {
-      sizes = new ResizeObserver(keepInView);
-      sizes.observe(panel);
-    }
     handle.style.cursor = 'grabbing';
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', finish);
@@ -88,10 +133,20 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
   };
 
   handle.addEventListener('pointerdown', onDown);
+  const stopViewport = bindVisualViewport(settle);
+  window.addEventListener(VIEWPORT_EVENT, settle);
+  window.addEventListener(PUT_BACK, putBack);
+  // Another layout can make the panel larger where it stands, and a hidden one has its size only when it opens.
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
+  sizes?.observe(panel);
+  settle();
   return () => {
+    // A bag that is drawn again in the middle of a move ends the move there.
+    keep();
     activePointer = null;
-    stopViewport?.();
-    window.removeEventListener(VIEWPORT_EVENT, keepInView);
+    stopViewport();
+    window.removeEventListener(VIEWPORT_EVENT, settle);
+    window.removeEventListener(PUT_BACK, putBack);
     sizes?.disconnect();
     handle.removeEventListener('pointerdown', onDown);
     window.removeEventListener('pointermove', onMove);

@@ -385,7 +385,7 @@ export function createShopPane(
       title.textContent = next.npcName;
       el.setAttribute('aria-label', next.npcName);
       el.hidden = false;
-      stopDrag ??= makeDraggable(el, head);
+      stopDrag ??= makeDraggable(el, head, 'shop');
       fill();
     },
     refresh: draw,

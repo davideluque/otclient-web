@@ -276,7 +276,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         const getValue = entry.getValue;
         update = () => { count.textContent = getValue(); };
       }
-      item.addEventListener('click', () => entry.run(item));
+      item.addEventListener('click', () => { entry.run(item); update(); });
       row.appendChild(item);
       target = item;
     } else {

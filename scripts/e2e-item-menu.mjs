@@ -107,8 +107,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
     await ask(cells.nth(2));
-    await offers('Bag',['Open','Open in new window' + (touch ? '' : ' (Ctrl)'),'Drop','Trade with…','Look']);
-    await choose('Open');
+    if (!touch) { // A tap opens it at once.
+      await offers('Bag',['Open','Open in new window (Ctrl)','Drop','Trade with…','Look']);
+      await choose('Open');
+    }
     await expect(cells).toHaveCount(1);
 
     // Wear what lies in it, and take it off again.

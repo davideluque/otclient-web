@@ -4,7 +4,7 @@ import { mockAssets } from './mock-assets.mjs';
 for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv:true}, {way:'a finger',touch:true}]) test.describe(way, () => {
   test.use({hasTouch: !!touch});
   test('use food, open a nested bag and toggle the equipped backpack', async ({page}) => {
-    const mouse = !tv && !touch, press = locator => touch ? locator.tap() : locator.click();
+    const press = locator => touch ? locator.tap() : locator.click();
     await page.setViewportSize({width:1280,height:720});
     for (const [name, body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
@@ -30,7 +30,7 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
     await press(sheet.getByRole('button', {name:'Use',exact:true}));
     await expect(cells).toHaveCount(1);
     await press(cells.first());
-    if (!mouse) await press(sheet.getByRole('button', {name:'Open',exact:true})); // One click of the mouse opens it.
+    await expect(sheet).toHaveCount(0); // It opens at once.
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();

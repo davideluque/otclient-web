@@ -149,6 +149,19 @@ describe('makeDraggable', () => {
       again.destroy();
     });
 
+    it('moves a block of bags by one title, whatever the other title hears meanwhile', () => {
+      const bags = open('bags'), second = document.createElement('div');
+      bags.panel.append(second);
+      const stop = makeDraggable(bags.panel, second, 'bags');
+      bags.drag(300, 200, false);
+      window.dispatchEvent(new Event('jamera:viewport'));
+      expect(bags.at()).toEqual(['300px', '200px']);
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+      window.dispatchEvent(new Event('jamera:viewport'));
+      expect(bags.at()).toEqual(['300px', '200px']);
+      stop(); bags.destroy();
+    });
+
     it('gives a window its own place while the controller is used', () => {
       const bags = open('bags');
       bags.drag(300, 200);

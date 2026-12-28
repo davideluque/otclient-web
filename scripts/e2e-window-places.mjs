@@ -62,8 +62,14 @@ for (const [width, height] of [[1920,1080],[1440,900]]) test('each window opens 
   await page.evaluate(() => {
     const pane = document.querySelector('.container-pane'), bag = pane.querySelector('.window'), grid = bag.querySelector('.grid');
     while (grid.children.length < 20) grid.append(grid.lastElementChild.cloneNode(true));
-    for (let i = 0; i < 3; i++) pane.append(bag.cloneNode(true));
+    for (let i = 0; i < 2; i++) pane.append(bag.cloneNode(true));
   });
+  const free = await page.locator('.container-pane').evaluate(pane => {
+    const [, second, third] = [...pane.children].map(el => el.getBoundingClientRect());
+    return document.elementFromPoint(third.left + third.width / 2,second.top + second.height / 2)?.tagName;
+  });
+  expect(free, 'the floor where a fourth bag would stand').toBe('CANVAS');
+  await page.evaluate(() => { const pane = document.querySelector('.container-pane'); pane.append(pane.firstElementChild.cloneNode(true)); });
   expect(await covers('.inventory-pane',BESIDE), 'inventory').toEqual([]);
   expect(await covers('.container-pane .window',[...BESIDE,'.inventory-pane']), 'bags').toEqual([]);
 });
@@ -94,6 +100,12 @@ test('a moved window keeps its place, stays in view, and goes back with one butt
   expect(moved[0]).toEqual([first[0][0] - 100,first[0][1] + 300]);
   expect(moved[1]).toEqual([first[1][0] + 900,first[1][1] + 60]);
 
+  await menu(page,'Character','Skills');
+  const skills = page.locator('.skill-pane'), atFirst = await at(skills);
+  await move(skills,'.head',200,100);
+  expect(await at(skills)).toEqual([atFirst[0] + 200,atFirst[1] + 100]);
+  await skills.getByRole('button',{name:/close/i}).click();
+
   await page.reload();
   await enter(page);
   await show();
@@ -109,9 +121,40 @@ test('a moved window keeps its place, stays in view, and goes back with one butt
   await menu(page,'Settings');
   await page.getByRole('tab',{name:'Display',exact:true}).click();
   const back = page.getByRole('button',{name:/Put all windows back/});
-  await expect(back).toContainText('2 moved');
+  await expect(back).toContainText('3 moved');
   await back.click();
   await expect(back).toContainText('None moved');
   await page.locator('.settings-panel').getByRole('button',{name:/close|done/i}).first().click();
   expect([await at(inventory),await at(bags)], 'back').toEqual(first);
+});
+
+test('a high chat leaves room for bags and letters', async ({page}) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    localStorage.setItem('otclient.display.size','large');
+    localStorage.setItem('otclient.chat.strip',JSON.stringify({height:900,folded:false}));
+  });
+  await open(page,1280,720);
+  await fixture(page,'container');
+  await expect(page.locator('.container-pane .window')).toHaveCount(1);
+  const bags = await page.evaluate(() => {
+    const pane = document.querySelector('.container-pane'), bag = pane.querySelector('.window'), grid = bag.querySelector('.grid');
+    while (grid.children.length < 20) grid.append(grid.lastElementChild.cloneNode(true));
+    for (let i = 0; i < 2; i++) pane.append(bag.cloneNode(true));
+    return grid.clientHeight >= grid.firstElementChild.offsetHeight;
+  });
+  expect(bags, 'a whole row of each bag shows').toBe(true);
+  await fixture(page,'letter');
+  const card = page.locator('.text-window .card');
+  await expect(card).toBeVisible();
+  // As a letter one can write in.
+  const room = await card.evaluate(el => {
+    el.closest('.text-window').classList.add('editable');
+    const field = document.createElement('textarea');
+    field.className = 'content';
+    el.querySelector('.content').replaceWith(field);
+    return {bottom:el.getBoundingClientRect().bottom,actions:el.querySelector('.actions').getBoundingClientRect().bottom,world:parseFloat(document.documentElement.style.getPropertyValue('--world-bottom'))};
+  });
+  expect(room.actions).toBeLessThanOrEqual(room.bottom);
+  expect(room.bottom).toBeLessThanOrEqual(room.world + 1);
 });

@@ -69,6 +69,8 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
   };
 
   const settle = (): void => {
+    // Several bags share one block: only the title in the hand moves it.
+    if (activePointer === null && panel.dataset.inHand) return;
     if (activePointer === null && document.documentElement.classList.contains('computer')) {
       wanted = hasChatStrip() ? keptPlaces()[name] ?? null : null;
       pin(wanted !== null);
@@ -93,14 +95,15 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
   };
 
   const keep = (): void => {
+    if (activePointer !== null) delete panel.dataset.inHand;
     if (moved && wanted && hasChatStrip()) keepPlaces({ ...keptPlaces(), [name]: wanted });
     moved = false;
   };
 
   const finish = (event: PointerEvent): void => {
     if (event.pointerId !== activePointer) return;
-    activePointer = null;
     keep();
+    activePointer = null;
     handle.style.cursor = 'grab';
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', finish);
@@ -114,6 +117,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
       || event.target.closest('button, input, select, textarea, a')) return;
     const rect = panel.getBoundingClientRect();
     activePointer = event.pointerId;
+    panel.dataset.inHand = 'yes';
     offsetX = event.clientX - rect.left;
     offsetY = event.clientY - rect.top;
     panelWidth = rect.width;

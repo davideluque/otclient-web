@@ -69,10 +69,10 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       // The longest numbers a player gets to see for a long time.
       document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
       document.querySelector('.hud .hp .num small').textContent = '/ 4850';
-      // Upright the frame rate stands at the lower edge, and on the narrowest screens in the middle of the top.
-      const line = innerWidth > innerHeight && innerWidth > 583;
+      // Sideways on the narrowest screens the frame rate stands in the middle of the top.
+      const line = innerHeight > innerWidth || innerWidth > 583;
       document.querySelector('.game-metrics').textContent = '60 FPS · Ping ~124–1280 ms';
-      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',chase:'.combat-buttons .chase',hand:'.combat-buttons .secure',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
       const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
         .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));
@@ -334,4 +334,81 @@ test('a tap on a coloured word of an NPC says it, and leaves the chat as it is',
   await expect(chat).toBeHidden();
   await glance.locator('.npc-word',{hasText:'trade'}).tap();
   expect(await page.evaluate(() => window.__words)).toEqual(['trade','mission','trade']);
+});
+
+test('a tap on the last chat lines opens nothing, a double tap does not zoom, and only what is switched on shines',async({page}, info) => {
+  // Without the rule for the whole page: an iPhone ignores it, so the parts have to say it themselves.
+  await page.route('**/play.html*',async route => {
+    const answer = await route.fetch();
+    await route.fulfill({response:answer,body:(await answer.text()).replace(/maximum-scale=1\.0, user-scalable=no, /,'')});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await play(page);
+  await page.locator('.chat-open-btn').tap(); // An upright phone starts with the chat open.
+  const chat = page.locator('.quick-chat'), lines = page.locator('.chat-glance-stack');
+  await expect(chat).toBeHidden();
+  await expect(lines).toBeVisible();
+  await page.waitForTimeout(400);
+  const client = await page.context().newCDPSession(page), box = await lines.boundingBox();
+  const twice = (x,y) => client.send('Input.synthesizeTapGesture',{x:Math.round(x),y:Math.round(y),tapCount:2,duration:40,gestureSourceType:'touch'});
+  await twice(box.x + 60,box.y + 20);
+  await page.waitForTimeout(500);
+  await expect(chat).toBeHidden();
+  await page.screenshot({path:info.outputPath('upright.png')});
+  await page.locator('.chat-open-btn').tap();
+  await expect(chat).toBeVisible();
+  const scroller = await chat.locator('.quick-chat-messages').boundingBox();
+  await twice(scroller.x + 80,scroller.y + scroller.height / 2);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+  const colour = name => page.locator('body > .combat-buttons ' + name).evaluate(el => getComputedStyle(el).borderTopColor);
+  const quiet = await page.locator('.chat-open-btn').evaluate(el => getComputedStyle(el).borderTopColor);
+  expect(await colour('.secure')).toBe(quiet);
+  if (await page.locator('body > .combat-buttons .chase').getAttribute('aria-pressed') !== 'true') await page.locator('body > .combat-buttons .chase').tap();
+  expect(await colour('.chase')).not.toBe(quiet);
+});
+
+test('on an iPhone quick taps never zoom, and each of them still counts once',async({page}) => {
+  // Only Safari has these events, and with them the guard (src/lib/noZoom.ts).
+  await page.addInitScript(() => { window.ongesturestart = null; });
+  await page.addInitScript(saveHotkeys, {words:['exura','exori','utevo lux','','','',...Array(18).fill('')]});
+  await page.setViewportSize({width:390,height:844});
+  await play(page);
+  // The browser's own answer to a tap (its zoom, and the click) comes only where nobody stopped the touch.
+  await page.evaluate(() => {
+    window.taps = []; window.presses = [];
+    window.addEventListener('touchend',e => window.taps.push(e.defaultPrevented));
+    window.addEventListener('click',e => { if (e.target.closest('.touch-hotkeys li,.menu-quick-btn')) window.presses.push(e.isTrusted ? 'own' : 'given back'); },true);
+  });
+  const client = await page.context().newCDPSession(page);
+  const middle = async selector => { const box = await page.locator(selector).first().boundingBox(); return {x:box.x + box.width / 2,y:box.y + box.height / 2}; };
+  const touch = (type,...points) => client.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  const tap = async point => { await touch('touchStart',{...point,id:1}); await touch('touchEnd'); };
+  const seen = () => page.evaluate(() => [window.taps.splice(0),window.presses.splice(0)]);
+
+  const stick = await middle('.joystick'), spell = await middle('.touch-hotkeys ul.on li');
+  for (let i = 0; i < 4; i++) await tap(stick);
+  expect(await seen()).toEqual([[true,true,true,true],[]]);
+
+  // Right beside the joystick there is nothing to press: the first tap is a tap, the ones after it zoom nothing.
+  await page.waitForTimeout(600);
+  const beside = {x:stick.x + 75,y:stick.y + 40};
+  for (let i = 0; i < 3; i++) await tap(beside);
+  expect((await seen())[0]).toEqual([false,true,true]);
+
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 3; i++) await tap(spell);
+  expect(await seen()).toEqual([[false,true,true],['own','given back','given back']]);
+
+  // The left thumb holds the joystick, the right one taps.
+  await page.waitForTimeout(600);
+  await touch('touchStart',{...stick,id:1});
+  await touch('touchMove',{x:stick.x + 50,y:stick.y,id:1});
+  for (let i = 0; i < 3; i++) { await touch('touchStart',{x:stick.x + 50,y:stick.y,id:1},{...spell,id:2}); await touch('touchEnd',{x:stick.x + 50,y:stick.y,id:1}); }
+  await touch('touchEnd');
+  const [ends,presses] = await seen();
+  expect(ends.at(-1),'the joystick let go').toBe(true);
+  expect(ends.slice(1,3)).toEqual([true,true]);
+  expect(presses.filter(press => press === 'given back')).toHaveLength(2);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
 });

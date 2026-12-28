@@ -225,6 +225,8 @@ describe('diagonal steps', () => {
   it('takes the four corners as diagonals and leaves a wide part to each straight way', () => {
     expect([[40, -40], [40, 40], [-40, 40], [-40, -40]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([4, 5, 6, 7]);
     expect([[50, 25], [25, 50], [-50, -25]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([Direction.East, Direction.South, Direction.West]);
+    // North and east with a thumb that is a good way off, or that is in the corner but hardly out: no diagonal by accident.
+    expect([[30, -48], [48, 30], [25, -25], [-30, 30]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([Direction.North, Direction.East, Direction.East, Direction.West]);
     // A thumb that wobbles at the border stays on the diagonal it walks.
     expect(walkFromKnob(50, 25, 60, 5)).toBe(5);
     expect(walkFromKnob(50, 15, 60, 5)).toBe(Direction.East);

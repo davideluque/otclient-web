@@ -140,7 +140,7 @@ export async function checkLayout(page, info, width, height) {
   for (const other of ['.hud','.minimap','.chat-glance-stack']) expect(apart(phraseBar, await page.locator(other).boundingBox()), 'the phrases and ' + other).toBe(true);
   await shot('quick-phrases');
   await page.keyboard.press('Escape');
-  await page.locator('.chat-glance-stack').dispatchEvent('click');
+  await page.locator('.chat-open-btn').dispatchEvent('click');
   await safe(page.getByRole('dialog',{name:'Quick chat'}));
   await shot('quick-chat');
   await page.getByRole('dialog',{name:'Quick chat'}).getByRole('button',{name:'Close chat'}).press('Enter');

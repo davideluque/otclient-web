@@ -80,10 +80,13 @@ export function directionFromKnob(
   return candidate;
 }
 
-/** This far (degrees) off straight a push means the diagonal, and the diagonal lasts until this close to straight. */
-const SLANTED = 30, SLANTED_KEEP = 22;
-/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn, and no slow diagonal step (as CORNER_HOLD of the D-pad). */
-export const DIAGONAL_HOLD_MS = 100;
+/**
+ * A diagonal step is slow, so it is never a slip of the thumb: only this far (degrees) off straight and this far out
+ * a push means the diagonal. It lasts until this close to straight.
+ */
+const SLANTED = 34, SLANTED_KEEP = 26, FAR_OUT = .75;
+/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn (as CORNER_HOLD of the D-pad). */
+export const DIAGONAL_HOLD_MS = 150;
 
 /** The straight direction or the diagonal that a displacement means, with `current` walking already. */
 export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkDirection | null): WalkDirection | null {
@@ -91,7 +94,8 @@ export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkD
   if (straight === null) return null;
   const ax = Math.abs(dx), ay = Math.abs(dy), off = Math.atan2(Math.min(ax, ay), Math.max(ax, ay)) * 180 / Math.PI;
   const diagonal: WalkDirection = dy < 0 ? dx > 0 ? 4 : 7 : dx > 0 ? 5 : 6;
-  return off >= (diagonal === current ? SLANTED_KEEP : SLANTED) ? diagonal : straight;
+  if (diagonal === current) return off >= SLANTED_KEEP ? diagonal : straight;
+  return off >= SLANTED && Math.hypot(dx, dy) >= radius * FAR_OUT ? diagonal : straight;
 }
 
 /**

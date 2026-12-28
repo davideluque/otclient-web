@@ -79,7 +79,10 @@
       /* Prevent browser-initiated touch gestures (double-tap-to-zoom,
          pull-to-refresh). We handle pan, tap, long-press, and joystick
          ourselves. iOS Safari ignores user-scalable=no since iOS 10,
-         so this CSS rule is the only reliable way. */
+         so this CSS rule is the only reliable way. A part that scrolls
+         does not take the rule from the page: there every touch would be
+         allowed again, so each element says it for itself. */
+      * { touch-action: pan-x pan-y; }
       html, body, canvas { touch-action: none; }
       /* Kill iOS long-press text selection + callout menu on game UI.
          Without -webkit-touch-callout, long-pressing the joystick or

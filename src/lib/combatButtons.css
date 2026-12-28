@@ -1,12 +1,12 @@
 .combat-buttons { --side:calc(48*var(--gp-u)); display:flex; pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
 .combat-buttons button { flex:none; position:relative; box-sizing:border-box; width:var(--side); height:var(--side); padding:3px; pointer-events:auto; cursor:pointer; touch-action:manipulation;
-  border:2px solid var(--gp-selected); border-radius:4px; background:var(--gp-key-edge); color:white; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
+  border:2px solid var(--gp-frame); border-radius:4px; background:var(--gp-raised); color:var(--gp-text); box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
 .combat-buttons button + button { margin-left:6px }
 .combat-buttons svg { display:block; width:100%; height:100%; pointer-events:none }
-/* Only does something, like the bag and the chat: light means "on". */
-.combat-buttons .loot-nearby { background:var(--gp-raised); border-color:var(--gp-frame); color:var(--gp-text) }
+/* Light means "switched on". The hand is how everybody starts, so it stays quiet, and only the fist stands out. */
+.combat-buttons .chase[aria-pressed=true] { background:var(--gp-key-edge); border-color:var(--gp-selected); color:white }
 .combat-buttons .chase[aria-pressed=false] { background:var(--gp-sunken); border-color:var(--gp-frame); color:var(--gp-soft) }
-.combat-buttons .secure[aria-pressed=false] { --hole:#370e0b; border-color:var(--gp-danger); background:repeating-linear-gradient(135deg,#8a1e18 0 6px,var(--hole) 6px 12px) }
+.combat-buttons .secure[aria-pressed=false] { --hole:#370e0b; color:white; border-color:var(--gp-danger); background:repeating-linear-gradient(135deg,#8a1e18 0 6px,var(--hole) 6px 12px) }
 .combat-buttons .secure[aria-pressed=false]::after { content:"!"; position:absolute; right:-6px; top:-7px; width:17px; height:17px; border:2px solid var(--gp-outline);
   border-radius:50%; background:var(--gp-danger); color:var(--gp-outline); font:900 16px/17px var(--gp-font); text-align:center }
 .combat-buttons button:active { filter:brightness(1.3) }

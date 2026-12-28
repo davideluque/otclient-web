@@ -116,9 +116,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
 
   const badgeEl = buttonEl.querySelector('.badge') as HTMLElement;
 
-  const openQuick = (): void => opts.onOpenQuick();
-  stack.addEventListener('click', openQuick);
-  buttonEl.addEventListener('click', () => (opts.onToggle ?? openQuick)());
+  buttonEl.addEventListener('click', () => (opts.onToggle ?? opts.onOpenQuick)());
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: readonly ChatMessage[] = [];

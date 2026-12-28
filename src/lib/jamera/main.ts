@@ -8,6 +8,7 @@ import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
 import { inUse } from '../firstTouch';
+import { stopSafariZoom } from '../noZoom';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
@@ -161,6 +162,7 @@ function changeInterfaceSize(size: InterfaceSize) {
   saveInterfaceSize(size);
   showInterfaceSize();
 }
+stopSafariZoom();
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
 // With a mouse a body has a window, with a finger a row, and the controller has a row of its own.

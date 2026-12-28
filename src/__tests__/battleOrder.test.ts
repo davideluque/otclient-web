@@ -84,6 +84,17 @@ describe('the edges of the Battle list', () => {
     expect(battleCandidates(world)).toHaveLength(1);
   });
 
+  it('changes within a tenth of a second when somebody crosses the edge', () => {
+    const game = setup([RAT]);
+    const rat = { x: 105.6, y: 100 };
+    setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map([[RAT.id, rat]]) });
+    game.wait(100);
+    expect(game.names()).toEqual([]);
+    rat.x = 105.4;
+    game.wait(100);
+    expect(game.names()).toEqual(['Rat']);
+  });
+
   it('keeps the target and the one followed only while the server sees them', () => {
     const game = setup([{ ...RAT, dist: 6 }, { ...WOLF, dist: 7 }]);
     setWorldView(game.world, { extent: { left: 5.5, right: 5.5, top: 4, bottom: 4 }, positions: new Map() });

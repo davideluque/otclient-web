@@ -228,6 +228,12 @@ test('the red button attacks one monster with each press, and none by itself',as
   await page.waitForFunction(() => window.jameraWorld.getCreature(0x40000001)?.health === 0);
   await page.waitForTimeout(1500);
   expect(attacks.filter(Boolean)).toEqual([0x40000001]);
+  // The other one stands below the edge of the picture. It is next as soon as it is on the screen.
+  await red.tap();
+  await page.waitForTimeout(500);
+  expect(attacks.filter(Boolean)).toEqual([0x40000001]);
+  await page.evaluate(() => { const w = window.jameraWorld; w.getCreature(0x40000002).y = w.playerY + 1; w.onChange?.(); });
+  await page.waitForTimeout(500);
   await red.tap();
   await expect.poll(() => attacks.filter(Boolean)).toEqual([0x40000001,0x40000002]);
   await expect(red).toHaveAccessibleName('Attack the next monster');

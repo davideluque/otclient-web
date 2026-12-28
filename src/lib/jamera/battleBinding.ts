@@ -27,6 +27,8 @@ export interface BattleBindingHandle {
 }
 
 const REFRESH_MS = 500;
+/** Somebody who crosses the edge of the picture comes and goes at once, not at the next refresh. */
+const EDGE_MS = 100;
 
 interface BattleFilter {
   include?: (id: number) => boolean;
@@ -100,11 +102,16 @@ export function bindBattleList(
   const press = watchPress(list.el);
   let marked = false;
   let shown: BattleEntry[] = [];
+  let around = '', refreshedAt = 0;
+  const filter = () => ({ targetId: combat()?.targetId ?? 0, followId: combat()?.followId ?? 0 });
+  const whoIsThere = (): string => battleCreatures(world, filter()).map(({ id }) => id).join();
 
   const refresh = (): void => {
+    around = whoIsThere();
+    refreshedAt = performance.now();
     // Nobody changes places under a finger, the mouse or the controller's mark.
     const { held } = press, still = marked || held;
-    const { targetId = 0, followId = 0 } = combat() ?? {};
+    const { targetId, followId } = filter();
     const near = battleCandidates(world, { targetId, followId }), places = new Map(shown.map(({ id }, place) => [id, place]));
     // The target and whoever is followed always have their row, also in a crowd.
     // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
@@ -143,8 +150,8 @@ export function bindBattleList(
   refresh();
   combat()?.onTarget?.(() => { if (list.visible) refresh(); });
   const timer = setInterval(() => {
-    if (list.visible) refresh();
-  }, REFRESH_MS);
+    if (list.visible && (performance.now() - refreshedAt >= REFRESH_MS || whoIsThere() !== around)) refresh();
+  }, EDGE_MS);
 
   return {
     list,

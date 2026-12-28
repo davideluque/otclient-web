@@ -160,6 +160,7 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,TOUCHPAD);
   await expect(filled(pack)).toHaveCount(3);
   for (let i = 0; i < 4 && !(await hints.textContent()).includes('Open'); i++) await tap(page,RIGHT);
+  await page.waitForTimeout(250); // The touchpad opened the backpack: that was a use too.
   await tap(page,A);
   await expect(tab).toHaveText('Bag');
   await expect(hints).toContainText('Back to Backpack, hold: Close');

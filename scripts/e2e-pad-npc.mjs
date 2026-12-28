@@ -33,7 +33,8 @@ async function enter(page, width = 1280, height = 720) {
 /** One D-pad press a tile, so a slow machine never walks past `x`. */
 async function walkEastTo(page, x) {
   const at = () => page.evaluate(() => window.jameraWorld.playerX);
-  for (let from = await at(); from < x; from = await at()) {
+  for (let from = await at(), tries = 0; from < x; from = await at()) {
+    expect(++tries, 'presses to walk east').toBeLessThan(20);
     await tap(page, 15);
     // A press can fall in the frame in which the game takes over the controller: press again then.
     const moved = await page.waitForFunction(from => window.jameraWorld.playerX > from, from, {timeout:2500}).then(() => true, () => false);

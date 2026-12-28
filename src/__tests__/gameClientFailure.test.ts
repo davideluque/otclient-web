@@ -178,6 +178,38 @@ describe('refusals of the Canary server', () => {
   });
 });
 
+describe('a login that is never answered (#1024)', () => {
+  it('ends after 15 seconds when the character list does not come', async () => {
+    const events = { onLoginError: vi.fn() }, client = new GameClient('ws://proxy', events, new GameProtocol());
+    const login = client.login('1', 'secret');
+    FakeSocket.last.onopen?.();
+    await login;
+    vi.advanceTimersByTime(14_999);
+    expect(client.getState()).toBe('logging_in');
+    vi.advanceTimersByTime(1);
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure).toEqual({ text: 'The server does not answer.', refusal: 'later' });
+    expect(events.onLoginError).toHaveBeenCalledOnce();
+  });
+
+  it('ends after 15 seconds when the line does not even open', () => {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    void client.login('1', 'secret');
+    vi.advanceTimersByTime(15_000);
+    expect(client.failure?.refusal).toBe('later');
+  });
+
+  it('ends after 15 seconds without a first picture of the game, and not once it is there', async () => {
+    const waiting = await enter(new GameProtocol());
+    vi.advanceTimersByTime(15_000);
+    expect(waiting.client.failure).toEqual({ text: 'The server does not answer.', refusal: 'later' });
+    const playing = await enter(new GameProtocol());
+    playing.socket.frame(0x0a);
+    vi.advanceTimersByTime(60_000);
+    expect(playing.client.getState()).toBe('in_game');
+  });
+});
+
 describe('silent connections', () => {
   const quick = () => new GameProtocol({ silenceTimeoutMs: 15_000 });
 
@@ -206,11 +238,12 @@ describe('silent connections', () => {
     expect(client.getState()).toBe('disconnected');
   });
 
-  it('does not judge a server that has never pinged', async () => {
+  it('notices a line that dies before the first ping of the first session (#1024)', async () => {
     const { client, socket } = await enter(quick());
     socket.frame(0x0a);
-    vi.advanceTimersByTime(120_000);
-    expect(client.getState()).toBe('in_game');
+    vi.advanceTimersByTime(18_000);
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure?.text).toContain('stopped answering');
   });
 
   it('notices a connection that dies right after a reconnect, before its first ping', async () => {

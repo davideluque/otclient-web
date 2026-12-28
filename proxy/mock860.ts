@@ -307,6 +307,9 @@ function gameSession(socket: net.Socket): void {
     w.u8(0xa2).u16(0); // icons
     w.u8(0xb4).u8(24).str('Welcome to the 8.60 mock server.'); // MESSAGE_STATUS_DEFAULT
     send(w);
+    // Player::sendPing, every 5 s. The client takes 15 s without a word for a dead line.
+    const pings = setInterval(() => send(new FrameWriter().u8(0x1e)), 5000).unref();
+    socket.once('close', () => clearInterval(pings));
   }
 
   function executeMove(direction: MockDirection): void {

@@ -71,7 +71,7 @@ With TypeScript, PixiJS and Vite.
 | `public/` | Music, and your 7.6 files |
 | `platforms/` | LG TV app, hosting files |
 | `scripts/` | Tools and browser tests |
-| `docs/` | [Development](docs/development.md), [status and plans](docs/STATUS.md), [hosting](docs/hosting.md), [playtesting](docs/playtest.md) |
+| `docs/` | [Development](docs/development.md), [status and plans](docs/STATUS.md), [hosting](docs/hosting.md), [security](docs/security.md), [playtesting](docs/playtest.md) |
 
 ## Contributing and license
 

@@ -1,6 +1,6 @@
 import { readPlayArea, type PlayArea } from '../safeArea';
 import type { Application } from 'pixi.js';
-import { setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
+import { setWorldTextCovered, setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
 import { chatStrip, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
@@ -113,6 +113,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     const offset = viewport?.offsetLeft ?? 0;
     const top = viewport?.offsetTop ?? 0;
     if (!(width >= 1) || !(visible >= 1)) return; // hidden tab / mid-orientation
+    cover();
     const strip = chatStrip();
     const u = strip ? unit.getBoundingClientRect().width / 100 || 1 : 1;
     const computer = strip && shareComputerScreen(visible, u, strip);
@@ -219,9 +220,16 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   // The unit of the interface follows the window and the chosen size. The style sheets know it, so it is measured.
   const unit = document.createElement('div');
   unit.className = 'world-unit';
+  // Sideways the open chat covers the world's left part, up to where the unit lies.
+  // The bars move down with the world while a keyboard shifts the page.
+  const cover = (): void => {
+    const { height, left } = unit.getBoundingClientRect();
+    setWorldTextCovered(height && Math.max(1, height - (window.visualViewport?.offsetTop ?? 0)), phoneChatOpen() && !isUprightPhone() ? left : 0);
+  };
   const units = typeof ResizeObserver === 'function'
     ? new ResizeObserver(([entry]) => {
       if (chatStrip()) requestAnimationFrame(apply); // At once it would change sizes that are just being reported.
+      cover();
       if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT));
     }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }

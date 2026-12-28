@@ -151,6 +151,20 @@ describe('the shop with a controller', () => {
 });
 
 describe('the shop with touch or a mouse', () => {
+  it('keeps the prices and owned counts when the amount buttons move to another row', () => {
+    const pane = createShopPane();
+    pane.update(shop());
+    pane.el.querySelector<HTMLElement>('[data-shop-side=sell]')!.click();
+    const rows = [...pane.el.querySelectorAll<HTMLElement>('.row')];
+    for (const row of rows) {
+      row.click();
+      expect(rows.map(item => item.querySelector('.price')?.textContent)).toEqual(['1 gold', '25 gold', '9 gold']);
+      expect(rows.map(item => item.querySelector('.owned')?.textContent)).toEqual(['×3', '×1', '×0']);
+      expect(row.querySelector('.gp-stepper') !== null).toBe(row !== rows[2]);
+    }
+    pane.destroy();
+  });
+
   it('shows no button names and leaves focus alone', () => {
     root.className = 'pad-active'; // ?gamepad=1 alone, no pad touched
     const pane = createShopPane(document.body, { buttonName: () => buttonName });

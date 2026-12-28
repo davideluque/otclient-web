@@ -7,6 +7,7 @@ import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
 import { GAME_NAME } from '../gameName';
+import { isBigScreen } from '../screenLayout';
 import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
@@ -588,6 +589,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     }
     lastState = state;
     draw();
+    // A refusal arrives while the form is hidden. Putting it back pushes the reason down.
+    if (state === 'disconnected' && ui.errorEl.textContent && !isBigScreen()) {
+      ui.errorEl.scrollIntoView?.({ block: 'nearest' });
+    }
   };
   events.onLoginError = (msg) => {
     disarmAutoCharacterPick();

@@ -31,7 +31,11 @@ html:not(.tv-layout) .battle-list .rest:not([hidden]) { display:block; flex:none
 html:not(.tv-layout) .hud { width:calc(510*var(--hud-u)) }
 html:not(.tv-layout) .hud .num small { font-size:max(10px,19*var(--hud-u)) }
 html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:none }
+html:not(.tv-layout) .skill-pane .head button { width:36px; height:36px }
 .no-minimap:not(.tv-layout) { --map:0px }
+/* Measured for the words in the world (render/worldText.ts): upright they start below the bars and the map, sideways beside the chat, whose width this is. */
+html:not(.tv-layout) .world-unit { height:max(calc(var(--map-top) + var(--map)),calc(var(--under-bars) - 32px)) }
+@media (orientation:landscape) { html:not(.tv-layout) .world-unit { height:1px; left:max(240px,min(38vw,420px)) } }
 
 /* Bags on the left and the inventory on the right, each always in the same place: never over the character, the joystick, the buttons or Attack.
    Bags share their room, and each scrolls by itself. Without room for two rows of each only one is open (containerPane.ts). */
@@ -62,16 +66,36 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) body > .combat-buttons { left:auto; right:var(--combat-right); bottom:calc(var(--game-inset-bottom) + 16px) }
   html.body-open:not(.tv-layout) body > .combat-buttons { bottom:calc(var(--game-inset-bottom) + 100px) }
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:var(--hud-top) }
+  html:not(.tv-layout) .game-menu-pane .gp-head { margin-right:var(--step) }
+  html:not(.tv-layout) .game-menu-pane .gp-close { margin-left:0 }
   /* It lies on the world: what moves behind it can be noticed, and the names stay easy to read over snow too. */
   /* Whatever is in it, it ends above the hotkeys: their upper two begin 265 units over their lower end, which is 12px over that of the screen. */
   html:not(.tv-layout) .battle-list { --battle-top:var(--hud-top); top:var(--battle-top); max-height:calc(100vh - var(--battle-top) - var(--game-inset-bottom) - 12px - 267*var(--touch-u)); right:calc(var(--corner-right) + 3*var(--step)); background:rgba(28,20,14,.83); text-shadow:0 0 2px #000,0 1px 2px #000 }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
+  /* Three columns between the bars and the joystick, ending to the left of the character: all twelve rows. */
+  html:not(.tv-layout):not(.pad-input) .skill-pane { width:min(390px,var(--bag-end) - var(--hud-left)); padding:2px 8px 6px; --gp-fade:12px }
+  html:not(.tv-layout) .skill-pane .head { margin:0 }
+  html:not(.tv-layout):not(.pad-input) .skill-scroll { display:grid; grid-auto-flow:column; grid-template:repeat(4,auto) / 1.5fr 1fr 1fr; column-gap:12px; align-items:start; font-size:12px }
+  html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:1px 0 }
+  html:not(.tv-layout) .skill-pane .skill .bar { height:3px }
+  html:not(.tv-layout):not(.pad-input) .skill-pane hr { display:none }
   /* The joystick ends 144px from the left. Outfits reach up to three quarters of a tile to the left of the middle. */
   html:not(.tv-layout) { --bag-columns:3; --bag-end:calc(var(--player-x) - .75*var(--world-tile) - 4px); --bags-bottom:8px;
     --bag-cell:clamp(36px,calc((var(--bag-end) - var(--game-inset-left) - 166px) / 3),44px) }
   html:not(.tv-layout) .container-pane { right:calc(100vw - var(--bag-end)); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom)); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 84px) }
   html:not(.tv-layout) .inventory-pane { left:calc(var(--player-x) + .5*var(--world-tile) + 6px); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom) + 60px); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 64px) }
   html.body-open:not(.tv-layout) { --bags-bottom:98px }
+}
+/* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
+@media (orientation:landscape) and (max-width:799px) {
+  html:not(.tv-layout) .inventory-pane { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px; display:grid; column-gap:1px;
+    --bag-cell:clamp(32px,(100vw - var(--start) - var(--corner-right) - 286*var(--touch-u) - 9px) / 3,44px) }
+  html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
+  html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }
+  html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:0 }
+  html:not(.tv-layout) .skill-pane .skill .row { margin-bottom:1px }
+  html:not(.tv-layout) .skill-pane .skill .bar { height:2px }
+  html:not(.tv-layout) .use-with-hint { top:var(--under-bars); left:var(--player-x); transform:translateX(-100%) }
 }
 /* So narrow that it would lie on the numbers of the bars: below them and the buttons, beside the map. */
 @media (orientation:landscape) and (max-width:583px) { html:not(.tv-layout) .battle-list { --battle-top:calc(var(--hud-top) + var(--button)); right:calc(var(--corner-right) + var(--map) + 8px) } }

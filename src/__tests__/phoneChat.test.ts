@@ -82,6 +82,39 @@ describe('the chat of an upright phone', () => {
     expect(presentation.mode).toBe('quick');
   });
 
+  it('fades only the edges with more channels and shows the chosen tab again on reopening sideways', () => {
+    turn('sideways');
+    const { presentation } = chat();
+    presentation.openQuick();
+    const tabs = one('.quick-chat-tabs');
+    Object.defineProperties(tabs, { clientWidth: { value: 120 }, scrollWidth: { value: 300 } });
+    Object.defineProperties(one('.quick-chat-tabs .active'), { offsetLeft: { value: 0 }, offsetWidth: { value: 80 } });
+    const fades = () => ['more-left', 'more-right'].filter(name => tabs.classList.contains(name));
+    tabs.scrollLeft = 60;
+    tabs.dispatchEvent(new Event('scroll'));
+    expect(fades()).toEqual(['more-left', 'more-right']);
+    tabs.scrollLeft = 180;
+    tabs.dispatchEvent(new Event('scroll'));
+    expect(fades()).toEqual(['more-left']);
+    presentation.setMode('glance');
+    presentation.openQuick();
+    expect(tabs.scrollLeft).toBe(0);
+    expect(fades()).toEqual(['more-right']);
+  });
+
+  it('fades the extra rows of channels above or below the full chat', () => {
+    const { presentation } = chat();
+    presentation.openFull();
+    const tabs = one('.full-chat-tabs');
+    Object.defineProperties(tabs, { clientHeight: { value: 192 }, scrollHeight: { value: 288 } });
+    tabs.dispatchEvent(new Event('scroll'));
+    expect(tabs.classList.contains('more-below')).toBe(true);
+    tabs.scrollTop = 96;
+    tabs.dispatchEvent(new Event('scroll'));
+    expect(tabs.classList.contains('more-above')).toBe(true);
+    expect(tabs.classList.contains('more-below')).toBe(false);
+  });
+
   it('loses nothing when the phone is turned while somebody writes', () => {
     const { presentation } = chat(), field = one<HTMLInputElement>('.quick-chat input');
     field.focus();

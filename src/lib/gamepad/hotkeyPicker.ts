@@ -105,6 +105,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
   }
 
   function customForm(): void {
+    list.classList.add('pad-custom');
     const mine = parseHotkey(current);
     const field = (label: string, value: string, maxLength: number): HTMLInputElement => {
       const wrap = list.appendChild(document.createElement('label'));

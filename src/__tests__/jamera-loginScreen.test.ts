@@ -369,9 +369,14 @@ describe('mountLoginScreen game-server refusal', () => {
     game.open();
     await settle();
 
+    const form = root.querySelector('form')!;
+    const error = root.querySelector<HTMLElement>('[data-role="error"]')!;
+    const scroll = vi.fn(() => !form.hidden);
+    error.scrollIntoView = scroll;
     game.receive([0x14, ...str('Your account is banished!')]);
 
-    expect(root.querySelector('[data-role="error"]')?.textContent).toBe('Your account is banished!');
+    expect(error.textContent).toBe('Your account is banished!');
+    expect(scroll).toHaveLastReturnedWith(true);
     expect(onEnterGame).not.toHaveBeenCalled();
     expect(mounted.client.getState()).toBe('disconnected');
     expect((root.querySelector('.jamera-login') as HTMLElement).hidden).toBe(false);

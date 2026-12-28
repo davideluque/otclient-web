@@ -67,7 +67,9 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
   const slot = paneSlot(close);
   (head.querySelector('button') as HTMLButtonElement).addEventListener('click', close);
   cancel.addEventListener('click', close);
-  (el.querySelector('.more') as HTMLElement).addEventListener('click', () => { content.scrollTop += content.clientHeight * .75; });
+  const more = el.querySelector('.more') as HTMLElement;
+  // On by what can be read above the sign, less one line.
+  more.addEventListener('click', () => { content.scrollTop += Math.max(content.clientHeight - more.offsetHeight * 2.6, content.clientHeight / 4); });
   save.addEventListener('click', () => {
     if (!(content instanceof HTMLTextAreaElement) || !currentSave) return;
     save.disabled = true;

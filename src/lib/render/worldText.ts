@@ -15,7 +15,7 @@ const NAME_LINE = WORLD_TEXT.name * 1.2;
 /** A larger text texture than any screen here needs only costs memory. */
 const MAX_RESOLUTION = 8;
 /** Screen pixels per world pixel, dots of the display per screen pixel, and screen pixels per unit; 0 until known. */
-let zoom = 0, ratio = 1, wanted = 0;
+let zoom = 0, ratio = 1, wanted = 0, covered = { top: 0, left: 0 };
 // Every live text, and whether it is drawn in dots.
 const live = new Map<Text, boolean>();
 
@@ -25,6 +25,8 @@ export function worldTextScale(): number {
   const largest = zoom * LARGEST_PER_ZOOM;
   return Math.max(SMALLEST_UNIT, wanted > 0 ? Math.min(wanted, largest) : largest) / zoom;
 }
+/** On a phone, how many world pixels the bars and the map cover at the top and the chat at the left; `top` is 0 on a big screen only. */
+export const worldTextCovered = (): typeof covered => zoom ? { top: covered.top / zoom, left: covered.left / zoom } : { top: 0, left: 0 };
 /** World pixels that a creature's name needs above its life bar. */
 export const worldNameHeight = (): number => NAME_LINE * worldTextScale();
 
@@ -74,3 +76,6 @@ export function setWorldTextUnit(pixels: number): boolean {
   fitAll();
   return true;
 }
+
+/** The same in screen pixels. */
+export function setWorldTextCovered(top: number, left = 0): void { covered = { top, left }; }

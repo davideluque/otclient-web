@@ -75,6 +75,34 @@ it('wraps long replies to about 40 letters or the available width and keeps both
   }
 });
 
+it('starts below the bars of a phone, in two lines at most, and lets a newer text take the place of an older one', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const speech = new SpeechBubbleRenderer(), view = { left: 320, right: 515, top: 192, bottom: 512 };
+  world.setWorldTextZoom(2);
+  world.setWorldTextUnit(1);
+  world.setWorldTextCovered(100);
+  vi.mocked(CanvasTextMetrics.measureText).mockImplementation((text, style) => {
+    const lines = text.split('\n').flatMap(line => line.match(new RegExp(`.{1,${Math.floor(style.wordWrapWidth / 10)}}`, 'g')) ?? ['']);
+    return { width: Math.max(...lines.map(line => line.length * 10)), height: 24 * lines.length, lines } as CanvasTextMetrics;
+  });
+  const say = (senderName: string, x: number, text: string) => ({ senderName, x, y: 8, z: 7, text, messageType: 'say' });
+  const me = say('Me', 12, 'hi\nbags'), sam = say('Sam', 13, 'Welcome '.repeat(30)), far = { ...say('Ann', 12, 'Hello'), y: 14 };
+  const words = (...speechBubbles: unknown[]) => {
+    speech.update({ speechBubbles, cleanupBubbles: () => {} } as unknown as ChatManager, 7, () => true, 1000, view);
+    return (speech.getContainer().children as Text[]).filter(text => text.visible);
+  };
+  const [mine] = words(me);
+  expect(mine.text).toBe('Me says:\nbags');
+  const seen = words(me, far, sam);
+  expect(seen.map(text => text.text.split('\n')[0])).toEqual(['Ann says:', 'Sam says:']);
+  expect(seen[1].text.split('\n')).toHaveLength(3);
+  expect(seen[1].text.endsWith('…')).toBe(true);
+  for (const text of seen) expect(text.y - text.height).toBeGreaterThanOrEqual(view.top + 50);
+  // On a big screen everything stays as it was.
+  world.setWorldTextCovered(0);
+  expect(words(me, far, sam).map(text => text.text)).toEqual(['Me says:\nhi\nbags', 'Ann says:\nHello', 'Sam says:\n' + sam.text]);
+});
+
 it('leaves out words from a tile that scrolled out of view, instead of holding them at the edge', async () => {
   const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
   const speech = new SpeechBubbleRenderer();

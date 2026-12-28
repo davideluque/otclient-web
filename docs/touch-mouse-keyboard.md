@@ -56,6 +56,8 @@ Whoever is used to the old way turns on **Classic controls** in Settings → Gam
 
 On a phone a dead body is one low row. Upright it stands where the last chat lines stand, and they come back when it closes. Sideways it stands between the joystick and the hotkeys, two bodies side by side. An empty row closes by itself, and ✕ closes all bodies in it. A bag in a body opens in the same row: a tap takes from it too, and ‹ leads back. While you write in the chat, the keyboard hides the row.
 
+On a phone and in a small window bags stand on the left and the inventory on the right, and they cannot be moved. Without room for two rows of each bag only one shows its things: tap or click the title of another to change to it.
+
 Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
 
 A thing you drag is moved only if it is still the same thing when its turn comes, and the bag still the same bag. If not, or if you let go where nothing can lie, it stays where it is and a line at the bottom says so.

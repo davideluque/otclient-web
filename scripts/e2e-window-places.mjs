@@ -1,7 +1,7 @@
 // #1092: on a computer a window opens beside the character and never over the bars.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {openMenu} from './controller-flow.mjs';
+import {openMenu, saveHotkeys} from './controller-flow.mjs';
 
 async function enter(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -157,4 +157,59 @@ test('a high chat leaves room for bags and letters', async ({page}) => {
   });
   expect(room.actions).toBeLessThanOrEqual(room.bottom);
   expect(room.bottom).toBeLessThanOrEqual(room.world + 1);
+});
+
+// #1175. The same on an upright and a sideways phone: a finger needs all of these.
+test.describe('on a phone', () => {
+  test.use({hasTouch:true,isMobile:true});
+  for (const [width, height] of [[390,844],[360,640],[844,390],[667,375]]) test('bags and inventory leave the character and the controls free at ' + width + 'x' + height, async ({page}) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({width,height});
+    await page.addInitScript(saveHotkeys,{words:['say:Bag|fixture container',...Array(23).fill('')]});
+    for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file, r => r.fulfill({body}));
+    await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('mock');
+    await page.getByRole('button',{name:'Log in'}).tap();
+    await page.getByRole('button',{name:/Trinity/}).tap();
+    await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
+    await page.locator('.touch-hotkeys').getByRole('button',{name:/Bag/}).tap();
+    await openMenu(page);
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).tap();
+    await expect(page.locator('.inventory-pane')).toBeVisible();
+    await expect(page.locator('.container-pane .window')).toHaveCount(1);
+    // An open chat moves the world up and leaves more room.
+    if (await page.evaluate(() => document.documentElement.classList.contains('phone-chat'))) await page.locator('.chat-open-btn').tap();
+    await expect(page.locator('html')).not.toHaveClass(/phone-chat/);
+    // Two full backpacks, as the page would draw them.
+    await page.evaluate(() => {
+      const pane = document.querySelector('.container-pane'), bag = pane.querySelector('.window'), grid = bag.querySelector('.grid');
+      while (grid.children.length < 20) grid.append(grid.lastElementChild.cloneNode(true));
+      const other = pane.insertBefore(bag.cloneNode(true),bag);
+      other.dataset.containerId = '9';
+      window.dispatchEvent(new Event('jamera:viewport'));
+    });
+    const found = await page.evaluate(() => {
+      const root = document.documentElement.style, [x,y,tile] = ['--player-x','--player-y','--world-tile'].map(name => parseFloat(root.getPropertyValue(name)));
+      const boxes = selector => [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect()).filter(box => box.width);
+      const parts = [['the character',{left:x - tile / 2,right:x + tile / 2,top:y - tile / 2,bottom:y + tile / 2}],
+        ...['.joystick','.game-menu-btn','.chat-open-btn','.menu-quick-btn','.touch-attack'].flatMap(name => boxes(name).map(box => [name,box]))];
+      const windows = [...boxes('.container-pane'),...boxes('.inventory-pane')];
+      parts.push(['the inventory',windows[1]]);
+      const over = windows.flatMap((a,i) => parts.filter(([,b]) => b !== a && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([name]) => i + ' ' + name));
+      return {over, parts:parts.length, inView:windows.every(b => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
+        rows:[...document.querySelectorAll('.container-pane .grid')].map(grid => grid.clientHeight && Math.floor((grid.clientHeight + 4) / (grid.firstElementChild.offsetHeight + 3)))};
+    });
+    expect(found).toMatchObject({over:[],parts:7,inView:true});
+    // Two rows of each, or all the room for the one opened last.
+    expect(found.rows[1]).toBeGreaterThanOrEqual(2);
+    if (width === 360) expect(found.rows[0]).toBe(0); else expect(found.rows[0]).toBeGreaterThanOrEqual(2);
+    // A window stays where it is.
+    const title = page.locator('.container-pane .window.front .head'), at = await title.boundingBox();
+    await page.mouse.move(at.x + 20,at.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 90,at.y - 60,{steps:4});
+    await page.mouse.up();
+    expect(await title.boundingBox()).toEqual(at);
+  });
 });

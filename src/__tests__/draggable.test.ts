@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDraggable, movedWindows, putWindowsBack } from '../lib/draggable';
 
-afterEach(() => document.body.replaceChildren());
+const page = document.documentElement.classList;
+beforeEach(() => page.add('tv-layout'));
+afterEach(() => { document.body.replaceChildren(); page.remove('tv-layout'); });
 
 describe('makeDraggable', () => {
   it('keeps a dragged panel reachable when the notch or viewport changes', () => {
@@ -32,6 +34,25 @@ describe('makeDraggable', () => {
       css.removeProperty('--game-inset-left');
       vi.useRealTimers();
     }
+  });
+
+  it('has one place on a phone: nothing moves it, and a panel moved before goes back', () => {
+    const panel = document.createElement('div'), head = panel.appendChild(document.createElement('div'));
+    document.body.append(panel);
+    const destroy = makeDraggable(panel, head, 'test');
+    const drag = (): void => {
+      head.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, isPrimary: true, button: 0, clientX: 4, clientY: 4, bubbles: true }));
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+    };
+    drag();
+    expect(panel.style.position).toBe('fixed');
+    page.remove('tv-layout');
+    window.dispatchEvent(new Event('jamera:viewport'));
+    expect([panel.style.position, panel.style.left]).toEqual(['', '']);
+    drag();
+    expect(panel.style.position).toBe('');
+    destroy();
   });
 
   it('brings a dragged panel back when another layout makes it larger', () => {

@@ -142,6 +142,7 @@ describe('bindShop', () => {
   });
 
   it('continues dragging when a goods update refreshes the window', () => {
+    document.documentElement.classList.add('tv-layout'); // Only a screen with room lets a window be moved.
     const { client, dispatcher } = makeClient();
     const binding = bindShop(client, document.body);
     dispatcher.dispatch(new InputPacket(shopOpenFrame().toArrayBuffer()));

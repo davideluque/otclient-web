@@ -126,6 +126,21 @@ it('asks the server for the vocation until there is one', async () => {
   expect(keys.vocationMissing()).toBe(false);
 });
 
+it('leaves hotkeys alone that were chosen before the first login', async () => {
+  localStorage.setItem('otclient.controllerPresets', JSON.stringify({ active: 0, list: [{ name: 'Mine', words: ['my own', ...Array(23).fill('')], repeat: Array(24).fill(false) }] }));
+  const { choose, set } = await play(20);
+  expect(choose('knight')).toBeNull();
+  expect(set()[0]).toBe('my own');
+});
+
+it('asks once in each session, so a wrong answer from before does not stay', async () => {
+  const { choose, keys } = await play(20);
+  choose('knight');
+  expect(keys.vocationMissing()).toBe(false);
+  keys.enter(keys.owner);
+  expect(keys.vocationMissing()).toBe(true);
+});
+
 it('never asks where the spells do not belong to a vocation', async () => {
   const { keys } = await play(20, '760');
   expect(keys.vocationMissing()).toBe(false);

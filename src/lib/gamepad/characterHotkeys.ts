@@ -12,6 +12,8 @@ function createCharacterHotkeys() {
   let owner: HotkeyOwner | null = null;
   /** In this session: a beginner was seen, and the first spells of the vocation were given. Holds also where nothing can be saved. */
   let levelSeen = false, learned = false;
+  /** What the server said in this session. */
+  let heard: Vocation | null = null;
   /** Whether this character still has to get the first spells of its vocation. */
   const waits = (): boolean => !learned && !!owner && (owner.level() ?? 0) >= VOCATION_LEVEL && (presets.beginner || !hasPresets(owner.id));
   function learn(): string | null {
@@ -40,6 +42,7 @@ function createCharacterHotkeys() {
     enter(who: HotkeyOwner | null): void {
       owner = who;
       levelSeen = learned = false;
+      heard = null;
       presets.load(who?.id);
     },
     /**
@@ -55,15 +58,13 @@ function createCharacterHotkeys() {
       presets.begin();
       return null;
     },
-    /** Whether to ask the server for the vocation: it is not known, or there was none yet at the level that brings one. */
-    vocationMissing(): boolean {
-      if (!owner || !vocations.length) return false;
-      const vocation = loadVocation(owner);
-      return !vocation || vocation === 'none' && (owner.level() ?? 0) >= VOCATION_LEVEL;
-    },
+    /** Whether to ask the server for the vocation: once in each session, and again while there is none at the level that brings one. */
+    vocationMissing: (): boolean => !!owner && vocations.length > 0
+      && (!heard || heard === 'none' && (owner.level() ?? 0) >= VOCATION_LEVEL),
     /** The server has said it. Returns what to tell the player. */
     vocationHeard(vocation: Vocation): string | null {
       if (!owner) return null;
+      heard = vocation;
       saveVocation(owner, vocation);
       return waits() ? learn() : null;
     },

@@ -12,6 +12,7 @@ import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
+import { VIEWPORT_EVENT } from './jamera/viewport';
 import { markBagCell } from './itemDrag';
 import { paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
@@ -164,6 +165,15 @@ export function createContainerPane(
     stopWindowDrags = [];
   };
 
+  /** On a phone without room for two rows of each bag only this one shows its things (ui/phone.css): the last one opened, or the one whose title was tapped. */
+  let front = 0;
+  const shareRoom = (): void => {
+    for (const win of el.querySelectorAll<HTMLElement>('.window')) win.classList.toggle('front', win.dataset.containerId === String(front));
+    el.classList.remove('one-open');
+    el.classList.toggle('one-open', el.childElementCount > 1 && el.scrollHeight > el.clientHeight + 1);
+  };
+  window.addEventListener(VIEWPORT_EVENT, shareRoom);
+
   const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
@@ -180,11 +190,17 @@ export function createContainerPane(
     const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
     stopWindowDrags.push(makeDraggable(el, head, 'bags'));
+    head.addEventListener('click', event => {
+      if ((event.target as Element).closest('button')) return;
+      front = container.id;
+      shareRoom();
+    });
     const grid = document.createElement('div');
     grid.className = 'grid';
     // A container can overfill past its nominal capacity (server-side
     // moves); render every item, then pad with dimmed empties.
     const cells = Math.max(container.capacity, container.items.length);
+    win.style.setProperty('--few-rows', String(Math.min(2, Math.ceil(cells / GRID_COLUMNS))));
     for (let slot = 0; slot < cells; slot++) {
       grid.appendChild(createBagCell(container, slot, opts));
     }
@@ -206,7 +222,9 @@ export function createContainerPane(
       const slot = paneSlot(() => opts.onClose?.(id));
       slot.set(true);
       open.set(id, slot);
+      front = id;
     }
+    if (!open.has(front)) front = Math.max(...ids);
   };
 
   return {
@@ -224,9 +242,11 @@ export function createContainerPane(
       el.scrollTop = scrollTop;
       // On a computer each bag scrolls by itself.
       for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
+      shareRoom();
     },
     destroy: () => {
       noteOpen([]);
+      window.removeEventListener(VIEWPORT_EVENT, shareRoom);
       clearWindowDrags();
       el.remove();
     },

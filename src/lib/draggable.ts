@@ -31,6 +31,9 @@ export function putWindowsBack(): void {
   window.dispatchEvent(new Event(PUT_BACK));
 }
 
+/** On a phone and in a small window each panel has one place (ui/phone.css). */
+const hasRoom = (): boolean => document.documentElement.classList.contains('tv-layout');
+
 /** Make a fixed panel movable by dragging a dedicated header/handle. With mouse and keyboard its place is kept under its name. */
 export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: string): () => void {
   handle.style.cursor = 'grab';
@@ -71,6 +74,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
   const settle = (): void => {
     // Several bags share one block: only the title in the hand moves it.
     if (activePointer === null && panel.dataset.inHand) return;
+    if (!hasRoom()) { putBack(); return; }
     if (activePointer === null && document.documentElement.classList.contains('computer')) {
       wanted = hasChatStrip() ? keptPlaces()[name] ?? null : null;
       pin(wanted !== null);
@@ -111,7 +115,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
   };
 
   const onDown = (event: PointerEvent): void => {
-    if (activePointer !== null) return;
+    if (activePointer !== null || !hasRoom()) return;
     if (!event.isPrimary || event.button !== 0) return;
     if (!(event.target instanceof Element)
       || event.target.closest('button, input, select, textarea, a')) return;

@@ -963,6 +963,21 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
+    it('also where the door is painted over the stairs behind it, with either way of the mouse and a finger', () => {
+      const STAIRS = 411;
+      for (const press of ['classic', 'today', 'finger']) {
+        saveDeviceSetting('classicControls', press === 'classic');
+        const { canvas, world, handle, sent, onMenu, touch } = mountDoor(CLOSED, 101, 200, { floorChangeIds: new Set([STAIRS]) });
+        const before = world.getTile.bind(world), stairs = { ...before(100, 200, 7)!, items: [{ id: 200 }, { id: STAIRS }] } as unknown as MapTile;
+        Object.assign(world, { getTile: (x: number, y: number, z: number) => x === 100 && y === 200 ? stairs : before(x, y, z) });
+        if (press === 'finger') { touch('pointerdown', 1, 400, 300); touch('pointerup', 1, 400, 300); }
+        else mouse(canvas, { x: 400, y: 300, button: press === 'classic' ? 2 : 0 }); // On the square of the stairs.
+        expect([press, ...sent.map(p => [p[0], p[1]])]).toEqual([press, [0x82, 101]]);
+        expect(onMenu).not.toHaveBeenCalled();
+        handle.destroy();
+      }
+    });
+
     it('from afar the server is asked at once: it walks there itself', () => {
       const { canvas, handle, sent, onServerWalk } = mountDoor(CLOSED, 104, 200);
       mouse(canvas, { x: 400 + 4 * 32, button: 2 });

@@ -840,11 +840,12 @@ export function bindInteractions(
     const doorway = press === 'left' || press === 'right' ? doorwayMeant(clientX, clientY, id) : null;
     if (id !== null && !doorway) return { what: isMonsterId(id) ? 'monster' : isNpcId(id) ? 'npc' : 'player', id, tile: tileMeant(clientX, clientY) };
     const pointed = doorway ?? worldTileAtPointer(clientX, clientY), look = lookTargetItem(pointed, true);
-    if (isWayOn(pointed)) return { what: 'ground', id: null, tile: pointed };
+    const tile = doorway ?? useTileAtPointer(clientX, clientY), door = tileHasItem(tile, isDoor);
+    if (!door && isWayOn(pointed)) return { what: 'ground', id: null, tile: pointed }; // A door is painted over the stairs behind it.
     if (look && opts.objectRoles?.distRead.has(look.thingId)) return { what: 'text', id: null, tile: pointed };
-    const tile = doorway ?? useTileAtPointer(clientX, clientY), target = clickTarget(tile);
+    const target = clickTarget(tile);
     const what = target && isDoor(target.thingId) ? 'door' : ropeWay(tile) || target?.verb === 'Climb' ? 'climb'
-      : tileAimItem(tile) ? 'aim' : target ? 'thing' : tileHasItem(tile, isDoor) ? 'door' : 'ground';
+      : tileAimItem(tile) ? 'aim' : target ? 'thing' : door ? 'door' : 'ground';
     return { what, id: null, tile };
   }
 

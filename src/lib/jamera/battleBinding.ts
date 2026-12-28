@@ -63,6 +63,7 @@ export function bindBattleList(
     return !!sheet;
   };
   const list = createBattleList({
+    onWhole: () => refresh(),
     onContext: (id, press) => menu(id, press, press.by === 'mouse'),
     onLeaveParty: party ? () => {
       party.send(party.party.buildLeave());
@@ -93,7 +94,7 @@ export function bindBattleList(
     const near = battleCandidates(world), places = new Map(shown.map(({ id }, place) => [id, place]));
     // The target and whoever is followed always have their row, also in a crowd.
     // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
-    const listed = near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));
+    const listed = list.whole ? near : near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));
     const entries: BattleEntry[] = battleOrder(listed, targetId, id => world.creatureKind(id))
       .map((entry) => ({ ...entry, targeted: entry.id === targetId, followed: entry.id === followId }));
     if (held) {

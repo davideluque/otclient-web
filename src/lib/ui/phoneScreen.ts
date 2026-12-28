@@ -82,7 +82,7 @@ export const isUprightPhone = (): boolean => !document.documentElement.classList
 
 const ABOVE_BATTLE_PX = 8 + 88 + 12;
 const FRAME_PX = 2;
-/** One row, for a finger, and the line that says how many others there are (.rest in ui/phone.css). */
+/** One row, for a finger, and the line that says how many others there are where no button does (.rest in ui/phone.css). */
 const ROW_PX = 44;
 const REST_PX = 14;
 /** A world lower than this is on a small phone. */
@@ -106,9 +106,9 @@ export const rowFits = (room: number, above: number): boolean => !(room - above 
  * How many of its `most` rows the battle list gives up for what stands above them (`above`), so that it covers nothing
  * below it. One always stays. `room`: the height for all of it with its frame, or NaN where it may only not get higher than without that.
  */
-export function rowsLost(most: number, room: number, above: number): number {
-  const all = Number.isNaN(room) ? most * ROW_PX + REST_PX + FRAME_PX : room;
-  return clamp(most - Math.floor((all - above - REST_PX - FRAME_PX) / ROW_PX), 0, Math.max(0, most - 1));
+export function rowsLost(most: number, room: number, above: number, moreButton = false): number {
+  const space = Number.isNaN(room) ? most * ROW_PX : room - (moreButton ? 0 : REST_PX) - FRAME_PX;
+  return clamp(most - Math.floor((space - above) / ROW_PX), 0, Math.max(0, most - 1));
 }
 
 let published = '';

@@ -21,12 +21,14 @@ html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-1; margin:0 6p
 /* It lies under the chat and the hotkeys: should it ever get too high, a tap there is still theirs. */
 html:not(.tv-layout) .battle-list { z-index:24; --gp-fade:10px; padding-top:0; padding-bottom:0; max-height:none }
 /* What stands above the rows, as the buttons of a party do, takes the room of some of them (battleList.ts). */
-html:not(.tv-layout) .battle-list .entries { --whole-rows:1; max-height:calc((var(--rows) - var(--rows-lost,0))*var(--button)) }
+html:not(.tv-layout) .battle-list:not(.whole) .entries { --whole-rows:1; max-height:calc((var(--rows) - var(--rows-lost,0))*var(--button)) }
 /* No room for even one row below both buttons: a creature is worth more than the switch, which is there again with the chat hidden or the phone turned. */
 html:not(.tv-layout) .battle-list.tight .shared-exp { display:none }
 html:not(.tv-layout) .battle-list .entry { box-sizing:border-box; height:var(--button) }
-/* How many others there are. With the frame it takes 16px (ui/phoneScreen.ts). */
-html:not(.tv-layout) .battle-list .rest:not([hidden]) { display:block; flex:none; box-sizing:border-box; height:14px; font-size:12px; font-weight:700; line-height:13px; text-align:center; border-top:1px solid var(--gp-divider) }
+html:not(.tv-layout) .battle-list .rest:not([hidden]) { display:block; flex:none; height:var(--button); background:var(--gp-raised); color:var(--gp-text); font-size:14px; font-weight:700; border:0; border-top:1px solid var(--gp-divider) }
+html:not(.tv-layout) .battle-list .rest:active { background:var(--gp-selected-fill) }
+/* With a controller the number stays a line. */
+html:not(.tv-layout) .battle-list .rest:disabled { height:14px; font-size:12px; line-height:13px; background:none; pointer-events:none }
 /* The numbers beside the bars have room for four digits. */
 html:not(.tv-layout) .hud { width:calc(510*var(--hud-u)) }
 html:not(.tv-layout) .hud .num small { font-size:max(10px,19*var(--hud-u)) }
@@ -51,9 +53,12 @@ html:not(.tv-layout) .container-pane .note { max-width:calc(var(--bag-columns)*(
 html:not(.tv-layout) .container-pane.one-open .window:not(.front) { flex:none; min-height:0 }
 html:not(.tv-layout) .container-pane.one-open .window:not(.front) .grid, html:not(.tv-layout) .container-pane.one-open .window:not(.front) .note { display:none }
 html:not(.tv-layout) .inventory-pane { display:grid; box-sizing:border-box; grid-template-columns:repeat(3,var(--bag-cell)); grid-template-rows:32px repeat(4,var(--bag-cell)); gap:3px; padding:4px }
-html:not(.tv-layout) .inventory-pane .drag-handle button { width:36px; height:32px }
+/* The whole battle list has the inventory's head, and sideways its place too. It is as high as its rows need. Only they scroll. */
+html:not(.tv-layout) .battle-list.whole { top:auto; right:auto; width:calc(3*var(--bag-cell) + 16px); padding:4px; background:var(--gp-surface); text-shadow:none; z-index:30 }
+html:not(.tv-layout) .battle-list.whole .drag-handle { display:flex; flex:none; padding:0; margin-bottom:3px; border:0; font-size:.9rem; font-weight:700; color:var(--gp-gold) }
+html:not(.tv-layout) .inventory-pane .drag-handle button, html:not(.tv-layout) .battle-list.whole .drag-handle button { width:36px; height:32px; color:var(--gp-text); font-size:.85rem }
 /* The keyboard has their place. */
-html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibility:hidden }
+html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone-typing .battle-list.whole { visibility:hidden }
 
 @media (orientation:landscape) {
   /* The buttons have the corner. The map stands below them. The battle list is beside the buttons, so that three rows end above the hotkeys. */
@@ -83,13 +88,15 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) { --bag-columns:3; --bag-end:calc(var(--player-x) - .75*var(--world-tile) - 4px); --bags-bottom:8px;
     --bag-cell:clamp(36px,calc((var(--bag-end) - var(--game-inset-left) - 166px) / 3),44px) }
   html:not(.tv-layout) .container-pane { right:calc(100vw - var(--bag-end)); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom)); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 84px) }
-  html:not(.tv-layout) .inventory-pane { left:calc(var(--player-x) + .5*var(--world-tile) + 6px); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom) + 60px); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 64px) }
+  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { left:calc(var(--player-x) + .5*var(--world-tile) + 6px); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom) + 60px); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 64px) }
   html.body-open:not(.tv-layout) { --bags-bottom:98px }
 }
 /* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
 @media (orientation:landscape) and (max-width:799px) {
-  html:not(.tv-layout) .inventory-pane { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px; display:grid; column-gap:1px;
+  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px;
     --bag-cell:clamp(32px,(100vw - var(--start) - var(--corner-right) - 286*var(--touch-u) - 9px) / 3,44px) }
+  html:not(.tv-layout) .inventory-pane { display:grid; column-gap:1px }
+  html:not(.tv-layout) .battle-list.whole { width:calc(3*var(--bag-cell) + 6px) }
   html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
   html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }
   html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:0 }
@@ -106,7 +113,7 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
 /* The smallest phones have room for two columns between the joystick and the character. */
 @media (orientation:landscape) and (max-width:619px) {
   html:not(.tv-layout) { --bag-columns:2 }
-  html:not(.tv-layout) .inventory-pane { max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 116px) }
+  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 116px) }
 }
 @media (orientation:portrait) {
   /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
@@ -132,6 +139,8 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane { visibilit
   html:not(.tv-layout) { --bag-columns:4; --bag-cell:min(46px,calc((100vw - 51px) / 7)); --bags-bottom:calc(var(--above-joystick) + 52px) }
   html:not(.tv-layout) .container-pane { left:6px; bottom:var(--bags-bottom); max-height:calc(100vh - var(--bags-bottom) - var(--player-y) - .5*var(--world-tile) - 4px) }
   html:not(.tv-layout) .inventory-pane { right:6px; bottom:var(--bags-bottom) }
+  /* It grows where it stands, down to the two switches, and covers no control. */
+  html:not(.tv-layout) .battle-list.whole { top:var(--battle-top); right:var(--corner-right) }
   html.body-open:not(.tv-layout) { --bags-bottom:calc(100vh - var(--row-top) + 4px) }
   html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + max(var(--map),66px) + 4px); right:var(--corner-right); left:auto; line-height:1; transform:none }
 }

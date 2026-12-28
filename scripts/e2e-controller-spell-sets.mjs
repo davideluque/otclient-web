@@ -24,7 +24,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
     }
   }, spells);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,OPTIONS);
   await page.getByLabel('Account number',{exact:true}).fill('1');

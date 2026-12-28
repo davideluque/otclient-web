@@ -5,7 +5,7 @@ test('packaged launcher retries the host and remembers it for a home-screen laun
   const origin = 'http://127.0.0.1:15180';
   let reachable = false;
   await page.route(origin + '/icon-180.png*', route => reachable ? route.continue() : route.abort());
-  await page.route(origin + '/jamera.html*', route => route.fulfill({contentType:'text/html',body:'<title>Hosted game</title>'}));
+  await page.route(origin + '/play.html*', route => route.fulfill({contentType:'text/html',body:'<title>Hosted game</title>'}));
   await page.goto(shell);
   await page.evaluate(origin => document.dispatchEvent(new CustomEvent('webOSLaunch', {detail:{origin,proxyPort:'18090',resetPad:true,metrics:true,playtest:true}})),origin);
   await expect(page.locator('#message')).toContainText("Can't reach");

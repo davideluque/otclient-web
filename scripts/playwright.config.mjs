@@ -75,7 +75,7 @@ export default defineConfig({
       cwd: root,
       // Pages without ?proxy= choose between these two (e2e-server-switch.mjs).
       env: { VITE_RSA_MODULUS: rsaKey.modulus, VITE_LIVE_SERVER: 'ws://127.0.0.1:18090', VITE_LOCAL_SERVER: 'ws://127.0.0.1:28090' },
-      url: 'http://127.0.0.1:15180/jamera.html',
+      url: 'http://127.0.0.1:15180/play.html',
     },
   ],
 });

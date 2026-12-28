@@ -25,7 +25,7 @@ test('8.60: log in by account name, enter the game, walk and chat', async ({ pag
   });
 
   try {
-    await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+    await page.goto('/play.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
     const account = page.getByLabel('Account name',{exact:true});
     await expect(account).toHaveAttribute('type', 'text');
     await expect(account).toHaveAttribute('inputmode', 'text');
@@ -90,7 +90,7 @@ test('8.60: log in by account name, enter the game, walk and chat', async ({ pag
 });
 
 test('8.60: a refused account name shows the server message', async ({ page }) => {
-  await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+  await page.goto('/play.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
   await page.getByLabel('Account name',{exact:true}).fill('refused');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -104,7 +104,7 @@ for (const { version, account, message } of [
   test(`${version}: "${message}" stays on the form without another try`, async ({ page }) => {
     let logins = 0;
     page.on('websocket', (socket) => { if (new URL(socket.url()).pathname === '/login') logins++; });
-    await page.goto(`/jamera.html?version=${version}&autologin=0&telemetry=0&proxy=${PROXY_860}`);
+    await page.goto(`/play.html?version=${version}&autologin=0&telemetry=0&proxy=${PROXY_860}`);
     await page.getByLabel('Account name', { exact: true }).fill(account);
     await page.getByLabel('Password', { exact: true }).fill('secret');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -125,7 +125,7 @@ async function play(page) {
     const body = mockAssets[name];
     return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
   });
-  await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+  await page.goto('/play.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
   await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();

@@ -23,7 +23,7 @@ describe('playtest sink validation', () => {
       { ...ok, check: '../etc' },
       { ...ok, kind: 'x'.repeat(40) },
       { ...ok, data: { stack: 'Error: boom\n at http://host/a.js:1' } },
-      { ...ok, data: { url: 'http://host/jamera.html' } },
+      { ...ok, data: { url: 'http://host/play.html' } },
       { ...ok, data: { nested: { a: 1 } } },
       { ...ok, data: { n: Infinity } },
       { ...ok, data: { note: 'free text outside a verdict' } },

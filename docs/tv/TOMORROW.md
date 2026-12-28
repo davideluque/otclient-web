@@ -24,7 +24,7 @@
    ares-setup-device --list
    ```
 
-5. **Build, install and run diagnostics.** Run `npm run tv:deploy -- --diagnostics --logs`. Leave the terminal running. The TV should show Device diagnostics. If it says it cannot reach the host, open `http://<HOST_IP>:<TV_PORT>/jamera.html` on another device on the same LAN, check HOST_IP, the HTTP port and firewall, then select Retry. If the home screen opens an already-running game instead, open a second terminal in the checkout, run `. ./.env.tv.local`, then `ares-launch -d "$TV_DEVICE" -c org.otclient.tv` and `npm run tv:launch -- --diagnostics --logs`.
+5. **Build, install and run diagnostics.** Run `npm run tv:deploy -- --diagnostics --logs`. Leave the terminal running. The TV should show Device diagnostics. If it says it cannot reach the host, open `http://<HOST_IP>:<TV_PORT>/play.html` on another device on the same LAN, check HOST_IP, the HTTP port and firewall, then select Retry. If the home screen opens an already-running game instead, open a second terminal in the checkout, run `. ./.env.tv.local`, then `ares-launch -d "$TV_DEVICE" -c org.otclient.tv` and `npm run tv:launch -- --diagnostics --logs`.
 
 6. **Exercise the hardware.** Press and release each face and shoulder button, both stick clicks, Options and Create. Move the D-pad in all four directions. Push both sticks to every extreme. Press remote Back once. Release both sticks and triggers, wait half a second, then use remote OK on Save report to capture their resting values. Wait at least five seconds. Expect a live pad ID and changing values plus “Report saved on host.” Run `cat docs/tv/device-report.json` on the host. Verify dimensions, WebGL renderer and maximum texture size, round-trip milliseconds, five-second rAF reading, input extrema and key codes. The diagnostic rAF reading measures an idle page. Save the report for comparison. If saving fails, check the WS port, exact origin and host console.
 
@@ -94,5 +94,5 @@ Use a separate directory for Puppeteer 2 and an actual Chromium 79 executable. R
 # PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true npm install --prefix "<tools directory>" puppeteer@2.0.0
 PUPPETEER_2_DIR="<directory containing node_modules/puppeteer>" \
   node scripts/chromium79-smoke.mjs "<path to Chromium 79 executable>" \
-  'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090'
+  'http://127.0.0.1:8180/play.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090'
 ```

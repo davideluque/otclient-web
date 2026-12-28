@@ -55,7 +55,7 @@ The shortest way needs no server and no game files: do step 1, then start the [t
    npm run dev
    ```
 
-5. Open <http://localhost:5173/jamera.html?autologin=0> and log in.
+5. Open <http://localhost:5173/play.html?autologin=0> and log in.
 
 ## How it is built
 

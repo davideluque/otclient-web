@@ -11,6 +11,6 @@ it('is the same in the files that cannot import it', () => {
   expect(read('platforms/webos/shell/index.html')).toContain(`<title>${GAME_NAME}</title>`);
 });
 
-it.each(['index.html', 'jamera.html', 'map.html'])('%s takes it from the build', (page) => {
+it.each(['index.html', 'play.html', 'map.html'])('%s takes it from the build', (page) => {
   expect(read(page)).toMatch(/<title>%GAME_NAME%/);
 });

@@ -11,7 +11,7 @@ test('ten short D-pad taps from rest produce ten confirmed east steps', async ({
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));
   }
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', {exact:true}).fill('1');
   await page.getByRole('button', {name:'Log in'}).click();
@@ -50,7 +50,7 @@ test('road taps held past 300 ms still walk one tile each (#449)', async ({page}
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));
   }
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', {exact:true}).fill('1');
   await page.getByRole('button', {name:'Log in'}).click();

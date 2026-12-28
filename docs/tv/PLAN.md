@@ -1,6 +1,6 @@
 # Hosted TV client plan
 
-Reconnaissance used 1dcfcbb on the integration branch. The live entry is jamera.html. Leave the offline demo, packet implementations, walk cadence, cover zoom and atlas allocation alone.
+Reconnaissance used 1dcfcbb on the integration branch. The live entry is play.html. Leave the offline demo, packet implementations, walk cadence, cover zoom and atlas allocation alone.
 
 | Phase | Integration and acceptance evidence |
 | --- | --- |

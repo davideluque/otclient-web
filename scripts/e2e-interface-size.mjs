@@ -3,7 +3,7 @@ import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
 const CROSS = 0, CIRCLE = 1, OPTIONS = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
-const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
+const address = '/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
 const cog = page => page.getByRole('button',{name:'Settings',exact:true});
 const panel = page => page.getByRole('dialog',{name:'Settings',exact:true});
 const choice = (page, name) => panel(page).getByRole('button',{name,exact:true});

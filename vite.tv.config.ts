@@ -17,6 +17,6 @@ export default defineConfig(({ mode }) => ({
     outDir: 'dist-tv',
     modulePreload: false,
     sourcemap: true,
-    rolldownOptions: { input: 'jamera.html' },
+    rolldownOptions: { input: 'play.html' },
   },
 }));

@@ -16,7 +16,7 @@ test('a tap attacks a creature where it is drawn while it walks late steps', asy
   });
   for (const [file, body] of Object.entries(mockAssets))
     await page.route('**/assets/760/' + file, route => route.fulfill({body}));
-  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('58501');
   await page.getByLabel('Password', {exact:true}).fill('mock');
   await page.getByRole('button', {name:'Log in'}).click();
@@ -78,7 +78,7 @@ test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
   });
   for (const [file, body] of Object.entries(mockAssets))
     await page.route('**/assets/760/' + file, route => route.fulfill({body}));
-  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', {exact:true}).fill('mock');
   await page.getByRole('button', {name:'Log in'}).click();

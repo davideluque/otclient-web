@@ -65,7 +65,7 @@ if (!checkOnly) {
   const revision = execFileSync('git',['rev-parse','--short=9','HEAD'],{encoding:'utf8'}).trim();
   const stamp = '<meta name="tv-build" content="' + revision + ' · ' + new Date().toISOString() + '">';
   await write('diagnostics.html',(await read('diagnostics.html')).replace('<title>',stamp + '<title>'));
-  await write('jamera.html',(await read('jamera.html')).replace('<head>', '<head><script src="/compat.js"></script>' + stamp));
+  await write('play.html',(await read('play.html')).replace('<head>', '<head><script src="/compat.js"></script>' + stamp));
 }
 
 const polyfills = await read('compat.js');
@@ -107,7 +107,7 @@ try {
   assert.equal(facades().length, 0);
 } finally { realm.window.close(); }
 
-const page = await read('jamera.html');
+const page = await read('play.html');
 if (!page.includes('<head><script src="/compat.js"></script>')) throw Error('Missing early compatibility script');
 const jsTypes = new Set([
   'application/ecmascript','application/javascript','application/x-ecmascript','application/x-javascript',

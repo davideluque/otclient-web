@@ -26,7 +26,7 @@ const proxyOf = (result: Result) => result.url.searchParams.get('proxy');
 describe('TV launcher destination', () => {
   it('keeps the host-computer flow: http origin, ws proxy on the given or stored port', () => {
     const launched = destination({ origin: 'http://192.168.1.5:8180', proxyPort: '18090', playtest: true });
-    expect(launched.url.href).toBe('http://192.168.1.5:8180/jamera.html?tv=1&proxy=ws%3A%2F%2F192.168.1.5%3A18090&playtest=1');
+    expect(launched.url.href).toBe('http://192.168.1.5:8180/play.html?tv=1&proxy=ws%3A%2F%2F192.168.1.5%3A18090&playtest=1');
     expect(launched.store).toEqual({ origin: 'http://192.168.1.5:8180', proxyPort: '18090', proxyPath: '' });
     expect(proxyOf(destination({}, {}, { origin: 'http://192.168.1.5:8180', proxyPort: '18090' }))).toBe('ws://192.168.1.5:18090');
     expect(proxyOf(destination({ origin: 'http://10.0.0.2:8180' }))).toBe('ws://10.0.0.2:8090');
@@ -98,7 +98,7 @@ describe('TV launcher server choice', () => {
   it('keeps launch options for either server', () => {
     expect(choose('live', { metrics: true }).url.searchParams.get('metrics')).toBe('1');
     const local = choose('local', { playtest: true });
-    expect(local.url.href).toBe('http://192.0.2.5:8180/jamera.html?tv=1&proxy=ws%3A%2F%2F192.0.2.5%3A18090&playtest=1');
+    expect(local.url.href).toBe('http://192.0.2.5:8180/play.html?tv=1&proxy=ws%3A%2F%2F192.0.2.5%3A18090&playtest=1');
   });
 
   it('opens the protected live site through its enter key, with the same query', () => {
@@ -160,7 +160,7 @@ describe('TV package and launch settings', () => {
       try { packagedServers(env); } catch (error) { return (error as Error).message; }
       return 'accepted';
     };
-    for (const bad of ['short', 'has/slash/0123456789', 'has%2e%2e0123456789', '../../../../jamera.html']) {
+    for (const bad of ['short', 'has/slash/0123456789', 'has%2e%2e0123456789', '../../../../play.html']) {
       expect(attempt({ ...live, TV_ENTER_KEY: bad })).toMatch(/16 to 128/);
       expect(attempt({ ...live, TV_ENTER_KEY: bad })).not.toContain(bad);
     }

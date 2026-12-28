@@ -96,7 +96,7 @@ export async function checkLayout(page, info, width, height) {
     for (const other of [hud,map,metrics,await hudBox('.controller-hud')]) expect(apart(battle,other)).toBe(true);
     await menu('Battle');
   }
-  await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.login-panel'));
   await shot('login');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
@@ -329,7 +329,7 @@ export async function checkPanels(page, info, width, height) {
   for (const [name,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));
   }
-  await page.goto('/jamera.html?tv=1&autologin=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');

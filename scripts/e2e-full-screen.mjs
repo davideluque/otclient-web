@@ -23,7 +23,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.addInitScript(fakeController);
     await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, dualSense);
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-    const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
+    const address = '/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
     await page.goto(address);
     const shown = name => page.locator('html.tv-layout[data-ui-size=' + name + ']'), settings = page.getByRole('dialog',{name:'Settings',exact:true});
     const size = async name => {

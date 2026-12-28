@@ -15,7 +15,7 @@ async function openLogin(page, connected = false) {
   await page.addInitScript(fakeController);
   await page.addInitScript(on => { window.testPad.connected = on; }, connected);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect(page.getByRole('button',{name:'Full screen',exact:true})).toBeVisible();
 }
 /** What the browser does at the first press: the controller is there, with that button down. */

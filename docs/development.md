@@ -13,7 +13,7 @@ One profile decides the login protocol, the asset folder and the `.dat` version 
 | `860` | 860 | `assets/860` | TFS 1.8 Downgrade 8.60 |
 | `860-canary` | 860 | `assets/860` | Canary, for its 8.60 clients |
 
-- The page is `/jamera.html` for every profile.
+- The page is `/play.html` for every profile.
 - Unknown values fall back to `761`.
 - On a running dev server, `?version=` in the address wins over `VITE_CLIENT_VERSION`, and `?rsaModulus=` over `VITE_RSA_MODULUS`. Static builds ignore both, so a link cannot mix the files of one profile with the protocol of another.
 - 8.60 logins are encrypted with the public OTServ key. For a server with its own key, set `VITE_RSA_MODULUS`.
@@ -52,7 +52,7 @@ docker build -f proxy/Dockerfile -t otclient-proxy .
    npm run dev:lan   # prints a "Network:" address
    ```
 
-2. On the phone, open `http://<LAN-IP>:5173/jamera.html?autologin=0`. The LAN IP is in the "Network:" line. `ipconfig getifaddr en0` (macOS) or `hostname -I` (Linux) shows it too.
+2. On the phone, open `http://<LAN-IP>:5173/play.html?autologin=0`. The LAN IP is in the "Network:" line. `ipconfig getifaddr en0` (macOS) or `hostname -I` (Linux) shows it too.
 
 The page looks for the bridge on port 8090 of the host it came from, so there is nothing else to set. The firewall has to allow the ports 5173 and 8090. For another port, add `?proxy=ws://<LAN-IP>:<port>`. The page accepts only its own host or this computer there, so that a link cannot send a password elsewhere.
 
@@ -91,7 +91,7 @@ In a third one, start the client with the modulus that the test server printed:
 VITE_CLIENT_VERSION=860 OTCLIENT_ASSETS_860=../otclient-placeholder VITE_RSA_MODULUS=0x... npm run dev
 ```
 
-Open <http://localhost:5173/jamera.html>. It enters the world by itself.
+Open <http://localhost:5173/play.html>. It enters the world by itself.
 
 The test server uses the ports 7171 and 7172. If a real server uses them, set `OT_LOGIN_PORT` and `OT_GAME_PORT` to other ports, for the test server and the bridge alike.
 

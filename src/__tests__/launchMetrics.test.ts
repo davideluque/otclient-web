@@ -30,15 +30,15 @@ afterEach(() => {
   inGame = true;
   localStorage.clear();
   resetDeviceSettingCache('showMetrics');
-  history.replaceState(null, '', '/jamera.html');
+  history.replaceState(null, '', '/play.html');
   document.body.replaceChildren();
 });
 
 describe('launch metrics flag (#692)', () => {
   it('sets or removes only the metrics param', () => {
-    expect(withLaunchMetrics('http://tv/jamera.html?tv=1&metrics=1&playtest=1', false))
-      .toBe('http://tv/jamera.html?tv=1&playtest=1');
-    expect(withLaunchMetrics('http://tv/jamera.html?tv=1', true)).toBe('http://tv/jamera.html?tv=1&metrics=1');
+    expect(withLaunchMetrics('http://tv/play.html?tv=1&metrics=1&playtest=1', false))
+      .toBe('http://tv/play.html?tv=1&playtest=1');
+    expect(withLaunchMetrics('http://tv/play.html?tv=1', true)).toBe('http://tv/play.html?tv=1&metrics=1');
   });
 
   it('reads the webOS launch param the way the shell does', () => {
@@ -57,7 +57,7 @@ describe('launch metrics flag (#692)', () => {
   });
 
   it('hides the readout when the open app is relaunched without --metrics', () => {
-    history.replaceState(null, '', '/jamera.html?tv=1&metrics=1');
+    history.replaceState(null, '', '/play.html?tv=1&metrics=1');
     const metrics = bind('1');
     metrics.enterGame();
     expect(readout()).not.toBeNull();

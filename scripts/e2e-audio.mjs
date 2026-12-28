@@ -4,7 +4,7 @@ import {mockAssets} from './mock-assets.mjs';
 
 async function login(page,account,tv) {
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file,r => r.fulfill({body}));
-  await page.goto('/jamera.html?tv='+tv+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/play.html?tv='+tv+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill(account);
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -133,7 +133,7 @@ test('a browser that waits for a click says so on the login page, and one click 
       return pressed ? play.call(this) : Promise.reject(new DOMException('Needs a click','NotAllowedError'));
     };
   });
-  await page.goto('/jamera.html?autologin=0&telemetry=0');
+  await page.goto('/play.html?autologin=0&telemetry=0');
   const popup = page.locator('.gp-popup');
   await expect(popup).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
   await page.mouse.click(5,5);

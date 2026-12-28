@@ -2,6 +2,7 @@ import {
   keepInView, keyBadge, namedText, onPadChange, padHas, padInput, showHints, showNamedText, updateFade, watchFade,
   type Hint, type PadInput, type PadInputDetail, type PanelButtonName,
 } from './ui/gamePanel';
+import { isBigScreen } from './screenLayout';
 import './settings.css';
 
 export type SettingsSection = 'Gameplay' | 'Display' | 'Sound' | 'Advanced';
@@ -125,7 +126,15 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   function focusedEntry() {
     return entries.find(entry => controls.get(entry)?.row.contains(document.activeElement));
   }
-  const explain = (entry?: SettingsEntry) => showNamedText(help, entry ? hintOf(entry) : '', name());
+  let byFinger = false;
+  list.addEventListener('pointerdown', event => { byFinger = event.pointerType === 'touch' && !isBigScreen(); });
+  function explain(entry?: SettingsEntry) {
+    if (byFinger && entry && !padInput()) {
+      const row = controls.get(entry)!.row.getBoundingClientRect(), view = list.getBoundingClientRect();
+      if (row.bottom <= view.top || row.top >= view.bottom) entry = undefined;
+    }
+    showNamedText(help, entry ? hintOf(entry) : '', name());
+  }
 
   /** Draws what depends on the selection and the pad; the values stay. */
   function draw() {
@@ -367,6 +376,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   /** One command from the controller, the TV remote or a keyboard. False when it means nothing here. */
   function navigate(input: PadInput, repeat: boolean, keys: boolean): boolean {
+    byFinger = false;
     if (replaced && input !== 'back') return true;
     const onTab = tabs.contains(document.activeElement);
     const entry = current();
@@ -456,11 +466,12 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   });
   closeButton.addEventListener('click',close);
   const stopPad = onPadChange(() => { if (isOpen()) refresh(); });
-  const stopFade = watchFade(list);
+  const stopFade = watchFade(list, () => { if (byFinger) explain(current()); });
   refresh();
   return {el, refresh: () => { if (isOpen()) refresh(); }, close, open() {
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     selected.clear();
+    byFinger = false;
     el.classList.add('open');
     refresh();
     openSection(sectionsShown[0] ?? section,'row');

@@ -89,6 +89,13 @@ function ensureStyles(): void {
     .full-chat-tabs button[data-unread]::after { content: attr(data-unread); box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
       background: var(--gp-gold); border-radius: .75em; color: var(--gp-outline); font-size: .8em; line-height: 1.5; text-align: center; }
     .full-chat-tabs button.full-chat-tab-close { padding: 0 calc(10*var(--gp-u)); }
+    .phone-upright .full-chat-tabs {
+      max-height: 34vh; max-height: round(down, 34vh, var(--tab-height)); scroll-padding-block: 10px;
+      -webkit-mask-image: linear-gradient(transparent, #000 var(--top-fade, 0px), #000 calc(100% - var(--bottom-fade, 0px)), transparent);
+    }
+    .phone-upright .full-chat-tabs.more-above { --top-fade: 10px; }
+    .phone-upright .full-chat-tabs.more-below { --bottom-fade: 10px; }
+    .phone-upright .full-chat-tabs button { padding: 0 8px; max-width: calc(100% - var(--tab-gap)); }
     .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
     .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row, .full-chat-card.naming .chat-audience { display: none; }
     .full-chat .chat-audience { flex: none; padding: calc(6*var(--gp-u)) 0 0; color: var(--gp-soft); font-size: .85em; }
@@ -145,6 +152,7 @@ export function createFullChatView(
   parent.appendChild(el);
 
   const tabsEl = el.querySelector('.full-chat-tabs') as HTMLElement;
+  const stopTabFade = watchFade(tabsEl);
   const messagesEl = el.querySelector('.full-chat-messages') as HTMLElement;
   const stopFade = watchFade(messagesEl, () => { if (isOpen() && scrolls() !== drawnScrolls) draw(); });
   const news = newMessageNote(messagesEl, READING_PX);
@@ -441,6 +449,7 @@ export function createFullChatView(
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);
       stopFade();
+      stopTabFade();
       stopPad();
       el.remove();
     },

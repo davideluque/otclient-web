@@ -7,7 +7,7 @@
 .home-screen svg { stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 .home-screen img { border-radius:22% }
 .home-screen [data-role=safari]:not([hidden]) ~ ol { font-size:calc(17*var(--gp-u)) }
-.home-screen .login-row { justify-content:center; padding:0; border-bottom-color:transparent; color:var(--gp-soft); font-size:calc(17*var(--gp-u)); font-weight:500 }
+.home-screen .login-row { justify-content:center; padding:0; border-bottom-color:transparent; color:var(--gp-text); font-size:calc(17*var(--gp-u)); font-weight:500 }
 @media (max-width:359px), (max-height:599px) {
   .home-screen li { padding:calc(6*var(--gp-u)) 0 }
   .home-screen p { font-size:calc(17*var(--gp-u)) }

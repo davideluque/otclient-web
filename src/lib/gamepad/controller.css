@@ -124,6 +124,13 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(62*var(--gp-u)) }
 .pad-choices > p, .pad-choices > label { grid-column:1 / -1; margin:calc(8*var(--gp-u)) calc(3*var(--gp-u)) }
 .pad-choices > label .gp-field { display:block; width:100%; margin-top:calc(4*var(--gp-u)) }
+/* Sideways, keep both fields and the button together above the saved phrases. */
+@media (orientation:landscape) and (min-width:560px) {
+  html:not(.tv-layout) .pad-custom { grid-template-columns:repeat(2,minmax(0,1fr)) auto; align-items:end; --gp-fade:12px }
+  html:not(.tv-layout) .pad-custom > label { grid-column:auto; font-size:18px }
+  html:not(.tv-layout) .pad-custom > label + button { height:44px; min-height:44px; margin-bottom:8px }
+  html:not(.tv-layout) .pad-custom > button + button { grid-column:1 / -1 }
+}
 .pad-choice { display:flex; align-items:center }
 .pad-choice > span:last-child { min-width:0 }
 .pad-choice small { display:block; color:var(--gp-soft); font-size:.86em }

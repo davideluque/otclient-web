@@ -7,7 +7,7 @@ import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
 import { hasChatStrip, stripHeight } from '../ui/chatStrip';
-import { stripTabs } from './stripTabs';
+import { stripTabs, tabArrows } from './stripTabs';
 import './chatStrip.css';
 import { isUprightPhone } from '../ui/phoneScreen';
 import { isBigScreen } from '../screenLayout';
@@ -95,6 +95,12 @@ function ensureStyles(): void {
     .quick-chat-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--gp-divider); flex-shrink: 0; }
     .quick-chat-tabs { display: flex; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
     .quick-chat-tabs::-webkit-scrollbar { display: none; }
+    html:not(.tv-layout) .quick-chat.landscape .quick-chat-tabs {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--left-fade, 0px), #000 calc(100% - var(--right-fade, 0px)), transparent);
+    }
+    .quick-chat-tabs.more-left { --left-fade: 14px; }
+    .quick-chat-tabs.more-right { --right-fade: 14px; }
+    html:not(.tv-layout) .quick-chat.landscape .quick-chat-tabs button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .quick-chat button { font: inherit; font-weight: 700; color: var(--gp-soft); background: none; border: 0; cursor: pointer; }
     .quick-chat-tabs button { flex: none; padding: 0 calc(12*var(--px)); white-space: nowrap; min-height: calc(44*var(--px)); border-bottom: 3px solid transparent; }
     .quick-chat-tabs button.active { color: #fff; border-bottom-color: var(--gp-selected); }
@@ -277,21 +283,34 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   /** Where the player reads in this tab. At the newest line nothing (0) is kept: later it opens at the newest one again. */
   const saveScroll = (): void => opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), atNewest() ? 0 : Math.max(1, messagesEl.scrollTop));
 
+  const sideways = (): boolean => el.classList.contains('landscape') && !isBigScreen();
+  const fadeTabs = (): void => {
+    if (!sideways()) return;
+    const { back, ahead } = tabArrows(tabsEl.scrollLeft, tabsEl.clientWidth, tabsEl.scrollWidth, []);
+    tabsEl.classList.toggle('more-left', back);
+    tabsEl.classList.toggle('more-right', ahead);
+  };
+  tabsEl.addEventListener('scroll', fadeTabs, { passive: true });
   const showActive = (): void => {
     const active = tabsEl.querySelector<HTMLElement>('.active');
     if (active) {
       const left = active.offsetLeft - tabsEl.offsetLeft, right = left + active.offsetWidth;
-      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
-      else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth;
+      const gap = sideways() ? Math.min(14, (tabsEl.clientWidth - active.offsetWidth) / 2) : 0;
+      if (left - gap < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, left - gap);
+      else if (right + gap > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right + gap - tabsEl.clientWidth;
     }
+    fadeTabs();
     drawArrows();
   };
   let drawnTabs = '';
-  const renderTabs = (): void => {
+  const renderTabs = (opening = false): void => {
     reads.draw();
     const { channelList, activeChannelId } = opts.chatManager;
     const key = JSON.stringify([activeChannelId, channelList.map(({ id, name, unread }) => [id, name, unread])]);
-    if (key === drawnTabs) return; // A line in a fight changes no tab: a finger that moves them keeps its place.
+    if (key === drawnTabs) {
+      if (opening && sideways()) showActive();
+      return; // A line in a fight changes no tab: a finger that moves them keeps its place.
+    }
     drawnTabs = key;
     const from = tabsEl.scrollLeft;
     tabsEl.replaceChildren(...channelList.map(channel => {
@@ -471,7 +490,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   const render = (): void => {
     applyLayout();
     syncDraft();
-    renderTabs();
+    renderTabs(true);
     renderMessages(true);
     renderNpc();
   };
@@ -483,7 +502,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const unsubViewport = bindVisualViewport(applyLayout);
-  const tabSize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (hasChatStrip()) showActive(); }) : null;
+  const tabSize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (hasChatStrip() || sideways()) showActive(); }) : null;
   tabSize?.observe(tabsEl);
   // The keyboard makes the list lower: who was at the newest line stays there.
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (news.following) news.toNewest(); }) : null;

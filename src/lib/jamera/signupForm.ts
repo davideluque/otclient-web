@@ -60,6 +60,7 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
 
   function refuse(at: HTMLElement | null, message: string): void {
     error.textContent = message;
+    note.hidden = at === password; // The red line says it, in the same place.
     (at ?? send).after(error);
     at?.setAttribute('aria-invalid', 'true');
     (at === sexes ? choices.find(one => one.value === sex)!.choice : at ?? send).focus();
@@ -67,6 +68,7 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
   }
   function clearError(): void {
     error.remove();
+    note.hidden = false;
     for (const place of [...inputs, sexes]) place.removeAttribute('aria-invalid');
   }
   /** What the page can see itself, in the order of the form. */

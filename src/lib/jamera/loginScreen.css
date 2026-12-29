@@ -53,7 +53,7 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 /* How to start the music. Its line is always there, so nothing moves when the words come and go. */
 .jamera-login > .login-music { width:calc(460*var(--gp-u)); max-width:100%; min-height:1.3em; margin-top:calc(14*var(--gp-u)); font-size:max(14*var(--px),18*var(--gp-u)); text-align:center; opacity:0; transition:opacity .8s }
 .jamera-login > .login-music.shown { opacity:1 }
-.jamera-login.making-account > .login-music, .jamera-login.busy > .login-music { display:none }
+.jamera-login:not(.at-form) > .login-music, .jamera-login.reconnecting > .login-music { display:none }
 .login-panel .login-row[data-role=to-signup] { justify-content:center; margin-top:calc(12*var(--gp-u)); border-bottom-color:transparent }
 .login-panel .login-row[data-role=to-signup]:focus { border-bottom-color:var(--gp-selected) }
 .login-signup .login-note { margin:calc(10*var(--gp-u)) 0 0; line-height:1.4 }

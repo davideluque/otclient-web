@@ -49,13 +49,11 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
    the map does. Without the map it stands beside the button, or in the corner where a controller leaves no button. */
 .tv-layout .game-menu-btn {top:max(var(--game-inset-top),20*var(--gp-u));right:max(var(--game-inset-right),20*var(--gp-u))}
 .tv-layout:not(.pad-playing) .game-metrics,.tv-layout.computer .game-metrics {right:calc(56*var(--px) + max(var(--game-inset-right),20*var(--gp-u)))}
-/* Never wider than the map: the battle list begins beside it. */
-.tv-layout:not(.no-minimap) .game-metrics.simple {box-sizing:border-box;max-width:calc(var(--map) + 4px);white-space:normal;text-align:right}
 /* As the map, which a narrow page has under the menu button (minimap.ts). */
 @media (max-width:600px) {
   .tv-layout:not(.no-minimap) .game-metrics.simple {top:calc(56*var(--px) + var(--game-inset-top,0px) + var(--map) + 8px)!important;right:max(var(--game-inset-right,0px),8*var(--px))}
 }
-.tv-layout.no-minimap .game-metrics.simple {top:max(var(--game-inset-top),20*var(--gp-u))!important;line-height:max(40*var(--px),25*var(--gp-u))!important}
+.tv-layout.no-minimap .game-metrics.simple {top:max(var(--game-inset-top),20*var(--gp-u))!important;line-height:calc(max(40*var(--px),25*var(--gp-u)) / 2)!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout {--under-bars:calc(max(var(--game-inset-top),20*var(--gp-u)) + (134 + var(--hud-line,0))*var(--hud-u))}

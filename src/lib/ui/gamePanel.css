@@ -147,6 +147,9 @@ div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
 .npc-word { color:var(--gp-gold); font-weight:700 }
 .msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; text-decoration:underline; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
 
-/* Frame rate and ping, when the player asked for them. */
-.game-metrics.simple { position:fixed; top:calc(8*var(--px) + var(--game-inset-top,env(safe-area-inset-top,0px))); left:50%; transform:translateX(-50%); z-index:28; pointer-events:none;
+/* Frame rate and ping, a row each. The box keeps its width and the numbers end at its edge: nothing moves while they change (#1226). */
+.game-metrics.simple { position:fixed; width:5.6em; top:calc(8*var(--px) + var(--game-inset-top,env(safe-area-inset-top,0px))); left:50%; transform:translateX(-50%); z-index:28; pointer-events:none;
   color:var(--gp-text); font:700 calc(13*var(--px))/1.35 var(--gp-font); font-feature-settings:"lnum","tnum"; white-space:nowrap; text-shadow:0 0 2px var(--gp-outline),0 1px 2px var(--gp-outline),0 0 4px var(--gp-outline) }
+.game-metrics.simple div { display:flex; justify-content:space-between }
+.game-metrics.simple div[hidden] { display:none }
+.game-metrics.simple b { font-weight:inherit }

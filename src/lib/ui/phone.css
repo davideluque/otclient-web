@@ -118,8 +118,8 @@ html.phone-typing .battle-list.whole { visibility:hidden }
 @media (orientation:landscape) and (max-width:583px) { html:not(.tv-layout) .battle-list { --battle-top:calc(var(--hud-top) + var(--button)); right:calc(var(--keys-right) + .866*var(--ring) + 93*var(--key-u) + 10px) } }
 /* Frame rate and ping stand between the map and the hotkeys: in the middle of the top they would lie on the numbers of the bars and on the battle list. */
 @media (orientation:landscape) and (min-width:584px) {
-  html.metrics-shown:not(.tv-layout) { --metrics-height:13px }
-  html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + var(--map) + 4px); right:var(--corner-right); left:auto; line-height:1; transform:none }
+  html.metrics-shown:not(.tv-layout) { --metrics-height:28px }
+  html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + var(--map) + 4px); right:var(--corner-right); left:auto; line-height:14px; transform:none }
 }
 /* On a low screen a third row would lie on the tiles beside the player. */
 @media (orientation:landscape) and (max-height:379px) { html:not(.tv-layout) { --rows:2 } }
@@ -147,14 +147,14 @@ html.phone-typing .battle-list.whole { visibility:hidden }
   html.phone-upright.body-open { --battle-end:min(var(--world-bottom),var(--row-top)) }
   html.phone-upright.switches-left { --switches:0px }
   html:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px)) }
-  html.metrics-shown:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 16px) }
+  html.metrics-shown:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px) + 31px) }
   /* Between the bars and the character. */
   html:not(.tv-layout) .use-with-hint { top:calc(var(--below-map) + 4px) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
   html:not(.tv-layout) { --bag-cell:min(46px,calc((100vw - 51px) / 7)) }
   /* It grows where it stands, down to the two switches, and covers no control. */
   html:not(.tv-layout) .battle-list.whole { top:var(--battle-top); right:var(--corner-right) }
-  html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + max(var(--map),66px) + 4px); right:var(--corner-right); left:auto; line-height:1; transform:none }
+  html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + max(var(--map),66px) + 4px); right:var(--corner-right); left:auto; line-height:14px; transform:none }
 }
 /* Below the world everything stands on the colour of the panels. */
 html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }

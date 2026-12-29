@@ -106,26 +106,35 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
 }
 
 /**
- * The player's readout (Settings), in the game's own style: pictures per second, the way to the server and back.
- * For testers also how long this device leaves things waiting (#961). `device` says whose "busy" it is.
+ * The player's readout (Settings), in the game's own style: pictures per second, and the way to the server and back.
+ * A row each, with the name at the left and one number at the right of a box that keeps its width: nothing moves while
+ * the numbers change (#1226). For testers also how long this device leaves things waiting (#961).
  */
-export function createSimpleMetrics(parent: HTMLElement = document.body, device?: 'TV'): MetricsOverlayHandle {
+export function createSimpleMetrics(parent: HTMLElement = document.body): MetricsOverlayHandle {
   const el = document.createElement('div');
   el.className = 'game-metrics simple';
-  el.textContent = '— FPS · Ping —';
+  const row = (name: string) => {
+    const line = el.appendChild(document.createElement('div')), value = document.createElement('b');
+    value.textContent = '—';
+    line.append(name + ' ', value);
+    return { line, set: (text: string) => { if (value.textContent !== text) value.textContent = text; } };
+  };
+  const fps = row('FPS'), ping = row('Ping'), busy = row('Busy');
+  busy.line.hidden = true;
   parent.appendChild(el);
   markShown(true, true);
   const lag = createLagReadout();
   setMetricsSink(lag);
-  const busyLabel = device ? `${device} busy` : 'Busy';
   let frames = 0, since = performance.now(), frame = 0;
   const tick = (): void => {
     frames++;
     const now = performance.now();
     if (now - since >= 1000) {
-      const busy = deviceSetting('showBusy') ? lag.busy() : null;
-      const text = `${Math.round(frames * 1000 / (now - since))} FPS · Ping ${lag.ping()}${busy === null ? '' : ` · ${busyLabel} ${busy}`}`;
-      if (text !== el.textContent) el.textContent = text;
+      fps.set(String(Math.round(frames * 1000 / (now - since))));
+      ping.set(lag.steadyPing());
+      const waits = deviceSetting('showBusy') ? lag.worstBusy() : null;
+      busy.line.hidden = waits === null;
+      if (waits !== null) busy.set(waits);
       frames = 0; since = now;
     }
     frame = requestAnimationFrame(tick);

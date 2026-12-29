@@ -109,10 +109,16 @@ it('ends when the button came up outside the page, and the next click counts', (
   expect(click).toHaveBeenCalledOnce();
 });
 
-it('never begins with a finger, a pen, the right button, both buttons, or where nothing lies', () => {
-  for (const init of [{ pointerType: 'touch' }, { pointerType: 'pen' }, { button: 2, buttons: 2 }]) {
-    pointer('pointerdown', cell, 0, init); pointer('pointermove', game, 50, init); pointer('pointerup', game, 50, init);
+it('says when it is a finger, which not every place lets drag', () => {
+  for (const pointerType of ['touch', 'pen', 'mouse']) {
+    pointer('pointerdown', cell, 0, { pointerType }); pointer('pointerup', cell, 0, { pointerType });
+    expect(host.grab).toHaveBeenLastCalledWith(expect.anything(), pointerType !== 'mouse');
   }
+});
+
+it('never begins with the right button, both buttons, or where nothing lies', () => {
+  const init = { button: 2, buttons: 2 };
+  pointer('pointerdown', cell, 0, init); pointer('pointermove', game, 50, init); pointer('pointerup', game, 50, init);
   expect(host.grab).not.toHaveBeenCalled();
   pointer('pointerdown', cell, 0); pointer('pointermove', cell, 1, { buttons: 3 }); pointer('pointermove', game, 50); pointer('pointerup', game, 50);
   host.grab.mockReturnValueOnce(null);

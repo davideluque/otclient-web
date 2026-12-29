@@ -22,7 +22,7 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
 
-    if (touch) await page.locator('.menu-quick-btn').tap();
+    if (touch) await page.locator('.menu-quick-btn.inventory').tap();
     const cells = page.locator(touch ? '.inventory-page .other .cell.filled' : '.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
     const sheet = page.locator('.action-sheet');
@@ -42,7 +42,7 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
       await expect(inventory.locator('.pack .name')).toHaveText('My backpack');
       await inventory.locator('.close').tap();
       await expect(inventory).toHaveCount(0);
-      await page.locator('.menu-quick-btn').tap();
+      await page.locator('.menu-quick-btn.inventory').tap();
       await expect(inventory.locator('.pack .name')).toHaveText('My backpack');
       await expect(inventory.locator('.other')).toHaveCount(0);
       return;

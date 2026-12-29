@@ -26,11 +26,12 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once. For the rest tap **Eat**, **Use** or the other action shown | Click it |
 | Open a bag that lies in a bag in a new window | Hold a finger on it, then **Open in new window** | **Ctrl + click** it (or Cmd) |
 | See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Hold a finger on it, or select it and tap **More** | Right-click it |
-| Move a thing to another open bag or the depot | Open its menu, then **Move to …** | Drag it there, or the same as with touch |
-| Move a thing between a bag, a dead body, your body and the floor | Open its menu, then **Wear**, **To backpack**, **Move to …** or **Drop** | Drag it there. On a bag that lies in a bag it goes into that one |
+| Move a thing to another open bag or the depot | Drag it from one small window to the other, or open its menu, then **Move to …** | Drag it there, or the same as with touch |
+| Move a thing between a bag, a dead body, your body and the floor | Open its menu, then **Wear**, **To backpack**, **Move to …** or **Drop**. Between a small window and the floor you can drag it too | Drag it there. On a bag that lies in a bag it goes into that one |
 | Move only a part of a pile | Select it, choose how many with the slider and tap **Drop** or **More** | Let go with **Shift** for one. Let go with **Ctrl** (or Cmd), choose how many and press **Enter**. Without a key the whole pile goes |
 | Leave a thing where it is after all | Tap **Cancel** | Press **Esc** or the right button while you drag |
-| Open your inventory, and close it again | Tap the bag button or **Inventory** in the menu, then **✕** to close | Click **Inventory** in the menu, or press **I** |
+| Open your backpack, and close all bags again | Tap the button with the backpack | On a small window the same button, otherwise click the backpack you wear |
+| Open your inventory, and close it again | Tap the button with the person and the squares around it, or **Inventory** in the menu, then **✕** to close | Click **Inventory** in the menu, or press **I** |
 | Open the large map | Tap **Map** in the menu | Click **Map** in the menu, or press **M**. In the map, **M** sets a marker in the middle |
 | Write in chat | Tap the chat button. On an upright phone the chat sits below the game | Press **Enter** or click the field in the chat strip. **Enter** sends and returns to play. **Esc** returns to play and keeps your draft |
 | Read a long message or book again | In **Server Log**, tap the line with its time | In **Server Log**, click the line with its time |
@@ -60,7 +61,9 @@ Whoever is used to the old way turns on **Classic controls** in Settings → Gam
 
 On a phone a dead body is one low row. Upright it stands where the last chat lines stand, and they come back when it closes. Sideways it stands between the joystick and the hotkeys, two bodies side by side. An empty row closes by itself, and ✕ closes all bodies in it. A bag in a body opens in the same row: a tap takes from it too, and ‹ leads back. While you write in the chat, the keyboard hides the row.
 
-On a phone, tablet or small window, your equipment, backpack and one other bag share a page. Tap or left-click a bag to open it. Inside the second bag, **‹** takes you back up. Swipe to see more. An open body is on the page too. **✕** closes the bags and leaves the body open.
+On a phone, tablet or small window, your bags open in small windows, and the game stays in view. Tap a bag to look inside, **‹** leads back. The button with the two halves puts the backpack beside the bag you are in, so that you can drag things from one to the other with a finger. There is room for two: a third bag takes the place of the second. When a bag is longer than its window, up and down scrolls it, so begin to drag sideways there. On the smallest phones held upright, the second window covers the buttons for following and the hand until it closes.
+
+Your equipment, backpack and one other bag share a page of their own as well, for sorting. Tap or left-click a bag to open it. Inside the second bag, **‹** takes you back up. Swipe to see more. An open body is on the page too. **✕** closes the bags and leaves the body open.
 
 Tap a thing to select it. Use the slider or **−** and **+** to choose how many to move. **Drop** puts them under you. Hold **Drop** to choose a tile, or hold **Use** on a healing item to use it on yourself. When you aim, the page steps aside. Tap the **✕** on the hint to return to the same selection.
 

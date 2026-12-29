@@ -93,7 +93,7 @@ function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) 
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
   const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex, { moveableIds: new Set([GOLD]) });
   const bags = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost, useVerb: () => 'Use' }), { manager, noteUse } = bags;
-  const stopDrag = bindDragItems(client, { bags, worn: () => new Map(), floor: () => interactions, isBag: id => id === BAG, onRefused: () => { wrong.push('no place'); }, onLost });
+  const { destroy: stopDrag } = bindDragItems(client, { bags, worn: () => new Map(), floor: () => interactions, isBag: id => id === BAG, onRefused: () => { wrong.push('no place'); }, onLost });
   stop = () => { stopDrag(); interactions.destroy(); bags.destroy(); };
   manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });

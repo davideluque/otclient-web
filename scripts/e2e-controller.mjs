@@ -164,7 +164,7 @@ test('attached pad leaves keyboard walk and remote activation available', async 
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
   await page.waitForTimeout(200); // The following input is a separate press.
   await page.evaluate(() => {
-    const button = document.querySelector('.game-menu-pane.open button');
+    const button = document.querySelector('.game-menu-pane.open button:not([hidden])');
     button.focus();
     window.activations = 0;
     return new Promise(resolve => {

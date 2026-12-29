@@ -55,12 +55,12 @@ export function createItemMoves(
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** A move does not go before this: the last use may still change something. */
   let settled = 0;
-  let after: (() => void) | undefined;
+  let after: (() => void)[] = [];
   const finish = () => {
     if (waiting.length > (underWay ? 1 : 0)) return;
-    const run = after;
-    after = undefined;
-    run?.();
+    const runs = after;
+    after = [];
+    for (const run of runs) run();
   };
   const stop = (): boolean => {
     const moving = underWay !== null;
@@ -122,7 +122,7 @@ export function createItemMoves(
     },
     use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false, place: carried(item) }); },
     noteUse, look,
-    whenSent(run) { after = run; finish(); },
+    whenSent(run) { after.push(run); finish(); },
     follow() {
       const soon = performance.now() + SETTLE_MS;
       if (settled > soon) {

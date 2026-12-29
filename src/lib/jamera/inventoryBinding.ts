@@ -24,6 +24,10 @@ export interface InventoryBindingHandle {
   subscribeItems(listener: () => void): () => void;
   show(): void;
   usePage(host: InventoryPageHost): void;
+  /** The bag button of a phone: the backpack in a small window, or all of them closed. */
+  toggleBags(): void;
+  /** The bags to draw over the game on a phone, the backpack first; null while the page has them. */
+  smallWindows(): ReturnType<ReturnType<typeof bindInventoryPage>['smallWindows']>;
   closePage(): void;
   redraw(): boolean;
   /** On screen, and not hidden while a controller plays. */
@@ -149,6 +153,8 @@ export function bindInventory(
       page = bindInventoryPage(client, parent, host, items, (slot, item, press) => place(slot, item.id, press), openMenu);
     },
     closePage: () => page?.close(),
+    toggleBags: () => page?.toggleBags(),
+    smallWindows: () => page?.smallWindows() ?? null,
     redraw() {
       if (!page) return false;
       const wasOpen = page.visible;

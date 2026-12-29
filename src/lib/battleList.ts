@@ -201,6 +201,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     forgetPress();
     slot.set(open);
     el.classList.toggle('whole', open);
+    document.documentElement.classList.toggle('whole-battle', open);
     entriesEl.scrollTop = open ? 0 : compactTop;
     countMore();
   }
@@ -500,6 +501,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       if (!v) { setWhole(false); forgetPress(); }
     },
     destroy: () => {
+      setWhole(false);
       slot.set(false);
       window.removeEventListener('resize', turned);
       stopFade();

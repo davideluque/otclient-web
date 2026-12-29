@@ -124,7 +124,7 @@ import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } f
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
-import { BAG } from '../gameMenu';
+import { BAG, CHARACTER } from '../gameMenu';
 import { hasChatStrip } from '../ui/chatStrip';
 import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
@@ -656,6 +656,7 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       onPhone: phoneInventory,
+      smallWindows: () => teardownInventory?.smallWindows() ?? null,
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
     });
@@ -674,9 +675,9 @@ const login = mountLoginScreen(root, {
     teardownContainers.manager.subscribe(changed);
     teardownContainers.manager.subscribeKept(refreshHotkeyItems);
     teardownContainers.closeLeftovers();
-    stopItemDrag?.();
+    itemDrag?.destroy();
     // The one button of a TV's pointer has the menu, and drags on the floor as a finger does.
-    stopItemDrag = tvMode ? null : bindDragItems(client, {
+    itemDrag = tvMode ? null : bindDragItems(client, {
       bags: teardownContainers, worn: () => teardownInventory?.items ?? new Map(), floor: () => teardownInteractions,
       isBag: itemKinds.isContainer, picture: renderThumb, onRefused: () => teardownChat?.showGameMessage('statusSmall', 'It cannot go there.'), onLost: itemGone,
     });
@@ -924,7 +925,8 @@ const login = mountLoginScreen(root, {
     };
     world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
-      { label: 'Inventory', group: 'character', icon: BAG, onSelect: toggleInventory },
+      { label: 'Backpack', group: 'character', icon: BAG, visible: phoneInventory, onSelect: () => { if (phoneInventory() && !controller?.padUsed) teardownInventory?.toggleBags(); else toggleInventory(); } },
+      { label: 'Inventory', group: 'character', icon: CHARACTER, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
@@ -1022,8 +1024,8 @@ function clearGame(notice = false): void {
   teardownChat = null;
   teardownStats?.destroy();
   teardownStats = null;
-  stopItemDrag?.();
-  stopItemDrag = null;
+  itemDrag?.destroy();
+  itemDrag = null;
   teardownInventory?.destroy();
   teardownInventory = null;
   teardownContainers?.destroy();
@@ -1386,6 +1388,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
+        onDropBeside: (item, event) => { itemDrag?.fromFloor(item, event); },
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.clickOn(id),
         carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
@@ -1856,7 +1859,7 @@ let teardownShop: ShopBindingHandle | null = null;
 
 // Per-session canvas interactions (look/use), replaced with the renderer.
 let teardownInteractions: InteractionsHandle | null = null;
-let stopItemDrag: (() => void) | null = null;
+let itemDrag: ReturnType<typeof bindDragItems> | null = null;
 
 // Per-session combat controls (casting and attacking).
 let readManualDirection: () => WalkDirection | null = () => null;

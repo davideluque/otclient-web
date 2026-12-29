@@ -79,7 +79,10 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
         each(at.list!, id => send(frame().u8(0x72).u8(id).u8(at.index!)));
       }
     },
-    up(id: number): void { if (windows.get(id) === inner) show(id, nested, 'bag'); },
+    up(id: number): void {
+      if (windows.get(id) === inner) show(id, nested, 'bag');
+      else if (windows.get(id) === nested) show(id, pack, 'backpack');
+    },
     close(id: number): void { windows.delete(id); send(frame().u8(0x6f).u8(id)); },
     move(p: Buffer): void {
       const from = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);

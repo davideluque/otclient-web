@@ -65,11 +65,11 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
       return shot;
     }
     const panel = await box(list);
-    const controls = ['.hud','.minimap','.joystick','.game-menu-btn','.menu-quick-btn','.chat-open-btn','.touch-attack'];
+    const controls = ['.hud','.minimap','.joystick','.game-menu-btn','.menu-quick-btn.backpack','.chat-open-btn','.touch-attack'];
     const keys = page.locator('.touch-hotkeys ul.on li');
     await expect(keys).toHaveCount(6);
     for (const other of [...controls.map(selector => page.locator(selector)),...await keys.all(),
-      ...await page.locator('.touch-set:visible,body > .combat-buttons button:visible,.inventory-page:visible,.quick-chat:visible').all()]) {
+      ...await page.locator('.menu-quick-btn.inventory:visible,.touch-set:visible,body > .combat-buttons button:visible,.inventory-page:visible,.quick-chat:visible').all()]) {
       expect(overlaps(panel,await box(other)), name + ' covers ' + other).toBe(false);
     }
     return shot;
@@ -155,7 +155,9 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
     await expect(creatures.first()).toBeInViewport({ratio:.999});
     await picture('turned');
   } else await opened('turned');
-  await press(page.locator('.menu-quick-btn'),'inventory');
+  // Beside the whole list a narrow phone has no room for the button.
+  const own = page.locator('.menu-quick-btn.inventory');
+  if (await own.isVisible()) await press(own,'inventory'); else await page.keyboard.press('i');
   await expect(inventory).toBeVisible();
   await expect(cross).toBeHidden();
   await expect(list).not.toHaveClass(/whole/);

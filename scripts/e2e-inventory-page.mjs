@@ -35,7 +35,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await page.getByRole('button',{name:/Trinity/}).tap();
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && window.jameraPixi?.stage.children.length && !document.querySelector('.login-backdrop'));
   await page.evaluate(() => document.fonts.ready);
-  const chat = page.locator('.quick-chat'), bag = page.locator('.menu-quick-btn'), inventory = page.locator('.inventory-page');
+  const chat = page.locator('.quick-chat'), bag = page.locator('.menu-quick-btn.inventory'), inventory = page.locator('.inventory-page');
   const pack = inventory.locator('.pack'), items = pack.locator('.cell.filled'), other = inventory.locator('.other');
   const worn = inventory.locator('.worn'), boots = worn.locator('[data-place="8"]');
   const hint = page.locator('.use-with-hint'), close = inventory.locator('.close'), drop = inventory.locator('.drop');
@@ -348,7 +348,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await page.waitForTimeout(250);
   await close.evaluate(button => {
     button.click();
-    document.querySelector('.menu-quick-btn').click();
+    document.querySelector('.menu-quick-btn.inventory').click();
   });
   await expect(items).toHaveCount(3);
   await expect(inventory).toBeVisible();
@@ -376,11 +376,22 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7).items.some(item => item.id === 106));
   await expect(inventory).toHaveCount(0);
   await page.touchscreen.tap(east.x,east.y);
+  // The game stays in view. The page has the same bag, and the backpack.
+  const small = page.locator('.container-pane.small .window');
+  await expect(small.locator('.name')).toHaveText('bag');
+  await expect(inventory).toHaveCount(0);
+  await shot('floor-bag');
+  await page.waitForTimeout(250); // The server takes no second use so soon.
+  await bag.tap();
   await expect(other.locator('.name')).toHaveText('bag');
   await expect(items).toHaveCount(2);
-  await shot('floor-bag');
+  await expect(small).toHaveCount(0);
+  await shot('floor-bag-on-page');
   const leaveBag = async () => server.send(Buffer.from([2,0,0x87,Number(await other.getAttribute('data-container-id'))]));
   await leaveBag();
+  await expect(other).toHaveCount(0);
+  await expect(inventory).toBeVisible();
+  await close.tap();
   await expect(inventory).toHaveCount(0);
   await shot('floor-bag-gone');
 

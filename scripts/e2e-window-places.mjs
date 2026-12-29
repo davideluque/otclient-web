@@ -174,9 +174,9 @@ test.describe('on a phone', () => {
     await page.getByRole('button',{name:/Trinity/}).tap();
     await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
     await page.locator('.touch-hotkeys').getByRole('button',{name:/Bag/}).tap();
-    // Only a bag on the ground brings the page up by itself. This one comes from the mock server, unasked.
+    // It opens as a small window. The page takes it over.
     const inventory = page.locator('.inventory-page');
-    await page.locator('.menu-quick-btn').tap();
+    await page.locator('.menu-quick-btn.inventory').tap();
     await expect(inventory).toBeVisible();
     await expect(inventory.locator('.other')).toHaveCount(1);
     await expect(page.locator('.inventory-pane:visible,.container-pane:visible')).toHaveCount(0);
@@ -195,7 +195,7 @@ test.describe('on a phone', () => {
     });
     expect(found).toMatchObject({over:0,inView:true});
     for (const rows of found.rows) expect(rows).toBeGreaterThanOrEqual(2);
-    for (const name of ['.joystick','.game-menu-btn','.chat-open-btn','.menu-quick-btn','.touch-attack']) await expect(page.locator(name)).toBeHidden();
+    for (const name of ['.joystick','.game-menu-btn','.chat-open-btn','.menu-quick-btn.inventory','.touch-attack']) await expect(page.locator(name)).toBeHidden();
     // Dragging a heading cannot move the page.
     const title = inventory.locator('.gp-title'), at = await title.boundingBox();
     await page.mouse.move(at.x + 20,at.y + 16);

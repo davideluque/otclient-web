@@ -65,6 +65,6 @@ for (const [width,height] of [[390,844],[844,390],[320,568],[568,320]]) test('af
     expect(over.filter(name => !/game-menu-btn|button-icon/.test(name)),'lies over the menu').toEqual([]);
     await page.touchscreen.tap(12,height / 2); // Beside it.
   }}),pane);
-  const bag = page.locator('.menu-quick-btn');
+  const bag = page.locator('.menu-quick-btn.inventory');
   await thereAndBack(page,info,'bag',bag,() => page.locator('.inventory-page .close'),page.locator('.inventory-page'));
 });

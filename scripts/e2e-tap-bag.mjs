@@ -13,7 +13,7 @@ for (const [name,width,height] of [['upright',390,844],['sideways',844,390]]) te
     await page.getByRole('button',{name:/Trinity/}).tap();
     await expect(page.locator('.hud')).toBeVisible();
     await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture carried items')));
-    await page.locator('.menu-quick-btn').tap();
+    await page.locator('.menu-quick-btn.inventory').tap();
     const cells = page.locator('.inventory-page .other .cell.filled'), sheet = page.locator('.action-sheet'), title = page.locator('.inventory-page .other .name');
     const shot = step => page.screenshot({path:info.outputPath(step + '.png')});
     await expect(cells).toHaveCount(2);

@@ -73,6 +73,8 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isQuiver?: (itemId: number) => boolean;
   /** Whether the inventory is one page: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
   onPhone?: () => boolean;
+  /** The bags that stand over the game on a phone, in this order, and what the button does that puts one beside the backpack. Null: none. */
+  smallWindows?: () => { list: OpenContainer[]; beside?: () => void } | null;
   /** Something that was to be moved is gone, or has nowhere to go. */
   onLost?: () => void;
 }
@@ -124,7 +126,8 @@ export function bindContainers(
     const all = drawn(), names = windowNames(all), phone = opts.onPhone?.(), bodies = phone ? all.filter(isLow) : [];
     low = new Set(bodies.map(({ id }) => id));
     row?.update(bodies, names);
-    pane?.update(phone ? [] : all, names);
+    const small = phone ? opts.smallWindows?.() ?? { list: [] } : undefined;
+    pane?.update(small ? small.list : all, names, small);
     bodies.forEach(closeEmpty);
   };
   let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null, sheetBags = '';
@@ -230,7 +233,7 @@ export function bindContainers(
   const place = (cid: number, slot: number, item: MapTileItem, press: Press | null): CarriedPlace => ({
     item, toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
     move: send => moves.move(item, send), use: run => moves.use(item, run),
-    windowId: () => { manager.awaitOther(cid, true); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
+    windowId: () => { manager.awaitOther(cid, true, item.id); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
     isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
     bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
   });

@@ -41,7 +41,7 @@ function start(version = '760') {
   const onRefused = vi.fn(), onLost = vi.fn(), inventory = bindInventory(client, document.body, { move: (item, send) => bags.move(item, send) });
   const bags = bindContainers(client, document.body, { worn: () => inventory.items, isBody: id => id === BODY, onLost, useVerb: () => 'Use' });
   inventory.subscribeItems(() => bags.followMoves());
-  const stop = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, isBag: id => id === BAG, onRefused, onLost });
+  const { destroy: stop } = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, isBag: id => id === BAG, onRefused, onLost });
   stops.push(stop, () => interactions.destroy(), () => bags.destroy(), () => inventory.destroy());
   const say = (...bytes: number[]) => { dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)); };
   /** A message that says nothing about any of this. */
@@ -441,4 +441,52 @@ it('a finger drags nothing out of a bag, and however long the left button is hel
   mouse('pointermove', [document.body, 300, 100]); mouse('pointermove', tile(100)); mouse('pointerup', tile(100));
   vi.advanceTimersByTime(1);
   expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, onFloor(100), 1)]);
+});
+
+describe('a finger', () => {
+  const finger = (type: string, [el, clientX, clientY]: [Element, number, number], pointerId = 7) =>
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId, clientX, clientY }));
+  const small = () => document.querySelector('.container-pane')!.classList.add('small');
+
+  it('drags out of a small window, whatever the other thumb does', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 2));
+    finger('pointermove', [document.body, 300, 100]);
+    finger('pointerdown', [document.body, 20, 500], 8);
+    finger('pointerup', [document.body, 20, 500], 8);
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1)]);
+  });
+
+  it('drags with the next first finger when nothing was heard of the last one', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 1));
+    finger('pointermove', [document.body, 300, 100]);
+    cell(1, 2)[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: 10, clientY: 10 }));
+    finger('pointermove', cell(0, 5), 9);
+    finger('pointermove', [document.body, 300, 100], 9);
+    finger('pointerup', cell(0, 5), 9);
+    expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1)]);
+  });
+
+  it('drags nothing out of the windows of a computer', () => {
+    const { sent, cell } = start();
+    finger('pointerdown', cell(1, 2));
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([]);
+  });
+
+  it('leaves a thing alone whose menu is open', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 2));
+    document.body.appendChild(document.createElement('div')).className = 'action-sheet';
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([]);
+  });
 });

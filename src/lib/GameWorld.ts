@@ -98,6 +98,11 @@ const SELF_POSITION = -1;
 
 export class GameWorld {
   private tiles = new TileIndex<MapTile>();
+  // Two sparse exceptions to visiting just the open ground. A picture can
+  // reach out of its cell and a light can shine even from a hidden tile.
+  readonly overhangs = new TileIndex<MapTile>();
+  private readonly lamps = new TileIndex<ResolvedTile>();
+  readonly lightTiles = { tilesInRegion: this.lamps.region.bind(this.lamps) };
 
   /** How far NPCs hear on this server, set by the host (npcEarshot.ts). */
   npcHears: NpcHearing | undefined;
@@ -268,6 +273,27 @@ export class GameWorld {
    */
   setDatIndex(index: Map<number, ThingType>): void {
     this.datIndex = index;
+    // The first map description can arrive before the atlas.
+    for (const tile of this.tiles.values()) this.indexTile(tile);
+  }
+
+  private indexTile({ x, y, z }: TilePosition): void {
+    const tile = this.tiles.get(x, y, z);
+    let overhang = false, light = false;
+    if (tile) {
+      for (const item of tile.items) {
+        const type = this.datIndex?.get(item.id);
+        if (!type) continue;
+        const { attrs, frameGroup } = type;
+        if (frameGroup?.width > 1 || frameGroup?.height > 1 || attrs.has(DatAttr.Displacement)
+            || (tile.items.length > 1 && attrs.has(DatAttr.Elevation))) overhang = true;
+        if (attrs.has(DatAttr.Light)) light = true;
+      }
+    }
+    if (tile && overhang) this.overhangs.set(tile);
+    else this.overhangs.delete(x, y, z);
+    if (tile && light) this.lamps.set(this.resolveTile(tile));
+    else this.lamps.delete(x, y, z);
   }
 
   // ── Tile stack helpers ─────────────────────────────────────────────
@@ -327,8 +353,8 @@ export class GameWorld {
    * A tile's items from the bottom up. The server lists down items newest
    * first, so what was put on top of a table would paint underneath it.
    */
-  private paintOrder(items: MapTile['items']): MapTile['items'] {
-    if (!this.datIndex) return items;
+  paintOrder(items: MapTile['items']): MapTile['items'] {
+    if (items.length < 2 || !this.datIndex) return items;
     const down = items.findIndex((item) => this.topOrder(item.id) >= 4);
     // Nothing to turn around with fewer than two down items.
     if (down < 0 || down >= items.length - 1) return items;
@@ -584,6 +610,7 @@ export class GameWorld {
 
   private bumpTileRevision(position: TilePosition, removed = false): void {
     const z = position.z;
+    if (this.datIndex) this.indexTile(position);
     this.onMapTileChanged?.(position, removed);
     this.tileRevision++;
     this.tileRevisionByZ.set(z, (this.tileRevisionByZ.get(z) ?? 0) + 1);
@@ -591,6 +618,14 @@ export class GameWorld {
 
   getTile(x: number, y: number, z: number): MapTile | undefined {
     return this.tiles.get(x, y, z);
+  }
+
+  tileRow(y: number, z: number): ReadonlyMap<number, MapTile> | undefined {
+    return this.tiles.row(y, z);
+  }
+
+  tilesOnFloor(x1: number, y1: number, x2: number, y2: number, z: number): Iterable<MapTile> {
+    return this.tiles.region(x1, y1, x2, y2, z);
   }
 
   canSee(position: TilePosition): boolean {
@@ -656,17 +691,15 @@ export class GameWorld {
     // in insertion order, so southern rows must paint after northern ones
     // for 2.5D overlap (trees, wall tops) to layer correctly.
     for (const tile of this.tiles.region(x1, y1, x2, y2, z)) {
-      yield {
-        x: tile.x,
-        y: tile.y,
-        z: tile.z,
-        flags: 0,
-        items: this.paintOrder(tile.items).map((item) => ({
-          clientId: item.id,
-          count: item.count,
-        })),
-      };
+      yield this.resolveTile(tile);
     }
+  }
+
+  resolveTile(tile: MapTile): ResolvedTile {
+    return {
+      x: tile.x, y: tile.y, z: tile.z, flags: 0,
+      items: this.paintOrder(tile.items).map(item => ({ clientId: item.id, count: item.count })),
+    };
   }
 
   private setTile(tile: MapTile): void {

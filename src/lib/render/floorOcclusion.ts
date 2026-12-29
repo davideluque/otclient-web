@@ -1,115 +1,113 @@
-import { DatAttr } from '../dat';
-import type { ThingType } from '../dat';
+import { TILE_SIZE } from '../../constants';
+import { DatAttr, type ThingType } from '../dat';
+import type { GameWorld } from '../GameWorld';
 import type { MapTile } from '../net/common/types';
-import type { FloorTileSource } from './floorVisibility';
-import { tilePositionKey } from '../../constants';
-import { raise } from './elevation';
+import { raise, readPixelDisplacement } from './elevation';
 
 /**
- * Cascading FullGround occlusion in SCREEN space: a tile is hidden when
- * shallower drawn floors put FullGround on every screen cell its sprites
- * touch. Screen cells follow the classic per-floor perspective
- * (floorStack.floorLayerOffset): a tile at world (x, y) on floor z
- * occupies screen cell (x + dz, y + dz) with dz = z − cameraZ, so the
- * cell covering a below tile belongs to the world position one
- * north-west of it per level — matching OTClient's coveredUp
- * (x+n, y+n, z−n) read in the other direction.
+ * Walk from the camera down. Each open cell is a screen position, so
+ * its world coordinates decrease by one on both axes at each depth.
+ * Only FullGround closes it. Plain ground and borders can have holes.
  *
- * Only FullGround qualifies — broadening to Ground hid stairs
- * (design-doc lesson c0c30cc); the black gaps it leaves at walls are
- * correct classic behavior.
- *
- * Big sprites: an item wider/taller than one tile (64×64 stairs,
- * ladders under stairwell openings) paints up-left of its anchor, so
- * the anchor cell being covered is NOT enough to skip the tile — every
- * screen cell any of its items reach must be covered, or the sprite's
- * visible corner would vanish with it (the original "stair frame with
- * empty centre" misdiagnosis, design-doc lesson 988f86d/NDIT-204).
- *
- * `floors` must be ordered shallow → deep (nearest the viewer first).
- * Each floor's entry in the returned map is the set of that floor's OWN
- * tile positions (world-keyed, matching renderTileRegion's
- * skipPositions) that are fully covered by shallower floors.
+ * The dirty floors run from the deepest to the shallowest one that
+ * changed. Clean floors still contribute cover, but need no tile lists.
  */
-export function buildOcclusionSets(
-  source: FloorTileSource,
-  datIndex: Map<number, ThingType>,
+export function visibleTilesBelow(
+  world: GameWorld, datIndex: Map<number, ThingType>,
   x1: number, y1: number, x2: number, y2: number,
-  floors: number[],
-  cameraZ: number,
-): Map<number, Set<number>> {
-  const sets = new Map<number, Set<number>>();
-  // Screen cells covered by the floors processed so far (shallower ones).
-  const covered = new Set<number>();
-  for (const z of floors) {
+  dirty: readonly number[], cameraZ: number,
+): Map<number, MapTile[]> {
+  const result = new Map<number, MapTile[]>();
+  if (!dirty.length) return result;
+  const deepest = dirty[0], firstDirty = dirty[dirty.length - 1];
+  const width = x2 - x1 + 1, height = y2 - y1 + 1;
+  const covered = new Uint8Array(width * height);
+  const columns = Array.from({ length: width }, (_, x) => x);
+  const open = Array.from({ length: height }, () => columns.slice());
+  let closed = 0;
+
+  for (let z = cameraZ; z <= deepest; z++) {
     const dz = z - cameraZ;
-    // Collect this floor's fully-covered tiles BEFORE adding its own
-    // contributions: a floor never occludes itself, and a deeper floor
-    // must never occlude a shallower one (design-doc lesson e66e78c).
-    const skip = new Set<number>();
-    if (covered.size > 0) {
-      for (let sy = y1; sy <= y2; sy++) {
-        for (let sx = x1; sx <= x2; sx++) {
-          // The world tile of THIS floor occupying screen cell (sx, sy).
-          if (!covered.has(tilePositionKey(sx, sy))) continue;
-          const tile = source.getTile(sx - dz, sy - dz, z);
-          if (tile && allSpriteCellsCovered(tile, datIndex, covered, sx, sy)) {
-            skip.add(tilePositionKey(sx - dz, sy - dz));
-          }
+    const left = x1 - dz, top = y1 - dz;
+    const paint = z >= firstDirty;
+    let tiles: MapTile[] | undefined;
+
+    // Check exceptions before closing this floor's cells. Even after
+    // the last hole closes a picture can reach past the top or left edge.
+    if (paint && closed && world.overhangs.size) {
+      for (const tile of world.overhangs.region(left, top, x2 - dz, y2 - dz, z)) {
+        const x = tile.x - left, y = tile.y - top;
+        if (covered[y * width + x] && reachesOpening(world.paintOrder(tile.items), datIndex, covered, width, x, y)) {
+          if (!tiles) tiles = [];
+          tiles.push(tile);
         }
       }
     }
-    sets.set(z, skip);
-    for (let sy = y1; sy <= y2; sy++) {
-      for (let sx = x1; sx <= x2; sx++) {
-        const cell = tilePositionKey(sx, sy);
-        // Already covered by a shallower floor: adding again is a no-op,
-        // so skip the tile lookup — in town floor 7 covers nearly
-        // everything, making this the common case on deeper floors.
-        if (covered.has(cell)) continue;
-        const tile = source.getTile(sx - dz, sy - dz, z);
-        if (tile && hasFullGround(tile, datIndex)) covered.add(cell);
-      }
-    }
-  }
-  return sets;
-}
+    const overhangs = tiles?.length ?? 0;
 
-/**
- * True when every screen cell any of the tile's item sprites paint —
- * anchor plus the up-left extent of >1-tile frames and of raised things — is covered. The
- * caller has already verified the anchor cell (sx, sy), so 1×1 items
- * (the vast majority) need no lookup at all and bigger frames skip the
- * anchor.
- */
-function allSpriteCellsCovered(
-  tile: MapTile,
-  datIndex: Map<number, ThingType>,
-  covered: Set<number>,
-  sx: number, sy: number,
-): boolean {
-  let elevation = 0;
-  for (const item of tile.items) {
-    const type = datIndex.get(item.id);
-    // What stands on something reaches up to 24 pixels further up and to the left.
-    const reach = elevation && !type?.attrs.has(DatAttr.OnTop) ? 1 : 0;
-    elevation = raise(elevation, type);
-    const w = (type?.frameGroup?.width ?? 1) + reach;
-    const h = (type?.frameGroup?.height ?? 1) + reach;
-    if (w === 1 && h === 1) continue;
-    for (let i = 0; i < w; i++) {
-      for (let j = 0; j < h; j++) {
-        if (i === 0 && j === 0) continue;
-        if (!covered.has(tilePositionKey(sx - i, sy - j))) return false;
+    // Skip empty sky a row at a time. Compact each row in place so
+    // closed cells never need another ground lookup.
+    for (let y = 0; y < height && closed < covered.length; y++) {
+      const xs = open[y];
+      if (!xs.length) continue;
+      const row = world.tileRow(top + y, z);
+      if (!row) continue;
+      let remaining = 0;
+      for (const x of xs) {
+        const tile = row.get(left + x);
+        if (tile && tile.items.length) {
+          if (paint) {
+            if (!tiles) tiles = [];
+            tiles.push(tile);
+          }
+          if (z < deepest && hasFullGround(tile, datIndex)) {
+            covered[y * width + x] = 1;
+            closed++;
+            continue;
+          }
+        }
+        xs[remaining++] = x;
       }
+      xs.length = remaining;
     }
+    if (tiles) {
+      // Both passes are row-major. Keep that order for texture requests too.
+      if (overhangs && tiles.length > overhangs) tiles.sort((a, b) => a.y - b.y || a.x - b.x);
+      result.set(z, tiles);
+    }
+    if (closed === covered.length && !world.overhangs.size) break;
   }
-  return true;
+  return result;
 }
 
 function hasFullGround(tile: MapTile, datIndex: Map<number, ThingType>): boolean {
   for (const item of tile.items) {
     if (datIndex.get(item.id)?.attrs.has(DatAttr.FullGround)) return true;
+  }
+  return false;
+}
+
+/** Mirror renderTile, including the pile under each item and its own pixel offset. */
+function reachesOpening(
+  items: MapTile['items'], datIndex: Map<number, ThingType>,
+  covered: Uint8Array, width: number, x: number, y: number,
+): boolean {
+  let elevation = 0;
+  for (const item of items) {
+    const type = datIndex.get(item.id);
+    if (!type) continue;
+    const shift = readPixelDisplacement(type);
+    const raised = type.attrs.has(DatAttr.OnTop) ? 0 : elevation;
+    const left = x - (type.frameGroup.width - 1) - Math.ceil((shift.x + raised) / TILE_SIZE);
+    const top = y - (type.frameGroup.height - 1) - Math.ceil((shift.y + raised) / TILE_SIZE);
+    // Outside the scanned region there is no proof of cover.
+    if (left < 0 || top < 0) return true;
+    for (let row = top; row <= y; row++) {
+      for (let col = left; col <= x; col++) {
+        if (!covered[row * width + col]) return true;
+      }
+    }
+    elevation = raise(elevation, type);
   }
   return false;
 }

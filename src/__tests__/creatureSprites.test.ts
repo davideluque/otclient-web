@@ -98,6 +98,16 @@ function freshFloor(): Container {
 }
 
 describe('CreatureSprites', () => {
+  it('draws a creature near the northwest edge seven floors down and culls past the east and south edges', () => {
+    // The ground shifts seven tiles southeast, placing (86, 88) at (93, 95).
+    const rat = creature(2, 86, 88);
+    const world = worldWith([rat, creature(3, 106, 100), creature(4, 100, 104)]);
+    world.playerZ = 0;
+    const floors = new Map([[7, new Container()]]);
+    const drawn = drawCreatures(world, atlas, floors, new PicturePages(), new Map(), () => false, 0, null);
+    expect(drawn.filter(m => m.isSprite).map(m => m.c)).toEqual([rat]);
+  });
+
   it('keeps an idle creature node and its sprites across pose ticks', () => {
     const world = worldWith([creature(1, 100, 100), creature(2, 101, 100)]);
     const floor = freshFloor();

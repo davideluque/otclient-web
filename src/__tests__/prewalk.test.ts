@@ -616,7 +616,7 @@ describe('leaveRoute: a manual walk that is not drawn still ends the route (#849
 describe('the picture on a slow line (#1192, #1223)', () => {
   const at = (x: number) => ({ x, y: 200, z: 7 });
   /** A state that knows the line: one step from rest, answered after that time, long ago. */
-  const known = (...answers: number[]) => ({ ...createPrewalk(), roundTrips: answers });
+  const known = (...answers: number[]) => ({ ...createPrewalk(), roundTrips: answers, answers });
 
   it('waits at the edge of the first tile until the server has answered it', () => {
     const pw = createPrewalk();

@@ -22,7 +22,7 @@ const FRAME_MS = 8;
 /** One step before, so that the way there and back is known. */
 const WARM_UP_MS = 2000;
 
-interface Far { roundTrip: number; step: number; jitter?: number; seed?: number }
+interface Far { /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; roundTrip: number; step: number; jitter?: number; seed?: number }
 interface Held { dir: WalkDirection; from: number; to: number }
 
 function random(seed: number): () => number {
@@ -30,18 +30,19 @@ function random(seed: number): () => number {
   return () => { s = (s * 1103515245 + 12345) % 2 ** 31; return s / 2 ** 31; };
 }
 
-function play({ roundTrip, step, jitter = 0, seed = 1 }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
+function play({ roundTrip, step, jitter = 0, seed = 1, then }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
   const protocol = new GameProtocol(), pw = createPrewalk(), rand = random(seed), server = { x: 100, y: 100 };
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld;
   const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
+  const t0 = performance.now(), now = () => performance.now() - t0;
   const line = () => {
     let last = 0;
     return (run: () => void) => {
-      last = Math.max(last, performance.now() + roundTrip / 2 + rand() * jitter); // The order stays.
+      last = Math.max(last, performance.now() + (then && performance.now() - t0 > WARM_UP_MS + then.at ? then.roundTrip : roundTrip) / 2 + rand() * jitter); // The order stays.
       setTimeout(run, last - performance.now());
     };
   };
-  const there = line(), back = line(), path: string[] = [], steps: number[] = [], t0 = performance.now(), now = () => performance.now() - t0;
+  const there = line(), back = line(), path: string[] = [], steps: number[] = [];
   const mock = createMockWalker((name) => {
     const to = stepDestination({ ...server, z: 7 }, NAMES.indexOf(name) as WalkDirection);
     Object.assign(server, { x: to.x, y: to.y });
@@ -118,6 +119,13 @@ describe('walking with a slow line', () => {
       expect(r.still).toBeLessThanOrEqual(50);
       expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
     }
+  });
+
+  it('a line that gets slower while walking: the picture has learned it after a few tiles', () => {
+    const r = play({ roundTrip: 60, step: 200, then: { at: 1000, roundTrip: 300 } }, [{ dir: Direction.East, from: 0, to: 6000 }], 8000);
+    expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+    const late = r.frames.filter(f => f.t > 2800 && f.t < 6000);
+    expect(late.slice(1).filter((f, i) => f.x - late[i].x < 1e-6)).toEqual([]);
   });
 
   it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a clicked way shows no black edge either', far => {

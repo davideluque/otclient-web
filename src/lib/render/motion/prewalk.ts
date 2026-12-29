@@ -67,6 +67,8 @@ const SCHEDULER_MIN_MS = 50;
 
 /** From-rest round trips kept for the estimate (the smallest wins). */
 const RTT_SAMPLES = 8;
+/** Answers kept: a line that gets slower or faster is known again within a few tiles. */
+const ANSWER_SAMPLES = 6;
 
 /** The picture reaches a tile this much after the answer that it needs is expected: two frames for an uneven line. */
 const ANSWER_SPARE_MS = 32;
@@ -123,10 +125,12 @@ export interface PrewalkState {
   fromRoute: boolean;
   /** Recent send→confirmation times of steps sent from rest, newest last. */
   roundTrips: number[];
+  /** How long after their start the last steps were confirmed, from rest or not, newest last. */
+  answers: number[];
 }
 
 export function createPrewalk(): PrewalkState {
-  return { steps: [], lastConfirmedAt: 0, fromRoute: false, roundTrips: [] };
+  return { steps: [], lastConfirmedAt: 0, fromRoute: false, roundTrips: [], answers: [] };
 }
 
 /**
@@ -144,7 +148,7 @@ const glideEnd = (s: PrewalkStep): number => (s.shown ?? s).startAt + (s.shown ?
 
 /** How long an answer takes when the line is slow: the second longest of the last ones, as one alone may be a hiccup. */
 function slowAnswer(pw: PrewalkState): number {
-  const longest = [...pw.roundTrips].sort((a, b) => b - a);
+  const longest = [...pw.answers].sort((a, b) => b - a);
   return Math.min(longest[1] ?? longest[0] ?? 0, ANSWER_MAX_MS);
 }
 
@@ -382,6 +386,7 @@ export function confirmStep(
   }
   step.confirmed = true;
   pw.lastConfirmedAt = now;
+  if (!step.glideFrom) pw.answers = [...pw.answers, now - step.startAt].slice(-ANSWER_SAMPLES);
   if (step.fromRest && !step.glideFrom) {
     pw.roundTrips = [...pw.roundTrips, now - step.startAt].slice(-RTT_SAMPLES);
   } else {

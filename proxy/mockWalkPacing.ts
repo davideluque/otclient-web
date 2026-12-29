@@ -10,6 +10,8 @@ export interface MockWalkerOptions {
   onCharged?: (ms: number) => void;
   /** The destination of this move is blocked: the move fails with 0xB5. */
   blocked?: (direction: MockDirection) => boolean;
+  /** Did the step just made lead to another floor? */
+  floorChange?: () => boolean;
   /** The server sent 0xB5 (sendCancelWalk). It names no move. */
   onCancel?: () => void;
 }
@@ -50,7 +52,7 @@ export function createMockWalker(execute: (direction: MockDirection, at: number)
     }
     execute(direction, now);
     lastStepAt = now;
-    lastCost = isDiagonal(direction) ? 2 : 1;
+    lastCost = isDiagonal(direction) || options.floorChange?.() ? 2 : 1;
     extra = 0;
     options.onCharged?.(stepDuration());
   }

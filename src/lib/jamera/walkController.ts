@@ -17,10 +17,18 @@ import type { WalkDirection } from '../net/common/types';
  * via the world's selfSteps counter — with two in flight, position
  * snapshots alone can't tell how many landed.
  *
- * Conservative per the Codex review: at most 2 outstanding (executing +
- * server-queued), and never a send while a move may still sit in the
- * server's queue — a newer move replaces it there, so the older one
- * would never walk (#449). The first lookahead of a press waits most of
+ * Never a send while a move may still sit in the server's queue: a newer
+ * move replaces it there, so the older one would never walk (#449). Its
+ * confirmation says that the queue is free. With a player far away that
+ * comes after the step is over (#973), so there the time at which the
+ * server began the step counts too: known from the last confirmation, the
+ * round trip and the steps' durations. Only while the last answer came when
+ * it was expected: after stairs, a slowdown or a clicked route the server
+ * is busy for longer than the page knows. If a step replaced another all
+ * the same, one answer never comes; it is given up soon, or every later
+ * answer would count for the step before its own. Three moves are
+ * unanswered at most, which is the full pace up to a round trip of nearly
+ * two steps. The first lookahead of a press waits most of
  * a step, so a tap is one step; a timeout flushes the whole pipeline so
  * a blocked step doesn't leave a stale queued move walking the wrong way.
  *
@@ -75,6 +83,12 @@ export interface WalkControllerOptions {
    * sent: the server alone knows. Only the drawing and the turn follow it.
    */
   solidAhead?: (to: { x: number; y: number; z: number }) => boolean;
+  /** May a step go out before the last one is answered? Without it every step waits, and with a slow line the walk is slower. */
+  fullPace?: () => boolean;
+  /** Is this tile one to stop before in time (a creature near it, a burning field)? Then every step waits for the answers. */
+  carefulAt?: (to: { x: number; y: number; z: number }) => boolean;
+  /** A step was given up without an answer: another one took its place on the server. */
+  onLost?: () => void;
   /** The server refused the step onto this tile. */
   onRefused?: (to: { x: number; y: number; z: number }) => void;
   /** Which way the character faces now, as on the wire (0–3). */
@@ -106,8 +120,21 @@ export interface WalkControllerHandle {
   cancel(dir?: WalkDirection | null, refused?: boolean): void;
 }
 
-/** Executing + one server-queued lookahead. Never more. */
-const MAX_OUTSTANDING = 2;
+/** One the server walks, one it has queued, and one whose answer is still on its way. */
+const MAX_OUTSTANDING = 3;
+/** A move sent without an answer to the last one gets there this long before the step it follows ends. */
+const UNANSWERED_LEAD_MS = 60;
+/** What an uneven line may shift an arrival by, at least and at most. More than that was no unevenness: stairs, or another line. */
+const UNEVEN_MS = 50;
+const UNEVEN_MAX_MS = 100;
+/** With a shorter way there and back the answers come early enough: every step waits for them. */
+const SLOW_LINE_MS = 80;
+/** After a step sent ahead, an answer this late is not coming any more (or a whole step late, if that is longer). */
+const LOST_MS = 200;
+/** A tile that takes this much longer than when its step was sent: the character was slowed. */
+const SLOWED = 1.1;
+/** Steps that the way there and back is taken from. */
+const WAYS = 3;
 /** Minimum spacing between a send and its lookahead follow-up. */
 const PREQUEUE_AFTER_MS = 140;
 /** Initial estimate until a send from rest is confirmed. */
@@ -142,12 +169,26 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   // queued: may be waiting in the server's single move slot (sent while
   // a step was still running) — nothing may be sent behind it.
   // solid: it leads onto a tile that looks solid, so it most likely moves the character nowhere.
-  let sent: Array<{ dir: WalkDirection; sentAt: number; expectedStep: number; deadline: number; queued: boolean; solid: boolean }> = [];
+  let sent: Array<{ dir: WalkDirection; sentAt: number; expectedStep: number; deadline: number; queued: boolean; solid: boolean; beginsAt: number; due: number; duringRoute: boolean; stepMs: number; to: { x: number; y: number; z: number } }> = [];
   let lastSentAt = -Infinity;
   let lastConfirmAt = -Infinity;
   let observedSteps = opts.world.selfSteps;
   let roundTrip: number | undefined;
   let deviation = 0;
+  // The way there and back as the last steps showed it. A step tells it when it began on arrival: from rest,
+  // or when the server had been waiting for it. The shortest counts: too early, a step would replace the one before it.
+  let ways: number[] = [];
+  const wayThereAndBack = (): number => ways.length > 0 ? Math.min(...ways) : INITIAL_RTT_MS;
+  let answered = { at: -Infinity, stepMs: 0 };
+  // The last step that no send of the player's asked for. While a route still runs, its steps count for the sends.
+  let routeStepAt = -Infinity;
+  const uneven = (): number => Math.min(UNEVEN_MAX_MS, Math.max(UNEVEN_MS, Math.max(...ways) - wayThereAndBack()));
+  // The last answer came when it was expected, so the server is where the page thinks it is.
+  let onTime = false;
+  // One of the unanswered steps went out before the answer to the one before it.
+  let sentAhead = false;
+  let stood = { x: opts.world.playerX, y: opts.world.playerY, z: opts.world.playerZ };
+  const takes = (to: { x: number; y: number; z: number }, diagonal: boolean): number => (opts.stepMs?.(to) ?? 0) * (diagonal ? diagonalCost() : 1);
   // The held press and whether its own move has gone out yet.
   let press: { dir: WalkDirection; sentAt: number | null } | null = null;
   // Released presses whose move hasn't gone out, oldest first.
@@ -171,7 +212,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     }
     const now = performance.now();
     // Route, chase and follow steps also occupy the server tile and its queue.
-    if (world.selfSteps !== observedSteps) {
+    const steps = world.selfSteps - observedSteps;
+    let own = 0;
+    if (steps !== 0) {
       lastConfirmAt = now;
       observedSteps = world.selfSteps;
       occupiedDiagonal = false;
@@ -181,6 +224,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     while (sent.length > 0 && world.selfSteps >= sent[0].expectedStep) {
       const confirmed = sent.shift()!;
       const elapsed = now - confirmed.sentAt;
+      own++;
+      const known = wayThereAndBack(), shown = now - confirmed.beginsAt;
+      onTime = now - confirmed.due <= UNEVEN_MS;
       reportMetric('step', elapsed);
       if (!confirmed.queued && elapsed <= stepTimeoutMs) {
         reportMetric('stepRest', elapsed);
@@ -192,12 +238,42 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       }
       lastConfirmAt = now;
       occupiedDiagonal = isDiagonal(confirmed.dir);
+      // No answer comes sooner than the way takes. That it took longer counts only while each answer is surely that of
+      // its own step: with steps sent ahead one may be missing.
+      if (elapsed < known) {
+        if (confirmed.duringRoute) routeStepAt = now;
+        else ways = [...ways, elapsed].slice(-WAYS);
+      } else if (!sentAhead && elapsed <= stepTimeoutMs) {
+        const waited = !confirmed.queued || now - answered.at > answered.stepMs + UNEVEN_MS;
+        ways = [...ways, waited ? elapsed : Math.max(known, shown)].slice(-WAYS);
+      }
+      answered = { at: now, stepMs: confirmed.stepMs };
+      // This answer dates the server's step, and with it the ones waiting behind it.
+      let endsAt = now - wayThereAndBack() + confirmed.stepMs;
+      for (const s of sent) {
+        s.beginsAt = Math.max(s.sentAt, endsAt);
+        endsAt = s.beginsAt + s.stepMs;
+      }
       // The queued lookahead only starts walking now — give it a full
       // window from this confirmation, not from its (early) send time.
       if (sent.length > 0) {
         const occupied = (opts.stepMs?.(position) ?? 0) * (occupiedDiagonal ? diagonalCost() : 1);
         sent[0].deadline = Math.max(sent[0].deadline, now + occupied + stepTimeoutMs);
       }
+    }
+    // Stairs, a teleport, a route or a chase: how long the server is busy with those is not known.
+    if (own !== steps) routeStepAt = now;
+    if (own !== steps || position.z !== stood.z || Math.max(Math.abs(position.x - stood.x), Math.abs(position.y - stood.y)) > Math.max(steps, 0)) onTime = false;
+    stood = position;
+    if (sent.length === 0) sentAhead = false;
+    // Only if the server has been heard since: with a line that stands still the answer is on its way.
+    else if (sentAhead && now > sent[0].beginsAt + wayThereAndBack() + uneven() + Math.max(LOST_MS, sent[0].stepMs)
+      && (client.heardAt ?? -Infinity) > sent[0].beginsAt + wayThereAndBack()) {
+      telemetry('walk-lost', { outstanding: sent.length });
+      sent = [];
+      sentAhead = onTime = false;
+      ways = [];
+      opts.onLost?.();
     }
     // The oldest send timing out means it was rejected or lost — flush
     // everything: a queued lookahead behind a blocked step would walk
@@ -232,7 +308,20 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       suppressUntil = 0;
     }
     if (sent.length >= MAX_OUTSTANDING) return block('full');
-    if (sent.some((s) => s.queued)) return block('queued');
+    // Where the character stands when the server reaches this move. A move
+    // into something solid that is still unanswered takes it nowhere.
+    const from = sent.reduce((at, earlier) => earlier.solid ? at : stepDestination(at, earlier.dir), position);
+    if (sent.some((s) => s.queued)) {
+      const last = sent[sent.length - 1];
+      const nextStep = !firstMove && owed.length === 0;
+      if (!opts.fullPace?.() || !onTime || ways.length < 2 || wayThereAndBack() < SLOW_LINE_MS
+        || last.stepMs <= 0 || sent.some((s) => s.solid || isDiagonal(s.dir) || takes(s.to, false) > s.stepMs * SLOWED)
+        || now > sent[0].beginsAt + wayThereAndBack() + UNEVEN_MS
+        || now < last.beginsAt + uneven()
+        || nextStep && now < last.beginsAt + last.stepMs - UNANSWERED_LEAD_MS
+        || opts.carefulAt?.(from) || opts.carefulAt?.(stepDestination(from, dir))) return block('queued');
+      sentAhead = true;
+    } else if (sent.length > 1) return block('full');
     const occupiedTile = opts.stepMs?.(position);
     const occupiedDuration = occupiedTile === undefined ? undefined
       : occupiedTile * (occupiedDiagonal ? diagonalCost() : 1);
@@ -262,9 +351,6 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       if (opts.canRepeat && !opts.canRepeat(dir)) return;
     }
 
-    // Where the character stands when the server reaches this move. A move
-    // into something solid that is still unanswered takes it nowhere.
-    const from = sent.reduce((at, earlier) => earlier.solid ? at : stepDestination(at, earlier.dir), position);
     const solid = opts.solidAhead?.(stepDestination(from, dir)) ?? false;
     try {
       // The server refuses a step into a wall and leaves the facing as it was.
@@ -283,6 +369,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       debugConsole?.warn('[jamera] walk send failed:', e instanceof Error ? e.message : e);
       return;
     }
+    const last = sent[sent.length - 1];
+    const beginsAt = last ? Math.max(now, last.beginsAt + last.stepMs)
+      : now - lastConfirmAt < (occupiedDuration ?? Infinity) ? Math.max(now, lastConfirmAt - wayThereAndBack() + (occupiedDuration ?? 0)) : now;
     const queued = sent.length > 0 || now - lastConfirmAt < (occupiedDuration ?? Infinity);
     sent.push({
       dir,
@@ -294,6 +383,11 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       // until the running step ends.
       queued,
       solid,
+      beginsAt,
+      due: beginsAt + wayThereAndBack(),
+      duringRoute: now - routeStepAt < 1.5 * (occupiedDuration ?? 0) || !!last?.duringRoute,
+      stepMs: takes(stepDestination(from, dir), isDiagonal(dir)),
+      to: stepDestination(from, dir),
     });
     if (owed.length > 0) owed.shift();
     else if (firstMove) press!.sentAt = now;
@@ -314,6 +408,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       if (failed) opts.onRefused?.(stepDestination({ x: world.playerX, y: world.playerY, z: world.playerZ }, failed.dir));
       sent = [];
       owed = [];
+      onTime = false;
       // 0xB5 carries the player's facing, always cardinal, so a rejected
       // diagonal would never match it: suppress the last diagonal too.
       suppressedDirs = new Set([dir ?? lastSentDir, ...(lastSentDir !== null && isDiagonal(lastSentDir) ? [lastSentDir] : [])]);

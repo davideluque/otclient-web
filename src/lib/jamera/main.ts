@@ -819,6 +819,12 @@ const login = mountLoginScreen(root, {
         run: () => askFirst({ title: 'Save a file with the last errors?', note: 'It has their names and times. No password, no chat and no name of a character.',
           yes: 'Save the file', run: saveDiagnostics, done: 'The file is with your downloads.' }),
       },
+      {
+        kind: 'toggle', section: 'Gameplay', group: 'Movement', defaultValue: deviceDefaults.fullPace, label: 'Walk at full speed on a slow connection',
+        hint: 'Your character may go a tile or two further after you let go.',
+        get: () => deviceSetting('fullPace'),
+        set: on => saveDeviceSetting('fullPace', on),
+      },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
         section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk', visible: () => !padUsed(),
@@ -1795,6 +1801,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       else leaveRoute(selfPrewalk, now);
     },
     solidAhead: ahead.solid,
+    fullPace: () => deviceSetting('fullPace'),
+    carefulAt: ahead.careful,
+    onLost: () => cancelPrewalk(selfPrewalk, performance.now()),
     onRefused: ahead.refused,
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).

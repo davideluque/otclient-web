@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DatAttr, type ThingType } from '../lib/dat';
 import type { GameWorld, WorldCreature } from '../lib/GameWorld';
 import type { MapTile } from '../lib/net/common/types';
-import { createSolidAhead, looksSolid } from '../lib/movement/solidAhead';
+import { createSolidAhead, looksSolid, needsCare } from '../lib/movement/solidAhead';
 
 const GRASS = 100, TREE = 200, STAIRS = 300, FIRE = 400, CARPET = 500;
 const thing = (...attrs: number[]) => ({ attrs: new Map(attrs.map((attr) => [attr, true])) }) as unknown as ThingType;
@@ -19,6 +19,7 @@ function worldWith(items: number[] | null, creatures: Array<Partial<WorldCreatur
     canSee: ({ x }: { x: number }) => x < 110,
     getTile: (x: number, y: number, z: number) => (x === to.x && y === to.y && z === to.z ? tile : undefined),
     getCreature: (id: number) => known.get(id),
+    getAllCreatures: () => [...known.values()],
   } as unknown as GameWorld;
 }
 const solid = (world: GameWorld, at = to) => looksSolid({ world, dat, floorChangeIds: new Set([STAIRS]), now: NOW }, at);
@@ -103,5 +104,21 @@ describe('what the server refused although it looks free (#949)', () => {
     lock.walks(); // Onto it, by a route: nobody asked `solid`.
     lock.walks(); // And off again. The tile looks as it did.
     expect(lock.ahead.solid(to)).toBe(false);
+  });
+});
+
+describe('needsCare: a tile to stop before in time', () => {
+  const care = (world: GameWorld) => needsCare({ world, dat, floorChangeIds: new Set([STAIRS]), now: NOW }, to);
+  it('a burning field and stairs are, plain ground is not', () => {
+    expect(care(worldWith([GRASS]))).toBe(false);
+    expect(care(worldWith([GRASS, FIRE]))).toBe(true);
+    expect(care(worldWith([GRASS, STAIRS]))).toBe(true);
+  });
+
+  it('so is a tile with a creature on it or next to it, on the same floor, but not for the character itself', () => {
+    expect(care(worldWith([GRASS], [{ id: 2, x: to.x + 1, y: to.y - 1 }]))).toBe(true);
+    expect(care(worldWith([GRASS], [{ id: 2, x: to.x + 2 }]))).toBe(false);
+    expect(care(worldWith([GRASS], [{ id: 2, z: to.z - 1 }]))).toBe(false);
+    expect(care(worldWith([GRASS], [{ id: 1 }]))).toBe(false);
   });
 });

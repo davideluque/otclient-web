@@ -36,7 +36,18 @@ export function looksSolid({ world, dat, floorChangeIds, now }: SolidAheadView, 
   });
 }
 
+/**
+ * A tile to stop before in time: a creature on it or next to it, or something no way leads over, as a burning field.
+ * Also one that leads to another floor: the server takes longer there, and what comes after it is not known.
+ */
+export function needsCare({ world, dat, floorChangeIds }: SolidAheadView, to: { x: number; y: number; z: number }): boolean {
+  if (!dat || world.getTile(to.x, to.y, to.z)?.items.some(({ id }) => floorChangeIds?.has(id) || dat.get(id)?.attrs.has(DatAttr.NotPathable))) return true;
+  return world.getAllCreatures().some(c => c.id !== world.playerCreatureId && c.z === to.z && Math.max(Math.abs(c.x - to.x), Math.abs(c.y - to.y)) <= 1);
+}
+
 export interface SolidAhead {
+  /** Is this a tile to stop before in time? */
+  careful(to: { x: number; y: number; z: number }): boolean;
   solid(to: { x: number; y: number; z: number }): boolean;
   /** The server refused a step onto this tile. */
   refused(to: { x: number; y: number; z: number }): void;
@@ -56,6 +67,7 @@ export function createSolidAhead(view: () => SolidAheadView): SolidAhead {
     return tile ? [...tile.items.map(({ id }) => id), '|', ...tile.creatures.map(({ id }) => id)].join() : '';
   };
   return {
+    careful: to => needsCare(view(), to),
     solid: to => {
       const now = view();
       if (last?.key === keyOf(to)) {

@@ -64,6 +64,8 @@ export class GameClient {
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private muted = false;
   private stopLineCheck: (() => void) | null = null;
+  /** When the game server's last message arrived. */
+  heardAt = -Infinity;
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
     this.proxyUrl = proxyUrl;
@@ -254,6 +256,7 @@ export class GameClient {
         return;
       }
       if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
+      this.heardAt = performance.now();
       const span = spanBegin('packets');
       try {
         this.dispatcher.dispatch(packet);

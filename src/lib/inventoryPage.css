@@ -2,7 +2,7 @@
 .inventory-page.gp-panel { --pad:12px; --space:5px; --beside:16px; --wide:min(100vw - 14px - 2*var(--pad),7*48px + 6*var(--space)); --cell:max(40px,(var(--wide) - 6*var(--space))/7); --gp-fade:14px;
   outline:none; z-index:36; top:calc(var(--under-bars) - 20px); bottom:max(5px,var(--game-inset-bottom,0px));
   left:max(5px,var(--game-inset-left,0px)); right:max(5px,var(--game-inset-right,0px)); max-width:calc(var(--wide) + 2*var(--pad) + 4px); margin:auto;
-  padding:var(--pad); font-size:14px; line-height:1.2; -webkit-user-select:none; -webkit-touch-callout:none; overscroll-behavior:contain }
+  padding:var(--pad); font-size:14px; line-height:1.2; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; overscroll-behavior:contain }
 .inventory-page .gp-head { align-items:center }
 .inventory-page .gp-title { font-size:clamp(15px,5vw,21px) }
 .inventory-page .combat-buttons button { box-shadow:none }
@@ -39,7 +39,7 @@
 .inventory-page .info { display:flex; align-items:center; font-size:16px; color:var(--gp-gold) }
 .inventory-page .gp-item { margin-right:12px; font-size:11px }
 .inventory-page output { font-size:14px }
-.inventory-page .gp-stepper input { flex:1; min-width:44px; height:44px; margin:0 14px; accent-color:var(--gp-gold) }
+.inventory-page .gp-stepper input { flex:1; min-width:44px; height:44px; margin:0 14px }
 .inventory-page .actions { display:grid; grid-template-columns:1fr 1fr .7fr 52px; grid-gap:8px; height:52px }
 .inventory-page .gp-button { min-width:44px; min-height:44px; padding:0; font-size:16px; touch-action:manipulation }
 .inventory-page .gp-button:active { background:var(--gp-selected-fill); border-color:var(--gp-selected) }

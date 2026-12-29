@@ -173,6 +173,7 @@ function amountRow({ value, max, changed }: NonNullable<ActionSheetOptions['amou
 export function amountControls({ value, max, changed }: NonNullable<ActionSheetOptions['amount']>): HTMLElement[] {
   const slider = document.createElement('input');
   slider.type = 'range';
+  slider.style.setProperty('accent-color', 'var(--gp-gold)');
   slider.min = '1';
   slider.max = String(max);
   slider.value = String(value);

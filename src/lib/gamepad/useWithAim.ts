@@ -1,8 +1,10 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { TILE_SIZE } from '../../constants';
 import type { GameWorld } from '../GameWorld';
+import { thumbnailPainted } from '../itemThumbnail';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { WirePosition } from '../net/common/types';
+import { onPageBack, redrawPicture } from '../pageBack';
 import { showHints, type PadInputDetail } from '../ui/gamePanel';
 import { Direction } from '../player';
 import { buttonName, onFamilyChange } from './buttonNames';
@@ -23,22 +25,30 @@ export interface DropAim {
 }
 
 /** One picture in map coordinates, so it travels and scales with the ring. */
-function dropPicture(drop: DropAim): Sprite | null {
-  if (!drop.thumb) return null;
+function dropPicture({ thumb, amount }: DropAim): Sprite | null {
+  if (!thumb) return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 96;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(drop.thumb, 12, 4, 72, 72);
-  ctx.font = 'bold 22px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#120c08';
-  ctx.fillRect(23, 66, 50, 26);
-  ctx.fillStyle = 'white';
-  ctx.fillText(String(drop.amount), 48, 87);
   const sprite = new Sprite(Texture.from(canvas));
   sprite.width = sprite.height = TILE_SIZE;
+  const draw = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(thumb, 12, 4, 72, 72);
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#120c08';
+    ctx.fillRect(23, 66, 50, 26);
+    ctx.fillStyle = 'white';
+    ctx.fillText(String(amount), 48, 87);
+    sprite.texture.source.update();
+  };
+  draw();
+  thumbnailPainted.set(thumb, draw);
+  const stop = onPageBack(() => redrawPicture(thumb));
+  sprite.once('destroyed', () => { stop(); thumbnailPainted.delete(thumb); });
   return sprite;
 }
 

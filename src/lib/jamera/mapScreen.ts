@@ -1,4 +1,5 @@
 import { walkingStep } from '../keyboard';
+import { redrawOnReturn } from '../pageBack';
 import './mapScreen.css';
 import { chunkKey } from '../exploredMap';
 import { minimapIndexToRgb } from '../minimap';
@@ -194,6 +195,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   }
   const state = () => { const me = host.player(); return [me.x, me.y, me.z, memory.revision, view.clientWidth, view.clientHeight].join(); };
   function redraw(): void { frame ||= requestAnimationFrame(draw); }
+  redrawOnReturn(canvas, () => { pictures.clear(); redraw(); });
 
   function move(dx: number, dy: number): void {
     if (following) { const me = host.player(); center = { x: me.x + .5, y: me.y + .5 }; following = false; }

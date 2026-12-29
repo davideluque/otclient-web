@@ -1,5 +1,6 @@
 /** The pictures of the map marks (#856), drawn in code on a grid of 24, with a dark edge so they show on every ground. */
 import type { MarkerIcon } from './markers';
+import { redrawOnReturn } from '../pageBack';
 
 interface Picture { colour: string; path: string; line?: string }
 const pictures: Record<MarkerIcon, Picture> = {
@@ -40,8 +41,12 @@ export function drawMarker(context: CanvasRenderingContext2D, icon: MarkerIcon, 
 /** The same picture for a button. */
 export function markerPicture(icon: MarkerIcon): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 56;
-  const context = canvas.getContext('2d');
-  if (context) drawMarker(context, icon, 28, 28, 46);
+  const draw = (): void => {
+    canvas.width = canvas.height = 56;
+    const context = canvas.getContext('2d');
+    if (context) drawMarker(context, icon, 28, 28, 46);
+  };
+  redrawOnReturn(canvas, draw);
+  draw();
   return canvas;
 }

@@ -5,6 +5,7 @@ import { padUsed, type PadInputDetail } from '../ui/gamePanel';
 import { namedActions } from './actions';
 import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
+import { hotkeyImage } from './hotkeyArt';
 import { canLearn, loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { savedPhrases } from './quickWords';
@@ -65,11 +66,8 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     const icon = document.createElement('span');
     icon.className = 'pad-choice-icon';
     const url = spellIconUrl(spell) ?? paintedSpellUrl(spell);
-    if (url) {
-      const image = icon.appendChild(document.createElement('img'));
-      image.src = url;
-      image.alt = '';
-    } else icon.textContent = '•';
+    if (url) icon.appendChild(hotkeyImage(url, ''));
+    else icon.textContent = '•';
     const missing = whyNot(words, null, owner?.level() ?? null);
     const detail = [words, missing ?? '', spell.mana ? spell.mana + ' mana' : ''].filter(Boolean).join(' · ');
     const button = choice(name, detail, words, () => {

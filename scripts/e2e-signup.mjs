@@ -80,7 +80,16 @@ test('with the controller alone: into the form, a choice, and back', async ({pag
   await tap(page,0);
   await expect(page.getByRole('heading',{name:'Make an account'})).toBeVisible();
   const male = page.getByRole('button',{name:'Male',exact:true});
-  for (let i = 0; i < 6 && !await male.evaluate(el => el === document.activeElement); i++) await tap(page,13);
+  // In a wide window what belongs together stands side by side: right leads there.
+  const chosen = name => page.locator(`.login-field.${name} .pad-field-ring`);
+  await expect(chosen('account')).toBeVisible();
+  await tap(page,13);
+  await expect(chosen('password')).toBeVisible();
+  await tap(page,15);
+  await expect(chosen('again')).toBeVisible();
+  await tap(page,13);
+  await expect(chosen('character')).toBeVisible();
+  await tap(page,15);
   await expect(male).toBeFocused();
   await tap(page,15);
   await expect(page.getByRole('button',{name:'Female'})).toBeFocused();

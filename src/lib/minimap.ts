@@ -1,4 +1,5 @@
 import './ui/gamePanel.css';
+import { redrawOnReturn } from './pageBack';
 
 /**
  * Minimap — a small canvas (left edge, under the HUD) painting
@@ -164,6 +165,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     document.documentElement.classList.toggle('no-minimap', !visible);
   }
 
+  redrawOnReturn(canvas, refresh);
   refresh();
   setVisible(true);
 

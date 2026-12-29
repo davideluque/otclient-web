@@ -40,18 +40,19 @@ import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, getVisibleTiles, setWorldView, VIEWPORT_EVENT } from './viewport';
-import { worldTextScale } from '../render/worldText';
+import { bindWorldTextRestore, worldTextScale } from '../render/worldText';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
 import type { CreatureStep, ViewCell } from '../playtest/instruments';
 
 
 /**
- * Rescan drawn floors on a floor change or a two-tile camera step. Dirty
- * floor revisions (doors, dropped items) share the throttled rescan path.
- * Only tiles that enter, leave or change allocate or release sprites.
+ * Rescan drawn floors with every step and floor change: only one row is
+ * spare beyond the edge, and a fast walker needs the new one before the
+ * throttle would paint it (#1223). Other changes of the ground (doors,
+ * dropped items) wait for the throttle. Only tiles that enter, leave or
+ * change allocate or release sprites.
  */
-const TILE_REBUILD_HYSTERESIS = 2;
 const TILE_REVISION_THROTTLE_MS = 300;
 /** Coloured 7.6 outfits kept on the GPU: about 1800 cells. */
 const OUTFIT_BYTES = 8 << 20;
@@ -593,14 +594,11 @@ export function bindRenderer(
       }, id => nameplates.get(id)?.container ?? null);
     }
 
-    // ── Tile layers (expensive): hysteresis + throttle ──
-    const movedFar =
-      Number.isNaN(paintedCenterX) ||
-      Math.abs(world.playerX - paintedCenterX) >= TILE_REBUILD_HYSTERESIS ||
-      Math.abs(world.playerY - paintedCenterY) >= TILE_REBUILD_HYSTERESIS;
+    // ── Tile layers (expensive): with every step, other changes throttled ──
+    const moved = world.playerX !== paintedCenterX || world.playerY !== paintedCenterY;
     const zChanged = world.playerZ !== paintedCenterZ;
     const revChanged = world.tileRevision !== paintedTileRevision;
-    const fullRebuild = zChanged || movedFar;
+    const fullRebuild = zChanged || moved;
     // Stepping through a door changes no tile and moves the player one
     // step — the roof-culling moment rides on the probe result alone,
     // immediate (a vanishing roof must not wait out the throttle).
@@ -636,9 +634,8 @@ export function bindRenderer(
           paintedCenterY = world.playerY;
           paintedCenterZ = world.playerZ;
         }
-        // GLIDE_PAD: covers both the pursuing camera trailing behind
-        // the confirmed position AND the hysteresis lag of the painted
-        // center — the trailing/lagging edges show lingering known
+        // GLIDE_PAD covers the pursuing camera trailing behind the
+        // confirmed position — the trailing edge shows lingering known
         // tiles instead of black. Undescribed tiles stay black but sit
         // past the leading edge, never on screen. Partial (per-floor)
         // rebuilds reuse the painted center so every floor keeps
@@ -717,9 +714,8 @@ export function bindRenderer(
       if (lk === 'off') {
         dropLightLayer(root);
       } else {
-        // Match the tile texture's stable hysteresis center. Centering this
-        // texture on every confirmed step exposes the still-painted trailing
-        // edge as a briefly full-bright strip.
+        // The light texture and painted tiles must keep the same bounds
+        // or the trailing edge briefly shows at full brightness.
         const x1 = paintedCenterX - HALF_W_LEFT - GLIDE_PAD;
         const x2 = paintedCenterX + HALF_W_RIGHT + GLIDE_PAD;
         const y1 = paintedCenterY - HALF_H_TOP - GLIDE_PAD;
@@ -847,6 +843,14 @@ export function bindRenderer(
   };
   liveCreatureProbe = creatureProbe;
 
+  const stopTextRestore = bindWorldTextRestore(() => {
+    forgetDrawList();
+    lightMask?.destroy(true);
+    lightMask = undefined;
+    lightKey = lightContent = '';
+    if (lightLayer) update();
+    app.render();
+  });
   world.onChange = update;
   // Render immediately in case MapDescription has already populated the
   // world before this binding ran (e.g., assets finished loading after
@@ -854,6 +858,7 @@ export function bindRenderer(
   update();
 
   return () => {
+    stopTextRestore();
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     if (liveViewProbe === viewProbe) liveViewProbe = null;
     if (liveCreatureProbe === creatureProbe) liveCreatureProbe = null;

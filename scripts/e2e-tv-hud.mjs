@@ -267,17 +267,21 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
   }
 });
 
-const LONG_LINE = '60 FPS · Ping ~124–1280 ms · Busy 12–140 ms';
-/** Right under the map, and no wider, however long the line is. */
+const PINGS = ['9 ms','99 ms','999 ms','12.8 s'];
+const say = (line, ping) => line.evaluate((el, words) => { el.querySelectorAll('b')[1].textContent = words; }, ping);
+/** Right under the map, and always as wide, whatever the ping is (#1226). */
 async function lineUnderMap(page) {
   const line = page.locator('.game-metrics');
   await expect(line).toBeVisible();
-  for (const text of [null, LONG_LINE]) {
-    if (text) await line.evaluate((el, words) => { el.textContent = words; }, text);
+  const first = await box(line);
+  for (const ping of PINGS) {
+    await say(line,ping);
     const under = await box(line), map = await box(page.locator('.minimap'));
     expect(under.y).toBeGreaterThanOrEqual(map.y + map.height);
     expect(Math.abs(under.x + under.width - map.x - map.width)).toBeLessThan(2);
     expect(under.x).toBeGreaterThanOrEqual(map.x - 1);
+    expect([under.x,under.width,under.height]).toEqual([first.x,first.width,first.height]);
+    expect(await line.evaluate(el => [...el.children].every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
   }
 }
 const withMetrics = page => page.addInitScript(() => { localStorage.setItem('otclient.settings.device.showMetrics', 'true'); });
@@ -314,7 +318,7 @@ test('frame rate and ping belong to the small map, or stand beside the menu butt
   }
   await expect(page.locator('.battle-list')).toBeVisible();
   await expect(line).toBeVisible(); // The menu hides it, and gives it back a moment after it closes.
-  await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
+  await say(line,PINGS[3]);
   for (const other of ['.hud','.battle-list']) expect(overlap(await box(line), await box(page.locator(other))), other).toBe(false);
   await page.screenshot({path:info.outputPath('fps-line.png')});
   // A popup leaves all of them free.
@@ -324,7 +328,7 @@ test('frame rate and ping belong to the small map, or stand beside the menu butt
   await expect(page.locator('.skill-pane')).toBeVisible();
   await page.evaluate(async () => (await import('/src/lib/ui/popup.ts')).showPopup('Connect it again and press a button, or go on with mouse and keyboard.',{ms:60_000}));
   await expect(line).toBeVisible();
-  await line.evaluate((el, words) => { el.textContent = words; }, LONG_LINE);
+  await say(line,PINGS[3]);
   for (const other of ['.game-metrics','.battle-list','.skill-pane']) expect(overlap(await box(page.locator('.gp-popup')), await box(page.locator(other))), other).toBe(false);
 });
 

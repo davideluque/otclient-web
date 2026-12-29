@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { bindLaunchMetrics, launchAsksForMetrics, withLaunchMetrics } from '../lib/jamera/launchMetrics';
 import { createMetricsOverlay, type MetricsOverlayHandle } from '../lib/jamera/metricsOverlay';
 import { setMetricsSink } from '../lib/jamera/metrics';
-import { resetDeviceSettingCache } from '../lib/deviceSettings';
+import { resetDeviceSettingCache, saveDeviceSetting } from '../lib/deviceSettings';
 
 let overlay: MetricsOverlayHandle | null = null;
 let inGame = true;
@@ -49,7 +49,8 @@ describe('launch metrics flag (#692)', () => {
     expect(launchAsksForMetrics(undefined)).toBe(false);
   });
 
-  it('shows no readout on a normal start', () => {
+  it('shows no readout on a normal start once it is switched off', () => {
+    saveDeviceSetting('showMetrics', false);
     const metrics = bind(null);
     metrics.enterGame();
     expect(readout()).toBeNull();
@@ -57,6 +58,7 @@ describe('launch metrics flag (#692)', () => {
   });
 
   it('hides the readout when the open app is relaunched without --metrics', () => {
+    saveDeviceSetting('showMetrics', false);
     history.replaceState(null, '', '/play.html?tv=1&metrics=1');
     const metrics = bind('1');
     metrics.enterGame();
@@ -82,6 +84,7 @@ describe('launch metrics flag (#692)', () => {
   });
 
   it('shows the readout when the open app is relaunched with --metrics', () => {
+    saveDeviceSetting('showMetrics', false);
     const metrics = bind(null);
     metrics.enterGame();
     relaunch({ metrics: true });

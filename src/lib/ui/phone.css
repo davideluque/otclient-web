@@ -117,7 +117,7 @@ html.phone-typing .battle-list.whole { visibility:hidden }
 /* So narrow that it would lie on the numbers of the bars: below them and the buttons, beside the map. */
 @media (orientation:landscape) and (max-width:583px) { html:not(.tv-layout) .battle-list { --battle-top:calc(var(--hud-top) + var(--button)); right:calc(var(--keys-right) + .866*var(--ring) + 93*var(--key-u) + 10px) } }
 /* Frame rate and ping stand between the map and the hotkeys: in the middle of the top they would lie on the numbers of the bars and on the battle list. */
-@media (orientation:landscape) and (min-width:584px) {
+@media (orientation:landscape) {
   html.metrics-shown:not(.tv-layout) { --metrics-height:28px }
   html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + var(--map) + 4px); right:var(--corner-right); left:auto; line-height:14px; transform:none }
 }

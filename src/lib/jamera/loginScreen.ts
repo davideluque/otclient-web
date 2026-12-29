@@ -303,6 +303,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.cancel.hidden = next !== 'busy';
     placeCorner();
     ui.container.classList.toggle('busy', next === 'busy');
+    ui.container.classList.toggle('making-account', next === 'signup');
     drawHints();
     if (changed && ui.reconnectPanel.hidden) select();
   }

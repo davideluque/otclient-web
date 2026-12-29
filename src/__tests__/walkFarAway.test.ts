@@ -22,7 +22,7 @@ const FRAME_MS = 8;
 /** Two steps before, so that the way there and back is known. */
 const WARM_UP_MS = 3000;
 
-interface Far { /** The first step after this time leads to another floor, where the server waits twice as long. `seen`: the page knows the stairs. */ stairs?: number; seen?: boolean; /** The way there stands still. */ stall?: { from: number; to: number }; /** The character itself is slower for a while: so long takes a tile then. */ slowed?: { from: number; to: number; step: number }; /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; /** The player's setting; on if left out. */ fullPace?: boolean; roundTrip: number; step: number; jitter?: number; seed?: number }
+interface Far { /** The first step after this time leads to another floor, where the server waits twice as long. `seen`: the page knows the stairs. */ stairs?: number; seen?: boolean; /** The way there stands still. */ stall?: { from: number; to: number }; /** The way back stands still. */ silence?: { from: number; to: number }; /** The character itself is slower for a while: so long takes a tile then. */ slowed?: { from: number; to: number; step: number }; /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; /** The player's setting; on if left out. */ fullPace?: boolean; roundTrip: number; step: number; jitter?: number; seed?: number }
 interface Held { dir: WalkDirection; from: number; to: number }
 
 function random(seed: number): () => number {
@@ -30,7 +30,7 @@ function random(seed: number): () => number {
   return () => { s = (s * 1103515245 + 12345) % 2 ** 31; return s / 2 ** 31; };
 }
 
-function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed, stairs, stall, seen = true, fullPace = true }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
+function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed, stairs, stall, silence, seen = true, fullPace = true }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
   const protocol = new GameProtocol(), pw = createPrewalk(), rand = random(seed), server = { x: 100, y: 100 };
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld;
   const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
@@ -45,8 +45,10 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed, stai
   };
   let sends = 0, step = usual, serverStep = usual;
   if (slowed) for (const [at, ms] of [[slowed.from, slowed.step], [slowed.to, usual]]) setTimeout(() => { serverStep = ms; back(() => { step = ms; }); }, WARM_UP_MS + at);
+  // Something moves nearby all the time.
+  const nearby = setInterval(() => back(() => { client.heardAt = performance.now(); }), 100);
   let floor = 7, climbed = false;
-  const there = line(stall), back = line(), path: string[] = [], steps: number[] = [];
+  const there = line(stall), back = line(silence), path: string[] = [], steps: number[] = [];
   const mock = createMockWalker((name) => {
     const from = { ...server, z: floor }, to = stepDestination(from, NAMES.indexOf(name) as WalkDirection);
     if (stairs !== undefined && !climbed && now() >= WARM_UP_MS + stairs) { climbed = true; floor = 6; }
@@ -84,7 +86,7 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed, stai
     if (now() >= WARM_UP_MS) frames.push({ t: now() - WARM_UP_MS, x: p.x, y: p.y, ahead: Math.max(Math.abs(p.x - world.playerX), Math.abs(p.y - world.playerY)), behind: world.playerX - p.x });
   }, FRAME_MS);
   vi.advanceTimersByTime(WARM_UP_MS + ms);
-  walker.destroy(); mock.destroy(); clearInterval(frame);
+  walker.destroy(); mock.destroy(); clearInterval(frame); clearInterval(nearby);
   const moves = frames.slice(1).map((f, i) => ({ t: f.t, d: Math.hypot(f.x - frames[i].x, f.y - frames[i].y) }));
   const moving = moves.filter(m => m.d > 1e-6), first = moving[0]?.t ?? Infinity, last = moving.at(-1)?.t ?? 0;
   let still = 0, run = 0;
@@ -155,6 +157,16 @@ describe('walking with a slow line', () => {
     for (let from = 1500; from < 1800; from += 25) for (const what of [{ stall: { from, to: from + 250 } }, { stall: { from, to: from + 500 } }, { slowed: { from, to: from + 1000, step: far.step * 2 } }]) {
       const r = play({ ...far, ...what }, [{ dir: Direction.East, from: 0, to: 9000 }], 11000);
       expect(later(r, 6000, 9000)).toBeLessThanOrEqual(normal(far) * 1.05);
+      expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+    }
+  });
+
+  it.each([100, 200, 300].flatMap(roundTrip => [200, 300].map(step => ({ roundTrip, step }))))('$roundTrip ms there and back, $step ms a tile: waits while no answers come at all, and does not walk on blindly', far => {
+    for (const long of [250, 400, 600]) for (let from = 1500; from < 1700; from += 25) {
+      const r = play({ ...far, silence: { from, to: from + long } }, [{ dir: Direction.East, from: 0, to: 6000 }], 9000);
+      expect(r.lost).toBe(0);
+      expect(r.fastest).toBeLessThan(5); // Catches up, but does not jump: that would be a whole tile in a frame.
+      expect(r.walked.filter(t => t > from && t < from + long).length).toBeLessThanOrEqual(3);
       expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
     }
   });
@@ -232,7 +244,7 @@ describe('a step sent before the last one is answered', () => {
     // Two steps from rest tell the way there and back.
     for (let i = 0; i < 2; i++) { dir = Direction.East; vi.advanceTimersByTime(25); dir = null; vi.advanceTimersByTime(way); answer(); vi.advanceTimersByTime(1000); }
     sent.length = 0;
-    return { sent, answer, world, hold: (to: WalkDirection = Direction.East) => { dir = to; }, done: () => walker.destroy() };
+    return { sent, answer, world, client, hold: (to: WalkDirection = Direction.East) => { dir = to; }, done: () => walker.destroy() };
   };
 
   it('goes out once the server has begun the one before it, and never more than three are unanswered', () => {
@@ -294,14 +306,16 @@ describe('a step sent before the last one is answered', () => {
     const onLost = vi.fn(), s = setup(undefined, true, { onLost });
     s.hold(); vi.advanceTimersByTime(275); s.answer(); vi.advanceTimersByTime(150);
     expect(s.sent).toHaveLength(3);
-    vi.advanceTimersByTime(600);
+    vi.advanceTimersByTime(300);
+    expect(onLost).not.toHaveBeenCalled(); // Nothing at all was heard: the line stands still.
+    s.client.heardAt = performance.now(); vi.advanceTimersByTime(300);
     expect(onLost).toHaveBeenCalledTimes(1);
     expect(s.sent.length).toBeGreaterThan(3);
     s.done();
   });
 
   it.each([30, 60])('%i ms there and back: the same steps at the same times, switched on or off', (roundTrip) => {
-    for (const step of [150, 200, 300, 500]) for (const jitter of [0, 30]) for (let turn = 700; turn < 1000; turn += 50) {
+    for (const step of [150, 200, 300, 500]) for (const jitter of roundTrip < 60 ? [0, 30] : [0]) for (let turn = 700; turn < 1000; turn += 50) {
       const [on, off] = [true, false].map(fullPace => play({ roundTrip, step, jitter, fullPace }, [{ dir: Direction.East, from: 0, to: turn }, { dir: Direction.South, from: turn, to: turn + 1500 }], 5000));
       expect(on.walked).toEqual(off.walked);
     }

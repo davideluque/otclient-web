@@ -266,10 +266,13 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     if (own !== steps || position.z !== stood.z || Math.max(Math.abs(position.x - stood.x), Math.abs(position.y - stood.y)) > Math.max(steps, 0)) onTime = false;
     stood = position;
     if (sent.length === 0) sentAhead = false;
-    else if (sentAhead && now > sent[0].beginsAt + wayThereAndBack() + uneven() + Math.max(LOST_MS, sent[0].stepMs)) {
+    // Only if the server has been heard since: with a line that stands still the answer is on its way.
+    else if (sentAhead && now > sent[0].beginsAt + wayThereAndBack() + uneven() + Math.max(LOST_MS, sent[0].stepMs)
+      && (client.heardAt ?? -Infinity) > sent[0].beginsAt + wayThereAndBack()) {
       telemetry('walk-lost', { outstanding: sent.length });
       sent = [];
       sentAhead = onTime = false;
+      ways = [];
       opts.onLost?.();
     }
     // The oldest send timing out means it was rejected or lost — flush

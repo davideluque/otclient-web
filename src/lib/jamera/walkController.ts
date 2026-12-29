@@ -118,6 +118,8 @@ const MAX_OUTSTANDING = 3;
 const UNANSWERED_LEAD_MS = 60;
 /** What an uneven line may shift an arrival by, at least. */
 const UNEVEN_MS = 50;
+/** The server had been waiting for a step whose answer comes this much later than the last step took. */
+const WAITED_MS = 15;
 /** Steps that the way there and back is taken from. */
 const WAYS = 3;
 /** Minimum spacing between a send and its lookahead follow-up. */
@@ -209,7 +211,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       }
       lastConfirmAt = now;
       occupiedDiagonal = isDiagonal(confirmed.dir);
-      const beganOnArrival = !confirmed.queued || now - answered.at > answered.stepMs + UNEVEN_MS;
+      const beganOnArrival = !confirmed.queued || now - answered.at > answered.stepMs + WAITED_MS;
       // Any answer that came sooner shows a way that has become shorter.
       if ((beganOnArrival || elapsed < wayThereAndBack()) && elapsed <= stepTimeoutMs) ways = [...ways, elapsed].slice(-WAYS);
       answered = { at: now, stepMs: confirmed.stepMs };

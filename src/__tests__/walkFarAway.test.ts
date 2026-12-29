@@ -149,8 +149,8 @@ describe('walking with a slow line', () => {
     expect(late.slice(1).filter((f, i) => f.x - late[i].x < 1e-6)).toEqual([]);
   });
 
-  it('walks at full pace again soon after the line has changed between two walks', () => {
-    const r = play({ roundTrip: 30, step: 150, then: { at: -500, roundTrip: 250 } }, [{ dir: Direction.East, from: 0, to: 2400 }, { dir: Direction.West, from: 3500, to: 5900 }], 8000);
+  it.each([170, 250, 400])('walks at full pace again soon after the line has changed from 30 to %i ms between two walks', (roundTrip) => {
+    const r = play({ roundTrip: 30, step: 150, then: { at: -500, roundTrip } }, [{ dir: Direction.East, from: 0, to: 2400 }, { dir: Direction.West, from: 3500, to: 5900 }], 8000);
     const back = r.walked.filter(t => t > 3500);
     expect((back.at(-1)! - back[1]) / (back.length - 2)).toBeLessThan(160);
   });

@@ -117,7 +117,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   function place(): void {
     // Move the live region intact, even when empty, so the next message is announced only once.
     const home = document.documentElement.matches('.phone-upright.sorting') ? parent.querySelector('.inventory-messages') ?? parent : parent;
-    if (el.parentElement !== home) home.appendChild(el);
+    if (el.parentElement && el.parentElement !== home) home.appendChild(el);
     if (!el.childElementCount && !look.childElementCount) {
       sizes?.disconnect();
       watched.clear();

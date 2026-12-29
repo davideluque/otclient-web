@@ -186,7 +186,8 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) test('wa
     const items = pack.locator('.cell.filled');
     await expect(items).toHaveCount(3);
     await picture('backpack');
-    await clearOf(pack,inventory.locator('.bar'),inventory.locator('.worn'));
+    // The chosen thing's name and buttons need room, so the list is shorter now: only the chosen cell has to be whole.
+    await clearOf(pack,inventory.locator('.bar'),inventory.locator('.worn .selected'));
     await items.nth(1).tap();
     await inventory.locator('.more').tap();
     await box(sheet);

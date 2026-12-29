@@ -88,6 +88,8 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     start(game, cancelled => {
       if (page !== view) return;
       if (!cancelled) { close(); return; }
+      // Another aim took its place, from a hotkey: the game stays free, and the bags it may need stay open.
+      if (host.interactions()?.isArmed) { leave(); return; }
       aiming = false;
       view.visible(true);
       draw();
@@ -139,7 +141,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
       armTrade: source => aim((game, end) => game.armTrade(source, end)),
     }, from, part ?? itemAmount(item), {
       ...place, windowId: () => windowId(spot, from),
-      newWindowId: bag ? () => windowId(spot, from, 'separate') : undefined,
+      newWindowId: bag && bag !== pack() ? () => windowId(spot, from, 'separate') : undefined,
       show: part === undefined ? menu => showMenu(spot, menu, press) : undefined,
     });
   }
@@ -217,7 +219,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     const names = windowNames(manager.shown), backpack = pack();
     const section = (kind: PageSection['kind'], bag?: OpenContainer): PageSection => ({
       kind, id: bag?.id, name: bag ? names.get(bag.id)! : 'Backpack',
-      detail: kind === 'body' ? 'Tap to take' : bag ? bag.items.length + ' / ' + bag.capacity : '',
+      detail: kind === 'body' ? bag?.hasParent ? '' : 'Tap to take' : bag ? bag.items.length + ' / ' + bag.capacity : '',
       up: bag?.hasParent ? () => {
         if (manager.shown.includes(bag) && !manager.isReplaced(bag)) {
           if (inside?.id === bag.id) {

@@ -238,6 +238,8 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await items.first().tap();
   const slider = inventory.locator('input'), box = await slider.boundingBox();
   await page.touchscreen.tap(box.x + 8 + (box.width - 16)*24/86,box.y + box.height/2);
+  // Room for a thumb to choose a part. On the smallest phone sideways there are only the two buttons.
+  expect(box.width).toBeGreaterThan(110);
   await shot('slider');
   const diff = 25 - Number(await slider.inputValue());
   expect(Math.abs(diff)).toBeLessThanOrEqual(3);
@@ -253,6 +255,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await shot('turned');
   await page.setViewportSize({width,height});
   await expect(drop).toContainText('Drop 25');
+  await expect(inventory.locator('.selected')).toBeInViewport({ratio:.99});
   await shot('turned-back');
   await inventory.locator('.more').tap();
   await expect(sheet).toBeVisible();
@@ -442,10 +445,17 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   if (width > height && width < 700) {
     const middle = inventory.locator('.gp-list');
     await expect.poll(() => middle.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
-    const {x,y} = await middle.boundingBox();
-    await touch('touchStart',{x:x+100,y:y+60});
+    // On a picture: in a full bag there is hardly anything else to put the finger on.
+    const {x,y} = await middle.evaluate(el => {
+      const list = el.getBoundingClientRect();
+      for (const picture of el.querySelectorAll('.filled canvas')) {
+        const box = picture.getBoundingClientRect(), x = box.x + box.width/2, y = box.y + box.height/2;
+        if (x > list.left && x < list.right && y > list.top && y < list.bottom) return {x,y};
+      }
+    });
+    await touch('touchStart',{x,y});
     await shot('swipe-start');
-    for (let i = 1; i <= 8; i++) await touch('touchMove',{x:x+100+i*30,y:y+60});
+    for (let i = 1; i <= 8; i++) await touch('touchMove',{x:x+i*30,y});
     await shot('swiping');
     await touch('touchEnd');
     await expect(inventory.locator('.worn')).toBeInViewport({ratio:.99});

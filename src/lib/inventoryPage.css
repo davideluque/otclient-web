@@ -22,7 +22,8 @@
 /* A long name leaves no room for the hint: it goes, not the name. */
 .inventory-page .body .heading { flex-wrap:wrap; line-height:18px }
 .inventory-page .body .heading:not(:has(.up)) { height:18px; overflow:hidden }
-.inventory-page .body .name { max-width:100% }
+.inventory-page .body .name { flex:none; max-width:100% }
+.inventory-page .body .up + .name { flex:1 }
 .inventory-page .heading .up { flex:none; width:52px; margin-right:12px }
 .inventory-page .grid { display:grid; grid-gap:var(--space); grid-template-columns:repeat(7,var(--cell)); grid-auto-rows:auto }
 .inventory-page .worn .grid { grid-template-columns:repeat(3,var(--cell)) }
@@ -30,7 +31,8 @@
 .inventory-page .cell, .inventory-page .slot { position:relative; height:var(--cell); box-sizing:border-box; display:flex; align-items:center; justify-content:center;
   border:2px solid var(--gp-divider); border-radius:3px; background:var(--gp-sunken); font-size:11px }
 .inventory-page .filled { cursor:pointer }
-.inventory-page .filled canvas { width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
+/* The page lets no finger pan a canvas, and the picture of a thing is one. */
+.inventory-page .filled canvas { touch-action:pan-x pan-y; width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
 .inventory-page .count { position:absolute; bottom:0; right:2px; font-size:12px; text-shadow:0 1px 2px var(--gp-outline),1px 0 var(--gp-outline) }
 .inventory-page .filled.selected, .inventory-page .filled:active { background:var(--gp-selected-fill); border-color:var(--gp-selected) }
 .inventory-page .bar { flex:none; display:grid; grid-template-columns:minmax(0,1fr); grid-gap:8px; padding-top:10px; border-top:1px solid var(--gp-divider) }
@@ -51,7 +53,7 @@
 /* The edges of a window must not peek out beside the page, even on a tablet. */
 html.sorting .joystick, html.sorting .touch-hotkeys, html.sorting .battle-list, html.sorting .body-row,
 html.sorting .quick-chat, html.sorting .chat-glance-stack, html.sorting body > .combat-buttons,
-html.sorting .skill-pane, html.body-open .loot-row, html.sorting .minimap, html.sorting .game-menu-btn, html.sorting .menu-quick-btn, html.sorting .chat-open-btn { visibility:hidden !important }
+html.sorting .skill-pane, html.sorting .loot-row, html.sorting .minimap, html.sorting .game-menu-btn, html.sorting .menu-quick-btn, html.sorting .chat-open-btn { visibility:hidden !important }
 
 /* Beside the bars sideways. Upright, the same overlay has its own row below the list. */
 html.sorting .game-message-overlay { top:max(8px,var(--game-inset-top,0px)); left:auto; right:max(10px,var(--game-inset-right,0px)); width:calc(100vw - 256px); height:auto }
@@ -63,11 +65,15 @@ html.sorting .inventory-page .game-message-overlay .message { text-align:center;
 
 @media (orientation:portrait) and (max-width:374px) {
   .inventory-page.gp-panel { --pad:10px; --space:4px; --beside:14px }
-  .inventory-page .combat-buttons button + button { margin-left:3px }
+  .inventory-page .combat-buttons button + button { margin-left:5px }
 }
 @media (orientation:portrait) and (max-width:349px) {
   .inventory-page.gp-panel { --pad:5px; --space:2px; --beside:7px }
-  .inventory-page .combat-buttons button + button { margin-left:1px }
+  .inventory-page .combat-buttons { margin:0 auto }
+  .inventory-page .combat-buttons button + button { margin-left:12px }
+  /* No room for the word beside five buttons. "Attacked!" stands on the red edge. */
+  .inventory-page .gp-title { display:none }
+  .inventory-page.attacked .gp-title { display:block; position:absolute; top:-12px; left:8px; padding:0 8px; background:var(--gp-surface); border-radius:4px }
 }
 @media (orientation:landscape) and (min-width:540px) {
   .inventory-page.gp-panel { --pad:10px; --space:3px; --cell:clamp(40px,(100vh - 230px)/4,46px); top:calc(var(--under-bars) - 30px);
@@ -93,6 +99,11 @@ html.sorting .inventory-page .game-message-overlay .message { text-align:center;
 }
 @media (orientation:landscape) and (min-width:640px) {
   .inventory-page.gp-panel { grid-template-columns:320px minmax(0,1fr) }
-  .inventory-page .gp-head { flex-direction:row }
+  /* The chosen thing stands above the title, so that its amount has the whole width of the buttons. */
+  .inventory-page .gp-head { grid-area:2 / 1; position:relative; z-index:1; flex-direction:row }
+  .inventory-page .bar { grid-area:2 / 1 / 3 / 3; grid-template-columns:320px minmax(0,1fr); grid-gap:0 16px }
+  .inventory-page .info, .inventory-page .gp-stepper { grid-row:1; margin-bottom:8px }
+  .inventory-page .gp-stepper { width:auto }
+  .inventory-page .actions { grid-area:2 / 2 }
   .inventory-page .gp-title { display:block; flex:1; margin:0 8px 0 0 }
 }

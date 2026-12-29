@@ -138,7 +138,7 @@ function start() {
     for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type,
       { pointerType: 'touch', pointerId: 1, clientX: 400, clientY: 300, bubbles: true }));
   }
-  return { inventory, containers, manager, sent, show, open, floor, openController, says, target, world, onPhone, creature };
+  return { inventory, containers, interactions, manager, sent, show, open, floor, openController, says, target, world, onPhone, creature };
 }
 
 it('moves a running message into the upright page and back without restarting it', async () => {
@@ -374,6 +374,20 @@ it('holds Drop, cancels and then puts the chosen amount on the tile before closi
   vi.advanceTimersByTime(501);
   expect(t.sent).toEqual([[MOVE,255,255,64,0,0,PILE,0,0,100,0,200,0,7,86],[CLOSE,0]]);
   expect(page()).toBeNull();
+});
+
+it('stays away and keeps the bags when another aim takes the place of its own', async () => {
+  const t = start();
+  t.show(PILE, ROPE);
+  press(cell(0));
+  hold('.drop');
+  t.interactions.armUseWith({ position: { x: 0xffff, y: 64, z: 1 }, thingId: ROPE, stackPos: 1 });
+  await Promise.resolve();
+  expect(page()).toBeNull();
+  expect(t.interactions.isArmed).toBe(true);
+  t.target();
+  await Promise.resolve();
+  expect(t.sent).toEqual([[WITH,255,255,64,0,1,ROPE,0,1,100,0,200,0,7,FOOD,0,0]]);
 });
 
 it('never drops a replacement when the source disappeared while aiming', async () => {

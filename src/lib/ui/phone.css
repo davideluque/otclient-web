@@ -170,6 +170,8 @@ html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) 
 html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-corner { top:calc(var(--world-bottom) - 104px) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-hud-notes { top:calc(var(--world-bottom) - 144px) !important }
 /* With two sets the ring reaches the fourth button there, and sideways the bars do. Its page stays in the menu. */
+/* Nor half of it beside the whole battle list. */
+@media (orientation:landscape) and (max-width:799px) { html.whole-battle:not(.tv-layout) .menu-quick-btn.inventory { visibility:hidden } }
 @media (orientation:landscape) and (max-width:567px) {
   html:not(.tv-layout) .menu-quick-btn.inventory { display:none }
   html:not(.tv-layout) .battle-list { right:calc(var(--corner-right) + 3*var(--step)) }

@@ -101,6 +101,8 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
       else refuse(result.field ? places[result.field] : null, result.message);
     });
   });
+  // What was wrong is no longer said once it is right.
+  form.addEventListener('input', () => { if (error.isConnected && problem()?.[1] !== error.textContent) clearError(); });
   // The controller's keyboard goes from field to field.
   inputs.forEach((input, i) => input.addEventListener('pad-next', () => {
     if (inputs[i + 1]) inputs[i + 1].dispatchEvent(new CustomEvent('pad-write', { bubbles: true }));

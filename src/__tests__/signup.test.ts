@@ -108,6 +108,23 @@ describe('making an account', () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it('says it only as long as it is wrong', async () => {
+    await open();
+    offer().click();
+    fill({ password: 'short', again: 'short' });
+    await send();
+    const write = (name: string, value: string) => { fill({ password: at<HTMLInputElement>('#signup-password').value, again: 'short', [name]: value }); at('#signup-' + name).dispatchEvent(new Event('input', { bubbles: true })); };
+    write('password', 'nearly 10');
+    expect(say()).toContain('at least 10 characters');
+    write('password', 'long enough');
+    expect(say()).toBe('');
+    expect(at('#signup-password').hasAttribute('aria-invalid')).toBe(false);
+    await send();
+    expect(say()).toContain('not the same');
+    write('again', 'long enough');
+    expect(say()).toBe('');
+  });
+
   it.each([
     [[409, { ok: false, error: 'character_taken', field: 'character', message: 'This name is taken.' }], 'This name is taken.', 'signup-character'],
     [[403, { ok: false, error: 'full', message: 'No more accounts can be made now.' }], 'No more accounts can be made now.', ''],

@@ -124,23 +124,39 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       return;
     }
     const panels = document.querySelectorAll(
-      '.chat-glance-stack,.quick-chat,.body-row,.loot-row,.controller-hud-notes > *,.controller-r3,.controller-hud-hold,' +
+      '.gp-popup,.chat-glance-stack,.quick-chat,.body-row,.loot-row,.controller-hud-notes > *,.controller-r3,.controller-hud-hold,' +
       '.controller-hud,.joystick,.touch-hotkeys,html:not(.tv-layout) .touch-set,body > .combat-buttons,.battle-list,.hud,.minimap,.npc-talk,.phrase-bar',
     );
     for (const panel of watched) {
       if (!panel.isConnected) { sizes?.unobserve(panel); watched.delete(panel); }
     }
     const obstacles: DOMRect[] = [];
+    const popups: DOMRect[] = [];
     let above = Infinity;
     for (const panel of panels) {
       if (!watched.has(panel)) { sizes?.observe(panel); watched.add(panel); }
       if (panel.hasAttribute('hidden') || getComputedStyle(panel).visibility === 'hidden') continue;
-      const rect = panel.getBoundingClientRect();
+      let rect = panel.getBoundingClientRect();
+      if (panel.matches('.gp-popup')) {
+        if (!rect.width || !rect.height) continue;
+        // Leave room even when the two lines would just miss each other.
+        rect = new DOMRect(rect.left - 6, rect.top - 6, rect.width + 12, rect.height + 12);
+        popups.push(rect);
+      }
       if (panel.matches('.npc-talk,.phrase-bar')) above = Math.min(above, rect.top);
       obstacles.push(rect);
     }
     if (news) {
       position(news, obstacles);
+      // On a sideways phone there may be room below the popup, between the thumbs.
+      if (news.style.visibility === 'hidden' && popups.length) {
+        const box = news.getBoundingClientRect();
+        const popup = popups.find(rect => overlap(box, rect));
+        if (popup) {
+          position(news, obstacles, popup.bottom - 6);
+          if (news.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom) news.style.visibility = 'hidden';
+        }
+      }
       // A body or a conversation can fill the space below the player. Wait there, never move news onto the player.
       if (news.style.visibility === 'hidden') {
         clearTimeout(newsTimer);
@@ -172,6 +188,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   const changes = new MutationObserver(place);
   changes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   changes.observe(parent, { childList: true });
+  if (parent !== document.body) changes.observe(document.body, { childList: true });
   const glance = document.querySelector('.chat-glance-stack');
   glance?.addEventListener('transitionend', place);
   window.addEventListener(VIEWPORT_EVENT, place);

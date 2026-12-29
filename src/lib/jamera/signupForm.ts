@@ -71,14 +71,13 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
     for (const place of [...inputs, sexes]) place.removeAttribute('aria-invalid');
   }
   /** What the page can see itself, in the order of the form. */
-  function problem(): [HTMLElement, string] | null {
-    if (!account.value.trim()) return [account, 'Choose an account name. You log in with it.'];
-    if (password.value.length < rules.passwordMin) return [password, `The password needs at least ${rules.passwordMin} characters.`];
-    if (password.value.length > rules.passwordMax) return [password, `The password can have ${rules.passwordMax} characters at most.`];
-    if (again.value !== password.value) return [again, 'The two passwords are not the same.'];
-    if (!character.value.trim()) return [character, 'Choose a name for your character. Other players see it.'];
-    return null;
-  }
+  const checks: [at: HTMLElement, message: string, wrong: () => boolean][] = [
+    [account, 'Choose an account name. You log in with it.', () => !account.value.trim()],
+    [password, `The password needs at least ${rules.passwordMin} characters.`, () => password.value.length < rules.passwordMin],
+    [password, `The password can have ${rules.passwordMax} characters at most.`, () => password.value.length > rules.passwordMax],
+    [again, 'The two passwords are not the same.', () => again.value !== password.value],
+    [character, 'Choose a name for your character. Other players see it.', () => !character.value.trim()],
+  ];
   let busy = false, gone = false;
   function setBusy(now: boolean): void {
     busy = now;
@@ -90,8 +89,8 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
     event.preventDefault();
     if (busy) return;
     clearError();
-    const wrong = problem();
-    if (wrong) { refuse(...wrong); return; }
+    const found = checks.find(([, , wrong]) => wrong());
+    if (found) { refuse(found[0], found[1]); return; }
     const wanted = { account: account.value.trim(), password: password.value, character: character.value.trim(), sex };
     setBusy(true);
     void signUp(url, wanted).then(result => {
@@ -101,6 +100,8 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
       else refuse(result.field ? places[result.field] : null, result.message);
     });
   });
+  // It is no longer said once it is right. A refusal of the server stays until the next try.
+  form.addEventListener('input', () => { if (checks.some(([, message, wrong]) => message === error.textContent && !wrong())) clearError(); });
   // The controller's keyboard goes from field to field.
   inputs.forEach((input, i) => input.addEventListener('pad-next', () => {
     if (inputs[i + 1]) inputs[i + 1].dispatchEvent(new CustomEvent('pad-write', { bubbles: true }));

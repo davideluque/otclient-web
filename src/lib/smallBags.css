@@ -49,10 +49,22 @@ html.phone-typing .container-pane.small { visibility:hidden }
 }
 @media (orientation:landscape) and (max-width:799px) { .container-pane.small { --cols:3 } }
 @media (orientation:landscape) and (max-width:699px) { .container-pane.small { --cols:2 } }
-/* Two columns have no room for a name. */
-@media (orientation:landscape) and (max-width:699px), (orientation:portrait) and (max-height:0) {
+/* Two columns have no room for a name, and three have none beside three buttons. */
+@media (orientation:landscape) and (max-width:699px) {
   .container-pane.small .thumb { display:block }
-  .container-pane.small .name { display:none }
+  .container-pane.small .head .name { display:none }
   .container-pane.small .head button { width:30px }
-  .container-pane.small .beside + button { margin-left:auto }
+  .container-pane.small .three-buttons .thumb { display:none }
+  .container-pane.small .three-buttons .beside { margin:0 auto }
+}
+@media (orientation:portrait) and (max-width:409px), (orientation:landscape) and (min-width:700px) and (max-width:799px) {
+  .container-pane.small .three-buttons .thumb { display:block }
+  .container-pane.small .three-buttons .head .name { display:none }
+}
+@media (orientation:portrait) and (max-height:719px) {
+  html.body-open .container-pane.small .thumb { display:block }
+  html.body-open .container-pane.small .head .name { display:none }
+  html.body-open .container-pane.small .head button { width:30px }
+  html.body-open .container-pane.small .three-buttons .thumb { display:none }
+  html.body-open .container-pane.small .three-buttons .beside { margin:0 auto }
 }

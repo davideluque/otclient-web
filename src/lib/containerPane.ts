@@ -193,6 +193,7 @@ export function createContainerPane(
       if (onPhone) { up.className = 'up'; head.prepend(up); } else head.appendChild(up);
     }
     if (onPhone?.beside) {
+      win.classList.add('three-buttons');
       const beside = head.appendChild(headerButton('', 'Beside the backpack', onPhone.beside));
       beside.className = 'beside';
       beside.appendChild(createIcon(BESIDE, 'button-icon'));

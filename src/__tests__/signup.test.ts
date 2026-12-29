@@ -121,6 +121,8 @@ describe('making an account', () => {
     expect(at('#signup-password').hasAttribute('aria-invalid')).toBe(false);
     await send();
     expect(say()).toContain('not the same');
+    write('account', '');
+    expect(say()).toContain('not the same');
     write('again', 'long enough');
     expect(say()).toBe('');
   });
@@ -142,6 +144,9 @@ describe('making an account', () => {
     expect(form().querySelector('.error')!.previousElementSibling!.id).toBe(field);
     expect(at<HTMLInputElement>('#signup-password').value).toBe('a long password');
     expect(login).not.toHaveBeenCalled();
+    // Typing on does not take away what only the server can judge.
+    at('#signup-character').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(say()).toContain(text);
     // The next try starts without the old words.
     asked.mockReturnValue([201, { ok: true, account: 'ben' }]);
     await send();

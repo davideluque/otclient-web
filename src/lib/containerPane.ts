@@ -15,6 +15,7 @@ import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
+import { ANY_SLOT } from './net/common/virtualPosition';
 import { markBagCell } from './itemDrag';
 import { closeWholeBattle, paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
@@ -172,12 +173,22 @@ export function createContainerPane(
   /** Up and down a finger scrolls, sideways it drags (itemDrag.ts). Without anything to scroll it drags every way. */
   const measure = (): void => {
     for (const grid of el.querySelectorAll('.grid')) grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight + 1);
+    // No half of a button beside a window: they are all back when it closes.
+    const switches = document.querySelector('body > .combat-buttons');
+    if (!switches) return;
+    const { left, right, top, bottom } = switches.getBoundingClientRect();
+    document.documentElement.classList.toggle('bag-on-switches', el.classList.contains('small') && [...el.children].some(win => {
+      const box = win.getBoundingClientRect();
+      return box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+    }));
   };
-  window.addEventListener(VIEWPORT_EVENT, measure);
+  const placed = (): void => { requestAnimationFrame(measure); };
+  window.addEventListener(VIEWPORT_EVENT, placed);
   const renderWindow = (container: OpenContainer, title: string, onPhone?: SmallWindows): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
     win.dataset.containerId = String(container.id);
+    win.dataset.bag = [container.id, container.itemId, container.name, container.hasParent].join();
     const head = document.createElement('div');
     head.className = 'head';
     const name = document.createElement('span');
@@ -185,6 +196,7 @@ export function createContainerPane(
     name.textContent = title;
     head.appendChild(name);
     if (onPhone) {
+      markBagCell(win, container.id, ANY_SLOT); // Beside a cell, too, it goes into this bag.
       const thumb = opts.renderThumb?.(container.itemId);
       if (thumb) { thumb.classList.add('thumb'); head.prepend(thumb); }
     }
@@ -244,21 +256,22 @@ export function createContainerPane(
       const sorted = onPhone ? containers : [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
-      const scrollTop = el.scrollTop, scrolled = new Map([...el.querySelectorAll<HTMLElement>('.window')].map(win => [win.dataset.containerId, win.querySelector('.grid')!.scrollTop]));
+      const scrollTop = el.scrollTop, scrolled = new Map([...el.querySelectorAll<HTMLElement>('.window')].map(win => [win.dataset.bag, win.querySelector('.grid')!.scrollTop]));
       for (const stop of cleanup.splice(0)) stop();
       const titles = names ?? windowNames(sorted);
       el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name, onPhone)));
       el.style.display = sorted.length > 0 ? '' : 'none';
       el.scrollTop = scrollTop;
       // On a computer each bag scrolls by itself.
-      for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
+      for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.bag) ?? 0;
       measure();
       if (front !== seen) el.querySelector('[data-container-id="' + front + '"]')?.scrollIntoView({ block: 'nearest' });
       seen = front;
     },
     destroy: () => {
       noteOpen([]);
-      window.removeEventListener(VIEWPORT_EVENT, measure);
+      window.removeEventListener(VIEWPORT_EVENT, placed);
+      document.documentElement.classList.remove('bag-on-switches');
       for (const stop of cleanup.splice(0)) stop();
       el.remove();
     },

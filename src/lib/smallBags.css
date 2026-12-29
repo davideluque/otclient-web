@@ -23,7 +23,7 @@
 .container-pane.small .cell.filled:active { border-color:var(--gp-gold) }
 .container-pane.small .cell .count { font-size:12px; text-shadow:0 0 3px #000,0 1px 2px #000 }
 .container-pane.small .item-drop-cell { outline:0; border-color:var(--gp-selected); background:var(--gp-selected-fill) }
-html.phone-typing .container-pane.small { visibility:hidden }
+html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-buttons { visibility:hidden }
 
 @media (orientation:portrait) {
   .container-pane.small { --cols:3; --cell:min(48px,((100vw - 18px)/2 - 12px - var(--gaps))/var(--cols)); --low:calc(var(--above-joystick) + 52px);

@@ -481,8 +481,12 @@ describe('reconnect screen', () => {
   const note = () => document.querySelector('.back-soon')?.textContent ?? null;
   const overGame = () => root.querySelector('.jamera-login')!.classList.contains('over-game');
   const scene = () => root.querySelector('.login-backdrop') !== null;
-  /** The game is lost and the first two tries fail: from here on the panel speaks. */
-  const loseForLonger = () => { state('disconnected'); vi.advanceTimersByTime(0); refuse('Busy', 'later'); vi.advanceTimersByTime(1000); refuse('Busy', 'later'); };
+  /** The game is lost and four tries fail in the first eight seconds: from here on the panel speaks. */
+  const loseForLonger = () => {
+    state('disconnected');
+    for (const ms of [0, 1000, 2000, 4000]) { vi.advanceTimersByTime(ms); refuse('Busy', 'later'); }
+    vi.advanceTimersByTime(1000);
+  };
 
   it('leaves the game in view with a small line, and goes on in it (#1221)', async () => {
     expect(scene()).toBe(false);
@@ -501,15 +505,24 @@ describe('reconnect screen', () => {
     expect(panel().hidden).toBe(true);
   });
 
-  it('shows the reason, the countdown and the ways out over the game once two tries have failed', async () => {
+  it('shows the reason, the countdown and the ways out over the game once that has taken eight seconds', async () => {
     loseForLonger();
     expect([note(), panel().hidden, overGame(), scene()]).toEqual([null, false, true, false]);
     expect(panel().textContent).toContain('Busy');
-    expect(panel().textContent).toContain('Reconnecting in 2 s (attempt 3)');
+    expect(panel().textContent).toContain('Reconnecting in 7 s (attempt 5)');
     expect(document.activeElement).toBe(button('try-now'));
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(7000);
     await play();
     expect([panel().hidden, overGame()]).toEqual([true, false]);
+  });
+
+  it('is a small line again when the player comes back from another app meanwhile', () => {
+    loseForLonger();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect([note(), panel().hidden]).toEqual(['Back in a moment…', true]);
+    expect(login).toHaveBeenCalledTimes(5);
+    vi.advanceTimersByTime(8000);
+    expect(panel().hidden).toBe(false);
   });
 
   it('says more when the first try hangs, and brings the login page when the player gives up', () => {
@@ -570,7 +583,7 @@ describe('reconnect screen', () => {
     mounted.back();
     expect(panel().hidden).toBe(true);
     vi.advanceTimersByTime(300_000);
-    expect(login).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledTimes(4);
   });
 
   it('keeps the waiting list and its Cancel button through network changes', () => {
@@ -624,17 +637,13 @@ describe('reconnect screen', () => {
   });
 
   it('says when this device is offline and tries as soon as it is back', () => {
-    state('disconnected');
-    vi.advanceTimersByTime(0);
-    refuse('Cannot reach the server.');
-    vi.advanceTimersByTime(1000);
-    refuse('Cannot reach the server.');
+    loseForLonger();
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     window.dispatchEvent(new Event('offline'));
     expect(panel().textContent).toContain('no network connection');
     onLine.mockReturnValue(true);
     window.dispatchEvent(new Event('online'));
-    expect(login).toHaveBeenCalledTimes(3);
+    expect(login).toHaveBeenCalledTimes(5);
   });
 });
 

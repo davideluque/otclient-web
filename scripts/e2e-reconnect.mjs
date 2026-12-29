@@ -35,7 +35,7 @@ const LIMIT = { code: 1013, reason: 'too many logins, wait a minute' };
 /** Tried again after 0, 1, 2, 4 and 8 seconds; at a limit at least 5 seconds lie between two tries. */
 const RESTARTING = { code: 1012, reason: '' };
 const lost = page => page.getByRole('group', { name: 'Connection lost' });
-/** The first tries show only a small line over the game; the message comes after two of them, or after 8 seconds. */
+/** The first 8 seconds show only a small line over the game; then the message comes. */
 const spoken = {timeout:12_000};
 const soon = page => page.locator('.back-soon');
 const inGame = page => expect(page.locator('.jamera-login')).toBeHidden();
@@ -257,7 +257,7 @@ test.describe('touchscreen', () => {
     await enter(page,'46807',false,true);
     gate.mode = RESTARTING;
     await page.evaluate(() => window.dropMockSession());
-    await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt 4\)/, {timeout:9000});
+    await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt [4-9]\)/, spoken);
     gate.mode = 'pass';
     const before = gate.logins;
     await page.evaluate(() => {

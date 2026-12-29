@@ -35,7 +35,7 @@ Use the LG green key (404) to open recovery without using any mapped button. Con
 
 ### A4 · Sleep and network recovery
 
-The pad notice dismisses on reconnection or Continue. A lost game connection shows the login screen's own Connection lost message, which reconnects by itself. A sleeping pad can reconnect during keyboard play.
+The pad notice dismisses on reconnection or Continue. A lost game connection keeps the last picture of the game with a small line while it reconnects by itself, and shows the login screen's own Connection lost message over it after 8 seconds. A sleeping pad can reconnect during keyboard play.
 
 ### A5 · Startup failure evidence
 

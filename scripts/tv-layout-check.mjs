@@ -254,6 +254,7 @@ export async function checkLayout(page, info, width, height) {
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.dropMockSession(true));
   const closed = page.getByRole('group',{name:'Connection lost'});
+  await closed.waitFor({timeout:12_000}); // A small line for the first 8 seconds.
   await safe(closed);
   await shot('connection-closed');
   await closed.getByRole('button',{name:'Return to login'}).click();

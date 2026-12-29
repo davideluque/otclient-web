@@ -454,7 +454,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   let panelShownAt = 0;
   /** A game that is being taken up again stays in view, under this page without its background. */
   let overGame = false;
-  /** Its first tries: only a small line says so. When they fail, or take long, the panel tells more. */
+  /** At first only a small line says so. When it takes long, the panel tells more. */
   let quiet = false, quietOver = false;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
   function setOverGame(on: boolean): void {
@@ -462,8 +462,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     overGame = on;
     ui.container.classList.toggle('over-game', on);
     clearTimeout(quietTimer);
+    if (on) beQuiet();
+  }
+  function beQuiet(): void {
+    clearTimeout(quietTimer);
     quietOver = false;
-    if (on) quietTimer = setTimeout(() => { quietOver = true; reconnector.refresh(); }, QUIET_MS);
+    quietTimer = setTimeout(() => { quietOver = true; reconnector.refresh(); }, QUIET_MS);
   }
   const reconnector = createReconnector({
     attempt: reconnect,
@@ -474,8 +478,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const already = !ui.reconnectPanel.hidden;
     // The waiting list has its own countdown and Cancel button in the form.
     const hidden = status.phase === 'idle' || client.getState() === 'queued';
-    if (status.phase === 'stopped' || status.attempt > QUIET_TRIES) quietOver = true;
-    quiet = overGame && !hidden && !quietOver;
+    quiet = overGame && !hidden && !quietOver && status.phase !== 'stopped';
     backSoon('reconnect', quiet);
     ui.container.classList.toggle('quiet', quiet);
     ui.reconnectPanel.hidden = hidden || quiet;
@@ -530,7 +533,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   function wake(): void {
     if (document.hidden) return;
     presentAt = Date.now();
+    if (overGame) beQuiet();
     reconnector.wake();
+    reconnector.refresh();
   }
   const offline = (): void => { reconnector.refresh(); };
   const online = (): void => { offline(); reconnector.wake(); }; // The words first: a stopped one stays stopped.
@@ -873,8 +878,8 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
 /** How long after the reconnect screen appears a button press may still be meant for the game. */
 const STRAY_PRESS_MS = 1500;
 
-/** How long, and how many tries, "Back in a moment…" may take before the panel says more and offers a way out. */
-const QUIET_MS = 8000, QUIET_TRIES = 2;
+/** How long "Back in a moment…" may take before the panel says more and offers a way out. A phone that wakes up needs a few seconds for its network. */
+const QUIET_MS = 8000;
 
 /** The words on the reconnect screen. */
 function reconnectText(status: ReconnectStatus, reason: string, character: string, offline: boolean) {

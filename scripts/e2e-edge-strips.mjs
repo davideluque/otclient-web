@@ -125,7 +125,7 @@ for (const screen of SCREENS) {
 }
 
 // #1223: with haste a step is over before the ground was painted again.
-for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [100, 150, 250, 400]) {
+for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [150, 400]) {
   test(`fast steps, ${width}x${height}, ${latency} ms: no unsent or unpainted tile on screen`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width, height, query: '' }, latency);

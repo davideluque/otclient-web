@@ -1,4 +1,5 @@
-import { Text, type TextOptions } from 'pixi.js';
+import { CanvasPool, Text, type TextOptions } from 'pixi.js';
+import { onPageBack } from '../pageBack';
 
 /**
  * The size of all text in the game world, in units of the interface: names are
@@ -18,6 +19,17 @@ const MAX_RESOLUTION = 8;
 let zoom = 0, ratio = 1, wanted = 0, covered = { top: 0, left: 0 };
 // Every live text, and whether it is drawn in dots.
 const live = new Map<Text, boolean>();
+
+export function bindWorldTextRestore(drawFrame: () => void): () => void {
+  return onPageBack(() => {
+    // Pixi draws all texts in a few canvases that it keeps. One that lost its memory can also have lost its colour
+    // while the page believes it is still set: then the letters come out black. So the next ones are new.
+    CanvasPool.clear();
+    // As in Pixi's CanvasTextPipe.contextChange, make new textures on the next draw.
+    for (const text of live.keys()) text.unload();
+    drawFrame();
+  });
+}
 
 /** World pixels per unit now. */
 export function worldTextScale(): number {

@@ -30,6 +30,7 @@ const look = (lookType: number): PlayerOutfit => ({ lookType, head: 0, body: 0, 
 const figures: Record<number, [number, number][]> = { 1: [[40, 30], [50, 35], [42, 60], [38, 33]], 2: [[5, 5], [6, 5], [5, 6], [6, 6]] };
 const draw = (canvas: HTMLCanvasElement, { lookType }: PlayerOutfit, direction: Direction) => {
   canvas.width = canvas.height = 64;
+  setOf(canvas).clear();
   setOf(canvas).add(figures[lookType][direction].join());
 };
 
@@ -41,6 +42,22 @@ it('cuts one box around all four directions, so turning does not move the figure
     return [canvas.width, canvas.height, ...setOf(canvas)];
   });
   expect(seen).toEqual([[13, 31, '2,0'], [13, 31, '12,5'], [13, 31, '4,30'], [13, 31, '0,3']]);
+});
+
+it('reuses the pending picture and measures each direction once across returns', () => {
+  const pending = new Map<HTMLCanvasElement, () => void>();
+  const request = vi.fn<PaintLook>((canvas, of, direction, painted) => {
+    pending.set(canvas, () => { draw(canvas, of, direction); painted(); });
+    return true;
+  });
+  const paint = createFigurePainter(request);
+  const canvas = document.createElement('canvas');
+  for (let i = 0; i < 10; i++) paint(canvas, look(1), Direction.North);
+  paint(canvas, look(1), Direction.South);
+  expect(pending.size).toBe(5);
+  expect(request).toHaveBeenCalledTimes(11 + 4);
+  for (const arrive of pending.values()) arrive();
+  expect([canvas.width, canvas.height, ...setOf(canvas)]).toEqual([13, 31, '4,30']);
 });
 
 it('shows only the look asked for last when pictures arrive late', () => {

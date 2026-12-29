@@ -1,3 +1,4 @@
+import { isBigScreen } from '../screenLayout';
 import type { Buttons, Facts, Way } from './letters';
 
 export const SHOW_MS = 8000;
@@ -42,7 +43,9 @@ interface Hint {
 export const HINTS: readonly Hint[] = [
   {
     id: 'attack', letter: 'attack', needs: 'attack', when: f => !!f.enemy && f.nearFor >= 8000,
-    text: ({ enemy }, way, { attack }, click) => way === 'pad' ? `Press ${attack} to attack.` : `${click} the ${enemy.toLowerCase()} to attack it.`,
+    text: ({ enemy }, way, { attack }, click) => way === 'pad' ? `Press ${attack} to attack.`
+      : way === 'touch' && !isBigScreen() ? `Tap the ${enemy.toLowerCase()} or the red button in the middle of your hotkeys to attack.`
+      : `${click} the ${enemy.toLowerCase()} to attack it.`,
   },
   {
     id: 'loot', letter: 'loot', needs: 'loot', when: f => f.body && f.bodyFor >= 8000,

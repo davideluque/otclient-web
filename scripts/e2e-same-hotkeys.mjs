@@ -70,7 +70,7 @@ test('the keyboard keeps its sixth spell when the controller takes over and hand
 
 test.describe('on a phone', () => {
   test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
-  test('the hotkeys stay where they are when a controller is used, at every size', async ({page}) => {
+  test('the controller keeps its layout and hands the ring back at every size', async ({page}) => {
     await play(page);
     for (const [width,height] of [[844,390],[390,844],[320,640],[1180,820]]) {
       await page.setViewportSize({width,height});
@@ -83,7 +83,16 @@ test.describe('on a phone', () => {
         await castSix(page);
       }
       await usePad(page);
-      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([onPad(finger)]);
+      const u = width === 320 ? .565 : .64;
+      const places = [[96,177,88],[170,103,88],[22,103,88],[96,29,88],[5,17,78],[202,17,78]];
+      const pad = onPad(finger).map((slot,i) => {
+        const [x,y,size] = places[i];
+        const box = [width - 8 - (286-x)*u, height - 12 - (282-y)*u, size*u];
+        return slot.replace(/\d+ \d+ \d+$/,box.map(Math.round).join(' '));
+      });
+      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([pad]);
+      await page.touchscreen.tap(5,5);
+      await expect.poll(() => shown(page)).toEqual([finger]);
     }
   });
 });

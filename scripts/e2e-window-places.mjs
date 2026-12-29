@@ -174,7 +174,9 @@ test.describe('on a phone', () => {
     await page.getByRole('button',{name:/Trinity/}).tap();
     await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
     await page.locator('.touch-hotkeys').getByRole('button',{name:/Bag/}).tap();
+    // Only a bag on the ground brings the page up by itself. This one comes from the mock server, unasked.
     const inventory = page.locator('.inventory-page');
+    await page.locator('.menu-quick-btn').tap();
     await expect(inventory).toBeVisible();
     await expect(inventory.locator('.other')).toHaveCount(1);
     await expect(page.locator('.inventory-pane:visible,.container-pane:visible')).toHaveCount(0);

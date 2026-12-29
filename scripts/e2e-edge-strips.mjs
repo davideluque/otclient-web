@@ -55,7 +55,7 @@ async function watchEdges(page, mostAhead = Infinity) {
     const { liveViewCells } = await import('/src/lib/jamera/renderer.ts');
     const app = window.jameraPixi;
     const world = window.jameraWorld;
-    window.edgeFrames = { frames: 0, key: '', bad: {}, ahead: {} };
+    window.edgeFrames = { frames: 0, key: '', bad: {}, ahead: {}, sawNewCell: false };
     // After the frame renders: what the player actually saw.
     app.ticker.add(() => {
       const view = liveViewCells();
@@ -68,6 +68,7 @@ async function watchEdges(page, mostAhead = Infinity) {
       const x1 = Math.floor(a.x / 32 + eps), x2 = Math.ceil(b.x / 32 - eps) - 1;
       const y1 = Math.floor(a.y / 32 + eps), y2 = Math.ceil(b.y / 32 - eps) - 1;
       const cells = new Map(view.cells.map((c) => [`${c.dx},${c.dy}`, c]));
+      const { fromX, fromY } = world.getCreature(world.playerCreatureId) || {};
       window.edgeFrames.frames++;
       // How many tiles the picture is ahead of the confirmed position.
       const ahead = Math.max(Math.abs((a.x + b.x) / 64 - .5 - world.playerX), Math.abs(((a.y + b.y) / 64 - .5) - world.playerY));
@@ -75,6 +76,10 @@ async function watchEdges(page, mostAhead = Infinity) {
       for (let y = y1; y <= y2; y++) {
         for (let x = x1; x <= x2; x++) {
           const cell = cells.get(`${x - world.playerX},${y - world.playerY}`);
+          // Only the last step's new strip lies outside the previous window.
+          if (!window.edgeFrames.sawNewCell && cell && fromX !== undefined && fromY !== undefined) {
+            window.edgeFrames.sawNewCell = !cells.has(`${x - fromX},${y - fromY}`);
+          }
           const kind = !cell ? 'unsent' : !cell.known ? 'missing' : !cell.painted ? 'unpainted' : null;
           if (kind && (kind !== 'unsent' || ahead <= mostAhead)) {
             // One count per frame, walking direction and kind of tile.
@@ -117,6 +122,31 @@ for (const screen of SCREENS) {
       await expectNoBlack(page);
     });
   }
+}
+
+// #1223: with haste a step is over before the ground was painted again.
+for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [100, 150]) {
+  test(`fast steps, ${width}x${height}, ${latency} ms: every tile that was sent is painted when it is on screen`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await enter(page, { width, height, query: '' }, latency);
+    if (width < height) await page.getByRole('button', { name: 'Close chat', exact: true }).click();
+    await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture fast')));
+    await page.waitForFunction(() => window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId)?.speed === 750);
+    // With a slower line the picture is ahead of the server by more than the spare tile (#1192).
+    await watchEdges(page, 1);
+    for (const key of KEYS) {
+      const start = await page.evaluate(k => { window.edgeFrames.key = k; return window.jameraWorld.selfSteps; }, key);
+      await page.keyboard.down(key);
+      try {
+        await page.waitForFunction(s => window.jameraWorld.selfSteps >= s + 6, start, { timeout: 20_000 });
+      } finally {
+        await page.keyboard.up(key);
+      }
+      await page.waitForTimeout(latency + 700);
+    }
+    await expectNoBlack(page);
+    expect(await page.evaluate(() => window.edgeFrames.sawNewCell)).toBe(true);
+  });
 }
 
 // #1130: a clicked route is drawn ahead as a whole, not step by step.

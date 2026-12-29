@@ -20,9 +20,9 @@
 /* The big chat has all the room below the bars: beside them. */
 .tv-layout.chat-full .gp-panel.gp-popup { top:max(var(--game-inset-top,0px),20*var(--gp-u)); right:max(var(--game-inset-right,0px),20*var(--gp-u)); bottom:auto; max-width:calc(440*var(--gp-u)) }
 /* A phone held sideways: between the thumbs, above the last lines of the chat, or above the line of R3 (hud.css). */
-.in-game:not(.tv-layout) .gp-panel.gp-popup { --beside:calc(var(--corner-right) + 286*min(.8px,max(.565px,(100vh - 172px) / 282)) + 8px); --low:100px; --from:var(--glance-left);
-  right:var(--beside); bottom:calc(var(--game-inset-bottom,0px) + var(--low)); max-width:max(170px,min(440px,100vw - var(--beside) - var(--from))); padding:6px 10px; font-size:14px }
-.in-game.pad-input:not(.tv-layout) .gp-panel.gp-popup { --low:130px }
+.in-game:not(.tv-layout) .gp-panel.gp-popup { --beside:var(--popup-right,var(--beside-keys)); --low:100px; --from:var(--glance-left);
+  right:var(--beside); bottom:calc(var(--game-inset-bottom,0px) + var(--low)); max-width:max(var(--least,0px),min(440px,100vw - var(--beside) - var(--from))); padding:6px 10px; font-size:14px }
+.in-game.pad-input:not(.tv-layout) .gp-panel.gp-popup { --popup-right:calc(var(--corner-right) + 286*min(.8px,max(.565px,(100vh - 172px) / 282)) + 8px); --least:170px; --low:130px }
 /* Beside the small chat, whose lines are not there then. */
 .in-game:not(.tv-layout) .quick-chat.landscape.open ~ .gp-panel.gp-popup { --low:12px; --from:calc(max(240px,38vw) + 8px) }
 /* Upright: over the last lines of the chat, above both thumbs. With the chat open, above the field to write in. */

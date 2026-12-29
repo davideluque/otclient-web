@@ -131,7 +131,7 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
-  it.each(['chat-glance-stack', 'body-row', 'loot-row', 'controller-r3', 'npc-talk', 'phrase-bar'])(
+  it.each(['chat-glance-stack', 'body-row', 'loot-row', 'touch-hotkeys', 'touch-set', 'controller-r3', 'npc-talk', 'phrase-bar'])(
     'raises the answer above a %s in its way and restores it when clear', name => {
       const overlay = createGameMessageOverlay();
       const panel = document.body.appendChild(document.createElement('div'));

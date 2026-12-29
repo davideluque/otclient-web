@@ -8,8 +8,11 @@ html.phone-chat:not(.tv-layout) { --row-top:calc(var(--world-bottom) + 6px) }
 .body-row[hidden] { display:none }
 @media (orientation:portrait) { .body-row { top:var(--row-top); left:var(--corner-left); right:var(--corner-right) } }
 @media (orientation:landscape) {
-  .body-row { bottom:calc(var(--game-inset-bottom) + 10px); left:var(--glance-left); right:calc(var(--corner-right) + 286*var(--touch-u) + 16px); margin-left:0 }
-  .body-row.beside-chat { left:calc(max(240px,min(38vw,420px)) + 8px) }
+  .body-row { bottom:calc(var(--game-inset-bottom) + 10px); left:var(--glance-left); right:calc(var(--beside-keys) + 8px); margin-left:0 }
+  /* Leave room for one cell, Close and the frame. */
+  html.body-open:not(.tv-layout):not(.pad-input) { --chat-width:min(clamp(240px,38vw,420px),100vw - var(--beside-keys) - 140px) }
+  html.body-open:not(.tv-layout):not(.pad-input) .quick-chat.landscape { min-width:0; width:var(--chat-width) }
+  .body-row.beside-chat { left:calc(var(--chat-width,clamp(240px,38vw,420px)) + 8px) }
 }
 .body-row button { padding:0; color:inherit; font:inherit; background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; cursor:pointer; touch-action:manipulation }
 .body-row > .close { flex:none; width:52px; margin-left:8px; font-size:22px }

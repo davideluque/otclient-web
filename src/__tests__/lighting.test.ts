@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { RenderTexture, Texture, type Application } from 'pixi.js';
+// @vitest-environment happy-dom
+import { describe, it, expect, vi } from 'vitest';
+import { Container, RenderTexture, Texture, type Application } from 'pixi.js';
+import { GameWorld } from '../lib/GameWorld';
+import { GameProtocol } from '../lib/net/8.6/GameProtocol';
+import { bindRenderer } from '../lib/jamera/renderer';
+import type { SpriteAtlas } from '../lib/spriteAtlas';
 import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, lightContentKey, tibiaColorToHex } from '../lib/lighting';
 import type { TileSource } from '../lib/tileRenderer';
 import { DatAttr, ThingCategory } from '../lib/dat';
@@ -198,6 +203,27 @@ describe('gatherLights', () => {
 });
 
 describe('tile light caching', () => {
+  it('rebuilds the mask and overlay on return even when the light has not changed', () => {
+    const world = new GameWorld(new GameProtocol());
+    world.worldLight.level = 40;
+    const render = vi.fn(), masks = new Set<HTMLCanvasElement>();
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return { createRadialGradient: () => { masks.add(this); return { addColorStop() {} }; }, fillRect() {} } as never;
+    });
+    const app = { stage: new Container(), screen: { width: 800, height: 600 }, renderer: { render }, render: vi.fn() } as unknown as Application;
+    const stop = bindRenderer(world, { datIndex: new Map() } as SpriteAtlas, app);
+    try {
+      world.onChange?.();
+      expect(render).toHaveBeenCalledOnce();
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+      expect(masks.size).toBe(2);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(render.mock.calls[1][0].target).toBe(render.mock.calls[0][0].target);
+      world.onChange?.();
+      expect(render).toHaveBeenCalledTimes(2);
+    } finally { stop(); context.mockRestore(); }
+  });
+
   const datIndex = new Map<number, ThingType>([
     [200, thing(200, new Map([[DatAttr.Light, { intensity: 7, color: 206 }]]))],
   ]);

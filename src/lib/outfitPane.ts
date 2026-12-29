@@ -9,6 +9,7 @@ import type { OutfitWindow, PlayerOutfit } from './net/common/types';
 import { COLOUR_PARTS, moveColour, randomOutfit, stepIn, type ColourPart } from './outfitChoice';
 import { HSI_H_STEPS, outfitIndexToRgb, PALETTE_SIZE } from './outfitColors';
 import { Direction } from './player';
+import { redrawOnReturn } from './pageBack';
 import {
   keepInView, keyBadge, onPadChange, padHas, padInput, showHints, updateFade, watchFade,
   type PadInput, type PadInputDetail, type PanelButtonName,
@@ -203,6 +204,7 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   function paint(): void {
     canvas.style.visibility = opts.paint(canvas, worn(), direction) ? '' : 'hidden';
   }
+  redrawOnReturn(canvas, paint);
   /** Draws what depends on the selection and the pad; the rows stay. */
   function draw(): void {
     paint();

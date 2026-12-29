@@ -8,23 +8,14 @@ import { drawRange } from './floorVisibility';
  */
 
 /**
- * At most this many floors below the player draw, regardless of what the
- * draw range allows (design/multifloor.md perf policy — the offline
- * viewer shipped with this cap and deep pits read fine). Underground the
- * server's z+2 window is the tighter bound anyway; the cap only bites on
- * the surface stack.
- */
-export const BELOW_FLOOR_CAP = 3;
-
-/**
  * The floors to draw from the player's floor downward, deepest FIRST —
  * exactly the order their containers stack, so shallower floors paint
- * over deeper ones. Always contains at least playerZ itself.
+ * over deeper ones. Always contains at least playerZ itself. Above the
+ * ground it goes down to the ground, however high the player stands (#1220).
  */
 export function drawnFloorsBelow(playerZ: number): number[] {
-  const last = Math.min(playerZ + BELOW_FLOOR_CAP, drawRange(playerZ).last);
   const floors: number[] = [];
-  for (let z = last; z >= playerZ; z--) floors.push(z);
+  for (let z = drawRange(playerZ).last; z >= playerZ; z--) floors.push(z);
   return floors;
 }
 
@@ -128,7 +119,7 @@ export function dirtyFloors(
 /**
  * Below-player floors are painted deepest-first, but their occlusion is
  * determined by shallower FullGround tiles. If a shallower floor changes,
- * every deeper painted layer must be rebuilt with the new skip set too.
+ * recheck the openings on every deeper floor too.
  */
 export function dirtyFloorsWithBelowOcclusion(
   drawn: readonly number[],

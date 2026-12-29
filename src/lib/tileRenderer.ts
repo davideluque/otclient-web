@@ -3,7 +3,7 @@ import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.j
 import type { ResolvedTile } from './tileMap';
 import type { AnimationTiming, DatFile, ThingType, FrameGroup } from './dat';
 import { liesFlat, risesUp } from './render/flatThings';
-import { raise } from './render/elevation';
+import { raise, readPixelDisplacement } from './render/elevation';
 import { loopingPhaseAt } from './animationPhase';
 import { DatAttr } from './dat';
 import { SPRITE_SIZE } from './spr';
@@ -13,6 +13,8 @@ import type { PlayerState } from './player';
 import { extractSpritePixels, tintOutfitSprite } from './outfitTint';
 import type { PicturePages } from './render/picturePages';
 import { TILE_SIZE, tilePositionKey } from '../constants';
+
+export { readPixelDisplacement, type PixelDisplacement } from './render/elevation';
 
 /**
  * Anything that can yield `ResolvedTile`s in a rectangular region.
@@ -47,38 +49,6 @@ export function spriteIndex(
   const yComponent = phase * fg.numPatternZ * fg.numPatternY + patY;
   const xyComponent = yComponent * fg.numPatternX + patX;
   return ((xyComponent * fg.layers + layer) * fg.height + h) * fg.width + w;
-}
-
-export interface PixelDisplacement {
-  x: number;
-  y: number;
-}
-
-const ZERO_DISPLACEMENT: PixelDisplacement = { x: 0, y: 0 };
-
-/**
- * Pixel offset from .dat that shifts a sprite so its visible body sits on
- * the tile origin: Tibia 7.6 creatures typically declare (8, 8) — without
- * subtracting it the citizen renders down-and-right — and walls/door
- * frames use it to sit flush against the tile edge. Missing → (0, 0).
- */
-export function readPixelDisplacement(thingType: ThingType): PixelDisplacement {
-  const displacement = thingType.attrs.get(DatAttr.Displacement);
-  if (isPixelDisplacement(displacement)) {
-    return displacement;
-  }
-  return ZERO_DISPLACEMENT;
-}
-
-function isPixelDisplacement(value: unknown): value is PixelDisplacement {
-  return (
-    typeof value === 'object'
-    && value !== null
-    && 'x' in value
-    && 'y' in value
-    && typeof value.x === 'number'
-    && typeof value.y === 'number'
-  );
 }
 
 /** Cache key → tinted 32×32 texture, owned by the caller (main.ts). Upload it before drawing. */

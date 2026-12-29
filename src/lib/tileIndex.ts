@@ -5,8 +5,12 @@ export class TileIndex<T extends { x: number; y: number; z: number }> {
 
   get size(): number { return this.count; }
 
+  row(y: number, z: number): ReadonlyMap<number, T> | undefined {
+    return this.floors.get(z)?.get(y);
+  }
+
   get(x: number, y: number, z: number): T | undefined {
-    return this.floors.get(z)?.get(y)?.get(x);
+    return this.row(y, z)?.get(x);
   }
 
   set(tile: T): void {

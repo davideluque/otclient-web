@@ -1,6 +1,8 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { tilePositionKey } from '../../constants';
 import type { ThingType } from '../dat';
+import type { GameWorld } from '../GameWorld';
+import type { MapTile } from '../net/common/types';
 import { refreshSprites, renderTile, setItemAnimationFrame, type AnimatedSprite } from '../tileRenderer';
 import type { ResolvedTile } from '../tileMap';
 import type { SheetPriority } from '../webAssets/sheetStore';
@@ -21,7 +23,8 @@ interface TileEntry {
   top?: Container;
   x: number;
   y: number;
-  items: { clientId: number; count?: number }[];
+  items: ResolvedTile['items'];
+  liveItems?: MapTile['items'];
   animated: AnimatedSprite[];
   seen: number;
 }
@@ -56,48 +59,74 @@ export class TileFloor {
     for (const tile of tiles) {
       const key = tilePositionKey(tile.x, tile.y);
       if (covered?.has(key) || tile.items.length === 0) continue;
+      this.paint(key, tile, frame);
+    }
+    this.removeUnseen();
+  }
+
+  updateLive(world: GameWorld, tiles: Iterable<MapTile>, frame: number): void {
+    this.revision++;
+    for (const tile of tiles) {
+      if (!tile.items.length) continue;
+      const key = tilePositionKey(tile.x, tile.y);
       const old = this.entries.get(key);
-      // The live world synthesizes ResolvedTiles for each scan. Compare
-      // the ordered ids and count bytes (which also encode fluid subtypes).
-      if (old && old.items.length === tile.items.length &&
-          tile.items.every((item, i) => item.clientId === old.items[i].clientId && item.count === old.items[i].count)) {
+      // GameWorld replaces the items array on every stack edit. A pan
+      // can keep the entire overlap without resolving its items again.
+      if (old && old.liveItems === tile.items) {
         old.seen = this.revision;
         continue;
       }
-      if (old) this.remove(old);
-      const container = new Container();
-      container.zIndex = creatureDrawOrder(tile.y, tile.x) - 1;
-      let top: Container | undefined;
-      let floor: Container | undefined;
-      const animated: AnimatedSprite[] = [];
-      const priority = this.priorityAt?.(tile.x, tile.y);
-      const getTexture = priority === undefined ? this.getTexture : (id: number) => this.getTexture(id, priority);
-      renderTile(tile, container, animated, this.datIndex, getTexture, () => {
-        if (!top) {
-          top = new Container();
-          top.zIndex = container.zIndex + 2;
-          this.container.addChild(top);
-        }
-        return top;
-      }, () => {
-        if (!floor) {
-          floor = new Container();
-          floor.zIndex = container.zIndex - UNDER_ALL;
-          this.container.addChild(floor);
-        }
-        return floor;
-      });
-      if (container.children.length > 0) this.container.addChild(container);
-      if (this.animated) {
-        for (const sprite of animated) {
-          setItemAnimationFrame(sprite, frame);
-          this.animated.add(sprite);
-        }
-      }
-      this.entries.set(key, {
-        container, floor, top, animated, x: tile.x, y: tile.y, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
-      });
+      this.paint(key, world.resolveTile(tile), frame, tile.items);
     }
+    this.removeUnseen();
+  }
+
+  private paint(key: number, tile: ResolvedTile, frame: number, liveItems?: MapTile['items']): void {
+    const old = this.entries.get(key);
+    // A new server description can still show exactly the same items.
+    if (old && old.items.length === tile.items.length &&
+        tile.items.every((item, i) => item.clientId === old.items[i].clientId && item.count === old.items[i].count)) {
+      old.liveItems = liveItems;
+      old.seen = this.revision;
+      return;
+    }
+    if (old) this.remove(old);
+    const container = new Container();
+    container.zIndex = creatureDrawOrder(tile.y, tile.x) - 1;
+    let top: Container | undefined;
+    let floor: Container | undefined;
+    const animated: AnimatedSprite[] = [];
+    const priority = this.priorityAt?.(tile.x, tile.y);
+    const getTexture = priority === undefined ? this.getTexture : (id: number) => this.getTexture(id, priority);
+    renderTile(tile, container, animated, this.datIndex, getTexture, () => {
+      if (!top) {
+        top = new Container();
+        top.zIndex = container.zIndex + 2;
+        this.container.addChild(top);
+      }
+      return top;
+    }, () => {
+      if (!floor) {
+        floor = new Container();
+        floor.zIndex = container.zIndex - UNDER_ALL;
+        this.container.addChild(floor);
+      }
+      return floor;
+    });
+    if (container.children.length > 0) this.container.addChild(container);
+    if (this.animated) {
+      for (const sprite of animated) {
+        setItemAnimationFrame(sprite, frame);
+        this.animated.add(sprite);
+      }
+    }
+    this.entries.set(key, {
+      container, floor, top, animated, x: tile.x, y: tile.y, seen: this.revision, liveItems,
+      items: liveItems ? tile.items : tile.items.map(({ clientId, count }) => ({ clientId, count })),
+    });
+  }
+
+  private removeUnseen(): void {
     for (const [key, entry] of this.entries) {
       if (entry.seen !== this.revision) {
         this.remove(entry);

@@ -37,6 +37,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await page.evaluate(() => document.fonts.ready);
   const chat = page.locator('.quick-chat'), bag = page.locator('.menu-quick-btn'), inventory = page.locator('.inventory-page');
   const pack = inventory.locator('.pack'), items = pack.locator('.cell.filled'), other = inventory.locator('.other');
+  const worn = inventory.locator('.worn'), boots = worn.locator('[data-place="8"]');
   const hint = page.locator('.use-with-hint'), close = inventory.locator('.close'), drop = inventory.locator('.drop');
   const row = page.locator('.body-row'), sheet = page.locator('.action-sheet');
   const cdp = await page.context().newCDPSession(page);
@@ -82,7 +83,22 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
           const close = el.querySelector('.close'), rect = close.getBoundingClientRect();
           if (!close.contains(document.elementFromPoint(rect.x + rect.width/2,rect.y + rect.height/2))) problems.push('covered close button');
         }
-        for (const line of document.querySelectorAll('.game-message-overlay .message')) if (overlaps(line.getBoundingClientRect(),page)) problems.push('message over the page');
+        for (const line of document.querySelectorAll('.game-message-overlay .message')) {
+          const box = line.getBoundingClientRect();
+          if (innerWidth > innerHeight) {
+            if (overlaps(box,page)) problems.push('message over the page');
+          } else if (!line.hidden) {
+            const bar = el.querySelector('.bar').getBoundingClientRect();
+            if (!el.contains(line) || !inside(box,page) || box.top < middle.bottom || box.bottom > bar.top ||
+                box.left !== middle.left || box.right !== middle.right) problems.push('message outside its row');
+            const range = document.createRange();
+            for (const word of line.textContent.matchAll(/\S+/g)) {
+              range.setStart(line.firstChild,word.index);
+              range.setEnd(line.firstChild,word.index + word[0].length);
+              if (range.getClientRects().length !== 1) problems.push('broken word ' + word[0]);
+            }
+          }
+        }
         const cells = kind => [...el.querySelectorAll(kind + ' .grid')].map(grid => grid.getBoundingClientRect())[0];
         if (cells('.body') && cells('.body').left - cells('.worn').right < 7) problems.push('the body sticks to the equipment');
         if (el.querySelectorAll('.combat-buttons button').length !== 5) problems.push('combat buttons');
@@ -128,19 +144,40 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
     release = null;
     await expect(items).toHaveCount(3);
     expect(await pack.boundingBox()).toEqual(reserved);
+    if (width === 320 && height === 568) {
+      await expect(inventory.locator('.selected')).toHaveCount(0);
+      for (let i = 0; i < 7; i++) await expect(pack.locator('.cell').nth(i)).toBeInViewport({ratio:1});
+    }
+    if (width > height) {
+      await expect(inventory.locator('.selected')).toHaveCount(0);
+      await expect(worn).toBeInViewport({ratio:1});
+      await expect(boots).toBeInViewport({ratio:1});
+    }
     await shot('open');
     const boxes = await actionBoxes();
+    if (width === 320 && height === 568 && round === 2) {
+      // With a single item selected this is the last whole row. A pile needs one row more.
+      await items.nth(1).tap();
+      await expect(items.nth(1)).toHaveClass(/selected/);
+      await expect(items.first()).toBeInViewport({ratio:1});
+      await expect(pack.locator('.cell').nth(7)).not.toBeInViewport({ratio:1});
+      expect(await actionBoxes()).toEqual(boxes);
+    }
     await items.first().tap();
     await expect(inventory.locator('output')).toHaveText('87 of 87');
+    await expect(items.first()).toHaveClass(/selected/);
+    await expect(items.first()).toBeInViewport({ratio:1});
     expect(await actionBoxes()).toEqual(boxes);
     await shot('pile');
     await items.nth(1).tap();
     await expect(items.nth(1)).toHaveClass(/selected/);
+    await expect(items.nth(1)).toBeInViewport({ratio:1});
     await expect(inventory.locator('input')).toHaveCount(0);
     expect(await actionBoxes()).toEqual(boxes);
     await shot('another');
     await pack.locator('.cell').nth(3).tap();
     await expect(inventory.locator('.selected')).toHaveCount(0);
+    if (width > height) await expect(worn).toBeInViewport({ratio:1});
     expect(await actionBoxes()).toEqual(boxes);
     await shot('empty');
     await down(close);
@@ -153,12 +190,24 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   }
   await page.evaluate(() => window.jameraPixi.ticker.start());
   await open();
+  if (width === 320 && height === 568) {
+    await page.setViewportSize({width:568,height:320});
+    // Three rows fit. Scroll to the boots in the fourth.
+    await expect(inventory.locator('.selected')).toHaveCount(0);
+    await expect(worn.locator('[data-place="7"]')).toBeInViewport({ratio:1});
+    await boots.scrollIntoViewIfNeeded();
+    await expect(boots).toBeInViewport({ratio:1});
+    await page.setViewportSize({width,height});
+  }
   await shot('backpack');
   await down(items.first());
+  const pressed = await items.first().boundingBox();
   await shot('pile-pressed');
   await expect(sheet).toContainText('Only a part…');
+  expect(await items.first().boundingBox()).toEqual(pressed);
   await shot('pile-held');
   await touch('touchEnd');
+  await expect(items.first()).toBeInViewport({ratio:1});
   await shot('pile-menu');
   await sheet.locator('.cancel').tap();
   await shot('pile-menu-closed');
@@ -255,6 +304,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   fixture('fixture attack');
   await expect(inventory).toHaveClass(/attacked/);
   await expect(inventory.locator('.gp-title')).toHaveText('Attacked!');
+  await expect(inventory.locator('.gp-title')).toBeInViewport({ratio:1});
   await shot('attacked');
   await expect(inventory.locator('.gp-title')).toHaveText('Inventory',{timeout:6000});
   await expect(inventory).not.toHaveClass(/attacked/);
@@ -366,6 +416,16 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await shot('body-on-page');
   await inventory.locator('.body .filled').first().tap();
   await expect(inventory.locator('.body .filled')).toHaveCount(2);
+  if (width < height) {
+    const message = inventory.locator('.game-message-overlay .loot');
+    await expect(message).toHaveText('Backpack received 5 of 114');
+    await expect(message).toBeVisible();
+    expect(await message.evaluate(line => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      return range.getClientRects().length;
+    })).toBe(1);
+  }
   await shot('taken');
   const body = inventory.locator('.body');
   await down(body.locator('.filled').last());

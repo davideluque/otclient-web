@@ -5,6 +5,7 @@ import { GameWorld } from '../lib/GameWorld';
 import { DatAttr } from '../lib/dat';
 import { mountController } from '../lib/gamepad/runtime';
 import { bindInventory } from '../lib/jamera/inventoryBinding';
+import { createGameMessageOverlay } from '../lib/jamera/gameMessageOverlay';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindInteractions, type ThingRef } from '../lib/jamera/interactions';
 import { carriedThings } from '../lib/jamera/carriedThings';
@@ -51,6 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
+  document.documentElement.classList.remove('phone-upright');
   vi.advanceTimersByTime(500);
   document.body.replaceChildren();
   resetItemWireFlags();
@@ -138,6 +140,50 @@ function start() {
   }
   return { inventory, containers, manager, sent, show, open, floor, openController, says, target, world, onPhone, creature };
 }
+
+it('moves a running message into the upright page and back without restarting it', async () => {
+  const t = start(), overlay = createGameMessageOverlay();
+  document.documentElement.classList.add('phone-upright');
+  overlay.show('infoDescription', 'Backpack received 5 of 114');
+  const loot = el('.game-message-overlay .loot');
+  vi.advanceTimersByTime(1000);
+  t.show(FOOD);
+  await Promise.resolve();
+  expect(el('.inventory-page .inventory-messages .loot')).toBe(loot);
+  expect(overlay.el.getAttribute('aria-live')).toBe('polite');
+  expect(document.querySelectorAll('.loot')).toHaveLength(1);
+  t.inventory.closePage();
+  await Promise.resolve();
+  expect(overlay.el.parentElement).toBe(document.body);
+  expect(overlay.el.firstElementChild).toBe(loot);
+  vi.advanceTimersByTime(1000);
+  expect(overlay.el.childElementCount).toBe(0);
+  overlay.destroy();
+});
+
+it('keeps focus and one live region as the phone turns and the message expires on the page', async () => {
+  const t = start(), overlay = createGameMessageOverlay();
+  t.show(FOOD);
+  expect(overlay.el.parentElement).toBe(document.body);
+  document.documentElement.classList.add('phone-upright');
+  await Promise.resolve();
+  const place = el('.inventory-messages');
+  expect(place.firstElementChild).toBe(overlay.el);
+  overlay.show('statusSmall', 'You are exhausted.');
+  expect(document.activeElement).toBe(page());
+  expect(place.querySelectorAll('[aria-live]')).toHaveLength(1);
+  const answer = el('.inventory-messages .answer');
+  document.documentElement.classList.remove('phone-upright');
+  await Promise.resolve();
+  expect(overlay.el.parentElement).toBe(document.body);
+  document.documentElement.classList.add('phone-upright');
+  await Promise.resolve();
+  expect(place.querySelector('.answer')).toBe(answer);
+  vi.advanceTimersByTime(2000);
+  expect(overlay.el.childElementCount).toBe(0);
+  overlay.destroy();
+  expect(place.childElementCount).toBe(0);
+});
 
 it('opens the backpack once, replaces only the second bag, goes up and closes both, even if one arrives late', () => {
   const t = start();
@@ -565,7 +611,8 @@ it('keeps mouse modifiers, walking and the inventory key in a small window', () 
 it('stops watching a mouse press when a redraw removes the cell', () => {
   const t = start();
   t.show(FOOD);
-  const added = vi.spyOn(window, 'addEventListener'), removed = vi.spyOn(window, 'removeEventListener');
+  const target: Window = window;
+  const added = vi.spyOn(target, 'addEventListener'), removed = vi.spyOn(target, 'removeEventListener');
   el(cell(0)).dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', buttons: 1 }));
   const move = added.mock.calls.find(([type]) => type === 'pointermove')!;
   t.manager.removeItem(0, 0);

@@ -81,6 +81,7 @@ export function createInventoryPage(parent: HTMLElement, combat: HTMLElement, cl
   head.appendChild(combat);
   const middle = make('div', el, 'gp-list');
   const stopFade = watchFade(middle);
+  make('div', el, 'inventory-messages');
   const bar = make('div', el, 'bar');
   const info = make('div', bar, 'info');
   const amount = make('div', bar, 'gp-stepper');
@@ -138,6 +139,20 @@ export function createInventoryPage(parent: HTMLElement, combat: HTMLElement, cl
   const crossButton = button(actions, 'close', '✕', close);
   crossButton.setAttribute('aria-label', 'Close inventory');
   function choose(choice: PageChoice | null) {
+    // A hold opens the menu before the finger lifts. Keep the list still until then.
+    releases.whenUp(() => {
+      fillBar(choice);
+      const selected = middle.querySelector('.selected');
+      if (!selected) return;
+      const list = middle.getBoundingClientRect(), cell = selected.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(middle).getPropertyValue('--gp-fade')) || 0;
+      if (cell.bottom > list.bottom - fade) middle.scrollTop += Math.ceil(cell.bottom - list.bottom + fade);
+      else if (cell.top < list.top + fade) middle.scrollTop -= Math.ceil(list.top + fade - cell.top);
+      if (cell.right > list.right) middle.scrollLeft += Math.ceil(cell.right - list.right);
+      else if (cell.left < list.left) middle.scrollLeft -= Math.ceil(list.left - cell.left);
+    });
+  }
+  function fillBar(choice: PageChoice | null) {
     info.replaceChildren();
     amount.replaceChildren();
     actions.replaceChildren();

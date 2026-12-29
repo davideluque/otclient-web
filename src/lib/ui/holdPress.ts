@@ -67,6 +67,13 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
 export function watchReleases() {
   const presses = new Map<number, { ignore: boolean; timer?: ReturnType<typeof setTimeout> }>();
   let lastUp: number | undefined;
+  let pending: (() => void) | undefined;
+  function flush() {
+    if (!pending || [...presses.values()].some(press => press.timer === undefined)) return;
+    const run = pending;
+    pending = undefined;
+    run();
+  }
   const forget = (id: number) => {
     clearTimeout(presses.get(id)?.timer);
     presses.delete(id);
@@ -82,13 +89,14 @@ export function watchReleases() {
     window.addEventListener('pointercancel', cancel, true);
     window.addEventListener('click', click, true);
   };
-  const cancel = ({ pointerId }: PointerEvent) => forget(pointerId);
+  const cancel = ({ pointerId }: PointerEvent) => { forget(pointerId); flush(); };
   const up = ({ pointerId }: PointerEvent) => {
     const press = presses.get(pointerId);
     if (!press) return;
     lastUp = pointerId;
     // Some browsers delay a touch click, others send none.
     press.timer = setTimeout(() => forget(pointerId), 500);
+    flush();
   };
   const click = (event: MouseEvent) => {
     if (!event.detail) return;
@@ -104,7 +112,9 @@ export function watchReleases() {
   };
   window.addEventListener('pointerdown', down, true);
   return {
+    /** Apply only the latest layout change once all fingers are up. */
+    whenUp(run: () => void) { pending = run; flush(); },
     ignoreRelease() { for (const press of presses.values()) press.ignore = true; },
-    destroy() { window.removeEventListener('pointerdown', down, true); },
+    destroy() { pending = undefined; window.removeEventListener('pointerdown', down, true); },
   };
 }

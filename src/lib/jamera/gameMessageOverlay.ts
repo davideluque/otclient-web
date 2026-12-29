@@ -115,6 +115,9 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   }
 
   function place(): void {
+    // Move the live region intact, even when empty, so the next message is announced only once.
+    const home = document.documentElement.matches('.phone-upright.sorting') ? parent.querySelector('.inventory-messages') ?? parent : parent;
+    if (el.parentElement !== home) home.appendChild(el);
     if (!el.childElementCount && !look.childElementCount) {
       sizes?.disconnect();
       watched.clear();
@@ -231,6 +234,7 @@ function position(message: HTMLElement, obstacles: DOMRect[], below?: number, ab
   const style = message.style;
   style.visibility = '';
   style.marginTop = style.bottom = style.left = style.maxWidth = '';
+  if (message.closest('.inventory-messages')) return;
   let box = message.getBoundingClientRect();
   if (below !== undefined && box.top < below + 6) {
     style.marginTop = (below + 6 - box.top) + 'px';

@@ -85,6 +85,17 @@ describe('createAssetPipeline', () => {
     expect(waiter).toHaveBeenCalledExactlyOnceWith(ATLAS);
   });
 
+  it('keeps the latest portrait request per canvas while loading', async () => {
+    const pipeline = createAssetPipeline(makeDeps());
+    const canvas = {} as HTMLCanvasElement, stale = vi.fn(), draw = vi.fn();
+    pipeline.withAtlas(canvas, stale);
+    pipeline.withAtlas(canvas, draw);
+    pipeline.load();
+    await pipeline.ready();
+    expect(stale).not.toHaveBeenCalled();
+    expect(draw).toHaveBeenCalledExactlyOnceWith(ATLAS);
+  });
+
   it('invokes a waiter registered after the atlas is cached immediately', async () => {
     const pipeline = createAssetPipeline(makeDeps());
     pipeline.load();

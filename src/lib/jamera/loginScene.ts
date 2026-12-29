@@ -1,3 +1,4 @@
+import { redrawOnReturn } from '../pageBack';
 import { orderAt, type Cut, type LoginPerson, type LoginSceneFile } from './loginSceneFile';
 
 /** One way of the camera, slower at its ends; then it goes back. */
@@ -99,7 +100,9 @@ export async function startLoginScene(host: HTMLElement, url: string, wanted: ()
   }
   let shown = things(0), frame = 0, drawnAt = startedAt;
   const inOrder = (all: Sprite[]) => [...all].sort((a, b) => a.order - b.order);
-  paint(inOrder(shown), 0, 0, width, height);
+  const draw = (): void => paint(inOrder(shown), 0, 0, width, height);
+  redrawOnReturn(canvas, draw);
+  draw();
   function tick(now: number): void {
     frame = requestAnimationFrame(tick);
     if (now - drawnAt < FRAME_MS) return;

@@ -848,6 +848,15 @@ describe('coming back', () => {
     expect(paintOutfit).toHaveBeenCalledWith(root.querySelector('.last-played canvas'), look);
     // And once more for the town behind the page.
     expect(paintOutfit).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), look, expect.any(Function));
+    const old = root.querySelector('.last-played canvas');
+    paintOutfit.mockClear();
+    state('in_game');
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    expect(paintOutfit).not.toHaveBeenCalled();
+    await leaveGame();
+    expect(paintOutfit.mock.calls.some(([canvas]) => canvas === old)).toBe(false);
+    expect(paintOutfit).toHaveBeenCalledWith(root.querySelector('.last-played canvas'), look);
   });
 
   it('has a Back button for the mouse in the empty form', async () => {

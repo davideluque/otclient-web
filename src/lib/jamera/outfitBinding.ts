@@ -9,7 +9,7 @@ import { paintPose, planPose, type CellReader } from '../webAssets/creaturePoses
 
 /** The outfit without the empty space around it, for a small picture. */
 export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas, painted?: () => void): void {
-  const whole = readableCanvas();
+  const whole = readableCanvas(canvas);
   paintLook(whole, outfit, Direction.South, atlas, () => {
     const box = figureBox(whole);
     if (!box) return;
@@ -46,10 +46,10 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null,
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes.OutfitWindow;
   let close = (): void => {};
-  // Without the mount: a server also names the one of a player who is on foot.
-  const paint = createFigurePainter((canvas, look, direction, painted) => paintLook(canvas, { ...look, mount: 0 }, direction, atlas(), painted));
   client.getDispatcher().on(op, p => {
     close();
+    // Without the mount: a server also names the one of a player who is on foot.
+    const paint = createFigurePainter((canvas, look, direction, painted) => paintLook(canvas, { ...look, mount: 0 }, direction, atlas(), painted));
     const remove = openOutfitPane(protocol.outfits.parseWindow(p), {
       paint,
       onWear: look => { client.send(protocol.outfits.set(look)); close(); },

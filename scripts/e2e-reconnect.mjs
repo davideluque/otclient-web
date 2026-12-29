@@ -87,7 +87,11 @@ test('an unexpected loss shows only its own message, without a report', async ({
   await expect(lost(page)).toBeVisible(spoken);
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   gate.mode = 'pass';
-  await expect(page.locator('.game-menu-btn')).toBeVisible({timeout:15_000}); // Turned away once: the next try comes after 5 seconds.
+  await expect(page.locator('.jamera-login')).toBeHidden({timeout:15_000}); // Turned away once: the next try comes after 5 seconds.
+  // The chat was open, and still is.
+  await expect(page.locator('.full-chat')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.full-chat')).toBeHidden();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   await openMenu(page);
   await page.getByRole('button',{name:'Log out',exact:true}).click();
@@ -149,6 +153,7 @@ test('earlier chat messages survive a reconnect, and are gone when the player gi
   await drop(page);
   await inGame(page);
   const openChat = async () => {
+    if (await page.locator('.full-chat').isVisible()) return; // It stays open over a reconnect.
     await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
     if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
@@ -389,9 +394,9 @@ test('a line that died while the page was away is found out on the way back (#12
   await show(true);
   await page.waitForTimeout(1000);
   await show(false);
-  await expect(soon(page)).toBeVisible();
+  // This version's server is not asked: its own next ping is waited for, up to 12 seconds, the first 6 without a word.
+  await expect(soon(page)).toBeVisible({timeout:12_000});
   await stillThere(page);
-  // This version's server is not asked: its own next ping is waited for, up to 12 seconds.
   await expect.poll(() => line.games, {timeout:20_000}).toBe(2);
   await inGame(page);
   await expect(soon(page)).toHaveCount(0);

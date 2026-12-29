@@ -287,9 +287,11 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     // Up and down lead back into the panel, so nobody gets stuck there after a click.
     const aside = item?.closest('[data-pad-aside]') ?? null;
     const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside) : items;
-    const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item =>
-      // Side by side below a wide field, each is far from its middle: up and down see them as one (`data-pad-together`).
-      (vertical && item.closest('[data-pad-together]') || rowOf(item)).getBoundingClientRect()), at, action);
+    const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item => {
+      const own = rowOf(item).getBoundingClientRect(), form = vertical && item.closest('[data-pad-together]')?.getBoundingClientRect();
+      // Side by side below a wide field, each is far from its middle: up and down go row by row, to the first in it (`data-pad-together`).
+      return form ? new DOMRect(form.left, own.top, form.width, own.height) : own;
+    }), at, action);
     // Only what is marked as below comes after the last row, and up from there leads back to it.
     const beyond = next !== at && near.length > 1 ? undefined
       : action === Direction.South && !aside ? items.find(other => other.matches('[data-pad-below]'))

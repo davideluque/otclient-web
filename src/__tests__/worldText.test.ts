@@ -16,6 +16,37 @@ const nameOf = () => plates.createNameplate('Rat', 100).container.children[0] as
 /** Height of the letters on the screen, in pixels of the page. */
 const onScreen = (text: Text, zoom: number) => Number(text.style.fontSize) * text.scale.y * zoom;
 
+it('unloads live text and asks for a frame on return', () => {
+  const name = nameOf(), gone = world.createWorldText({ text: '10' });
+  gone.destroy();
+  const unload = vi.spyOn(name, 'unload'), old = vi.spyOn(gone, 'unload');
+  const frame = vi.fn(), stop = world.bindWorldTextRestore(frame);
+  const hidden = vi.spyOn(document, 'hidden', 'get');
+  try {
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(unload).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(unload).toHaveBeenCalledOnce();
+    expect(old).not.toHaveBeenCalled();
+    expect(frame).toHaveBeenCalledOnce();
+    expect(unload.mock.invocationCallOrder[0]).toBeLessThan(frame.mock.invocationCallOrder[0]);
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(frame).toHaveBeenCalledOnce();
+    stop();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(frame).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+    hidden.mockRestore();
+    name.destroy();
+  }
+});
+
 it('gives names the size of the text of the bars, at any zoom, and follows the chosen size', () => {
   const name = nameOf();
   // 1920 by 1080, then 1280 by 720: the units of Medium, Small and Large (gamePanel.css).

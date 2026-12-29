@@ -1,4 +1,5 @@
 import { parseHotkey } from '../hotkey';
+import { onPageBack } from '../pageBack';
 import { drawHotkeyItem, hotkeyItemName } from '../items/hotkeyItems';
 import { spellIconUrl } from '../spells';
 import { actionIconUrl } from './actionIcons';
@@ -6,6 +7,26 @@ import { bindingLabel, namedAction } from './actions';
 import type { Button } from './mapping';
 import { ownWordsUrl, paintedSpellUrl } from './spellPictures';
 import { turnBindings } from './gestures';
+
+export function hotkeyImage(src: string, alt: string): HTMLImageElement {
+  const image = document.createElement('img');
+  image.className = 'hotkey-picture';
+  image.src = src;
+  image.alt = alt;
+  return image;
+}
+
+onPageBack(() => {
+  for (const image of document.querySelectorAll<HTMLImageElement>('img.hotkey-picture')) {
+    const slot = image.parentNode, src = image.getAttribute('src')!;
+    const next = hotkeyImage(src, image.alt);
+    const swap = () => {
+      if (image.isConnected && image.parentNode === slot && image.getAttribute('src') === src) image.replaceWith(next);
+    };
+    if (next.decode) void next.decode().then(swap, swap);
+    else swap();
+  }
+});
 
 const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
 const svg = (body: string) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
@@ -32,11 +53,8 @@ export function drawHotkey(art: HTMLElement, binding: string): void {
   const command = namedAction(binding), hotkey = command ? undefined : parseHotkey(binding);
   const src = command ? actionIconUrl(command.id) : hotkey?.spell ? spellIconUrl(hotkey.spell) ?? paintedSpellUrl(hotkey.spell) : hotkey?.text !== undefined && ownWordsUrl();
   if (hotkey?.item) drawHotkeyItem(art, hotkey.item);
-  else if (src) {
-    const image = art.appendChild(document.createElement('img'));
-    image.src = src;
-    image.alt = hotkeyName(binding);
-  } else {
+  else if (src) art.appendChild(hotkeyImage(src, hotkeyName(binding)));
+  else {
     const glyph = art.appendChild(document.createElement('span'));
     glyph.className = 'glyph';
     glyph.setAttribute('aria-hidden', 'true');

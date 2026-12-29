@@ -214,6 +214,37 @@ it('hands out images once all of them are there, and keeps them until then', asy
   expect(h.closed).toEqual([1, 2, 3]);
 });
 
+it('replaces a pending draw and releases the sheets it was holding', async () => {
+  const h = harness({ limits: { textures: 50, images: 1, poseBytes: 0 } });
+  const destination = {}, stale = vi.fn(), latest = vi.fn();
+  h.store.withImages([1, 2], Ahead, stale, destination);
+  await flush();
+  h.requests[0].resolve();
+  await flush();
+  h.store.withImages([3], Ahead, latest, destination);
+  await flush();
+  h.requests[2].resolve();
+  await flush();
+  expect(latest).toHaveBeenCalledOnce();
+  expect(h.closed).toEqual([1]);
+  h.requests[1].resolve();
+  await flush();
+  expect(stale).not.toHaveBeenCalled();
+});
+
+it('drops obsolete sheet requests but keeps those shared with another picture', async () => {
+  const h = harness();
+  const destination = {}, other = vi.fn(), latest = vi.fn();
+  h.store.withImages([1, 2], Ahead, vi.fn(), destination);
+  h.store.withImages([2], Ahead, other, {});
+  h.store.withImages([3], Ahead, latest, destination);
+  await flush();
+  expect(h.asked()).toEqual([2, 3]);
+  await h.settle();
+  expect(other).toHaveBeenCalledOnce();
+  expect(latest).toHaveBeenCalledOnce();
+});
+
 it('runs jobs in order of urgency within the frame budget', () => {
   let now = 0;
   const onJobs = vi.fn();

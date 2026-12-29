@@ -87,7 +87,7 @@ import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createMouseNotes } from './mouseNotes';
 import { createKeyboard } from '../keyboard';
 import { createLetters, type Letters } from '../letters/binding';
-import { holdKeys, lastPicture } from './heldGame';
+import { holdGame, lastPicture } from './heldGame';
 import { checkLineOnReturn } from './returnCheck';
 import { letterButtons } from '../letters/letters';
 import { paneOpen } from '../openPanes';
@@ -422,7 +422,7 @@ const fullScreen = bindFullScreen({
 /** Remembers how the player looks, for the character list. */
 let noticeOutfit = (): void => {};
 /** Set while a lost connection is on its way back and the game stays in view for it. */
-let releaseKeys: (() => void) | null = null;
+let letGo: (() => void) | null = null;
 const login = mountLoginScreen(root, {
   // The page asks for it while this module still runs, before there is a pipeline.
   paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, look, atlas, painted))); },
@@ -477,7 +477,9 @@ const login = mountLoginScreen(root, {
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onSessionOver: () => {
     forgetSent(); // Private messages are among them.
-    if (releaseKeys) clearGame();
+    if (!letGo) return;
+    clearGame();
+    uncoverWorld();
   },
   onLeaveGame: (reconnecting) => {
     // While the scene still exists: what it is drawn from is loaded first next time.
@@ -501,17 +503,22 @@ const login = mountLoginScreen(root, {
     diedThisSession = false;
     // A game that is taken up again stays in view, and is cleared when it goes on (onEnterGame) or is given up (onSessionOver).
     if (!reconnecting) return clearGame(unexplained);
-    releaseKeys ??= holdKeys();
+    letGo ??= holdGame();
+    mapWalk?.stop();
+    controller?.hold();
+    screenWakeLock?.destroy();
+    screenWakeLock = null;
+    window.clearTimeout(coverTimer); // Lost again before the new picture came: the last one stays.
     // The browser puts these above everything, also above the way out.
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   },
   onEnterGame: (client, character) => {
     dismissDiagnostics();
-    const goesOn = releaseKeys !== null, battleOpen = goesOn && teardownBattle?.visible === true;
-    const chatBefore = goesOn ? teardownChat?.manager : undefined;
+    const goesOn = letGo !== null, battleOpen = goesOn && teardownBattle?.visible === true;
+    const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;
     if (goesOn) {
       coverWorld();
-      clearGame();
+      client.quietly(clearGame);
     }
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
@@ -601,6 +608,8 @@ const login = mountLoginScreen(root, {
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
+    if (chatMode === 'full') teardownChat.presentation.openFull();
+    else if (chatMode === 'quick') teardownChat.presentation.openQuick();
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
@@ -987,12 +996,13 @@ const login = mountLoginScreen(root, {
   },
 });
 
-checkLineOnReturn(() => login.client);
+checkLineOnReturn(() => login.client, () => { login.wake(); });
 
 /** Takes everything of a session that is over off the page. `notice`: a controller's player is told that the game ended. */
 function clearGame(notice = false): void {
-  releaseKeys?.();
-  releaseKeys = null;
+  letGo?.();
+  letGo = null;
+  if (tvMode) window.dispatchEvent(new Event('tv-world-left'));
   musicWorld = null; // Back to the login screen's music.
   controller?.leave(notice);
   // The per-session surfaces: no live joystick and chat may float over the login screen.
@@ -1084,9 +1094,9 @@ let worldCover: HTMLCanvasElement | null = null;
 let coverTimer: number | undefined;
 const COVER_MS = 5000;
 function coverWorld(): void {
-  uncoverWorld();
   if (!pixiApp || !pixiAttached) return;
-  worldCover = lastPicture(pixiApp);
+  window.clearTimeout(coverTimer);
+  worldCover ??= lastPicture(pixiApp);
   coverTimer = window.setTimeout(uncoverWorld, COVER_MS);
 }
 function uncoverWorld(): void {

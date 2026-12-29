@@ -38,9 +38,9 @@ const LOST: ConnectionFailure = { text: 'The connection to the server was lost.'
 /** Checks per silence timeout. Counting quiet checks, not elapsed time, survives sleeping devices and throttled tabs. */
 const SILENCE_CHECKS = 5;
 /** A line that is asked about, in steps for the same reason. What came in while the page stood still arrives first and proves nothing. */
-const LINE_STEP_MS = 250, LINE_SLOW_STEPS = 4;
-/** From the question to its answer; and for a server that is not asked but pings by itself every few seconds. */
-const LINE_ANSWER_STEPS = 16, LINE_PING_STEPS = 48;
+const LINE_STEP_MS = 250;
+/** When an answer is slow, and when none will come. The second pair is for a server that is not asked but pings by itself every five seconds. */
+const LINE_ASKED = { slow: 4, dead: 16 }, LINE_PINGED = { slow: 24, dead: 48 };
 
 /**
  * High-level game client that manages the login flow and game connection.
@@ -62,6 +62,7 @@ export class GameClient {
   private lastAction = 0;
   private silenceTimer: ReturnType<typeof setInterval> | undefined;
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
+  private muted = false;
   private stopLineCheck: (() => void) | null = null;
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
@@ -409,8 +410,15 @@ export class GameClient {
       recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
+    if (this.muted) return false;
     if (fromPlayer) this.lastAction = Date.now();
     return this.gameConn.send(packet);
+  }
+
+  /** Runs this and sends nothing meanwhile: what the windows of a lost session say as they close is not meant for the new one. */
+  quietly(run: () => void): void {
+    this.muted = true;
+    try { run(); } finally { this.muted = false; }
   }
 
   /** Keepalive while in the game. Unlike send(), it does not count as something the player did. */
@@ -481,15 +489,15 @@ export class GameClient {
     const conn = this.gameConn;
     if (this.state !== 'in_game' || !conn) return;
     const { pingRequest } = this.protocol.config;
-    const limit = pingRequest === undefined ? LINE_PING_STEPS : LINE_ANSWER_STEPS;
+    const { slow, dead } = pingRequest === undefined ? LINE_PINGED : LINE_ASKED;
     let steps = 0, heardUntil = 0;
     const timer = setInterval(() => {
       if (++steps === 1) {
         heardUntil = conn.streamPosition;
         if (pingRequest !== undefined) this.askPing(pingRequest);
       } else if (conn.streamPosition !== heardUntil) this.stopLineCheck?.();
-      else if (steps > limit) this.endSilent(conn);
-      else if (steps === LINE_SLOW_STEPS) waiting(true);
+      else if (steps > dead) this.endSilent(conn);
+      else if (steps === slow) waiting(true);
     }, LINE_STEP_MS);
     this.stopLineCheck = () => {
       clearInterval(timer);
@@ -518,7 +526,7 @@ export class GameClient {
     this.state = state;
     this.watchSilence();
     this.limitLogin();
+    this.stopLineCheck?.();
     this.events.onStateChange?.(state);
-    this.stopLineCheck?.(); // Last: the login page has its own line by now, and nothing flickers.
   }
 }

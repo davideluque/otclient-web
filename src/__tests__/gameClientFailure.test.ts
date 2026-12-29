@@ -2,6 +2,7 @@ import { diagnosticsCount } from '../lib/diagnostics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
 import { InputPacket } from '../lib/net/common/InputPacket';
+import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { GameClient } from '../lib/net/common/GameClient';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { JameraGameProtocol } from '../lib/net/7.6/jamera/JameraGameProtocol';
@@ -329,6 +330,16 @@ describe('asking whether the line still lives (#1221)', () => {
     socket.frame(PING);
     vi.advanceTimersByTime(60_000);
     expect(client.getState()).toBe('in_game');
+  });
+
+  it('sends nothing for the windows of the last session', async () => {
+    const { client, socket } = await back({ pingRequest: ASK });
+    const send = vi.spyOn(socket, 'send');
+    send.mockClear();
+    let sent = true;
+    client.quietly(() => { sent = client.send(new OutputPacket()); });
+    expect(sent).toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('starts anew after another pause, and leaves a session alone that is over', async () => {

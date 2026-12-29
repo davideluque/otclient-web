@@ -357,6 +357,17 @@ for (const [name, viewport] of [['upright', {width:390,height:844}], ['sideways'
       await inGame(page);
       await expect(soon(page)).toHaveCount(0);
       await stillThere(page);
+      // Lost for longer: the message stands over the game, whole.
+      gate.mode = RESTARTING;
+      await page.evaluate(() => window.dropMockSession());
+      await expect(lost(page)).toBeVisible(spoken);
+      const panel = await lost(page).boundingBox();
+      expect(panel.y).toBeGreaterThanOrEqual(0);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height);
+      gate.mode = 'pass';
+      await page.getByRole('button',{name:'Try now'}).tap();
+      await inGame(page);
+      await stillThere(page);
       expect(await page.evaluate(() => localStorage.getItem('otclient.combatModes'))).toBe(modes);
       expect(await tabs()).toEqual(before);
       expect(await page.evaluate(() => window.jameraChat.manager.getChannel(0).messages.map(m => m.text))).toContain('Are you there?');

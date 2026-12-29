@@ -962,21 +962,28 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       },
     });
   }
-  function leave(notice: boolean) {
-    pick?.close(); battle = null;
-    looting?.destroy(); looting = null; lootRow?.destroy(); lootRow = null; lootPad = null; chest = null;
-    worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
+  /** The game stops for a while: what it had open for the controller would keep the next presses from the message about it. */
+  function hold() {
+    pick?.close();
     conversation?.close(); conversation = null;
-    inventory?.close(); inventory = null; inventoryHost = null;
+    inventory?.close(); inventory = null;
     aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null; aimValid = null;
-    hud?.destroy(); hud = null; combat = null; combatModes = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
     reset();
+  }
+  function leave(notice: boolean) {
+    hold();
+    battle = null;
+    looting?.destroy(); looting = null; lootRow?.destroy(); lootRow = null; lootPad = null; chest = null;
+    worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
+    inventoryHost = null;
+    hud?.destroy(); hud = null; combat = null; combatModes = null;
+    reset();
     if (notice) networkNotice();
   }
-  return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+  return { hold, get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     stillHolding(dir: WalkDirection) {
       if (state.held !== dir || !profile) return false;
       const pad = device.readSelected();

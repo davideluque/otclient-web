@@ -90,6 +90,8 @@ export interface ChatBindingOptions {
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
+/** So long a kept channel may take to answer after a reconnect. */
+const JOIN_MS = 8000;
 /** So often the chat looks who is near enough to talk to. */
 const FOLLOW_MS = 500;
 /** A refusal repeated sooner than this is one line in the chat. */
@@ -248,6 +250,10 @@ export function bindChat(
   // A reconnect finds the character still in the game: then the server tells nothing of the channels it is in.
   if (opts.before) for (const { id } of manager.channelList) if (manager.isServerChannel(id)) joins.add(toServer(id));
   for (const id of joins) send(protocol.chat.buildOpenChannel(id), false);
+  // One that no longer exists, or that the character has left, gets no answer: its tab would take text and send it nowhere.
+  const unanswered = setTimeout(() => {
+    if (opts.before) for (const { id } of [...manager.channelList]) if (manager.isServerChannel(id) && !joined.has(toServer(id))) manager.removeChannel(id);
+  }, JOIN_MS);
 
   let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {
@@ -305,6 +311,7 @@ export function bindChat(
       dispatcher.off(op.ChannelClose);
       dispatcher.off(op.TextMessage);
       clearInterval(stopFollowing);
+      clearTimeout(unanswered);
       talk.destroy();
       presentation.destroy();
       gameMessages.destroy();

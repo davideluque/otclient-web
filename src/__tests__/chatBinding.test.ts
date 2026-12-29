@@ -85,6 +85,21 @@ it('keeps its tabs and lines over a lost connection, and joins its channels agai
   expect(heard).not.toHaveBeenCalled(); // Whoever listened belongs to the last session.
 });
 
+it('drops a kept channel that the server does not open again', () => {
+  vi.useFakeTimers();
+  const old = bindChat(makeClient().client);
+  old.manager.addChannel(77, 'Guild hall');
+  old.manager.addChannel(78, 'My channel');
+  old.destroy();
+  const next = makeClient(), { manager } = bindChat(next.client, document.body, { before: old.manager });
+  const open = new OutputPacket(); open.addU8(0xac); open.addU16(77); open.addString('Guild hall');
+  next.dispatcher.dispatch(new InputPacket(open.toArrayBuffer()));
+  vi.advanceTimersByTime(10_000);
+  expect(manager.getChannel(77)).toBeDefined();
+  expect(manager.getChannel(78)).toBeUndefined();
+  vi.useRealTimers();
+});
+
 describe('a tab for each kind of message, as in Tibia (#951)', () => {
   function setup() {
     const { client, dispatcher, sent } = makeClient();

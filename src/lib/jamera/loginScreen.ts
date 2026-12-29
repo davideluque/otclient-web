@@ -131,6 +131,8 @@ export interface MountOptions {
 export interface MountedScreen {
   /** The game has its first picture: the login's background gives way to it. */
   gameShown(): void;
+  /** The player is here again, after the device slept. */
+  wake(): void;
   /** The live GameClient — exposed so tests and follow-up wire-up can use it. */
   client: GameClient;
   /** Controller or remote Back: out of the reconnect screen or the character list. */
@@ -759,6 +761,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   return {
     client,
     back: goBack,
+    wake,
     gameShown,
     characterSeen(seen) {
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });

@@ -143,8 +143,9 @@ html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe
 @keyframes login-turn { to { transform:rotate(360deg) } }
 
 /* A game that is taken up again stays in view below this page, which takes the clicks. */
-.jamera-login.over-game { z-index:150; align-items:center; justify-content:center; padding:calc(16*var(--gp-u)) }
-.over-game > .login-backdrop, .over-game > h1, .over-game > .login-music, .over-game > .login-corner, .over-game.quiet > .login-panel { display:none !important }
+.jamera-login.over-game { z-index:150; align-items:center; padding:max(12px,var(--game-inset-top,0px)) max(12px,var(--game-inset-right,0px)) max(12px,var(--game-inset-bottom,0px)) max(12px,var(--game-inset-left,0px)) }
+.over-game > .login-panel { margin:auto }
+.over-game > .login-backdrop, .over-game > h1, .over-game > p, .over-game > .login-corner, .over-game.quiet > .login-panel { display:none !important }
 /* While reconnecting, only its own message (and the diagnostics link) is on screen. */
 .jamera-login.reconnecting .login-panel > *:not(.reconnect-panel):not(.gp-hints) { display:none !important }
 .reconnect-panel p { margin:calc(12*var(--gp-u)) 0 0 }

@@ -1,4 +1,6 @@
 /* Panels the controller opens (calibration, spells, phrases, the on-screen keyboard): the look is ui/gamePanel.css. */
+/* Over the login page that stands above a held game (loginScreen.css). */
+.game-held.game-held [data-pad-dialog] { z-index:151 }
 [data-pad-dialog] { z-index:140; top:50%; left:50%; transform:translate(-50%,-50%); min-width:min(calc(420*var(--gp-u)),94vw); max-width:min(calc(1100*var(--gp-u)),94vw); max-height:90vh;
   overflow-x:hidden; overflow-y:auto; scrollbar-width:none; /* A low phone screen: the keyboard is taller. */
   box-shadow:0 0 0 1px var(--gp-outline),0 0 0 200vmax rgba(0,0,0,.45) }

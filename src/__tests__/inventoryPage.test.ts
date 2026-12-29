@@ -9,7 +9,6 @@ import { createGameMessageOverlay } from '../lib/jamera/gameMessageOverlay';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindInteractions, type ThingRef } from '../lib/jamera/interactions';
 import { carriedThings } from '../lib/jamera/carriedThings';
-import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -106,7 +105,7 @@ function start() {
   const interactions = bindInteractions(client, world, app, new Map([[FOOD, { id: FOOD, attrs: new Map() }]]) as never,
     { carried: () => carriedThings(manager, inventory.items) });
   inventory.usePage({
-    containers, kinds, world, combat: bindCombatModes(client), player: () => position, interactions: () => interactions,
+    containers, kinds, world, player: () => position, interactions: () => interactions,
     renderThumb: () => null, name: 'Knight', active: () => onPhone.active, controller: () => onPhone.controller || !!pad?.inventoryOpen,
   });
   inventory.subscribeItems(containers.followMoves);

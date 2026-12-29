@@ -151,6 +151,19 @@ it('says why the Loot nearby hotkey cannot run on this server', () => {
   touch.destroy();
 });
 
+it('goes from one fighting style to the next by key or tap', () => {
+  characterHotkeys.enter(friend);
+  Object.assign(characterHotkeys.words, filled([0, 'action:fighting-style']));
+  const modes = bindCombatModes({ getProtocol: () => new GameProtocol(), send: vi.fn() } as unknown as GameClient);
+  modes.update({ fightMode: 2 });
+  const touch = bindTouchHotkeys({ combat: () => null, modes, mana: () => 50, say: vi.fn(), actions: {} });
+  const said = [() => touch.key(0), () => press(shown(touch.el)[0]), () => touch.key(0)].map(go => { go(); return document.querySelector('.gp-popup')?.textContent; });
+  expect(said).toEqual(['Fighting style: Full defense', 'Fighting style: Full attack', 'Fighting style: Balanced']);
+  expect(modes.modes.state.fightMode).toBe(2);
+  vi.advanceTimersByTime(1600);
+  touch.destroy();
+});
+
 it('toggles both combat modes by key or tap and briefly shows the effective state', () => {
   characterHotkeys.enter(friend);
   Object.assign(characterHotkeys.words, filled([0, 'action:chase'], [2, 'action:secure']));

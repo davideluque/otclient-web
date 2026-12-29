@@ -105,3 +105,30 @@ it('shows the entries behind an entry in its place, and goes back to it', () => 
   expect(names()).toEqual(['Map','Character']);
   menu.destroy();
 });
+
+it('gives an entry a view of its own: something above it, parts with a heading, and one of several to choose without closing', () => {
+  document.documentElement.className = 'pad-input';
+  let style = 2, drawn = 0;
+  const choice = (label: string, value: number, heading?: string) => ({label, hint: label + ' explained.', picture: '<svg></svg>', heading,
+    chosen: () => style === value, onSelect: () => { style = value; }});
+  const card = () => { drawn++; return Object.assign(document.createElement('div'), {className: 'card'}); };
+  const menu = createGameMenu([item('Map','a'), {label:'Character', top: card, items:[item('Outfit','a'), choice('Full attack',1,'How you fight'), choice('Balanced',2)]}]);
+  const pane = menu.el.querySelector('.game-menu-pane')!, find = (label: string) => entries(menu.el).find(b => b.textContent!.startsWith(label))!;
+  const checked = () => entries(menu.el).map(b => b.getAttribute('aria-checked'));
+  menu.open();
+  find('Character').click();
+  expect([...pane.querySelectorAll('.part')].map(part => part.children.length)).toEqual([2, 3]);
+  expect(pane.querySelector('.part')!.firstElementChild!.className).toBe('card');
+  expect(pane.querySelector('[role=radiogroup]')!.getAttribute('aria-label')).toBe('How you fight');
+  expect(document.activeElement).toBe(find('Outfit'));
+  expect(checked()).toEqual([null, 'false', 'true']);
+  find('Full attack').focus();
+  find('Full attack').click();
+  expect(checked()).toEqual([null, 'true', 'false']);
+  expect(document.activeElement).toBe(find('Full attack'));
+  expect(pane.classList.contains('open')).toBe(true);
+  menu.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+  expect(document.activeElement).toBe(find('Character'));
+  expect([pane.classList.contains('view'), pane.querySelector('.part'), drawn]).toEqual([false, null, 1]);
+  menu.destroy();
+});

@@ -48,8 +48,8 @@ export function bindStats(
   buttonName?: () => PanelButtonName | null,
   /** The Skills pane was opened from the menu (with its close) or closed. */
   skillsToggled: (close: (() => void) | null) => void = () => {},
-  /** What else the menu's Character entry offers, before Skills. */
-  characterItems: GameMenuItem[] = [],
+  /** What else the menu's Character entry offers, before Skills and after them. `top`: stands above it all. */
+  { before = [], after: behind = [], top }: { before?: GameMenuItem[]; after?: GameMenuItem[]; top?: () => HTMLElement } = {},
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
@@ -111,7 +111,7 @@ export function bindStats(
     drawFacts();
   });
 
-  const character: GameMenuItem = { label: 'Character', group: 'character', items: [...characterItems, {
+  const character: GameMenuItem = { label: 'Character', group: 'character', top, items: [...before, {
     label: 'Skills',
     on: () => paneOpen,
     onSelect: () => {
@@ -119,7 +119,7 @@ export function bindStats(
       pane?.setVisible(paneOpen);
       skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
     },
-  }] };
+  }, ...behind] };
   // What is opened most comes first: Inventory, Map, then Character.
   const after = extraMenuItems.findIndex(item => item.label === 'Map') + 1;
   const menu: GameMenuHandle = createGameMenu(

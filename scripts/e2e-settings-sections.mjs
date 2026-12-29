@@ -46,7 +46,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     // The first setting is selected at once, with its explanation.
     await expect(tab(settings,'Gameplay')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Fighting style');
-    await expect(settings.locator('.settings-help')).toContainText('Offensive hits harder');
+    await expect(settings.locator('.settings-help')).toContainText('Full attack hits harder');
     await expect(settings.locator('.gp-hints')).toHaveText('L2R2Change○Back');
     await expect(page.locator('.tv-button-guide')).toBeHidden();
     await expect(settings.locator('.settings-tabs > :first-child')).toHaveText('L1');
@@ -55,7 +55,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-gameplay-'+width+'.png')});
     await tap(page,15);
-    await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Defensive');
+    await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Full defense');
     await expect(settings.locator('.gp-hints')).toHaveText('L2R2Change△Reset○Back');
     await tap(page,3);
     await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Balanced');

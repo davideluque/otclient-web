@@ -1,4 +1,4 @@
-import { chase, hand, loot } from '../combatIcons';
+import { chase, hand, loot, swordAndShield } from '../combatIcons';
 
 /**
  * Pictures for the button actions that are not spells, drawn in code on the
@@ -79,7 +79,7 @@ export function paint({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' 
 
 /** Leave room for the round cut of the hotkey. */
 const picture = (svg: string) => 'data:image/svg+xml,' + encodeURIComponent(svg.replace('0 0 32 32', '-5 -5 42 42').replace(/currentColor/g, 'white'));
-const drawn = new Map<string, string>([['action:chase', picture(chase)], ['action:secure', picture(hand)], ['action:loot-nearby', picture(loot)]]);
+const drawn = new Map<string, string>([['action:chase', picture(chase)], ['action:secure', picture(hand)], ['action:fighting-style', picture(swordAndShield)], ['action:loot-nearby', picture(loot)]]);
 /** Picture URL of a named action, or '' when it has none. */
 export function actionIconUrl(id: string): string {
   let url = drawn.get(id);

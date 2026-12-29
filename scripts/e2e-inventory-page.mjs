@@ -101,8 +101,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
         }
         const cells = kind => [...el.querySelectorAll(kind + ' .grid')].map(grid => grid.getBoundingClientRect())[0];
         if (cells('.body') && cells('.body').left - cells('.worn').right < 7) problems.push('the body sticks to the equipment');
-        if (el.querySelectorAll('.combat-buttons button').length !== 5) problems.push('combat buttons');
-        if (el.querySelectorAll('.fight[aria-pressed=true]').length !== 1) problems.push('fight mode');
+        if (el.querySelector('.combat-buttons')) problems.push('combat buttons');
         if (el.querySelectorAll('.selected').length > 1) problems.push('two selections');
         if (document.activeElement.matches('input:not([type=range]),textarea')) problems.push('keyboard');
         return problems;
@@ -156,11 +155,11 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
     await shot('open');
     const boxes = await actionBoxes();
     if (width === 320 && height === 568 && round === 2) {
-      // With a single item selected this is the last whole row. A pile needs one row more.
+      // With a single item selected two whole rows stay in view.
       await items.nth(1).tap();
       await expect(items.nth(1)).toHaveClass(/selected/);
       await expect(items.first()).toBeInViewport({ratio:1});
-      await expect(pack.locator('.cell').nth(7)).not.toBeInViewport({ratio:1});
+      await expect(pack.locator('.cell').nth(7)).toBeInViewport({ratio:1});
       expect(await actionBoxes()).toEqual(boxes);
     }
     await items.first().tap();

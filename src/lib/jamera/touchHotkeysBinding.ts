@@ -9,7 +9,7 @@ import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
 import type { CombatBindingHandle } from './combatBinding';
 import type { CombatModesBindingHandle } from './combatModesBinding';
-import { toggleCombatMode } from '../combatButtons';
+import { nextFightingStyle, toggleCombatMode } from '../combatButtons';
 
 /** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
 const UPDATE_MS = 100;
@@ -41,6 +41,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     stop: () => host.combat()?.stopAll(),
     chase: () => { if (host.modes) toggleCombatMode(host.modes, 'chase', true); },
     secure: () => { if (host.modes) toggleCombatMode(host.modes, 'secure', true); },
+    'fighting-style': () => { if (host.modes) nextFightingStyle(host.modes); },
     'loot-nearby': () => host.modes?.lootNearby(),
     sheet: () => void edit(),
     'next-preset': () => {

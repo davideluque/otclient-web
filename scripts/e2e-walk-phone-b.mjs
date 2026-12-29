@@ -96,7 +96,7 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) {
     const restingMenu = await menu.screenshot();
     await fromMenu('Settings');
     const help = settings.locator('.settings-help'), list = settings.locator('.settings-list');
-    await expect(help).toContainText('Offensive hits harder');
+    await expect(help).toContainText('Full attack hits harder');
     await shot('settings');
     await settings.getByRole('tab',{name:'Display'}).tap();
     await expect(help).toContainText('Shown under the bars');
@@ -125,7 +125,7 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) {
     await closed('settings-closed');
     expect((await menu.screenshot()).equals(restingMenu)).toBe(true);
     await fromMenu('Settings');
-    await expect(help).toContainText('Offensive hits harder');
+    await expect(help).toContainText('Full attack hits harder');
     await shot('settings-again');
     await closeSettings.tap();
     await closed('settings-closed-again');

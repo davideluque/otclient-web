@@ -57,7 +57,7 @@ import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import type { Letters } from '../letters/binding';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
-import { toggleCombatMode } from '../combatButtons';
+import { nextFightingStyle, toggleCombatMode } from '../combatButtons';
 import { battleCandidates } from '../jamera/battleBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
@@ -751,6 +751,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'loot-nearby') combatModes?.lootNearby();
       else if (action === 'chase' || action === 'secure') { if (combatModes) toggleCombatMode(combatModes, action, true); }
+      else if (action === 'fighting-style') { if (combatModes) nextFightingStyle(combatModes); }
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }

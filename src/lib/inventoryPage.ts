@@ -54,7 +54,7 @@ function popped() {
   if (!current) window.removeEventListener('popstate', popped);
 }
 
-export function createInventoryPage(parent: HTMLElement, combat: HTMLElement, close: () => void) {
+export function createInventoryPage(parent: HTMLElement, close: () => void) {
   function make<K extends keyof HTMLElementTagNameMap>(tag: K, into: HTMLElement, style: string, text = '') {
     const el = into.appendChild(document.createElement(tag));
     el.className = style;
@@ -78,7 +78,6 @@ export function createInventoryPage(parent: HTMLElement, combat: HTMLElement, cl
   });
   const head = make('div', el, 'gp-head');
   const title = make('h2', head, 'gp-title', 'Inventory');
-  head.appendChild(combat);
   const middle = make('div', el, 'gp-list');
   const stopFade = watchFade(middle);
   make('div', el, 'inventory-messages');

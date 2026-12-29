@@ -103,6 +103,18 @@ it('L1 + cross loots once even when held with no bodies around', () => {
   expect(t.sent).toEqual([[0x8f, 2]]);
 });
 
+it('goes to the next fighting style once per controller press, even when held', () => {
+  const presets = createPresets();
+  presets.words.fill('');
+  presets.words[0] = 'action:fighting-style';
+  presets.save();
+  const t = play();
+  t.tap(CROSS, 700);
+  expect(document.querySelector('.gp-popup')?.textContent).toBe('Fighting style: Full defense');
+  expect(t.modes.modes.state.fightMode).toBe(3);
+  expect(t.sent).toHaveLength(1);
+});
+
 it('switches chase and secure mode once per controller press, even when held', () => {
   const presets = createPresets();
   presets.words.fill('');

@@ -17,11 +17,19 @@ export function toggleCombatMode(binding: CombatModesBindingHandle, mode: Mode, 
   if (announce) showPopup(label(mode, binding.modes.state[mode]), { ms: 1500 });
 }
 
-const styles = [
+/** The three fighting styles, under the names the game gives them. */
+export const fightingStyles = [
   [1, 'Full attack', 'You hit harder and block less.', sword],
   [2, 'Balanced', 'You give equal weight to attack and defense.', swordAndShield],
   [3, 'Full defense', 'You block more but deal less damage.', shield],
 ] as const;
+
+/** From one style to the next, and says which one it is now. */
+export function nextFightingStyle(binding: CombatModesBindingHandle): void {
+  const [fightMode, name] = fightingStyles[binding.modes.state.fightMode % fightingStyles.length];
+  binding.update({ fightMode });
+  showPopup('Fighting style: ' + name, { ms: 1500 });
+}
 
 /** Only the controller inventory includes the three fighting styles. */
 export function createCombatButtons(binding: CombatModesBindingHandle, withStyles = false) {
@@ -39,7 +47,7 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
     });
     return b;
   }
-  const choices = withStyles ? styles.map(([fightMode, name, hint, icon]) => {
+  const choices = withStyles ? fightingStyles.map(([fightMode, name, hint, icon]) => {
     const b = button('fight', () => binding.update({ fightMode }));
     b.title = name + '. ' + hint;
     b.setAttribute('aria-label', name);
@@ -57,8 +65,8 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
     b.innerHTML = icon;
   }
   function update(state: CombatModesState) {
-    choices.forEach((b, i) => b.setAttribute('aria-pressed', String(state.fightMode === styles[i][0])));
-    if (summary) summary.textContent = styles[state.fightMode - 1][1] + (state.chase ? ' · Chase' : ' · Stand')
+    choices.forEach((b, i) => b.setAttribute('aria-pressed', String(state.fightMode === fightingStyles[i][0])));
+    if (summary) summary.textContent = fightingStyles[state.fightMode - 1][1] + (state.chase ? ' · Chase' : ' · Stand')
       + (state.secure ? ' · Secure mode on' : ' · Secure mode off');
     draw(follow, 'chase', state.chase, state.chase ? 'You follow your target.' : 'You do not follow your target.', state.chase ? chase : stand);
     draw(safe, 'secure', state.secure, state.secure ? 'You cannot attack an unmarked player directly.' : 'You can attack an unmarked player.', state.secure ? hand : fist);

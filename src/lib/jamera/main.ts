@@ -52,6 +52,7 @@ import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minima
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
+import { createCharacterCard } from '../characterView';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
@@ -60,9 +61,9 @@ import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
-import { LOOK_AT_SELF, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
+import { LOOK_AT_SELF, loadVocation, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
-import { showCombatButtons } from '../combatButtons';
+import { fightingStyles, showCombatButtons } from '../combatButtons';
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
@@ -662,7 +663,7 @@ const login = mountLoginScreen(root, {
     });
     teardownInventory.usePage({
       active: phoneInventory, controller: () => padInput() || padUsed() || !!controller?.inventoryOpen,
-      name: character?.name ?? '', world, combat: teardownCombatModes, containers: teardownContainers,
+      name: character?.name ?? '', world, containers: teardownContainers,
       kinds: itemMenu, renderThumb, interactions: () => teardownInteractions,
       player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
     });
@@ -749,8 +750,8 @@ const login = mountLoginScreen(root, {
     const settingsEntries: ExplainedSettingsEntry[] = [
       ...[
         { kind: 'choice' as const, section:'Gameplay' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style',
-          hint: 'Offensive hits harder, Defensive blocks more.',
-          options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
+          hint: 'Full attack hits harder, Full defense blocks more.',
+          options: fightingStyles.map(([value, label]) => ({ value, label })),
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
         { kind: 'toggle' as const, section: 'Gameplay' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent',
@@ -974,10 +975,21 @@ const login = mountLoginScreen(root, {
       noticeOutfit();
       letters.health(stats.health, stats.maxHealth);
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
-    }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
-      { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
-      { label: 'Outfit', onSelect: () => outfits?.request() },
-    ]);
+    }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), {
+      top: () => createCharacterCard({ name: character?.name ?? '', level: teardownStats?.level ?? null, vocation: loadVocation(characterHotkeys.owner),
+        paint: canvas => {
+          const look = world.getCreature(world.playerCreatureId)?.outfit;
+          if (look) assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, { ...look, mount: 0 }, atlas));
+        } }),
+      before: [
+        { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
+        { label: 'Outfit', onSelect: () => outfits?.request() },
+      ],
+      after: fightingStyles.map(([fightMode, label, hint, picture], i) => ({
+        label, hint, picture, heading: i ? undefined : 'How you fight',
+        chosen: () => (teardownCombatModes?.modes.state.fightMode ?? 2) === fightMode, onSelect: () => teardownCombatModes?.update({ fightMode }),
+      })),
+    });
     const { isMonsterId, isNpcId } = client.getProtocol().creature;
     letters.enter({ world, hotkeys: characterHotkeys.words, fighting: () => teardownStatus?.bar.inFight ?? false,
       targetId: () => teardownCombat?.targetId ?? 0, interactions: () => teardownInteractions,

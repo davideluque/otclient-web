@@ -22,14 +22,13 @@ test('the same pictures and name after switching apps without losing the connect
     client.send(client.getProtocol().chat.buildSay('fixture inventory'));
     await document.fonts.ready;
   });
-  await page.locator('.menu-quick-btn').tap();
-  await page.locator('.inventory-pane .slot.filled').tap();
-  await expect(page.locator('.container-pane .cell canvas')).toHaveCount(3);
   await expect(page.locator('.touch-hotkeys ul.on img').first()).toBeVisible();
+  await page.locator('.menu-quick-btn').tap();
+  await expect(page.locator('.inventory-page .cell canvas')).toHaveCount(3);
 
   const result = await page.evaluate(async () => {
     const selectors = ['.game-menu-btn canvas', '.menu-quick-btn canvas', '.chat-open-btn canvas', '.touch-attack canvas',
-      '.status-bar .chip.on[data-bit="64"] canvas', '.hud-heart', '.inventory-pane .slot canvas', '.container-pane .cell canvas'];
+      '.status-bar .chip.on[data-bit="64"] canvas', '.hud-heart', '.inventory-page .slot canvas', '.inventory-page .cell canvas'];
     const pictures = selectors.flatMap(selector => {
       const canvases = [...document.querySelectorAll(selector)];
       if (!canvases.length) throw Error('Missing ' + selector);

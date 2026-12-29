@@ -79,7 +79,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     // How you fight: a press chooses, and the view stays open.
     const styles = menu.getByRole('radiogroup',{name:'How you fight'});
     await expect(styles.getByRole('radio',{checked:true})).toHaveAccessibleName('Balanced');
-    for (let i = 0; i < 5; i++) await tapStick(page,13);
+    // It stands beside the entries: right goes there, left comes back.
+    await tapStick(page,15);
+    await expect(focused).toHaveAttribute('role','radio');
+    await tapStick(page,14);
+    await expect(focused).not.toHaveAttribute('role','radio');
+    await tapStick(page,15);
+    for (let i = 0; i < 3; i++) await tapStick(page,13);
     await expect(focused).toHaveAccessibleName('Full defense');
     await tap(page,0);
     await expect(styles.getByRole('radio',{checked:true})).toHaveAccessibleName('Full defense');

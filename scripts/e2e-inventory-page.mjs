@@ -155,11 +155,11 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
     await shot('open');
     const boxes = await actionBoxes();
     if (width === 320 && height === 568 && round === 2) {
-      // With a single item selected this is the last whole row. A pile needs one row more.
+      // With a single item selected two whole rows stay in view.
       await items.nth(1).tap();
       await expect(items.nth(1)).toHaveClass(/selected/);
       await expect(items.first()).toBeInViewport({ratio:1});
-      await expect(pack.locator('.cell').nth(7)).not.toBeInViewport({ratio:1});
+      await expect(pack.locator('.cell').nth(7)).toBeInViewport({ratio:1});
       expect(await actionBoxes()).toEqual(boxes);
     }
     await items.first().tap();

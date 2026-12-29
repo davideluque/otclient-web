@@ -264,6 +264,7 @@ export function createGameMenu(
       head.prepend(up); // The menu's own button lies over the other end.
     }
     pane.classList.toggle('view', !!entry?.top);
+    list.toggleAttribute('data-pad-columns', !!entry?.top);
     buttons = shown.map(item => {
       const b = document.createElement('button');
       b.type = 'button';

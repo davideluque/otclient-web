@@ -286,7 +286,10 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     // What stands beside a panel is reached sideways: down from its last row must not leave it.
     // Up and down lead back into the panel, so nobody gets stuck there after a click.
     const aside = item?.closest('[data-pad-aside]') ?? null;
-    const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside) : items;
+    // Columns side by side (`data-pad-columns`): up and down stay in theirs, though a row beside it may stand a little lower.
+    const column = item?.closest('[data-pad-columns]') ? item.getBoundingClientRect() : null;
+    const sameColumn = (box: DOMRect): boolean => !column || box.left < column.right && box.right > column.left;
+    const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside && sameColumn(other.getBoundingClientRect())) : items;
     const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item => {
       const own = rowOf(item).getBoundingClientRect(), form = vertical && item.closest('[data-pad-together]')?.getBoundingClientRect();
       // Side by side below a wide field, each is far from its middle: up and down go row by row, to the first in it (`data-pad-together`).

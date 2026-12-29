@@ -17,15 +17,17 @@ html .view .game-menu-list { display:block; margin-top:calc(10*var(--v)) }
 .game-menu-pane.view [role=radio] svg { flex:none; width:calc(32*var(--v)); height:calc(32*var(--v)); margin-right:calc(14*var(--v)); color:var(--gp-soft) }
 .view .words { flex:1; line-height:1.2 }
 .view .words small { display:block; margin-top:calc(3*var(--v)); color:var(--gp-soft); font-size:calc(15*var(--v)); font-weight:500 }
-.game-menu-pane.view .game-menu-list button[aria-checked=true] { border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
-.view [aria-checked=true] svg { color:var(--gp-selected) }
+/* The style in force has a gold name and a tick, so that it never looks like the entry a controller has selected. */
+.game-menu-pane.view .game-menu-list button[aria-checked=true] { border-color:var(--gp-key-edge); background:var(--gp-raised) }
+.view [aria-checked=true] .words, .game-menu-pane.view [aria-checked=true] svg { color:var(--gp-gold) }
 .view [aria-checked=true] small { color:var(--gp-text) }
-/* With a controller the selected entry has the same frame: the ring tells it from the style that is on. */
-.pad-active .game-menu-pane.view .game-menu-list button[role=radio]:focus { box-shadow:0 0 0 2px var(--gp-outline) inset,0 0 0 4px var(--gp-selected) inset }
+.view [role=radio]::after { content:''; flex:none; width:calc(20*var(--v)); margin-left:calc(8*var(--v)); color:var(--gp-gold); text-align:right }
+.view [aria-checked=true]::after { content:'✓' }
+.pad-active .game-menu-pane.view .game-menu-list button[role=radio]:focus { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
 
 /* A wide screen has both parts side by side. */
 @media (orientation:landscape) and (min-width:560px) {
-  html .game-menu-pane.gp-panel.view { width:min(90vw,660*var(--v)) }
+  html .game-menu-pane.gp-panel.view { width:min(90vw,700*var(--v)) }
   html .view .game-menu-list { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); grid-gap:calc(26*var(--v)); align-content:start }
   .view .part + .part { margin-top:0 }
 }

@@ -23,6 +23,7 @@ const FRAME_MS = 8;
 const WARM_UP_MS = 3000;
 
 interface Far { /** The character itself is slower for a while: so long takes a tile then. */ slowed?: { from: number; to: number; step: number }; /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; roundTrip: number; step: number; jitter?: number; seed?: number }
+interface Far { /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; /** The player's setting; on if left out. */ fullPace?: boolean; roundTrip: number; step: number; jitter?: number; seed?: number }
 interface Held { dir: WalkDirection; from: number; to: number }
 
 function random(seed: number): () => number {
@@ -31,6 +32,7 @@ function random(seed: number): () => number {
 }
 
 function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
+function play({ roundTrip, step, jitter = 0, seed = 1, then, fullPace = true }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
   const protocol = new GameProtocol(), pw = createPrewalk(), rand = random(seed), server = { x: 100, y: 100 };
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld;
   const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
@@ -59,7 +61,7 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Fa
   const all = [{ dir: Direction.West as WalkDirection, from: 0, to: 40 }, { dir: Direction.East as WalkDirection, from: 1000, to: 1040 }, ...held.map(h => ({ ...h, from: h.from + WARM_UP_MS, to: h.to + WARM_UP_MS }))];
   const at = () => ({ x: world.playerX, y: world.playerY, z: 7 });
   const walker = createWalkController({
-    client, world, stepMs: () => step,
+    client, world, stepMs: () => step, fullPace: () => fullPace,
     getHeldDirection: () => all.find(h => now() >= h.from && now() < h.to)?.dir ?? null,
     onStepSent: (dir, sentAt) => {
       beginStep(pw, prewalkContinuation(pw, sentAt) ?? at(), dir, sentAt, step * (dir >= 4 ? 2 : 1));
@@ -119,6 +121,14 @@ describe('walking with a slow line', () => {
     expect(play(far, [{ dir: Direction.East, from: 0, to: 4000 }], 7000).perTile).toBeLessThanOrEqual(far.step * 1.03);
   });
 
+  it.each(LINES.filter(l => l.roundTrip > l.step))('$roundTrip ms there and back, $step ms a tile, switched off: a step waits for the answer, and the character stops as soon as before', far => {
+    const letGo = 2400, r = play({ ...far, fullPace: false }, [{ dir: Direction.East, from: 0, to: letGo }], 6000);
+    expect(r.perTile).toBeGreaterThan(far.roundTrip - 5);
+    // Not one step is begun later than a step after the last answer that came in time.
+    expect(r.walked.filter(t => t > letGo + far.roundTrip / 2 + 1)).toEqual([]);
+    expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+  });
+
   it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a tap is one tile', far => {
     for (const hold of [30, 60, 90, 120]) expect(play(far, [{ dir: Direction.East, from: 0, to: hold }], 3000).path).toEqual(['east']);
   });
@@ -173,12 +183,12 @@ describe('walking with a slow line', () => {
 });
 
 describe('a step sent before the last one is answered', () => {
-  const setup = (carefulAt?: () => boolean) => {
+  const setup = (carefulAt?: () => boolean, fullPace = true) => {
     const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld, protocol = new GameProtocol();
     const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
     const sent: number[] = [];
     let dir: WalkDirection | null = Direction.East;
-    const walker = createWalkController({ client, world, getHeldDirection: () => dir, stepMs: () => 200, carefulAt, onStepSent: () => sent.push(performance.now()) });
+    const walker = createWalkController({ client, world, getHeldDirection: () => dir, stepMs: () => 200, carefulAt, fullPace: () => fullPace, onStepSent: () => sent.push(performance.now()) });
     const answer = () => { world.playerX++; world.selfSteps++; };
     // Two steps from rest tell the way there and back: 250 ms.
     for (let i = 0; i < 2; i++) { dir = Direction.East; vi.advanceTimersByTime(25); dir = null; vi.advanceTimersByTime(250); answer(); vi.advanceTimersByTime(1000); }
@@ -200,6 +210,14 @@ describe('a step sent before the last one is answered', () => {
     const s = setup();
     s.hold(); vi.advanceTimersByTime(25);
     vi.advanceTimersByTime(700);
+    expect(s.sent).toHaveLength(2);
+    s.done();
+  });
+
+  it('waits for the answer when the player has switched it off, also in the middle of a walk', () => {
+    const s = setup(undefined, false);
+    s.hold(); vi.advanceTimersByTime(25);
+    vi.advanceTimersByTime(250); s.answer(); vi.advanceTimersByTime(150);
     expect(s.sent).toHaveLength(2);
     s.done();
   });

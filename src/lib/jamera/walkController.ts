@@ -79,6 +79,8 @@ export interface WalkControllerOptions {
    * sent: the server alone knows. Only the drawing and the turn follow it.
    */
   solidAhead?: (to: { x: number; y: number; z: number }) => boolean;
+  /** May a step go out before the last one is answered? Without it every step waits, and with a slow line the walk is slower. */
+  fullPace?: () => boolean;
   /** Is this tile one to stop before in time (a creature near it, a burning field)? Then every step waits for the answers. */
   carefulAt?: (to: { x: number; y: number; z: number }) => boolean;
   /** The server refused the step onto this tile. */
@@ -266,7 +268,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       const last = sent[sent.length - 1];
       const nextStep = !firstMove && owed.length === 0;
       const uneven = Math.max(UNEVEN_MS, Math.max(...ways) - wayThereAndBack());
-      if (ways.length < 2 || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir))
+      if (!opts.fullPace?.() || ways.length < 2 || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir))
         || now > sent[0].beginsAt + wayThereAndBack() + uneven
         || now < last.beginsAt + uneven
         || nextStep && now < last.beginsAt + last.stepMs - UNANSWERED_LEAD_MS

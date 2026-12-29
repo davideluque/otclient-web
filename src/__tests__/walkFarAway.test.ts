@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockWalker, type MockDirection } from '../../proxy/mockWalkPacing';
+import { createWalkController } from '../lib/jamera/walkController';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import type { GameClient } from '../lib/net/common/GameClient';
+import type { WalkDirection } from '../lib/net/common/types';
+import type { GameWorld } from '../lib/GameWorld';
+import { Direction } from '../lib/player';
+import { RENDER_DELAY_MS } from '../lib/render/motion/playout';
+import {
+  beginRoute, beginStep, confirmSelfMoves, createPrewalk, prewalkContinuation, prewalkStateAt, settlePrewalk, stepDestination,
+} from '../lib/render/motion/prewalk';
+
+// #973, #1192, #1223: the real walk controller and prediction against the pretend server, with a player
+// far away. One row of the map is spare, so the picture may be one tile ahead of the server at most.
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const NAMES: MockDirection[] = ['north', 'east', 'south', 'west', 'northeast', 'southeast', 'southwest', 'northwest'];
+const FRAME_MS = 8;
+/** One step before, so that the way there and back is known. */
+const WARM_UP_MS = 2000;
+
+interface Far { roundTrip: number; step: number; jitter?: number; seed?: number }
+interface Held { dir: WalkDirection; from: number; to: number }
+
+function random(seed: number): () => number {
+  let s = seed;
+  return () => { s = (s * 1103515245 + 12345) % 2 ** 31; return s / 2 ** 31; };
+}
+
+function play({ roundTrip, step, jitter = 0, seed = 1 }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
+  const protocol = new GameProtocol(), pw = createPrewalk(), rand = random(seed), server = { x: 100, y: 100 };
+  const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld;
+  const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
+  const line = () => {
+    let last = 0;
+    return (run: () => void) => {
+      last = Math.max(last, performance.now() + roundTrip / 2 + rand() * jitter); // The order stays.
+      setTimeout(run, last - performance.now());
+    };
+  };
+  const there = line(), back = line(), path: string[] = [], steps: number[] = [], t0 = performance.now(), now = () => performance.now() - t0;
+  const mock = createMockWalker((name) => {
+    const to = stepDestination({ ...server, z: 7 }, NAMES.indexOf(name) as WalkDirection);
+    Object.assign(server, { x: to.x, y: to.y });
+    path.push(name); steps.push(now());
+    back(() => {
+      Object.assign(world, { playerX: to.x, playerY: to.y, selfSteps: world.selfSteps + 1 });
+      confirmSelfMoves(pw, 1, to, performance.now());
+    });
+  }, () => step);
+  const all = [{ dir: Direction.West as WalkDirection, from: 0, to: 40 }, ...held.map(h => ({ ...h, from: h.from + WARM_UP_MS, to: h.to + WARM_UP_MS }))];
+  const at = () => ({ x: world.playerX, y: world.playerY, z: 7 });
+  const walker = createWalkController({
+    client, world, stepMs: () => step,
+    getHeldDirection: () => all.find(h => now() >= h.from && now() < h.to)?.dir ?? null,
+    onStepSent: (dir, sentAt) => {
+      beginStep(pw, prewalkContinuation(pw, sentAt) ?? at(), dir, sentAt, step * (dir >= 4 ? 2 : 1));
+      there(() => mock.request(NAMES[dir]));
+    },
+  });
+  if (route) setTimeout(() => {
+    beginRoute(pw, at(), route, performance.now(), () => step);
+    there(() => mock.walkRoute(route.map(d => NAMES[d])));
+  }, WARM_UP_MS);
+  const frames: { t: number; x: number; y: number; ahead: number }[] = [];
+  const frame = setInterval(() => {
+    settlePrewalk(pw, performance.now(), RENDER_DELAY_MS);
+    const p = prewalkStateAt(pw, performance.now()) ?? at();
+    if (now() >= WARM_UP_MS) frames.push({ t: now() - WARM_UP_MS, x: p.x, y: p.y, ahead: Math.max(Math.abs(p.x - world.playerX), Math.abs(p.y - world.playerY)) });
+  }, FRAME_MS);
+  vi.advanceTimersByTime(WARM_UP_MS + ms);
+  walker.destroy(); mock.destroy(); clearInterval(frame);
+  const moves = frames.slice(1).map((f, i) => ({ t: f.t, d: Math.hypot(f.x - frames[i].x, f.y - frames[i].y) }));
+  const moving = moves.filter(m => m.d > 1e-6), first = moving[0]?.t ?? Infinity, last = moving.at(-1)?.t ?? 0;
+  let still = 0, run = 0;
+  for (const m of moves) if (m.t > first && m.t < last) { run = m.d > 1e-6 ? 0 : run + FRAME_MS; still = Math.max(still, run); }
+  const walked = steps.slice(1).map(s => s - WARM_UP_MS), gaps = walked.slice(2).map((s, i) => s - walked[i + 1]);
+  return {
+    path: path.slice(1), first, still, server, end: frames.at(-1)!, frames,
+    ahead: Math.max(...frames.map(f => f.ahead)),
+    fastest: Math.max(...moves.map(m => m.d)) / FRAME_MS * step,
+    perTile: gaps.reduce((a, b) => a + b, 0) / gaps.length,
+  };
+}
+
+const LINES = [30, 100, 150, 250, 400].flatMap(roundTrip => [150, 200, 300, 500].map(step => ({ roundTrip, step })));
+
+describe('walking with a slow line', () => {
+  it.each(LINES)('$roundTrip ms there and back, $step ms a tile: no black edge, no standing still, no jump', far => {
+    const r = play(far, [{ dir: Direction.East, from: 0, to: 3000 }], 6000);
+    expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+    expect(r.first).toBeLessThanOrEqual(50);
+    expect(r.still).toBeLessThanOrEqual(2 * FRAME_MS);
+    expect(r.fastest).toBeLessThanOrEqual(1.2);
+    expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+  });
+
+  it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a tap is one tile', far => {
+    for (const hold of [30, 60, 90, 120]) expect(play(far, [{ dir: Direction.East, from: 0, to: hold }], 3000).path).toEqual(['east']);
+  });
+
+  it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a corner is walked once, and the picture ends with the server', far => {
+    for (let turn = 700; turn < 1100; turn += 50) {
+      const r = play(far, [{ dir: Direction.East, from: 0, to: turn }, { dir: Direction.South, from: turn, to: turn + 900 }], 5000);
+      expect(r.path.join(' ')).toMatch(/^(east ?)+(south ?)+$/);
+      expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+      expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+    }
+  });
+
+  it.each([{ roundTrip: 150, step: 150 }, { roundTrip: 250, step: 200 }, { roundTrip: 250, step: 150 }])('$roundTrip ms with up to 30 ms more each way, $step ms a tile: never a black edge, hardly a halt', far => {
+    for (let seed = 1; seed < 12; seed++) {
+      const r = play({ ...far, jitter: 30, seed }, [{ dir: Direction.East, from: 0, to: 3000 }], 6000);
+      expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+      expect(r.still).toBeLessThanOrEqual(50);
+      expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+    }
+  });
+
+  it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a clicked way shows no black edge either', far => {
+    const r = play(far, [], 9000, Array<WalkDirection>(9).fill(Direction.East));
+    expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+    expect(r.still).toBeLessThanOrEqual(FRAME_MS);
+    expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+  });
+});

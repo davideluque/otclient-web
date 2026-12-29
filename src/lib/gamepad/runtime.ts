@@ -415,7 +415,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (!own) (card ?? guide).appendChild(guideLine);
       if (scope?.contains(guideLine) || !own) drawGuide();
       guide.hidden = own || !!card;
-      document.documentElement.classList.toggle('tv-modal-open', !!scope);
+      document.documentElement.classList.toggle('tv-modal-open', !!scope && !scope.matches('.quiet')); // The game stays as it was for a short reconnect.
       if (scope && padUsed()) focusStart(scope);
     }
     return scope;

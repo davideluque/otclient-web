@@ -35,6 +35,9 @@ const LIMIT = { code: 1013, reason: 'too many logins, wait a minute' };
 /** Tried again after 0, 1, 2, 4 and 8 seconds; at a limit at least 5 seconds lie between two tries. */
 const RESTARTING = { code: 1012, reason: '' };
 const lost = page => page.getByRole('group', { name: 'Connection lost' });
+/** The first tries show only a small line over the game; the message comes after two of them, or after 8 seconds. */
+const spoken = {timeout:12_000};
+const soon = page => page.locator('.back-soon');
 const inGame = page => expect(page.locator('.jamera-login')).toBeHidden();
 /** The controller cannot leave the message for its first moment. */
 const pastStrayPress = page => page.waitForTimeout(1600);
@@ -52,7 +55,7 @@ test('login field lifetime across visibility changes, an actual drop, logout and
   expect(await existingPassword()).toBe(true);
   gate.mode = LIMIT;
   await drop(page);
-  await expect(lost(page)).toBeVisible();
+  await expect(lost(page)).toBeVisible(spoken);
   await page.getByRole('button',{name:'Return to login'}).click();
   gate.mode = 'pass';
   expect(await existingPassword()).toBe(true);
@@ -81,7 +84,7 @@ test('an unexpected loss shows only its own message, without a report', async ({
   await enter(page);
   gate.mode = LIMIT;
   await drop(page);
-  await expect(lost(page)).toBeVisible();
+  await expect(lost(page)).toBeVisible(spoken);
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   gate.mode = 'pass';
   await expect(page.locator('.game-menu-btn')).toBeVisible({timeout:15_000}); // Turned away once: the next try comes after 5 seconds.
@@ -110,7 +113,7 @@ test('a busy proxy is retried with a countdown and plain words, without storing 
   await enter(page);
   gate.mode = LIMIT;
   await drop(page);
-  await expect(lost(page)).toContainText('Too many logins, wait a minute.');
+  await expect(lost(page)).toContainText('Too many logins, wait a minute.', spoken);
   await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt [3-9]\)/, {timeout:8000});
   expect(await page.evaluate(() => [localStorage,sessionStorage].every(storage =>
     Object.values(storage).every(value => !value.includes('mock-session-only'))))).toBe(true);
@@ -156,7 +159,7 @@ test('earlier chat messages survive a reconnect, and are gone when the player gi
   await expect(message).toHaveValue('fixture drop session');
   gate.mode = LIMIT;
   await page.locator('.full-chat-input-row button').click();
-  await expect(lost(page)).toBeVisible();
+  await expect(lost(page)).toBeVisible(spoken);
   await page.getByRole('button',{name:'Return to login'}).click();
   gate.mode = 'pass';
   await page.getByRole('button',{name:'Log in'}).click();
@@ -200,7 +203,7 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   });
   await drop(page);
   const tryNow = page.getByRole('button',{name:'Try now'});
-  await expect(tryNow).toBeFocused();
+  await expect(tryNow).toBeFocused(spoken);
   const box = await lost(page).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(1280);
@@ -214,7 +217,7 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
   gate.mode = LIMIT;
   await page.evaluate(() => window.dropMockSession());
-  await expect(lost(page)).toBeVisible();
+  await expect(lost(page)).toBeVisible(spoken);
   await pastStrayPress(page);
   await select(page,'.jamera-login','Return to login');
   await expect(lost(page)).toBeHidden();
@@ -240,7 +243,7 @@ test('a button held through the drop presses nothing', async ({page}) => {
   gate.mode = 'silent';
   await page.evaluate(() => { window.testPad.buttons[0] = {pressed:true,value:1}; window.testPad.timestamp++; });
   await page.evaluate(() => window.dropMockSession());
-  await expect(lost(page)).toContainText('attempt 1');
+  await expect(lost(page)).toContainText('attempt 1', spoken);
   await pastStrayPress(page);
   await expect(lost(page)).toContainText('attempt 1');
   expect(gate.logins).toBe(2);
@@ -305,4 +308,76 @@ test('cancelling a queued reconnect returns to the login form and disarms every 
   await expect(lost(page)).toBeHidden();
   await page.waitForTimeout(4500);
   expect(gameConnections).toBe(2); // initial admission and queued reconnect
+});
+
+/** The game's own line, which can go silent as on a phone that slept: nothing closes it, nothing arrives. */
+async function silentLine(page) {
+  const line = { silent: false, games: 0 };
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
+    const server = route.connectToServer(), mine = ++line.games;
+    const passes = () => !line.silent || mine > 1;
+    route.onMessage(data => { if (passes()) server.send(data); });
+    server.onMessage(data => { if (passes()) route.send(data); });
+  });
+  return line;
+}
+const surfaces = ['.hud', '.game-menu-btn', '.minimap', '.touch-hotkeys', 'body > canvas'];
+/** The game as it was, once, with no login page over it. */
+async function stillThere(page) {
+  for (const name of surfaces) await expect(page.locator(name)).toHaveCount(1);
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.login-backdrop, .last-picture')).toHaveCount(0);
+}
+
+for (const [name, viewport] of [['upright', {width:390,height:844}], ['sideways', {width:844,height:390}]]) {
+  test.describe('a phone held ' + name, () => {
+    test.use({hasTouch:true,isMobile:true,viewport});
+    test('keeps the game in view while a lost line comes back (#1221)', async ({page}) => {
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.addInitScript(fakeController);
+      const gate = await gateLogins(page);
+      await enter(page,'46820',false,true);
+      await page.waitForFunction(() => !document.querySelector('.login-backdrop'));
+      const modes = await page.evaluate(() => localStorage.getItem('otclient.combatModes'));
+      gate.mode = RESTARTING;
+      await page.evaluate(() => window.dropMockSession());
+      await expect(soon(page)).toHaveText('Back in a moment…');
+      await stillThere(page);
+      await expect(lost(page)).toBeHidden();
+      await expect(page.getByRole('button',{name:'Log in'})).toBeHidden();
+      // A press on the game does nothing, and breaks nothing.
+      const box = await page.locator('.touch-hotkeys').boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await page.keyboard.press('ArrowUp');
+      gate.mode = 'pass';
+      await inGame(page);
+      await expect(soon(page)).toHaveCount(0);
+      await stillThere(page);
+      expect(await page.evaluate(() => localStorage.getItem('otclient.combatModes'))).toBe(modes);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+test('a line that died while the page was away is found out on the way back (#1221)', async ({page}) => {
+  test.setTimeout(60_000);
+  const line = await silentLine(page);
+  await enter(page,'46821');
+  await page.waitForFunction(() => !document.querySelector('.login-backdrop'));
+  line.silent = true;
+  const show = hidden => page.evaluate(hidden => {
+    Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await show(true);
+  await page.waitForTimeout(1000);
+  await show(false);
+  await expect(soon(page)).toBeVisible();
+  await stillThere(page);
+  // This version's server is not asked: its own next ping is waited for, up to 12 seconds.
+  await expect.poll(() => line.games, {timeout:20_000}).toBe(2);
+  await inGame(page);
+  await expect(soon(page)).toHaveCount(0);
+  await stillThere(page);
 });

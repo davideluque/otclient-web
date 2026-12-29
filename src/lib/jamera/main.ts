@@ -500,8 +500,10 @@ const login = mountLoginScreen(root, {
     logoutIntent = null;
     diedThisSession = false;
     // A game that is taken up again stays in view, and is cleared when it goes on (onEnterGame) or is given up (onSessionOver).
-    if (reconnecting) releaseKeys ??= holdKeys();
-    else clearGame(unexplained);
+    if (!reconnecting) return clearGame(unexplained);
+    releaseKeys ??= holdKeys();
+    // The browser puts these above everything, also above the way out.
+    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   },
   onEnterGame: (client, character) => {
     dismissDiagnostics();

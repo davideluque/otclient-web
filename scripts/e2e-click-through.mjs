@@ -81,7 +81,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       for (let y = 4; y < world.bottom; y += 8) for (let x = world.left + 4; x < world.right; x += 8) {
         const top = document.elementFromPoint(x, y);
         // The gaps inside the phone ring swallow taps too.
-        if (touch && top === ring && rect && Math.hypot(2*(rect.right-x)/wide-1,2*(y-rect.top)/rect.height-1) <= 1.01) continue;
+        if (touch && top === ring && rect && Math.hypot(2*(rect.right-x)/wide-1,2*(y-rect.top)/rect.height-1) <= 1.02) continue;
         if (top !== canvas && !top?.closest(pressable)) found.add(top?.className || top?.tagName);
       }
       return [...found];

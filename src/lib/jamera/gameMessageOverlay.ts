@@ -124,23 +124,55 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       return;
     }
     const panels = document.querySelectorAll(
-      '.chat-glance-stack,.quick-chat,.body-row,.loot-row,.controller-hud-notes > *,.controller-r3,.controller-hud-hold,' +
+      '.gp-popup,.chat-glance-stack,.quick-chat,.body-row,.loot-row,.controller-hud-notes > *,.controller-r3,.controller-hud-hold,' +
       '.controller-hud,.joystick,.touch-hotkeys,html:not(.tv-layout) .touch-set,body > .combat-buttons,.battle-list,.hud,.minimap,.npc-talk,.phrase-bar',
     );
     for (const panel of watched) {
       if (!panel.isConnected) { sizes?.unobserve(panel); watched.delete(panel); }
     }
     const obstacles: DOMRect[] = [];
+    const popups: DOMRect[] = [];
     let above = Infinity;
     for (const panel of panels) {
       if (!watched.has(panel)) { sizes?.observe(panel); watched.add(panel); }
       if (panel.hasAttribute('hidden') || getComputedStyle(panel).visibility === 'hidden') continue;
-      const rect = panel.getBoundingClientRect();
+      let rect = panel.getBoundingClientRect();
+      if (panel.matches('.gp-popup')) {
+        if (!rect.width || !rect.height) continue;
+        // Leave room even when the two lines would just miss each other.
+        rect = new DOMRect(rect.left - 6, rect.top - 6, rect.width + 12, rect.height + 12);
+        popups.push(rect);
+      }
       if (panel.matches('.npc-talk,.phrase-bar')) above = Math.min(above, rect.top);
       obstacles.push(rect);
     }
+    // A letter can stay under the player's feet until OK. Stack above the name if the lower space runs out.
+    const px = (key: string) => parseFloat(document.documentElement.style.getPropertyValue(key));
+    const y = px('--player-y'), tile = px('--world-tile');
+    let aboveName = y - 1.5 * tile - 4;
+    function lift(message: HTMLElement): void {
+      if (!popups.length || !Number.isFinite(aboveName) || message.closest('.inventory-messages')) return;
+      const controls = document.querySelectorAll('.hud-facts,.status-bar,.menu-quick-btn,.game-menu-btn,.chat-open-btn');
+      const blocked = obstacles.concat(Array.from(controls, panel => panel.getBoundingClientRect()));
+      // With chat open the bars may fill the top. Try a tighter wrap below the player too.
+      blocked.push(new DOMRect(0, y - 1.5 * tile, window.innerWidth, 2 * tile));
+      for (const bottom of [aboveName, el.getBoundingClientRect().bottom - 8]) for (const scale of LETTERS) {
+        position(message, blocked, undefined, undefined, { bottom, scale });
+        if (!message.style.visibility) { aboveName = message.getBoundingClientRect().top - 6; return; }
+      }
+    }
     if (news) {
       position(news, obstacles);
+      // On a sideways phone there may be room below the popup, between the thumbs.
+      if (news.style.visibility === 'hidden' && popups.length) {
+        const box = news.getBoundingClientRect();
+        const popup = popups.find(rect => overlap(box, rect));
+        if (popup) {
+          position(news, obstacles, popup.bottom - 6);
+          if (news.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom) news.style.visibility = 'hidden';
+        }
+      }
+      if (news.style.visibility) lift(news);
       // A body or a conversation can fill the space below the player. Wait there, never move news onto the player.
       if (news.style.visibility === 'hidden') {
         clearTimeout(newsTimer);
@@ -151,12 +183,14 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       // Ordinary warnings take the red place briefly without stopping the clock.
       clock.hidden = !!news?.classList.contains('warning');
       if (!clock.hidden) position(clock, obstacles, news?.style.visibility ? undefined : news?.getBoundingClientRect().bottom);
+      if (!clock.hidden && clock.style.visibility) lift(clock);
     }
     if (loot) position(loot, obstacles);
     for (const other of [news, clock]) {
       if (other && !other.hidden && !other.style.visibility) obstacles.push(other.getBoundingClientRect());
     }
     if (answer) position(answer, obstacles, undefined, above);
+    if (answer && popups.length && answer.getBoundingClientRect().top < y + tile / 2) lift(answer);
     const book = look.querySelector<HTMLElement>('.message');
     if (book) {
       for (const other of [answer, loot]) {
@@ -172,6 +206,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   const changes = new MutationObserver(place);
   changes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   changes.observe(parent, { childList: true });
+  if (parent !== document.body) changes.observe(document.body, { childList: true });
   const glance = document.querySelector('.chat-glance-stack');
   glance?.addEventListener('transitionend', place);
   window.addEventListener(VIEWPORT_EVENT, place);
@@ -230,11 +265,15 @@ function overlap(a: DOMRect, b: DOMRect): boolean {
 }
 
 /** Wrap beside the side panels. A short answer can also move up over a row across the world. */
-function position(message: HTMLElement, obstacles: DOMRect[], below?: number, above?: number): void {
+function position(message: HTMLElement, obstacles: DOMRect[], below?: number, above?: number, fallback?: { bottom: number; scale: number }): void {
   const style = message.style;
   style.visibility = '';
-  style.marginTop = style.bottom = style.left = style.maxWidth = '';
+  style.marginTop = style.bottom = style.left = style.maxWidth = style.top = style.fontSize = '';
   if (message.closest('.inventory-messages')) return;
+  if (fallback) Object.assign(style, {
+    top: 'auto', bottom: `calc(var(--edge-y) - ${fallback.bottom}px)`, left: 'var(--x)',
+    maxWidth: 'calc(100vw - 16px)', fontSize: `max(11px, ${fallback.scale}em)`,
+  });
   let box = message.getBoundingClientRect();
   if (below !== undefined && box.top < below + 6) {
     style.marginTop = (below + 6 - box.top) + 'px';
@@ -256,8 +295,8 @@ function position(message: HTMLElement, obstacles: DOMRect[], below?: number, ab
     style.left = Math.max(left + width / 2, Math.min(middle, right - width / 2)) + 'px';
     box = message.getBoundingClientRect();
   }
-  if (!answer) {
-    if (obstacles.some(rect => overlap(box, rect))) style.visibility = 'hidden';
+  if (!answer || fallback) {
+    if ((fallback && box.top < 0) || obstacles.some(rect => overlap(box, rect))) style.visibility = 'hidden';
     return;
   }
   let bottom = Math.min(box.bottom, (above ?? Infinity) - 8);

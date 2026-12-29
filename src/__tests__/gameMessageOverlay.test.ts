@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameMessageOverlay } from '../lib/jamera/gameMessageOverlay';
+import { hidePopup, showPopup } from '../lib/ui/popup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -148,11 +149,30 @@ describe('game message overlay', () => {
       overlay.destroy();
     });
 
-  it('waits for a body row to clear instead of moving important news over the player', () => {
+  it('moves an existing answer when a popup appears on the body and restores it when gone (#1248)', async () => {
+    const parent = document.body.appendChild(document.createElement('div'));
+    const overlay = createGameMessageOverlay(parent);
+    try {
+      overlay.show('statusSmall', 'There is no way.');
+      const answer = overlay.el.querySelector<HTMLElement>('.answer')!;
+      answer.getBoundingClientRect = () => new DOMRect(120, 272, 160, 20);
+      showPopup('Settings saved.');
+      document.querySelector<HTMLElement>('.gp-popup')!.getBoundingClientRect = () => new DOMRect(100, 220, 200, 80);
+      // The bottom of the overlay is at 300, and the popup starts at 220.
+      await vi.waitFor(() => expect(parseFloat(answer.style.bottom)).toBeGreaterThanOrEqual(86));
+      hidePopup();
+      await vi.waitFor(() => expect(answer.style.bottom).toBe(''));
+    } finally {
+      hidePopup();
+      overlay.destroy();
+    }
+  });
+
+  it.each(['body-row', 'gp-popup'])('waits for a %s to clear when there is no room for important news', name => {
     vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
     const panel = document.body.appendChild(document.createElement('div'));
-    panel.className = 'body-row';
+    panel.className = name;
     panel.getBoundingClientRect = () => new DOMRect(100, 220, 200, 80);
     overlay.show('eventAdvance', 'New mail has arrived.');
     const news = overlay.el.querySelector<HTMLElement>('.news')!;

@@ -49,6 +49,7 @@ describe('beginStep + prewalkStateAt', () => {
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
     // The controller banks the second send before the first step ends.
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1200);
     // Still crossing the first tile.
     expect(prewalkStateAt(pw, 1500)?.x).toBeLessThan(101);
     // The second glide begins exactly where and when the first lands.
@@ -63,6 +64,7 @@ describe('beginStep + prewalkStateAt', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1200);
     // Sample the whole two-step span: never idle, x strictly advances.
     let prevX = prewalkStateAt(pw, 1000)!.x;
     for (let t = 1050; t < 1000 + 2 * SLOW_STEP_MS; t += 50) {
@@ -398,10 +400,12 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, ROUTE, 1000, flatStepMs);
     expect(pw.steps).toHaveLength(3);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1100);
     // Mid-second-step: continuous motion, no per-step sends involved.
     const mid = prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 1.5);
     expect(mid?.x).toBeCloseTo(101.5, 5);
     expect(mid?.moving).toBe(true);
+    confirmStep(pw, { x: 102, y: 200, z: 7 }, 1100 + SLOW_STEP_MS);
     // Route end: rests on the tapped tile.
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))
       .toEqual({ x: 102, y: 201, moving: false });
@@ -420,6 +424,7 @@ describe('beginRoute (tap-to-walk prediction)', () => {
       { x: 101, y: 200, diagonal: false },
       { x: 102, y: 199, diagonal: true },
     ]);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1100);
     // The diagonal lands one tile north-east over its doubled duration.
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))
       .toEqual({ x: 102, y: 199, moving: false });
@@ -446,6 +451,7 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     beginRoute(pw, ANCHOR, [0], 1200, flatStepMs);
     // The step it has begun stays; nothing else of the old route does.
     expect(pw.steps).toHaveLength(2);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1300);
     expect(prewalkStateAt(pw, 1000 + 2 * SLOW_STEP_MS))
       .toEqual({ x: 101, y: 199, moving: false });
   });
@@ -602,3 +608,76 @@ describe('leaveRoute: a manual walk that is not drawn still ends the route (#849
   });
 });
 
+describe('the picture on a slow line (#1192, #1223)', () => {
+  const at = (x: number) => ({ x, y: 200, z: 7 });
+  /** A state that knows the line: one step from rest, answered after that time, long ago. */
+  const known = (...answers: number[]) => ({ ...createPrewalk(), roundTrips: answers });
+
+  it('waits at the edge of the first tile until the server has answered it', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    beginStep(pw, ANCHOR, Direction.East, 1140, 200);
+    expect(prewalkStateAt(pw, 1390)).toEqual({ x: 101, y: 200, moving: false });
+    confirmStep(pw, at(101), 1400);
+    expect(prewalkStateAt(pw, 1400)).toEqual({ x: 101, y: 200, moving: true });
+    expect(prewalkStateAt(pw, 1450)!.x).toBeGreaterThan(101);
+  });
+
+  it('stretches the first glide towards the expected answer and walks on at the server\'s pace', () => {
+    const pw = known(250);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    expect(prewalkStateAt(pw, 1020)!.x).toBeGreaterThan(100); // It sets off at once.
+    beginStep(pw, ANCHOR, Direction.East, 1140, 200);
+    expect(prewalkStateAt(pw, 1249)).toMatchObject({ moving: true });
+    confirmStep(pw, at(101), 1250);
+    expect(prewalkStateAt(pw, 1282)!.x).toBe(101);
+    expect(prewalkStateAt(pw, 1382)!.x).toBeCloseTo(101.5, 5);
+    expect(prewalkStateAt(pw, 1482)!.x).toBe(102);
+  });
+
+  it('keeps to the server\'s clock while the answers come in time', () => {
+    const pw = known(100);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    beginStep(pw, ANCHOR, Direction.East, 1140, 200);
+    expect(pw.steps.map(s => [s.startAt, s.stepMs, s.shown])).toEqual([[1000, 200, undefined], [1200, 200, undefined]]);
+  });
+
+  it('is on the server\'s clock again after slower tiles, without a dash', () => {
+    const pw = known(250);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    beginStep(pw, ANCHOR, Direction.East, 1140, 500); // Mud, from 1200 to 1700.
+    expect(pw.steps[1].shown).toEqual({ startAt: 1282, stepMs: 425 });
+    confirmStep(pw, at(101), 1250);
+    confirmStep(pw, at(102), 1450);
+    expect(prewalkStateAt(pw, 1707)).toEqual({ x: 102, y: 200, moving: false });
+  });
+
+  it('does not stretch the next first glide after one hiccup', () => {
+    const pw = known(100, 100, 2000);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    expect(pw.steps[0].shown).toBeUndefined();
+    const only = known(2000);
+    beginStep(only, ANCHOR, Direction.East, 1000, 200);
+    expect(only.steps[0].shown!.stepMs).toBeLessThan(700);
+  });
+
+  it('a slow effect that ends mid-step does not leave the picture behind on a slow line either (#688)', () => {
+    const pw = known(250);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 3000);
+    confirmStep(pw, at(101), 1250);
+    beginStep(pw, at(101), Direction.East, 1300, 150); // The effect is over; the server walks on at 1450.
+    beginStep(pw, at(101), Direction.East, 1450, 150);
+    confirmStep(pw, at(102), 1700);
+    confirmStep(pw, at(103), 1850);
+    expect(prewalkStateAt(pw, 2100)!.x).toBeGreaterThan(102);
+    expect(prewalkStateAt(pw, 2400)!.x).toBe(103);
+  });
+
+  it('a clicked way waits for the server as well, however many tiles it has', () => {
+    const pw = known(250);
+    beginRoute(pw, ANCHOR, [1, 1, 1, 1], 1000, () => 200);
+    expect(prewalkStateAt(pw, 3000)).toEqual({ x: 101, y: 200, moving: false });
+    confirmStep(pw, at(101), 3000);
+    expect(prewalkStateAt(pw, 4000)).toEqual({ x: 102, y: 200, moving: false });
+  });
+});

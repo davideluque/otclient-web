@@ -403,10 +403,15 @@ function pullInLaggingGlide(pw: PrewalkState, step: PrewalkStep, now: number): v
   if (lag <= PREWALK_LAG_TOLERANCE_MS) return; // on time — the healthy case
   const index = pw.steps.indexOf(step);
   if (pw.steps.some((s) => s.shown)) {
-    // The picture is on a clock of its own: this glide goes on as it is, and the ones after it catch up.
-    step.shown ??= { startAt: step.startAt, stepMs: step.stepMs };
+    // The picture is on a clock of its own. The same there: what is still on screen ends soon, the rest is planned again.
+    const behind = pw.steps.slice(0, index).filter((s) => glideEnd(s) > now);
+    let t = now;
+    for (const s of behind) {
+      s.shown ??= { startAt: s.startAt, stepMs: s.stepMs };
+      t = retimeGlide(s.shown, now, t, Math.min(glideEnd(s), t + PREWALK_CATCHUP_MS / behind.length));
+    }
     for (const s of pw.steps.slice(index)) s.startAt -= lag;
-    planGlides(pw, index + 1, now);
+    planGlides(pw, index, t);
     return;
   }
   const oldEnd = step.startAt + step.stepMs;
@@ -436,7 +441,7 @@ function pullInLaggingGlide(pw: PrewalkState, step: PrewalkStep, now: number): v
  * fraction at `now`, so the character does not jump; one not yet started
  * begins at `from` (where the glide before it now ends). Returns `end`.
  */
-function retimeGlide(s: PrewalkStep, now: number, from: number, end: number): number {
+function retimeGlide(s: { startAt: number; stepMs: number }, now: number, from: number, end: number): number {
   if (now > s.startAt) {
     // u < 1 because the glide is still running at `now`.
     const u = (now - s.startAt) / s.stepMs;

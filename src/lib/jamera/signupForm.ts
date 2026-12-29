@@ -4,6 +4,7 @@ import { signUp, type NewAccount, type SignupField, type SignupRules } from './s
 export function createSignupForm(url: string, rules: SignupRules, made: (made: { account: string; character: string }, password: string) => void) {
   const form = document.createElement('form');
   form.className = 'login-signup';
+  form.dataset.padTogether = '';
   form.noValidate = true; // The page says it itself, next to the field, also for the controller.
   const title = form.appendChild(document.createElement('h2'));
   title.className = 'gp-title';
@@ -11,13 +12,10 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
   const error = document.createElement('p');
   error.className = 'error';
   error.setAttribute('role', 'alert');
-  const note = (text: string): void => {
-    const line = form.appendChild(document.createElement('p'));
-    line.className = 'login-note';
-    line.textContent = text;
-  };
   function field(name: string, label: string, type: 'text' | 'password', autocomplete: AutoFill, next: string): HTMLInputElement {
-    const caption = form.appendChild(document.createElement('label')), input = form.appendChild(document.createElement('input'));
+    const box = form.appendChild(document.createElement('div'));
+    box.className = 'login-field ' + name;
+    const caption = box.appendChild(document.createElement('label')), input = box.appendChild(document.createElement('input'));
     caption.className = 'login-label';
     caption.textContent = label;
     caption.htmlFor = input.id = 'signup-' + name;
@@ -33,14 +31,15 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
   }
   const account = field('account', 'Account name', 'text', 'username', 'Next');
   const password = field('password', 'Password', 'password', 'new-password', 'Next');
+  const note = form.appendChild(document.createElement('p'));
+  note.className = 'login-note';
+  note.textContent = `At least ${rules.passwordMin} characters. Use one that you use nowhere else, and keep it: nobody can look it up for you.`;
   const again = field('again', 'Password again', 'password', 'new-password', 'Next');
-  note(`At least ${rules.passwordMin} characters. Use one that you use nowhere else, and keep it: nobody can look it up for you.`);
   const character = field('character', 'Name of your character', 'text', 'off', 'Done');
   const inputs = [account, password, again, character];
 
   const sexes = form.appendChild(document.createElement('div'));
   sexes.className = 'login-sex';
-  sexes.dataset.padTogether = '';
   sexes.setAttribute('role', 'group');
   sexes.setAttribute('aria-label', 'Your character');
   let sex: NewAccount['sex'] = 'male';
@@ -61,6 +60,7 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
 
   function refuse(at: HTMLElement | null, message: string): void {
     error.textContent = message;
+    note.hidden = at === password; // The red line says it, in the same place.
     (at ?? send).after(error);
     at?.setAttribute('aria-invalid', 'true');
     (at === sexes ? choices.find(one => one.value === sex)!.choice : at ?? send).focus();
@@ -68,6 +68,7 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
   }
   function clearError(): void {
     error.remove();
+    note.hidden = false;
     for (const place of [...inputs, sexes]) place.removeAttribute('aria-invalid');
   }
   /** What the page can see itself, in the order of the form. */

@@ -130,8 +130,10 @@ import { hasChatStrip } from '../ui/chatStrip';
 import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
+import { watchPresses } from '../ui/pressBounce';
 
 let settingsPane: SettingsPaneHandle | null = null;
+watchPresses();
 enableDiagnosticsDownload(() => settingsPane?.refresh());
 
 const root = document.getElementById('jamera-root');

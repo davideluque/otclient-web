@@ -6,6 +6,7 @@ import { namedAction } from './actions';
 import { slotButtons } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
 import type { Button } from './mapping';
+import { pressDown, pressUp } from '../ui/pressBounce';
 
 const SLOTS = slotButtons.length;
 /** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
@@ -136,7 +137,9 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
         const noMana = !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana;
         flag(slot.el, 'unusable', noMana || !!slot.words && state?.usable?.(slot.words) === false);
         flag(slot.el, 'taken', !!state?.taken?.has(slotButtons[i]));
-        flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
+        const pressed = !!state && !!slot.words && state.pressed.has(slotButtons[i]);
+        if (pressed !== (slot.el.dataset.pressed === 'true')) (pressed ? pressDown : pressUp)(slot.el);
+        flag(slot.el, 'pressed', pressed);
       });
     },
   };

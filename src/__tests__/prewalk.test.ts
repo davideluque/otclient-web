@@ -78,8 +78,8 @@ describe('beginStep + prewalkStateAt', () => {
 
   it('caps pending predictions at the pipeline depth', () => {
     const pw = createPrewalk();
-    heldWalkEast(pw, 1000, 3);
-    expect(pw.steps).toHaveLength(2);
+    heldWalkEast(pw, 1000, 4);
+    expect(pw.steps).toHaveLength(3);
   });
 
   it('walking each cardinal direction lands one tile over', () => {

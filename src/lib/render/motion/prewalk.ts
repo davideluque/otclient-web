@@ -36,11 +36,8 @@ import type { PlaybackState, RenderPos } from './types';
  * so rendering falls back to the server-confirmed playout buffer.
  */
 
-/**
- * Most unconfirmed predictions in flight. Mirrors the walk controller's
- * MAX_OUTSTANDING: one step executing plus one banked server-side.
- */
-export const PREWALK_MAX_PENDING = 2;
+/** Most unconfirmed predictions in flight. Mirrors the walk controller's MAX_OUTSTANDING. */
+export const PREWALK_MAX_PENDING = 3;
 
 /**
  * How long past a predicted step's end to keep waiting for its

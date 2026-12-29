@@ -1795,6 +1795,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       else leaveRoute(selfPrewalk, now);
     },
     solidAhead: ahead.solid,
+    carefulAt: ahead.careful,
     onRefused: ahead.refused,
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).

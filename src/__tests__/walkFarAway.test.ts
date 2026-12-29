@@ -111,6 +111,10 @@ describe('walking with a slow line', () => {
     }
   });
 
+  it.each(LINES.filter(l => l.roundTrip <= 2 * l.step - 50))('$roundTrip ms there and back, $step ms a tile: walks as fast as the server allows', far => {
+    expect(play(far, [{ dir: Direction.East, from: 0, to: 4000 }], 7000).perTile).toBeLessThanOrEqual(far.step * 1.03);
+  });
+
   it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a tap is one tile', far => {
     for (const hold of [30, 60, 90, 120]) expect(play(far, [{ dir: Direction.East, from: 0, to: hold }], 3000).path).toEqual(['east']);
   });
@@ -145,5 +149,45 @@ describe('walking with a slow line', () => {
     expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
     expect(r.still).toBeLessThanOrEqual(FRAME_MS);
     expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+  });
+});
+
+describe('a step sent before the last one is answered', () => {
+  const setup = (carefulAt?: () => boolean) => {
+    const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld, protocol = new GameProtocol();
+    const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
+    const sent: number[] = [];
+    let dir: WalkDirection | null = Direction.East;
+    const walker = createWalkController({ client, world, getHeldDirection: () => dir, stepMs: () => 200, carefulAt, onStepSent: () => sent.push(performance.now()) });
+    const answer = () => { world.playerX++; world.selfSteps++; };
+    // One step from rest tells the way there and back: 250 ms.
+    vi.advanceTimersByTime(25); dir = null; vi.advanceTimersByTime(250); answer(); vi.advanceTimersByTime(1000); sent.length = 0;
+    return { sent, answer, hold: () => { dir = Direction.East; }, done: () => walker.destroy() };
+  };
+
+  it('goes out once the server has begun the one before it, and never more than three are unanswered', () => {
+    const s = setup();
+    s.hold(); vi.advanceTimersByTime(25);
+    vi.advanceTimersByTime(224); // The first answer comes at 250.
+    expect(s.sent).toHaveLength(2);
+    vi.advanceTimersByTime(26); s.answer(); vi.advanceTimersByTime(150);
+    expect(s.sent).toHaveLength(3);
+    s.done();
+  });
+
+  it('does not go out while an answer is overdue: the line stands still, and steps would replace each other', () => {
+    const s = setup();
+    s.hold(); vi.advanceTimersByTime(25);
+    vi.advanceTimersByTime(700);
+    expect(s.sent).toHaveLength(2);
+    s.done();
+  });
+
+  it('waits for the answer before a tile to be careful at', () => {
+    const s = setup(() => true);
+    s.hold(); vi.advanceTimersByTime(25);
+    vi.advanceTimersByTime(250); s.answer(); vi.advanceTimersByTime(150);
+    expect(s.sent).toHaveLength(2);
+    s.done();
   });
 });

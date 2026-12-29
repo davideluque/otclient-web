@@ -192,12 +192,12 @@ it('waits eight seconds beside the same monster and takes down the hint when a w
   expect(hint()).toBe('Click the rat to attack it.');
   state.way = 'touch';
   vi.advanceTimersByTime(250);
-  expect(hint()).toBe('Tap the rat to attack it.');
+  expect(hint()).toBe('Tap the rat or the red button in the middle of your hotkeys to attack.');
   letters.health(100, 100);
   letters.health(95, 100);
-  expect(hint(), 'the rat bites while the player reads').toBe('Tap the rat to attack it.');
+  expect(hint(), 'the rat bites while the player reads').toBe('Tap the rat or the red button in the middle of your hotkeys to attack.');
   vi.advanceTimersByTime(250);
-  expect(hint()).toBe('Tap the rat to attack it.');
+  expect(hint()).toBe('Tap the rat or the red button in the middle of your hotkeys to attack.');
   state.free = false;
   vi.advanceTimersByTime(250);
   expect(hint()).toBeNull();

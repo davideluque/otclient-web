@@ -19,7 +19,7 @@ html:not(.tv-layout) .gp-letter > img { width:60px }
 /* Sideways, OK fits beside the words between the two thumbs. */
 @media (orientation:landscape) {
   .in-game:not(.tv-layout) .gp-panel.gp-popup.gp-letter { display:grid; grid-template-columns:auto 1fr auto; grid-column-gap:8px;
-    --beside:calc(var(--corner-right) + 286*var(--touch-u) + 8px); --low:66px; padding:4px 6px;
+    --low:66px; padding:4px 6px;
     max-height:calc(100vh - var(--below-player) - var(--game-inset-bottom) - var(--low)) }
   html:not(.tv-layout) .gp-letter > img { width:44px }
   html:not(.tv-layout) .gp-letter .foot { grid-column:3; grid-row:1 / 3; align-self:center; margin:0 }
@@ -31,7 +31,7 @@ html:not(.tv-layout) .gp-letter > img { width:60px }
 html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup.gp-hint-line { bottom:calc(var(--strip-space) + 12*var(--gp-u)) }
 .phone-upright.in-game .gp-panel.gp-popup.gp-hint-line { top:min(calc(var(--world-bottom) - 58px),calc(var(--chat-bottom) - 130px)); max-width:calc(100vw - var(--corner-right) - var(--corner-left)) }
 @media (orientation:landscape) {
-  .in-game:not(.tv-layout) .gp-panel.gp-popup.gp-hint-line { --beside:calc(var(--corner-right) + 286*var(--touch-u) + 8px); --low:82px; padding:4px 8px }
+  .in-game:not(.tv-layout) .gp-panel.gp-popup.gp-hint-line { --low:82px; padding:4px 8px }
 }
 /* A phone has one place for both: the line about the button waits until the letter or the hint, which names it too, is gone. */
 html:not(.tv-layout):has(body > .gp-letter, body > .gp-hint-line) .controller-r3 { visibility:hidden }

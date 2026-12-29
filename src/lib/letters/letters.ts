@@ -67,7 +67,7 @@ export const LETTERS: readonly Letter[] = [
     id: 'attack', title: 'Attacking a monster', picture: 'sword-and-shield', needs: ['attack'], when: ({ steps }) => steps > 0,
     text: {
       pad: ({ attack }) => `Press ${attack} to attack the next monster. Your character keeps fighting on its own.`,
-      touch: () => 'Tap a monster to attack it. Your character keeps fighting on its own.',
+      touch: () => 'Tap a monster or the red button in the middle of your hotkeys to attack. Tap the button again for the next monster. You keep fighting automatically.',
       keys: () => `${click()} a monster to attack it. Your character keeps fighting on its own.`,
     },
   },

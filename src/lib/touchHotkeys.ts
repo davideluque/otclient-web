@@ -5,6 +5,7 @@ import { hotkeyName } from './gamepad/hotkeyArt';
 import { createHotkeySlots, type HudState } from './gamepad/hotkeySlots';
 import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
+import { isBigScreen } from './screenLayout';
 import { createIcon } from './ui/icon';
 
 const SLOTS = slotButtons.length;
@@ -29,6 +30,12 @@ export interface TouchHotkeysOptions {
   state: Omit<HudState, 'pressed'>;
 }
 
+/** Is the finger on this round button? */
+function inside(button: Element, { clientX, clientY }: PointerEvent): boolean {
+  const { left, top, width } = button.getBoundingClientRect(), r = width / 2;
+  return Math.hypot(clientX - left - r, clientY - top - r) <= r;
+}
+
 /** The hotkeys for a finger and the mouse (#969): the same round buttons, sets and pictures the controller shows. */
 export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLElement = document.body) {
   const { words } = options;
@@ -43,7 +50,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     item.setAttribute('role', 'button');
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
   });
-  let set = 0, drawn = '', held: { index: number; pointer: number; binding: string } | null = null;
+  let set = 0, drawn = '', held: { index: number; pointer: number; binding: string; item: HTMLElement } | null = null;
   // Everybody starts with looting nearby and the zoom on the second set. For those alone there is no button to turn with: looting has its own, the wheel zooms, and a finger opens the large map.
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
@@ -62,7 +69,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       item.addEventListener('pointerdown', event => {
         const binding = words[index];
         if (event.button || !binding) return;
-        held = { index, pointer: event.pointerId, binding };
+        held = { index, pointer: event.pointerId, binding, item };
         pressed.add(slotButtons[slot]);
         if (!binding.startsWith('action:')) options.press(binding, false);
         update();
@@ -71,8 +78,31 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
         const binding = words[index];
         if (!binding) options.choose(index); else if (binding.startsWith('action:')) options.press(binding, false);
       });
+      // A drag or a long touch may have no click.
+      item.addEventListener('touchend', event => {
+        if (words[index] || isBigScreen()) return;
+        event.preventDefault();
+        options.choose(index);
+      });
       item.addEventListener('contextmenu', event => event.preventDefault());
     });
+  });
+  // A browser gives a finger's tap in a gap to the nearest button. The place of the first touch is the true one.
+  let missed = false;
+  el.addEventListener('pointerdown', event => {
+    const button = (event.target as HTMLElement).closest('li, button');
+    missed = event.pointerType === 'touch' && !isBigScreen() && !(button && inside(button, event));
+    if (missed) event.stopPropagation();
+  }, true);
+  for (const type of ['touchend', 'click']) el.addEventListener(type, event => {
+    if (!missed) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  el.addEventListener('pointermove', event => {
+    // Touch capture keeps sending moves to the original button.
+    if (!held || event.pointerId !== held.pointer || event.pointerType !== 'touch' || isBigScreen()) return;
+    if (!inside(held.item, event)) release();
   });
   const up = (event: PointerEvent) => release(event.pointerId);
   const stop = () => release();
@@ -115,6 +145,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       turned.textContent = set + 1 + '/' + LAYER_COUNT;
       turn.setAttribute('aria-label', 'Set ' + (set + 1) + ' of ' + LAYER_COUNT + ': show the next one');
       turn.hidden = all.length < 2;
+      if (parent === document.body) document.documentElement.classList.toggle('has-touch-set', !turn.hidden);
     }
     // Another preset, or an edited hotkey: what is there now was never pressed.
     if (held && words[held.index] !== held.binding) { release(); return; }
@@ -145,6 +176,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       window.removeEventListener('blur', stop);
+      if (parent === document.body) document.documentElement.classList.remove('has-touch-set');
       el.remove();
     },
   };

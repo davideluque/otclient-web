@@ -163,7 +163,7 @@ test('one tap or click switches a combat mode without pressing the tile or takin
     await expect(page.locator('.status-bar .secure-off')).toBeHidden(); // The fist says it.
     expect(await pair.evaluate(el => {
       const box = el.getBoundingClientRect();
-      return [...document.querySelectorAll('.status-bar,.chat-glance-stack,.quick-chat,.chat-open-btn,.touch-hotkeys')].filter(other => {
+      return [...document.querySelectorAll('.status-bar,.chat-glance-stack,.quick-chat,.chat-open-btn,.touch-hotkeys,.touch-set')].filter(other => {
         const r = other.getBoundingClientRect();
         return r.width && r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom;
       }).map(other => other.className);

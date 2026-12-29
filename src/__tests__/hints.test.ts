@@ -47,7 +47,7 @@ it('waits for the same monster, a body, a reason to eat, and five minutes of pla
   expect(look({ bodyFor: 9000 })).toBeNull();
   expect(look({ food: true, hp: 100 })).toBeNull();
   expect(look({ playing: 299_999 })).toBeNull();
-  expect(look({ ...rat, door: true }, 'touch')?.text).toBe('Tap the giant rat to attack it.');
+  expect(look({ ...rat, door: true }, 'touch')?.text).toBe('Tap the giant rat or the red button in the middle of your hotkeys to attack.');
   expect(look(moments.talk)?.text).toBe('Click Tom to talk.');
   expect(look(moments.ladder)?.text).toBe('Click the sewer grate to climb down.');
   expect(look(moments.rope, 'touch')?.text).toBe('Tap the rope spot. Your rope pulls you up.');

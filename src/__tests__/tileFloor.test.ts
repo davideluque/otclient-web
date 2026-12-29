@@ -3,6 +3,9 @@ import { Container, Texture, type Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { tilePositionKey } from '../constants';
 import { DatAttr, ThingCategory, type ThingType } from '../lib/dat';
+import { GameWorld } from '../lib/GameWorld';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import type { MapTile } from '../lib/net/common/types';
 import { creatureDrawOrder, TileFloor } from '../lib/render/tileFloor';
 import type { ResolvedTile } from '../lib/tileMap';
 import type { AnimatedSprite } from '../lib/tileRenderer';
@@ -23,6 +26,37 @@ function region(left: number): ResolvedTile[] {
 }
 
 describe('TileFloor', () => {
+  it('resolves only entering or edited stacks on a live pan and drops animations when a floor closes', () => {
+    const world = new GameWorld(new GameProtocol());
+    world.setDatIndex(types);
+    const resolve = vi.spyOn(world, 'resolveTile');
+    const live = (x: number): MapTile => ({ x, y: 8, z: 7, items: [{ id: 100 }], things: [], creatures: [] });
+    const a = live(10), b = live(11), c = live(12);
+    const animated = new Set<AnimatedSprite>();
+    const floor = new TileFloor(types, () => Texture.WHITE, animated);
+    floor.updateLive(world, [a, b], 0);
+    const [leaving, retained] = animated;
+    resolve.mockClear();
+    floor.updateLive(world, [b, c], 1);
+    expect(resolve.mock.calls).toEqual([[c]]);
+    expect(leaving.sprite.destroyed).toBe(true);
+    expect(animated.has(retained)).toBe(true);
+
+    // A replacement packet with identical contents keeps the sprite.
+    b.items = [{ id: 100 }];
+    floor.updateLive(world, [b, c], 1);
+    expect(animated.has(retained)).toBe(true);
+    b.items = [{ id: 101 }];
+    floor.updateLive(world, [b, c], 1);
+    expect(retained.sprite.destroyed).toBe(true);
+    floor.updateLive(world, [], 1);
+    expect(animated.size).toBe(0);
+    expect(floor.container.children).toHaveLength(0);
+    floor.updateLive(world, [c], 2);
+    expect(animated.size).toBe(1);
+    floor.destroy();
+  });
+
   it('reports which tiles it draws, skipping covered ones', () => {
     const floor = new TileFloor(types, () => Texture.WHITE);
     floor.update([tile(10, 5), tile(11, 5)], new Set([tilePositionKey(11, 5)]));

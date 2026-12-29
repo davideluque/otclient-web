@@ -3,7 +3,7 @@ import {
   playerSpritePieces, readPixelDisplacement, refreshSprites, renderTile, tileTextureLookup,
   type AnimatedSprite, type PixelDisplacement, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
-import { partitionByFloor } from './floorStack';
+import { floorLayerOffset, partitionByFloor } from './floorStack';
 import { tileCorners } from './tileCorners';
 import { createNameplate, BAR_TOP, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
@@ -196,8 +196,10 @@ export function drawCreatures(
   const upperFloors = [...layersByZ.keys()].filter((z) => z < world.playerZ);
   const seen = new Set<number>();
   for (const [z, container] of layersByZ) {
+    const offset = floorLayerOffset(z, world.playerZ);
     const visible = (byFloor.get(z) ?? []).filter((c) =>
-      c.x >= x1 && c.x <= x2 && c.y >= y1 && c.y <= y2,
+      c.x >= x1 - offset.x && c.x <= x2 - offset.x &&
+      c.y >= y1 - offset.y && c.y <= y2 - offset.y,
     );
     visible.sort((a, b) => (a.y - b.y) || (a.x - b.x));
 

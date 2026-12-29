@@ -6,7 +6,7 @@ import {
 } from '../lighting';
 import { spriteIndex, readPixelDisplacement, refreshSprites } from '../tileRenderer';
 import { PicturePages } from '../render/picturePages';
-import { buildOcclusionSets } from '../render/floorOcclusion';
+import { visibleTilesBelow } from '../render/floorOcclusion';
 import { firstVisibleFloorForGlide } from '../render/floorVisibility';
 import {
   drawnFloorsBelow, drawnFloorsAbove, dirtyFloors, dirtyFloorsWithBelowOcclusion,
@@ -246,6 +246,21 @@ export function bindRenderer(
     const ahead = facing === 0 ? dy < 0 : facing === 1 ? dx > 0 : facing === 2 ? dy > 0 : facing === 3 && dx < 0;
     return ahead ? SheetPriority.Ahead : SheetPriority.Likely;
   };
+  function floorFor(z: number): TileFloor {
+    let floor = floors.get(z);
+    if (!floor) {
+      floor = new TileFloor(
+        atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
+        stream && ((x, y) => tilePriority(x, y, z)),
+      );
+      floor.container.zIndex = -z;
+      floorsRoot.addChild(floor.container);
+      floors.set(z, floor);
+    }
+    const offset = floorLayerOffset(z, world.playerZ);
+    floor.container.position.set(offset.x * TILE_SIZE, offset.y * TILE_SIZE);
+    return floor;
+  }
   const unbindScene = stream?.bindScene({
     visit: (use: (texture: Texture, priority: SheetPriority) => void) => {
       for (const [z, floor] of floors) floor.visitTextures((texture, x, y) => use(texture, tilePriority(x, y, z)));
@@ -303,6 +318,9 @@ export function bindRenderer(
       playback.set(c.id, p);
     }
     const last = p.samples[p.samples.length - 1];
+    // Both append paths ignore a repeated position. Avoid looking up
+    // ground speed and computing step duration again on every pose tick.
+    if (last && last.x === c.x && last.y === c.y && last.z === c.z) return p;
     const stepMs = last ? stepMsFor(c, last) : 0;
     const append = c.id === world.playerCreatureId ? appendPlaybackSample : appendForwardSample;
     append(p, { x: c.x, y: c.y, z: c.z, at: c.lastMoveAt ?? performance.now() }, stepMs);
@@ -354,13 +372,14 @@ export function bindRenderer(
   /** The same, on top of whatever stands there. The camera and the drawing order keep to the tiles. */
   const drawnPosFor = (c: WorldCreature, now: number): RenderPos => standingAt(world, atlas.datIndex, renderPosFor(c, now), c.z);
 
-  const glide = (now: number): void => {
+  const glide = (now: number, motion: ReadonlyMap<number, PlaybackState>): void => {
     if (!root) return;
     const self = world.getCreature(world.playerCreatureId);
-    const cam = self ? renderPosFor(self, now) : { x: world.playerX, y: world.playerY };
+    const cam = self ? motion.get(self.id) ?? renderPosFor(self, now) : { x: world.playerX, y: world.playerY };
     recenter(root, cam.x, cam.y);
     for (const m of movables) {
-      const p = renderPosFor(m.c, now), drawn = standingAt(world, atlas.datIndex, p, m.c.z);
+      const p = motion.get(m.c.id) ?? renderPosFor(m.c, now);
+      const drawn = standingAt(world, atlas.datIndex, p, m.c.z);
       m.node.x = m.baseX + (drawn.x - m.c.x) * TILE_SIZE;
       m.node.y = m.baseY + (drawn.y - m.c.y) * TILE_SIZE;
       if (m.node.parent !== plateLayer) m.node.zIndex = creatureDrawOrder(p.y, p.x);
@@ -531,7 +550,8 @@ export function bindRenderer(
     // roof over the place it left no longer counts.
     const awayIds: number[] = [];
     let anyWalking = false;
-    for (const c of world.getAllCreatures()) {
+    const creatures = world.getAllCreatures();
+    for (const c of creatures) {
       if (!drawnBelow.includes(c.z) && !drawnAbove.includes(c.z)) continue;
       const p = playbackFor(c);
       const state = stateAt(c, p, playbackT, now);
@@ -624,30 +644,16 @@ export function bindRenderer(
         const y1 = paintedCenterY - HALF_H_TOP - GLIDE_PAD;
         const x2 = paintedCenterX + HALF_W_RIGHT + GLIDE_PAD;
         const y2 = paintedCenterY + HALF_H_BOTTOM + GLIDE_PAD;
-        // Tiles fully covered by a shallower floor's FullGround never
-        // paint — in town, the surface floor blanks out nearly every
-        // slot beneath it (see floorOcclusion.ts for the cascade rules).
-        const occlusion = buildOcclusionSets(
-          world, atlas.datIndex, x1, y1, x2, y2, [...drawnBelow].reverse(), world.playerZ,
+        const below = visibleTilesBelow(
+          world, atlas.datIndex, x1, y1, x2, y2, belowToRebuild, world.playerZ,
         );
         const frame = itemAnimation.frame();
         for (const z of [...belowToRebuild, ...aboveToRebuild]) {
-          let floor = floors.get(z);
-          if (!floor) {
-            floor = new TileFloor(
-              atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
-              stream && ((x, y) => tilePriority(x, y, z)),
-            );
-            floor.container.zIndex = -z;
-            floorsRoot.addChild(floor.container);
-            floors.set(z, floor);
-          }
-          const offset = floorLayerOffset(z, world.playerZ);
-          floor.container.position.set(offset.x * TILE_SIZE, offset.y * TILE_SIZE);
-          floor.update(world.tilesInRegion(
-            x1 - offset.x, y1 - offset.y, x2 - offset.x, y2 - offset.y, z,
-          ), occlusion.get(z), frame);
           paintedRevisionByZ.set(z, world.tileRevisionByZ.get(z) ?? 0);
+          const dz = z - world.playerZ;
+          const tiles = dz < 0 ? world.tilesOnFloor(x1 - dz, y1 - dz, x2 - dz, y2 - dz, z) : below.get(z);
+          // A newly closed floor must still drop its old sprites and animations.
+          if (tiles || floors.has(z)) floorFor(z).updateLive(world, tiles ?? [], frame);
         }
         itemAnimation.sync();
         if (fullRebuild) stream?.viewMoved();
@@ -678,6 +684,10 @@ export function bindRenderer(
     const target = getTargetId?.() ?? 0, follow = getFollowId?.() ?? 0, marked = getMarkedId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget || follow !== paintedFollow || marked !== paintedMark) {
       const creaturesSpan = spanBegin('creatures');
+      // A creature can glide into an opening on a floor with no visible tiles.
+      for (const c of creatures) {
+        if (drawnBelow.includes(c.z) && !floors.has(c.z)) floorFor(c.z);
+      }
       const layers = new Map([...floors].map(([z, floor]) => [z, floor.container]));
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
@@ -718,7 +728,7 @@ export function bindRenderer(
         // Floor/light filters run BEFORE the position lookup: renderPosFor
         // seeds a persistent playback entry per creature, which dark-only
         // carriers on undrawn floors must not accumulate.
-        const extraLights: LightSource[] = world.getAllCreatures()
+        const extraLights: LightSource[] = creatures
           .filter((c) => (drawnBelow.includes(c.z) || drawnAbove.includes(c.z)) && c.lightLevel > 0)
           .map((creature) => {
             // Carriers glow at their floor's screen cell — shifted like
@@ -739,7 +749,7 @@ export function bindRenderer(
         const litFloors = [...drawnBelow, ...drawnAbove];
         const tk = `${world.tileRevision}:${x1}:${y1}:${litFloors.join(',')}:${world.playerZ}`;
         if (tk !== tileLightKey) {
-          tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
+          tileLights = collectTileLights(world.lightTiles, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
           tileLightKey = tk;
         }
         // A pose tick or a region shift changes lk, but the texture depends
@@ -777,7 +787,7 @@ export function bindRenderer(
 
     const effectsSpan = spanBegin('effects');
     drawEffects(now);
-    glide(now);
+    glide(now, motionStates);
     setWorldView(world, { extent: getVisibleTiles(app), positions: motionStates });
     // After the glide: the numbers keep clear of names where these are drawn now.
     const visible = view();

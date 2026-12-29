@@ -9,19 +9,13 @@ describe('drawnFloorsBelow', () => {
     expect(drawnFloorsBelow(7)).toEqual([7]);
   });
 
-  it('elevated surface floors see up to 3 below, deepest first', () => {
-    expect(drawnFloorsBelow(3)).toEqual([6, 5, 4, 3]);
-    // The cap, not the surface, is the binding constraint high up.
-    expect(drawnFloorsBelow(0)).toEqual([3, 2, 1, 0]);
-  });
-
-  it('near the surface the draw range caps before the 3-floor cap', () => {
-    // z=5 could see 3 below (8) but the surface stack ends at 7.
-    expect(drawnFloorsBelow(5)).toEqual([7, 6, 5]);
+  it('above the ground sees down to the ground, deepest first, from every height', () => {
     expect(drawnFloorsBelow(6)).toEqual([7, 6]);
+    expect(drawnFloorsBelow(3)).toEqual([7, 6, 5, 4, 3]);
+    expect(drawnFloorsBelow(0)).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
   });
 
-  it('underground the server z+2 window binds before the cap', () => {
+  it('underground the server z+2 window is the limit', () => {
     expect(drawnFloorsBelow(9)).toEqual([11, 10, 9]);
     expect(drawnFloorsBelow(12)).toEqual([14, 13, 12]);
   });

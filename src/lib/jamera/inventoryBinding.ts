@@ -1,4 +1,5 @@
 import { carriedItemMenu, mouseOnItem, openCarried, pressUses, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { bindInventoryPage, type InventoryPageHost } from './inventoryPageBinding';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
@@ -22,6 +23,9 @@ export interface InventoryBindingHandle {
   readonly items: ReadonlyMap<number, Readonly<MapTileItem>>;
   subscribeItems(listener: () => void): () => void;
   show(): void;
+  usePage(host: InventoryPageHost): void;
+  closePage(): void;
+  redraw(): boolean;
   /** On screen, and not hidden while a controller plays. */
   readonly visible: boolean;
   /** Toggle pane visibility (wired to a game-menu entry). */
@@ -53,6 +57,8 @@ export function bindInventory(
   const op = protocol.serverOpcodes;
   const dispatcher = client.getDispatcher();
 
+  let page: ReturnType<typeof bindInventoryPage> | null = null;
+  let onPhone = () => false;
   let pane: InventoryPaneHandle | null = null;
   let sheet: ActionSheetHandle | null = null;
   const items = new Map<number, MapTileItem>();
@@ -68,7 +74,8 @@ export function bindInventory(
     if (!name) return;
     if (item) items.set(wireSlot,item);
     else items.delete(wireSlot);
-    ensurePane().setSlot(name,item?.id ?? null,item?.count);
+    if (!onPhone()) ensurePane().setSlot(name,item?.id ?? null,item?.count);
+    page?.wornChanged(wireSlot);
     for (const listener of listeners) listener();
   };
   const worn = (wireSlot: number, itemId: number) => ({ position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot });
@@ -77,19 +84,22 @@ export function bindInventory(
     const item = items.get(wireSlot);
     if (item && opts.use) opts.use(item, run); else run(worn(wireSlot, itemId));
   };
-  const answers = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) => {
+  const place = (wireSlot: number, itemId: number, press: Press | null): CarriedPlace => {
     const item = items.get(wireSlot), { move } = opts;
-    return carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
+    return {
       ...move && item ? { move: send => move(item, send) } : {}, use: useOf(wireSlot, itemId),
       item, toBackpack: wireSlot === PLAYER_BACKPACK_SLOT ? null : 'Unequip → backpack',
       windowId: windowId(wireSlot, itemId), bags: opts.bags, show: menu => openMenu(wireSlot, menu, press),
-    });
+    };
   };
-  const openMenu = (wireSlot: number, menu: CarriedMenu, press: Press | null, stayed = false): void => {
+  const answers = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) =>
+    carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), place(wireSlot, itemId, press));
+  const openMenu = (wireSlot: number, menu: CarriedMenu, press: Press | null, stayed = false): ActionSheetHandle => {
     const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
     sheet?.close();
     selectedSlot = wireSlot;
     sheet = showActionSheet({ ...menu, actions: mouse && !opts.oneButton ? withShortWays(menu.actions) : menu.actions, parent, mouse, finger });
+    return sheet;
   };
   const tapSlot = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
     if (wireSlot === PLAYER_BACKPACK_SLOT) useOf(wireSlot, itemId)(from => openCarried(client, from, windowId(wireSlot, itemId)));
@@ -134,12 +144,43 @@ export function bindInventory(
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
+    usePage(host) {
+      onPhone = host.active;
+      page = bindInventoryPage(client, parent, host, items, (slot, item, press) => place(slot, item.id, press), openMenu);
+    },
+    closePage: () => page?.close(),
+    redraw() {
+      if (!page) return false;
+      const wasOpen = page.visible;
+      if (page.controller()) {
+        page.close();
+        return wasOpen;
+      }
+      if (onPhone()) {
+        pane?.setVisible(false);
+        if (open) page.show();
+        open = false;
+        page.changed();
+      } else {
+        open ||= page.visible;
+        page.leave();
+        const view = ensurePane();
+        for (let slot = 1; slot <= 10; slot++) {
+          const item = items.get(slot);
+          view.setSlot(slotName(slot)!, item?.id ?? null, item?.count);
+        }
+        view.setVisible(open);
+      }
+      return wasOpen;
+    },
     show: () => {
+      if (onPhone()) { page?.show(); return; }
       open = true;
       ensurePane().setVisible(open);
     },
-    get visible() { return open && (pane?.el.getClientRects().length ?? 0) > 0; },
+    get visible() { return onPhone() ? !!page?.visible : open && (pane?.el.getClientRects().length ?? 0) > 0; },
     toggle: () => {
+      if (onPhone()) { if (page?.visible) page.close(); else page?.show(); return; }
       open = !open;
       ensurePane().setVisible(open);
     },
@@ -147,6 +188,7 @@ export function bindInventory(
       dispatcher.off(op.InventorySet);
       dispatcher.off(op.InventoryClear);
       sheet?.close();
+      page?.destroy();
       pane?.destroy();
       listeners.clear();
       items.clear();

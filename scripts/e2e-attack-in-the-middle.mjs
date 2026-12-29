@@ -391,7 +391,7 @@ for (const [width,height,sets] of sizes) {
   });
 }
 
-test('two sets clear the safe areas, minimap and inventory', async ({page}) => {
+test('two sets clear the safe areas and the minimap, also after the inventory', async ({page}) => {
   test.setTimeout(90_000);
   await page.setViewportSize({width:812,height:375});
   await play(page,2);
@@ -408,11 +408,12 @@ test('two sets clear the safe areas, minimap and inventory', async ({page}) => {
     },insets);
     const buttons = await layout(page,2,insets);
     await page.keyboard.press('i');
-    const inventory = page.locator('.inventory-pane');
-    await expect(inventory).toBeVisible();
-    const box = await inventory.evaluate(el => el.getBoundingClientRect().toJSON());
-    for (const [name,b] of Object.entries(buttons)) expect(clearance(b,box),name).toBeGreaterThanOrEqual(7);
-    await page.keyboard.press('i');
-    await expect(inventory).toBeHidden();
+    // The page has the whole width between the bars and the lower edge, and gives the ring back as it was.
+    const inventory = page.locator('.inventory-page');
+    const cross = inventory.getByRole('button',{name:'Close inventory',exact:true});
+    await expect(cross).toBeInViewport({ratio:1});
+    await cross.click();
+    await expect(inventory).toHaveCount(0);
+    expect(await layout(page,2,insets)).toEqual(buttons);
   }
 });

@@ -1,4 +1,5 @@
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import { WORN_GRID } from '../inventoryPane';
 import { createCombatButtons } from '../combatButtons';
 import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
 import type { ContainerManager, OpenContainer } from '../containers';
@@ -45,8 +46,6 @@ export interface InventoryScreen {
   close(): void;
 }
 
-/** The equipment cross, row by row; 0 is a gap. */
-const WORN_GRID = [2, 1, 3, 6, 4, 5, 9, 7, 10, 0, 8, 0];
 const WORN_NAMES: Record<number, string> = {
   1: 'Head', 2: 'Necklace', 3: 'Backpack', 4: 'Body', 5: 'Right hand', 6: 'Left hand', 7: 'Legs', 8: 'Feet', 9: 'Ring', 10: 'Ammunition',
 };

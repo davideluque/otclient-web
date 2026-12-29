@@ -62,6 +62,7 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     make('span', '', hint, ', hold for more');
     hint.style.maxWidth = room - scroller.querySelector<HTMLElement>('.name')!.offsetWidth + 'px';
   };
+  const stopMouse: (() => void)[] = [];
   const drawBody = (body: OpenContainer): HTMLElement => {
     const box = document.createElement('div');
     box.className = 'window';
@@ -70,7 +71,7 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     const inside = make('div', 'inside', box);
     make('div', 'name', inside, names.get(body.id) ?? body.name);
     const things = make('div', 'things', inside);
-    if (body.items.length) things.append(...body.items.map((_, at) => createBagCell(body, at, opts)));
+    if (body.items.length) things.append(...body.items.map((_, at) => createBagCell(body, at, opts, stopMouse)));
     else make('span', 'empty', things, 'Empty');
     return box;
   };
@@ -80,6 +81,7 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     const before = order, left = scroller.scrollLeft;
     const open = bodies.map(({ id }) => id);
     order = [...before.filter(id => open.includes(id)), ...open.filter(id => !before.includes(id))];
+    for (const stop of stopMouse.splice(0)) stop();
     scroller.replaceChildren(...order.map(id => drawBody(bodies.find(body => body.id === id)!)));
     el.hidden = !open.length;
     document.documentElement.classList.toggle('body-open', open.length > 0);
@@ -126,6 +128,7 @@ export function createBodyRow(parent: HTMLElement, opts: ContainerPaneOptions): 
     destroy: () => {
       clearTimeout(timer);
       for (const [type, listener] of heard) window.removeEventListener(type, listener, true);
+      for (const stop of stopMouse) stop();
       slot.set(false);
       document.documentElement.classList.remove('body-open');
       el.remove();

@@ -162,6 +162,7 @@ export class GameWorld {
   /** Callback when a creature without health left its tile: it died, and its body, if any, is there by now. */
   onCreatureDied: ((creature: WorldCreature) => void) | null = null;
   onAttackedBy: ((creatureId: number) => void) | null = null;
+  onPlayerAttacked: (() => void) | null = null;
   /** The player changed how they look. */
   onSelfOutfit: (() => void) | null = null;
 
@@ -548,7 +549,10 @@ export class GameWorld {
   private handleCreatureSquare(packet: InputPacket): void {
     const { creatureId, color }: CreatureSquareEvent = this.protocol.effects.parseCreatureSquare(packet);
     this.creatureSquares.set(creatureId, { color, until: performance.now() + CREATURE_SQUARE_TTL_MS });
-    if (color === ATTACKER_SQUARE) this.onAttackedBy?.(creatureId);
+    if (color === ATTACKER_SQUARE) {
+      this.onAttackedBy?.(creatureId);
+      this.onPlayerAttacked?.();
+    }
     this.notifyChange();
   }
 

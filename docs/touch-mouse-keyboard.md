@@ -23,14 +23,14 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
 | Loot all bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
 | Take a thing from a dead body, the whole pile | Tap it. Swipe the row sideways when there are more | Click it |
-| Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once, for the rest choose **Eat**, **Use with…** | Click it |
+| Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once. For the rest tap **Eat**, **Use** or the other action shown | Click it |
 | Open a bag that lies in a bag in a new window | Hold a finger on it, then **Open in new window** | **Ctrl + click** it (or Cmd) |
-| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. On a bag, on your backpack and in a dead body, hold a finger on it | Right-click it |
+| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Hold a finger on it, or select it and tap **More** | Right-click it |
 | Move a thing to another open bag or the depot | Open its menu, then **Move to …** | Drag it there, or the same as with touch |
 | Move a thing between a bag, a dead body, your body and the floor | Open its menu, then **Wear**, **To backpack**, **Move to …** or **Drop** | Drag it there. On a bag that lies in a bag it goes into that one |
-| Move only a part of a pile | Open its menu, then **Only a part…**, how many and where to | Let go with **Shift** for one. Let go with **Ctrl** (or Cmd), choose how many and press **Enter**. Without a key the whole pile goes |
+| Move only a part of a pile | Select it, choose how many with the slider and tap **Drop** or **More** | Let go with **Shift** for one. Let go with **Ctrl** (or Cmd), choose how many and press **Enter**. Without a key the whole pile goes |
 | Leave a thing where it is after all | Tap **Cancel** | Press **Esc** or the right button while you drag |
-| Open your inventory, and close it again | Tap the button with the bag, or **Inventory** in the menu | Click **Inventory** in the menu, or press **I** |
+| Open your inventory, and close it again | Tap the bag button or **Inventory** in the menu, then **✕** to close | Click **Inventory** in the menu, or press **I** |
 | Open the large map | Tap **Map** in the menu | Click **Map** in the menu, or press **M**. In the map, **M** sets a marker in the middle |
 | Write in chat | Tap the chat button. On an upright phone the chat sits below the game | Press **Enter** or click the field in the chat strip. **Enter** sends and returns to play. **Esc** returns to play and keeps your draft |
 | Read a long message or book again | In **Server Log**, tap the line with its time | In **Server Log**, click the line with its time |
@@ -60,7 +60,9 @@ Whoever is used to the old way turns on **Classic controls** in Settings → Gam
 
 On a phone a dead body is one low row. Upright it stands where the last chat lines stand, and they come back when it closes. Sideways it stands between the joystick and the hotkeys, two bodies side by side. An empty row closes by itself, and ✕ closes all bodies in it. A bag in a body opens in the same row: a tap takes from it too, and ‹ leads back. While you write in the chat, the keyboard hides the row.
 
-On a phone and in a small window bags stand on the left and the inventory on the right, and they cannot be moved. Without room for two rows of each bag only one shows its things: tap or click the title of another to change to it.
+On a phone, tablet or small window, your equipment, backpack and one other bag share a page. Tap or left-click a bag to open it. Inside the second bag, **‹** takes you back up. Swipe to see more. An open body is on the page too. **✕** closes the bags and leaves the body open.
+
+Tap a thing to select it. Use the slider or **−** and **+** to choose how many to move. **Drop** puts them under you. Hold **Drop** to choose a tile, or hold **Use** on a healing item to use it on yourself. When you aim, the page steps aside. Tap the **✕** on the hint to return to the same selection.
 
 Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
 

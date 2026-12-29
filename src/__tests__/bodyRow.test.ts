@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { bindContainers } from '../lib/jamera/containerBinding';
-import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { resolveProtocolProfile } from '../lib/net/createProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlags';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 
-// On a phone a finger loots from one low row (#969). Bags, and everything with a mouse, keep their windows.
+// On a phone a finger loots from one low row (#969). The inventory page draws the bags.
 
 const BODY = 100, BAG = 200, SWORD = 300, SHIELD = 301, AXE = 302, MOVE = 0x78, CLOSE = 0x87, UP = 0x88;
 let stop = () => {};
@@ -16,12 +16,12 @@ beforeEach(() => { vi.useFakeTimers(); setItemWireFlags({ items: [] }); });
 afterEach(() => { stop(); vi.useRealTimers(); resetItemWireFlags(); document.body.replaceChildren(); });
 
 function start(finger = true) {
-  const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), sent: number[][] = [], onLost = vi.fn(), hand = { finger };
+  const protocol = resolveProtocolProfile('760').createGameProtocol(), dispatcher = new PacketDispatcher(), sent: number[][] = [], onLost = vi.fn(), hand = { finger };
   const client = {
     getProtocol: () => protocol, getDispatcher: () => dispatcher,
     send: (packet: OutputPacket) => { sent.push([...packet.toUint8Array()]); },
   } as unknown as GameClient;
-  const binding = bindContainers(client, document.body, { isBody: id => id === BODY, isContainer: id => id === BAG, byFinger: () => hand.finger, onLost });
+  const binding = bindContainers(client, document.body, { isBody: id => id === BODY, isContainer: id => id === BAG, onPhone: () => hand.finger, onLost });
   stop = binding.destroy;
   const says = (...bytes: number[]) => dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer));
   const shows = (id: number, kind: number, name: string, items: number[], inside = false) =>
@@ -43,14 +43,14 @@ const up = (el: HTMLElement) => { el.dispatchEvent(new PointerEvent('pointerup',
 const tap = (el: HTMLElement) => { down(el); up(el); };
 const settle = () => vi.advanceTimersByTime(20);
 
-it('shows bodies in the row and bags in their windows, and with a mouse everything in windows', () => {
+it('shows only bodies in the row, and on a large screen everything in windows', () => {
   const t = start();
   expect(row().hidden).toBe(true);
   t.shows(0, BAG, 'Bag', [SWORD]);
   t.shows(1, BODY, 'Dead Rat', [SWORD]);
-  expect([names('.body-row'), names('.container-pane')]).toEqual([['Dead Rat'], ['Bag']]);
+  expect([names('.body-row'), names('.container-pane')]).toEqual([['Dead Rat'], []]);
   expect(document.documentElement.classList.contains('body-open')).toBe(true);
-  t.hand.finger = false; // A mouse was plugged in.
+  t.hand.finger = false; // The window grew.
   t.redraw();
   expect([names('.body-row'), names('.container-pane')]).toEqual([[], ['Bag', 'Dead Rat']]);
   expect([row().hidden, document.documentElement.classList.contains('body-open')]).toEqual([true, false]);

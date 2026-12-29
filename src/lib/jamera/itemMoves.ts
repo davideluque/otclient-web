@@ -28,6 +28,8 @@ export interface ItemMoves {
   use(item: Readonly<MapTileItem>, run: (from: ThingRef) => void): void;
   /** Something carried was used in another way. */
   noteUse(): void;
+  /** Closing the source windows must wait for the last queued packet. */
+  whenSent(run: () => void): void;
   /** Something changed in a bag or on the player. */
   follow(): void;
   /** Something changed elsewhere, as on the floor. False once nothing is under way. */
@@ -53,6 +55,13 @@ export function createItemMoves(
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** A move does not go before this: the last use may still change something. */
   let settled = 0;
+  let after: (() => void) | undefined;
+  const finish = () => {
+    if (waiting.length > (underWay ? 1 : 0)) return;
+    const run = after;
+    after = undefined;
+    run?.();
+  };
   const stop = (): boolean => {
     const moving = underWay !== null;
     waiting = [];
@@ -60,6 +69,7 @@ export function createItemMoves(
     settled = 0;
     clearTimeout(timer);
     timer = undefined;
+    finish();
     return moving;
   };
   const noAnswer = (): void => {
@@ -90,6 +100,7 @@ export function createItemMoves(
       }
     }
     if (failed) lost();
+    finish();
   };
   const noteUse = (): void => { settled = performance.now() + USE_MS; };
   const add = (one: typeof waiting[number]): void => {
@@ -111,6 +122,7 @@ export function createItemMoves(
     },
     use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false, place: carried(item) }); },
     noteUse, look,
+    whenSent(run) { after = run; finish(); },
     follow() {
       const soon = performance.now() + SETTLE_MS;
       if (settled > soon) {

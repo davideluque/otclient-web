@@ -33,11 +33,15 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     const press = locator => touch ? locator.tap() : locator.click();
     /** The menu of a thing: a click would use it at once. */
-    const ask = locator => touch ? locator.tap() : locator.click({button:'right'});
+    const ask = async locator => {
+      if (!touch) return locator.click({button:'right'});
+      await locator.tap();
+      await page.locator('.inventory-page .more').tap();
+    };
     const sheet = page.locator('.action-sheet');
     const choose = name => press(sheet.getByRole('button',{name,exact:true}));
-    const cells = page.locator('.container-pane .cell.filled');
-    const worn = page.locator('.inventory-pane .slot.filled');
+    let cells = page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled');
+    const worn = page.locator(touch ? '.inventory-page .slot.filled' : '.inventory-pane .slot.filled');
     const offers = async (title, labels) => {
       await expect(sheet.locator('.title')).toHaveText(title);
       await expect(sheet.locator('button')).toHaveText([...labels.map(label => !touch && label === 'Look' ? 'Look (Shift)' : label),'Cancel']);
@@ -106,7 +110,11 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
-    await ask(cells.nth(2));
+    if (touch) {
+      await cells.nth(2).tap();
+      await expect(cells).toHaveCount(3);
+      cells = page.locator('.inventory-page .other .cell.filled');
+    } else await ask(cells.nth(2));
     if (!touch) { // A tap opens it at once.
       await offers('Bag',['Open','Open in new window (Ctrl)','Drop','Trade with…','Look']);
       await choose('Open');
@@ -122,7 +130,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const move = packets(0x78).at(-1);
     expect([move.readUInt16LE(8), move.readUInt16LE(11), move.readUInt16LE(13)]).toEqual([LOOSE, 0xffff, 6]);
     // Slot 6 of the wire, the left hand.
-    await ask(page.locator('.inventory-pane .slot').nth(5));
+    await ask(page.locator(touch ? '.inventory-page [data-place="6"]' : '.inventory-pane [data-place="6"]'));
     await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
     if (!touch) {
       // In the lower right corner the menu still fits: it opens to the other side.
@@ -171,9 +179,14 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const press = locator => touch ? locator.tap() : locator.click();
     await press(page.locator('.game-menu-btn'));
     await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
-    await press(page.locator('.inventory-pane .slot.filled'));
-    const potion = page.locator('.container-pane .cell.filled').nth(1);
+    await press(page.locator(touch ? '.inventory-page .slot.filled' : '.inventory-pane .slot.filled'));
+    const potion = page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled').nth(1);
     await (touch ? potion.tap() : potion.click({button:'right'}));
+    if (touch) {
+      const use = page.locator('.inventory-page .use');
+      await expect(use.locator('small')).toHaveText('hold: on you');
+      await page.locator('.inventory-page .more').tap();
+    }
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
     await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Put on a hotkey…','Drop','Trade with…',touch ? 'Look' : 'Look (Shift)','Cancel']);

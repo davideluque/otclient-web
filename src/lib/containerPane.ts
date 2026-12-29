@@ -12,7 +12,6 @@ import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
-import { VIEWPORT_EVENT } from './jamera/viewport';
 import { markBagCell } from './itemDrag';
 import { closeWholeBattle, paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
@@ -102,7 +101,7 @@ function ensureStyles(): void {
 }
 
 /** One place in a bag, with what lies in it and what a press on that does. */
-export function createBagCell(container: OpenContainer, slot: number, opts: ContainerPaneOptions): HTMLElement {
+export function createBagCell(container: OpenContainer, slot: number, opts: ContainerPaneOptions, cleanup: (() => void)[]): HTMLElement {
   const item = container.items[slot];
   if (!item) {
     const empty = document.createElement('div');
@@ -115,7 +114,7 @@ export function createBagCell(container: OpenContainer, slot: number, opts: Cont
   cell.className = 'cell filled';
   markBagCell(cell, container.id, slot);
   // First: it keeps a click from the taps that has had its answer.
-  if (opts.onItemMouse) onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event));
+  if (opts.onItemMouse) cleanup.push(onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event)).destroy);
   // Drawn a moment ago, it can lie further up by now, or be gone.
   const now = (then: (at: number) => void): void => {
     const at = container.items.indexOf(item);
@@ -160,21 +159,8 @@ export function createContainerPane(
     return button;
   };
 
-  let stopWindowDrags: Array<() => void> = [];
-  const clearWindowDrags = (): void => {
-    for (const stop of stopWindowDrags) stop();
-    stopWindowDrags = [];
-  };
-
-  /** On a phone without room for two rows of each bag only this one shows its things (ui/phone.css): the last one opened, or the one whose title was tapped. */
+  const cleanup: (() => void)[] = [];
   let front = 0, seen = -1;
-  const shareRoom = (): void => {
-    for (const win of el.querySelectorAll<HTMLElement>('.window')) win.classList.toggle('front', win.dataset.containerId === String(front));
-    el.classList.remove('one-open');
-    el.classList.toggle('one-open', el.childElementCount > 1 && el.scrollHeight > el.clientHeight + 1);
-  };
-  window.addEventListener(VIEWPORT_EVENT, shareRoom);
-
   const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
@@ -190,20 +176,14 @@ export function createContainerPane(
     }
     const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
-    stopWindowDrags.push(makeDraggable(el, head, 'bags'));
-    head.addEventListener('click', event => {
-      if ((event.target as Element).closest('button')) return;
-      front = container.id;
-      shareRoom();
-    });
+    cleanup.push(makeDraggable(el, head, 'bags'));
     const grid = document.createElement('div');
     grid.className = 'grid';
     // A container can overfill past its nominal capacity (server-side
     // moves); render every item, then pad with dimmed empties.
     const cells = Math.max(container.capacity, container.items.length);
-    win.style.setProperty('--few-rows', String(Math.min(2, Math.ceil(cells / GRID_COLUMNS))));
     for (let slot = 0; slot < cells; slot++) {
-      grid.appendChild(createBagCell(container, slot, opts));
+      grid.appendChild(createBagCell(container, slot, opts, cleanup));
     }
     win.append(head, grid);
     const text = opts.note?.(container);
@@ -240,21 +220,19 @@ export function createContainerPane(
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop, scrolled = new Map([...el.querySelectorAll<HTMLElement>('.window')].map(win => [win.dataset.containerId, win.querySelector('.grid')!.scrollTop]));
-      clearWindowDrags();
+      for (const stop of cleanup.splice(0)) stop();
       const titles = names ?? windowNames(sorted);
       el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name)));
       el.style.display = sorted.length > 0 ? '' : 'none';
-      shareRoom(); // First: a bag without its things has no scroll position.
       el.scrollTop = scrollTop;
       // On a computer each bag scrolls by itself.
       for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
-      if (front !== seen) el.querySelector('.front')?.scrollIntoView({ block: 'nearest' });
+      if (front !== seen) el.querySelector('[data-container-id="' + front + '"]')?.scrollIntoView({ block: 'nearest' });
       seen = front;
     },
     destroy: () => {
       noteOpen([]);
-      window.removeEventListener(VIEWPORT_EVENT, shareRoom);
-      clearWindowDrags();
+      for (const stop of cleanup.splice(0)) stop();
       el.remove();
     },
   };

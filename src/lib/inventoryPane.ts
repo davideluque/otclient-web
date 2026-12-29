@@ -38,13 +38,8 @@ export interface InventoryPaneHandle {
 
 const STYLE_ID = 'inventory-pane-style';
 
-// Classic cross arrangement on a 3×4 grid (column, row), 0-indexed.
-const SLOT_GRID: Record<InventorySlotName, [number, number]> = {
-  necklace: [0, 0], head: [1, 0], backpack: [2, 0],
-  left: [0, 1], armor: [1, 1], right: [2, 1],
-  ring: [0, 2], legs: [1, 2], ammo: [2, 2],
-  feet: [1, 3],
-};
+/** The equipment cross, row by row; 0 is a gap. */
+export const WORN_GRID = [2, 1, 3, 6, 4, 5, 9, 7, 10, 0, 8, 0];
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -129,12 +124,14 @@ export function createInventoryPane(
 
   interface SlotState { cell: HTMLElement; label: HTMLElement; count: HTMLElement; itemId: number | null; itemCount?: number; changes: number }
   const slots = new Map<InventorySlotName, SlotState>();
+  const stopMouse: (() => void)[] = [];
   for (const name of INVENTORY_SLOTS) {
-    const [col, row] = SLOT_GRID[name];
+    const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
+    const index = WORN_GRID.indexOf(wireSlot);
     const cell = document.createElement('div');
     cell.className = 'slot';
-    cell.style.gridColumn = String(col + 1);
-    cell.style.gridRow = String(row + 2);
+    cell.style.gridColumn = String(index % 3 + 1);
+    cell.style.gridRow = String(Math.floor(index / 3) + 2);
     const label = document.createElement('span');
     label.className = 'label';
     label.textContent = name;
@@ -143,12 +140,11 @@ export function createInventoryPane(
     cell.append(label, count);
     el.appendChild(cell);
     const state: SlotState = { cell, label, count, itemId: null, changes: 0 };
-    const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
     markWornCell(cell, wireSlot);
     // First: it keeps a click from the taps that has had its answer.
-    if (opts.onSlotMouse) onMousePress(cell, (press, event) => {
+    if (opts.onSlotMouse) stopMouse.push(onMousePress(cell, (press, event) => {
       if (state.itemId !== null) opts.onSlotMouse?.(wireSlot, state.itemId, state.itemCount, press, event);
-    }, () => state.changes);
+    }, () => state.changes).destroy);
     /** A press is meant for what lay there when it began. */
     let began = 0;
     cell.addEventListener('pointerdown', () => { began = state.changes; });
@@ -195,6 +191,7 @@ export function createInventoryPane(
     },
     destroy: () => {
       slot.set(false);
+      for (const stop of stopMouse) stop();
       stopDragging();
       el.remove();
     },

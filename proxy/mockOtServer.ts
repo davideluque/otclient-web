@@ -221,8 +221,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
     return true;
   }
-  function fixtureWindow(id: number, name: string, items: number[], hasParent = false): void {
-    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
+  function fixtureWindow(id: number, name: string, items: number[], hasParent = false, itemId = bagId): void {
+    const w = new FrameWriter().u8(0x6e).u8(id).u16(itemId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
     for (const item of items) w.u16(item);
     send(w);
   }
@@ -594,10 +594,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (process.env.TV_LAYOUT_FIXTURES === '1' || process.env.MOCK_PACING_FIXTURE === '1') send(new FrameWriter().u8(0x7f));
         break;
       case 0x88:
+        if (bags) { bags.up(payload[1]); break; }
         if (tileIsParent && payload[1] === nestedWindow) { openLoot(nestedWindow, false); nestedWindow = null; }
         else if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
         else if (tileIsParent && payload[1] === corpseId) fixtureWindow(corpseId, 'Browse Field', [corpseItem]);
-        else if (carriedFixture && payload[1] === corpseWindow) fixtureWindow(corpseWindow, 'Mock corpse', foodInCorpse ? [foodId, bagId] : [bagId]);
+        else if (carriedFixture && payload[1] === corpseWindow) fixtureWindow(corpseWindow, 'Mock corpse', foodInCorpse ? [foodId, bagId] : [bagId], false, GROUND_ID);
         break;
       case 0x87:
         if (bags) { bags.close(payload[1]); break; }
@@ -636,6 +637,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           send(new FrameWriter().u8(0xfe)); break;
         }
         if (text === 'fixture loot' || text === 'fixture loot full' || text === 'fixture loot tile') {
+          bags = null;
           lootFixture = true;
           carriedFixture = tileIsParent = text === 'fixture loot tile';
           contents.splice(0,contents.length,{id:stackId,count:5},{id:foodId,count:1},{id:bagId,count:1});
@@ -721,7 +723,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           carriedFixture = true;
           foodInCorpse = true;
           send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
-          fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
+          fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId], false, GROUND_ID);
           break;
         }
         if (text === 'fixture text' || text === 'fixture long text') {
@@ -729,8 +731,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           send(new FrameWriter().u8(0x96).u32(1).u16(GROUND_ID).u16(4).str(text === 'fixture text' ? 'Home' : lines.join('\n')).str(''));
           break;
         }
-        if (text === 'fixture inventory') {
-          bags = mockBags(send, () => new FrameWriter(), () => player);
+        if (text === 'fixture attack') { send(new FrameWriter().u8(0x86).u32(0x40000001).u8(0)); break; }
+        if (text === 'fixture depot') { fixtureWindow(10, 'Depot', [bagId], false, GROUND_ID); break; }
+        if (text === 'fixture inventory' || text === 'fixture inventory page') {
+          bags = mockBags(send, () => new FrameWriter(), () => player, false, text === 'fixture inventory page');
           break;
         }
         if (text === 'fixture kill' || text === 'fixture kill full') {

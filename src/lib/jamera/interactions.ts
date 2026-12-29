@@ -54,6 +54,8 @@ export type FloorItem = TileThing & { count: number };
 /** A container on the ground. */
 export type OpenableThing = TileThing;
 
+type AimEnd = (cancelled: boolean) => void;
+
 export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
   /** The certain result of using this item, or null when Use is unknown. */
@@ -93,12 +95,13 @@ export interface InteractionsHandle {
    */
   useWithBattleTarget(creatureId: number): boolean;
   /** Arm crosshair mode: the next canvas tap uses `from` on the tapped thing. */
-  armUseWith(from: ThingRef): void;
+  armUseWith(from: ThingRef, end?: AimEnd): void;
   armTileUseWith(position: WirePosition, only?: Readonly<MapTileItem>): boolean;
   /** Disarm crosshair mode without sending anything. */
   cancelUseWith(): void;
   /** Arm trade mode: the next creature tap offers `from` to that player. */
-  armTrade(from: ThingRef): void;
+  armTrade(from: ThingRef, end?: AimEnd): void;
+  armDrop(from: ThingRef, put: (to: WirePosition) => void, end: AimEnd): void;
   cancelTrade(): void;
   /** The other way round: the player is chosen, and the next carried item that is picked goes to them, while `choosing` says that one can be picked. */
   armPartner(playerId: number, name: string, choosing?: () => boolean): void;
@@ -904,7 +907,8 @@ export function bindInteractions(
   // Crosshair (use-with) mode: armed from an action sheet, consumed by
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
-  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number; choosing(): boolean };
+  type Armed = { kind: 'use' | 'trade'; from: ThingRef; end?: AimEnd }
+    | { kind: 'drop'; from: ThingRef; put(to: WirePosition): void; end: AimEnd } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number; choosing(): boolean };
   let armed: Armed | null = null;
   let lastTouchTapAt = 0;
   let hint: HTMLElement | null = null;
@@ -931,7 +935,10 @@ export function bindInteractions(
     if (!closed) tooLate();
   }
 
-  function disarm(): void {
+  function disarm(cancelled = true): void {
+    // The target packet still needs its window. Close it only after this press has sent the packet.
+    const end = armed && 'end' in armed && armed.end;
+    if (end) queueMicrotask(() => end(cancelled));
     armed = null;
     clearInterval(watch);
     canvas.style.cursor = '';
@@ -953,7 +960,7 @@ export function bindInteractions(
     cancel.type = 'button';
     cancel.setAttribute('aria-label', cancelLabel);
     cancel.textContent = '✕';
-    cancel.addEventListener('click', disarm);
+    cancel.addEventListener('click', () => disarm());
     hint.append(label, cancel);
     document.body.appendChild(hint);
   }
@@ -965,8 +972,10 @@ export function bindInteractions(
     const { x, y, z } = from.position;
     return x === 0xffff ? { ...from, item: opts.carried?.().find(({ from: { position: at } }) => at.x === x && at.y === y && at.z === z)?.item } : from;
   };
-  const armUseWith = (from: ThingRef): void => arm({ kind: 'use', from: known(from) }, 'Tap a target…', 'Cancel use with');
-  const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from: known(from) }, 'Tap a player to trade…', 'Cancel trade');
+  const armUseWith = (from: ThingRef, end?: AimEnd): void => arm({ kind: 'use', from: known(from), end }, 'Tap a target…', 'Cancel use with');
+  const armTrade = (from: ThingRef, end?: AimEnd): void => arm({ kind: 'trade', from: known(from), end }, 'Tap a player to trade…', 'Cancel trade');
+  const armDrop: InteractionsHandle['armDrop'] = (from, put, end) =>
+    arm({ kind: 'drop', from: known(from), put, end }, 'Tap where to put it…', 'Cancel move');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
   const armPartner = (playerId: number, name: string, choosing = () => true): void => arm({ kind: 'partner', playerId, choosing }, `Choose an item to trade with ${name}…`, 'Cancel trade');
@@ -989,7 +998,11 @@ export function bindInteractions(
   function fireArmed(clientX: number, clientY: number): void {
     if (armed?.kind === 'use') useWithAtPointer(clientX, clientY);
     else if (armed?.kind === 'trade') fireTrade(armedThing(armed), clientX, clientY);
-    else if (armed?.kind === 'move') {
+    else if (armed?.kind === 'drop') {
+      const target = armedThing(armed) && worldTileAtPointer(clientX, clientY), { put } = armed;
+      disarm(false);
+      if (target) put(target); else tooLate();
+    } else if (armed?.kind === 'move') {
       const { from } = armed, to = worldTileAtPointer(clientX, clientY);
       disarm();
       if ((to.x !== from.position.x || to.y !== from.position.y) && !moveFloorItem(from, to)) tooLate();
@@ -998,7 +1011,7 @@ export function bindInteractions(
 
   function fireTrade(from: ThingRef | null, clientX: number, clientY: number): void {
     const playerId = creatureMeant(clientX, clientY);
-    disarm();
+    disarm(false);
     if (!from) { tooLate(); return; }
     // Do not turn an accidental monster tap into a
     // doomed trade request (or an attack while this mode is armed).
@@ -1012,7 +1025,7 @@ export function bindInteractions(
   function takeUseWith(): ThingRef | null {
     if (armed?.kind !== 'use') return null;
     const from = armedThing(armed);
-    disarm();
+    disarm(false);
     if (from) opts.onUseWith?.(); else tooLate();
     return from;
   }
@@ -1394,7 +1407,7 @@ export function bindInteractions(
     cancelUseWith,
     armTrade,
     cancelTrade,
-    armMove,
+    armMove, armDrop,
     tileUnder, placeOnFloor, markTile,
     floorItemUnder: event => {
       const tile = armed ? null : tileUnder(event);

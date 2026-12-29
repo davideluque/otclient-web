@@ -78,26 +78,31 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // A trade begins with the player: then the item is chosen.
     fixture('fixture inventory');
-    await expect(page.locator('.inventory-pane .slot.filled')).toHaveCount(1);
+    if (touch) await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7)?.items.some(item => item.id === 113));
+    else await expect(page.locator('.inventory-pane .slot.filled')).toHaveCount(1);
     await open('Other player');
     await choose('Trade…');
     await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
     // Closing the inventory calls it off.
     await press(page.getByRole('button',{name:'Close inventory'}));
     await expect(page.locator('.use-with-hint')).toHaveCount(0);
+    if (touch) await page.waitForTimeout(250); // The backpack was just used.
     await open('Other player');
     await choose('Trade…');
     await page.waitForTimeout(400);
     await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
-    await press(page.locator('.inventory-pane .slot.filled'));
-    await press(page.locator('.container-pane .cell.filled').first());
+    await press(page.locator(touch ? '.inventory-page .slot.filled' : '.inventory-pane .slot.filled'));
+    await press(page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled').first());
     await expect.poll(() => packets('trade').length).toBe(1);
     const [trade] = packets('trade');
     expect([trade.readUInt16LE(8), trade.readUInt32LE(11)]).toEqual([STACK, FRIEND]);
     await expect(page.locator('.use-with-hint')).toHaveCount(0);
     await expect(sheet).toHaveCount(0);
-    await press(page.getByRole('button',{name:'Close inventory'}));
-    await press(page.locator('.container-pane').getByRole('button',{name:'Close',exact:true}));
+    if (touch) await expect(page.locator('.inventory-page')).toBeHidden();
+    else {
+      await press(page.getByRole('button',{name:'Close inventory'}));
+      await press(page.locator('.container-pane').getByRole('button',{name:'Close',exact:true}));
+    }
 
     if (!touch) {
       // Secure mode is on for a new character, and no click ever turns it off: the player is not attacked, and one line says why.

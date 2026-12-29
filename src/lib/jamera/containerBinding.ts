@@ -37,13 +37,20 @@ export interface ContainerBindingHandle {
   /** Uses such a thing at once, or after the moves that are under way. */
   use: ItemMoves['use'];
   noteUse: ItemMoves['noteUse'];
+  whenSent: ItemMoves['whenSent'];
+  readonly bodies: ReadonlySet<number>;
+  close(id: number): void;
+  up(id: number): void;
+  take(item: MapTileItem): void;
+  place(cid: number, slot: number, item: MapTileItem, press: Press | null): CarriedPlace;
+  openMenu(item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed?: boolean): ActionSheetHandle;
   /** What the player wears has changed. */
   followMoves(): void;
   /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
   refused(): void;
   /** Windows that are drawn somewhere else, by number. */
   leaveOut(ids: ReadonlySet<number>): void;
-  /** Draws everything again, after `byFinger` has changed. */
+  /** Draws everything again, after `onPhone` has changed. */
   redraw(): void;
   destroy(): void;
 }
@@ -64,8 +71,8 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isBody?: (itemId: number) => boolean | null;
   /** Whether a kind of thing is a quiver, which is worn too but is not the backpack. */
   isQuiver?: (itemId: number) => boolean;
-  /** Whether a finger plays, on a phone: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
-  byFinger?: () => boolean;
+  /** Whether the inventory is one page: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
+  onPhone?: () => boolean;
   /** Something that was to be moved is gone, or has nowhere to go. */
   onLost?: () => void;
 }
@@ -95,7 +102,7 @@ export function bindContainers(
   let pane: ContainerPaneHandle | null = null, row: BodyRowHandle | null = null;
   let unsubscribe: (() => void) | null = null, stopKept: (() => void) | null = null;
   let elsewhere: ReadonlySet<number> = new Set();
-  const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
+  const drawn = () => opts.onPhone?.() ? manager.shown : manager.shown.filter(container => !elsewhere.has(container.id));
   /** The windows in the low row for a finger. */
   let low: ReadonlySet<number> = new Set();
   /** A body, or a bag in one. Where nobody knows what is around a bag, it stays where the window with its number was. */
@@ -114,10 +121,10 @@ export function bindContainers(
     }
   };
   const drawPane = () => {
-    const all = drawn(), names = windowNames(all), bodies = opts.byFinger?.() ? all.filter(isLow) : [];
+    const all = drawn(), names = windowNames(all), phone = opts.onPhone?.(), bodies = phone ? all.filter(isLow) : [];
     low = new Set(bodies.map(({ id }) => id));
     row?.update(bodies, names);
-    pane?.update(all.filter(({ id }) => !low.has(id)), names);
+    pane?.update(phone ? [] : all, names);
     bodies.forEach(closeEmpty);
   };
   let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null, sheetBags = '';
@@ -220,20 +227,22 @@ export function bindContainers(
   /** Two of the same name are numbered, and the numbers move up when one closes. */
   const bagNames = () => bags().map(({ id, name }) => `${id} ${name}`).join();
   const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
+  const place = (cid: number, slot: number, item: MapTileItem, press: Press | null): CarriedPlace => ({
+    item, toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
+    move: send => moves.move(item, send), use: run => moves.use(item, run),
+    windowId: () => { manager.awaitOther(cid, true); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
+    isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
+    bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
+  });
   const answers = (cid: number, slot: number, item: MapTileItem, press: Press | null) =>
-    carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
-      item, toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
-      move: send => moves.move(item, send), use: run => moves.use(item, run),
-      windowId: () => { manager.awaitOther(cid, true); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
-      isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
-      bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
-    });
-  const openMenu = (item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed = false): void => {
+    carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), place(cid, slot, item, press));
+  const openMenu = (item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed = false): ActionSheetHandle => {
     const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
     closeSheet();
     sheetItem = item;
     sheetBags = bagNames();
     sheet = showActionSheet({ ...menu, actions: mouse && !opts.oneButton ? withShortWays(menu.actions) : menu.actions, parent, mouse, finger });
+    return sheet;
   };
   const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
   const tapItem = (cid: number, slot: number, item: MapTileItem, press: Press | null): void => {
@@ -247,11 +256,12 @@ export function bindContainers(
     if (manager.hideKept(id)) return;
     if (send(protocol.containers.buildClose(id))) manager.markClosing(id);
   };
+  const up = (cid: number) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); };
   if (parent) {
     const inWindows: ContainerPaneOptions = {
       renderThumb: opts.renderThumb,
       onClose: requestClose,
-      onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); },
+      onUp: up,
       onItemTap: tapItem,
       onItemHold: (cid, slot, item, press) => {
         // The window can close while the finger is still down.
@@ -307,7 +317,8 @@ export function bindContainers(
   });
 
   return {
-    manager, bags, move, find, hold,
+    manager, bags, move, find, hold, place, openMenu, take, up, close: requestClose, whenSent: moves.whenSent,
+    get bodies() { return low; },
     use: moves.use, noteUse: moves.noteUse,
     followMoves,
     refused() { if (!moves.stop()) manager.refused(); }, // A move under way was sent first, so it is the one refused.

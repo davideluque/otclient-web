@@ -164,14 +164,21 @@ function holdToSelect(button: HTMLButtonElement, { ms, text }: { ms: number; tex
 
 /** − ▬▬●▬▬ + and the number: the slider is quick, the buttons are exact. */
 function amountRow({ value, max, changed }: NonNullable<ActionSheetOptions['amount']>): HTMLElement {
-  const row = document.createElement('div'), output = document.createElement('output'), slider = document.createElement('input');
+  const row = document.createElement('div'), output = document.createElement('output');
   row.className = 'amount';
+  row.append(output, ...amountControls({ value, max, changed: n => { output.textContent = String(n); changed(n); } }));
+  return row;
+}
+
+export function amountControls({ value, max, changed }: NonNullable<ActionSheetOptions['amount']>): HTMLElement[] {
+  const slider = document.createElement('input');
   slider.type = 'range';
+  slider.style.setProperty('accent-color', 'var(--gp-gold)');
   slider.min = '1';
   slider.max = String(max);
   slider.value = String(value);
   slider.setAttribute('aria-label', 'How many');
-  const show = (): void => { output.textContent = slider.value; changed(Number(slider.value)); };
+  const show = (): void => changed(Number(slider.value));
   const step = (by: number, sign: string, name: string): HTMLButtonElement => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -182,9 +189,8 @@ function amountRow({ value, max, changed }: NonNullable<ActionSheetOptions['amou
     return button;
   };
   slider.addEventListener('input', show);
-  row.append(output, step(-1, '−', 'One less'), slider, step(1, '+', 'One more'));
   show();
-  return row;
+  return [step(-1, '−', 'One less'), slider, step(1, '+', 'One more')];
 }
 
 export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
@@ -267,6 +273,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     button.className = 'gp-button';
     button.textContent = action.label;
     const select = (): void => {
+      if (!open) return;
       close();
       action.onSelect();
     };

@@ -74,26 +74,6 @@ const pane = () => document.querySelector('.container-pane') as HTMLElement;
 const headButton = (win: Element, text: string) =>
   [...win.querySelectorAll<HTMLButtonElement>('.head button')].find((b) => b.textContent === text);
 
-it('shows the things of only one bag when there is no room for all: the one opened last, or the one whose title was tapped', () => {
-  const { client, dispatcher } = makeClient();
-  const binding = bindContainers(client, document.body);
-  let needed = 100;
-  Object.defineProperty(pane(), 'clientHeight', { get: () => 200 });
-  Object.defineProperty(pane(), 'scrollHeight', { get: () => needed });
-  const front = () => [...document.querySelectorAll('.container-pane .window')].map(win => win.classList.contains('front'));
-  dispatcher.dispatch(openFrame(0, 'backpack', []));
-  dispatcher.dispatch(openFrame(1, 'depot box', []));
-  expect([pane().classList.contains('one-open'), front()]).toEqual([false, [false, true]]);
-  needed = 300;
-  dispatcher.dispatch(openFrame(2, 'bag', []));
-  expect([pane().classList.contains('one-open'), front()]).toEqual([true, [false, false, true]]);
-  document.querySelector<HTMLElement>('.container-pane .name')!.click();
-  expect(front()).toEqual([true, false, false]);
-  dispatcher.dispatch(openFrame(1, 'depot box', [])); // Its content changes: that is no other choice.
-  expect(front()).toEqual([true, false, false]);
-  binding.destroy();
-});
-
 describe('bindContainers with a pane', () => {
   it('renders a 0x6E frame: window with name, filled cells, count badge, empty padding', () => {
     const { client, dispatcher } = makeClient();

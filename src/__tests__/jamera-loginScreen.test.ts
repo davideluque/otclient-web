@@ -771,6 +771,43 @@ describe('coming back', () => {
     expect(select).toHaveBeenCalledExactlyOnceWith(char('Bo'));
   });
 
+  it('goes to that character also when the network comes back a moment later, and shows the list for Log in', async () => {
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    select.mockClear();
+    role('back-to').click(); // Nothing filled in, so it is forgotten.
+    field('account').value = '1';
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).not.toHaveBeenCalled();
+    mounted.unmount();
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    login.mockClear();
+    role('back-to').click();
+    failure = { text: 'Cannot reach the server.' };
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.('Cannot reach the server.');
+    state('disconnected');
+    vi.advanceTimersByTime(1000);
+    expect(login).toHaveBeenCalledTimes(2);
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenCalledExactlyOnceWith(char('Bo'));
+  });
+
+  it('forgets the name with the login', async () => {
+    await firstTime(true);
+    await leaveGame();
+    role('forget').click();
+    expect(role('back-to').hidden).toBe(true);
+    expect(localStorage.getItem('otclient.characters')).toBe('[]');
+  });
+
   it('shows the characters when the one played last is not among them', async () => {
     await firstTime(false);
     mounted.unmount();

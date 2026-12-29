@@ -57,6 +57,11 @@ export function loadPlayed(): PlayedCharacter[] {
   } catch { return []; }
 }
 
+/** Nobody's name stays on the login page of this server. */
+export function forgetPlayed(server: string): void {
+  try { localStorage.setItem(PLAYED, JSON.stringify(loadPlayed().filter(c => c.server !== server))); } catch { /* Nothing was saved. */ }
+}
+
 /** Moves the character to the front and keeps what is known and not said again. */
 export function rememberPlayed(character: PlayedCharacter): void {
   const all = loadPlayed();

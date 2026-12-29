@@ -18,7 +18,13 @@ export function hotkeyImage(src: string, alt: string): HTMLImageElement {
 
 onPageBack(() => {
   for (const image of document.querySelectorAll<HTMLImageElement>('img.hotkey-picture')) {
-    image.replaceWith(hotkeyImage(image.getAttribute('src')!, image.alt));
+    const slot = image.parentNode, src = image.getAttribute('src')!;
+    const next = hotkeyImage(src, image.alt);
+    const swap = () => {
+      if (image.isConnected && image.parentNode === slot && image.getAttribute('src') === src) image.replaceWith(next);
+    };
+    if (next.decode) void next.decode().then(swap, swap);
+    else swap();
   }
 });
 

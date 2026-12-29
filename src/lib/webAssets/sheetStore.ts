@@ -107,7 +107,7 @@ export class SheetStore {
   private readonly nextFrame: (callback: () => void) => void;
   private readonly queued = new Set<Sheet>();
   private readonly toUpload = new Set<Sheet>();
-  private waiters: ImageWaiter[] = [];
+  private readonly waiters = new Map<object, ImageWaiter>();
   private jobs: FrameJob[] = [];
   private loading = 0;
   private clock = 0;
@@ -138,11 +138,23 @@ export class SheetStore {
     else this.enqueue(sheet);
   }
 
+  cancelImages(destination: object): void {
+    const previous = this.waiters.get(destination);
+    if (!previous) return;
+    this.waiters.delete(destination);
+    for (const sheet of previous.sheets) {
+      if (--sheet.holds || sheet.image) continue;
+      sheet.imagePriority = UNWANTED;
+      if (sheet.texturePriority === UNWANTED) this.queued.delete(sheet);
+    }
+  }
+
   /**
    * Call `run` once every sheet in `indexes` is decoded: now if they all are,
    * else later. `image()` serves all of them while it runs.
    */
-  withImages(indexes: Iterable<number>, priority: number, run: () => void): void {
+  withImages(indexes: Iterable<number>, priority: number, run: () => void, destination?: object): void {
+    if (destination) this.cancelImages(destination);
     const sheets: Sheet[] = [];
     let ready = true;
     for (const index of indexes) {
@@ -159,7 +171,7 @@ export class SheetStore {
     }
     if (ready) return run();
     for (const sheet of sheets) sheet.holds++;
-    this.waiters.push({ sheets, run });
+    this.waiters.set(destination ?? {}, { sheets, run });
   }
 
   image(index: number): SheetImage | null {
@@ -206,7 +218,7 @@ export class SheetStore {
     for (const sheet of this.sheets.values()) this.closeImage(sheet);
     this.queued.clear();
     this.toUpload.clear();
-    this.waiters = [];
+    this.waiters.clear();
     this.jobs = [];
     this.sheets.clear();
   }
@@ -293,13 +305,11 @@ export class SheetStore {
   private imageArrived(sheet: Sheet): void {
     sheet.imagePriority = UNWANTED;
     if (sheet.texturePriority < UNWANTED) this.queueUpload(sheet);
-    const ready = this.waiters.filter((waiter) => waiter.sheets.every((s) => s.image));
-    if (ready.length > 0) {
-      this.waiters = this.waiters.filter((waiter) => !ready.includes(waiter));
-      for (const waiter of ready) {
-        waiter.run();
-        for (const s of waiter.sheets) s.holds--;
-      }
+    for (const [destination, waiter] of this.waiters) {
+      if (!waiter.sheets.every((s) => s.image)) continue;
+      this.waiters.delete(destination);
+      waiter.run();
+      for (const s of waiter.sheets) s.holds--;
     }
     this.trimImages();
   }

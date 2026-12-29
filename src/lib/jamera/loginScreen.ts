@@ -6,7 +6,7 @@ import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
-import { onPageBack, redrawOnReturn } from '../pageBack';
+import { onPageBack, redrawOnReturn, redrawPicture } from '../pageBack';
 import { GAME_NAME } from '../gameName';
 import { isBigScreen } from '../screenLayout';
 import { defaultProxyUrl } from './proxyUrl';
@@ -225,22 +225,25 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   }
   /** The selected character in the picture, and whose it is while it is still being drawn. */
   let standing: HTMLCanvasElement | null = null, standsFor: PlayerOutfit | null = null;
+  const figure = document.createElement('canvas');
+  function paintStanding(): void {
+    const look = standsFor;
+    if (look && !ui.container.hidden) opts.paintOutfit?.(figure, look, () => {
+      if (standsFor !== look) return;
+      standing = figure;
+      scene?.stand(figure);
+    });
+  }
   /** Lets the character stand in the town; nobody when it was never seen on this device. */
   function stand(look: PlayerOutfit | null): void {
     if (look === standsFor) return;
     standsFor = look;
-    const place = (figure: HTMLCanvasElement | null): void => { standing = figure; scene?.stand(figure); };
-    place(null); // Never someone else, should this one need the game files first.
-    const figure = document.createElement('canvas');
-    if (look) opts.paintOutfit?.(figure, look, () => { if (standsFor === look) place(figure); });
+    standing = null;
+    scene?.stand(null);
+    paintStanding();
   }
   // The town also uses a portrait that never enters the document.
-  const stopPortrait = onPageBack(() => {
-    const figure = standing;
-    if (figure && standsFor) opts.paintOutfit?.(figure, standsFor, () => {
-      if (standing === figure) scene?.stand(figure);
-    });
-  });
+  const stopPortrait = onPageBack(paintStanding);
   openScene();
   /** The account whose player agreed to have it saved: for another one the choice is made anew. */
   let savedFor: string | null = null;
@@ -295,7 +298,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     box.setAttribute('aria-hidden', 'true');
     if (look && opts.paintOutfit) {
       const canvas = box.appendChild(document.createElement('canvas'));
-      const draw = () => opts.paintOutfit?.(canvas, look);
+      const draw = () => {
+        if (!ui.container.hidden && !ui.characterListEl.hidden && ui.reconnectPanel.hidden) opts.paintOutfit?.(canvas, look);
+      };
       redrawOnReturn(canvas, draw);
       draw();
     }
@@ -458,7 +463,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.container.classList.toggle('reconnecting', !hidden);
     drawHints();
     placeCorner();
-    if (hidden) { if (already) select(); return; }
+    if (hidden) {
+      if (already) {
+        // A new login rebuilds the list. Only this panel can uncover the old one.
+        if (shown === 'characters') for (const canvas of ui.characterListEl.querySelectorAll('canvas')) redrawPicture(canvas);
+        select();
+      }
+      return;
+    }
     const text = reconnectText(status, lossReason, selectedCharacter?.name ?? '', navigator.onLine === false);
     ui.reconnectTitle.textContent = text.title;
     ui.reconnectPanel.setAttribute('aria-label', text.title);

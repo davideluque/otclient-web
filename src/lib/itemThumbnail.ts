@@ -13,6 +13,9 @@ import { itemPattern } from './itemPattern';
 
 const SPRITE = 32;
 
+// A detached thumbnail can still supply a live Pixi sprite.
+export const thumbnailPainted = new WeakMap<HTMLCanvasElement, () => void>();
+
 /** Extract one 32×32 RGBA sprite from its atlas page. Exported for tests. */
 export function extractSpriteRGBA(page: Uint8Array, loc: SpriteLocation): Uint8ClampedArray {
   const out = new Uint8ClampedArray(SPRITE * SPRITE * 4);
@@ -41,7 +44,7 @@ export function renderItemThumbnail(
   const canvas = document.createElement('canvas');
   const draw = () => paint(canvas, thing, layout, pages, subType);
   if (!draw()) return null;
-  redrawOnReturn(canvas, draw);
+  redrawOnReturn(canvas, () => { if (draw()) thumbnailPainted.get(canvas)?.(); });
   return canvas;
 }
 

@@ -5,6 +5,8 @@ import { buildPlaceholderAssets } from '../../scripts/lib/placeholderAssets';
 import { writeDat, type DatSpec } from '../../scripts/lib/assetWriter';
 import { parseThings, ThingCategory, type ThingType } from '../lib/dat';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
+import { openUseWithAim } from '../lib/gamepad/useWithAim';
+import { drawPortrait } from '../lib/jamera/outfitBinding';
 import { GameProtocol } from '../lib/net/8.6/GameProtocol';
 import { CreatureSprites, drawCreatures } from '../lib/render/creatures';
 import { TileFloor } from '../lib/render/tileFloor';
@@ -343,6 +345,80 @@ it('shows the empty phases of an animation as nothing, and holds the picture whi
   expect(phases(two)[1]).toBe(atlas.get(second));
 });
 
+it('keeps only the latest portrait request for each destination until the sheet arrives', async () => {
+  const { atlas, settle } = setup(things, sprites);
+  const first = document.createElement('canvas'), second = document.createElement('canvas');
+  const stale = vi.fn(), current = vi.fn(), other = vi.fn();
+  const look = { lookType: 8, head: 0, body: 0, legs: 0, feet: 0 };
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, getImageData: () => ({ data: [1, 2, 3, 255] }), drawImage() {},
+  } as never);
+  try {
+    for (let i = 0; i < 10; i++) drawPortrait(first, look, atlas, stale);
+    drawPortrait(second, look, atlas, other);
+    drawPortrait(first, look, atlas, current);
+    expect(current).not.toHaveBeenCalled();
+    await settle();
+    expect(stale).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
+  } finally { getContext.mockRestore(); }
+});
+
+it('updates the drop texture when the item arrives and when both canvases need restoring', async () => {
+  const { atlas, settle } = setup(things, sprites);
+  const root = new Container(), copy = vi.fn(), quantity = vi.fn();
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return { clearRect() {}, fillRect() {}, fillText: quantity,
+      drawImage: (from: unknown) => copy(this, from) } as never;
+  });
+  const thumb = atlas.stream.thumbnail(100)!;
+  const aim = openUseWithAim(root, world, {} as never, {
+    drop: { thumb, amount: 25, label: 'Drop 25', done() {} },
+    itemName: null, targetId: 0, facing: null, onClose() {},
+    reach: () => ({ left: 3, right: 3, top: 2, bottom: 2 }),
+  });
+  try {
+    const source = (root.children[0].children[1] as Sprite).texture.source;
+    const update = vi.spyOn(source, 'update');
+    for (let i = 0; i < 100; i++) atlas.stream.thumbnail(100);
+    copy.mockClear();
+    quantity.mockClear();
+    await settle();
+    expect(copy).toHaveBeenCalledWith(thumb, expect.any(HTMLCanvasElement));
+    expect(copy).toHaveBeenCalledWith(source.resource, thumb);
+    expect(quantity).toHaveBeenCalledExactlyOnceWith('25', 48, 87);
+    expect(update).toHaveBeenCalledOnce();
+    copy.mockClear();
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    expect(copy.mock.calls.slice(-2)).toEqual([[thumb, expect.any(HTMLCanvasElement)], [source.resource, thumb]]);
+    expect(quantity).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledTimes(2);
+    aim.close();
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    expect(quantity).toHaveBeenCalledTimes(2);
+  } finally { aim.close(); getContext.mockRestore(); }
+});
+
+it('leaves a surviving thumbnail alone when the cache canvas fails and retries on the next request', async () => {
+  const sheet = image();
+  const { atlas, settle } = setup(things, sprites, { load: async () => ({ image: sheet, bytes: 1 }) });
+  const drawImage = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+  const first = document.body.appendChild(atlas.stream.thumbnail(100)!);
+  try {
+    await settle();
+    drawImage.mockClear();
+    context.mockReturnValueOnce({ drawImage } as never).mockReturnValueOnce(null);
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    expect(drawImage).not.toHaveBeenCalled();
+    atlas.stream.thumbnail(100);
+    expect(drawImage).toHaveBeenCalledTimes(2);
+    expect(drawImage.mock.calls[0][0]).toBe(sheet);
+  } finally { first.remove(); context.mockRestore(); }
+});
+
 it('fills waiting item pictures without holding on to every canvas a pane threw away', async () => {
   const drawn: HTMLCanvasElement[] = [];
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
@@ -357,9 +433,11 @@ it('fills waiting item pictures without holding on to every canvas a pane threw 
     document.body.append(first);
     const redraws = Array.from({ length: 500 }, () => atlas.stream.thumbnail(100)!);
     await settle();
+    document.dispatchEvent(new Event('webOSRelaunch'));
+    document.dispatchEvent(new Event('webOSRelaunch'));
     arrive();
     await settle();
-    expect(drawn).toContain(first);
+    expect(drawn.filter(canvas => canvas === first)).toHaveLength(1);
     expect(drawn).toContain(redraws[499]);
     expect(redraws.filter((canvas) => drawn.includes(canvas)).length).toBeLessThanOrEqual(64);
 
@@ -369,6 +447,7 @@ it('fills waiting item pictures without holding on to every canvas a pane threw 
 
     // Both the picture in the bag and the cached copy may be blank.
     drawn.length = 0;
+    window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     expect(drawn).toHaveLength(2);
     expect(drawn[1]).toBe(first);

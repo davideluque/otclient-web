@@ -11,28 +11,34 @@ export function onPageBack(run: () => void): () => void {
 // A pane can throw away all its pictures without having to unregister them.
 export function redrawOnReturn(canvas: HTMLCanvasElement, draw: () => void): void {
   pictures.set(canvas, draw);
+  canvas.addEventListener('contextrestored', draw);
+}
+
+export function redrawPicture(canvas: HTMLCanvasElement): void {
+  pictures.get(canvas)?.();
 }
 
 function back(): void {
   pageReturns++;
-  for (const canvas of document.querySelectorAll('canvas')) pictures.get(canvas)?.();
+  for (const canvas of document.querySelectorAll('canvas')) redrawPicture(canvas);
   for (const run of listeners) run();
 }
 
 if (typeof document !== 'undefined') {
-  let hidden = document.hidden, justVisible = false;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hidden = true; return; }
-    if (!hidden) return;
-    hidden = false;
-    // A history restore can also send pageshow before this frame is displayed.
-    justVisible = true;
-    requestAnimationFrame(() => { justVisible = false; });
+  let state = document.hidden ? 'hidden' : 'initial';
+  const hide = () => { state = 'hidden'; };
+  function restore(): void {
+    if (document.hidden) return hide();
+    state = 'restored';
     back();
+  }
+  window.addEventListener('pagehide', hide);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hide();
+    else if (state === 'hidden') restore();
   });
   window.addEventListener('pageshow', event => {
-    if (!event.persisted) return;
-    if (document.hidden) hidden = true;
-    else if (hidden || !justVisible) { hidden = false; back(); }
+    if (event.persisted && (document.hidden || state !== 'restored')) restore();
   });
+  document.addEventListener('webOSRelaunch', restore);
 }

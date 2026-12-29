@@ -404,7 +404,7 @@ const fullScreen = bindFullScreen({
 let noticeOutfit = (): void => {};
 const login = mountLoginScreen(root, {
   // The page asks for it while this module still runs, before there is a pipeline.
-  paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(atlas => drawPortrait(canvas, look, atlas, painted))); },
+  paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, look, atlas, painted))); },
   // Only the converted sets have one, and only where they are private.
   sceneUrl: PROFILE_INFO[profileVersion].loginScene ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
   proxyUrl: server.url,

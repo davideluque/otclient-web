@@ -27,7 +27,7 @@ test('the same pictures and name after switching apps without losing the connect
   await expect(page.locator('.container-pane .cell canvas')).toHaveCount(3);
   await expect(page.locator('.touch-hotkeys ul.on img').first()).toBeVisible();
 
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const selectors = ['.game-menu-btn canvas', '.menu-quick-btn canvas', '.chat-open-btn canvas', '.touch-attack canvas',
       '.status-bar .chip.on[data-bit="64"] canvas', '.hud-heart', '.inventory-pane .slot canvas', '.container-pane .cell canvas'];
     const pictures = selectors.flatMap(selector => {
@@ -75,12 +75,14 @@ test('the same pictures and name after switching apps without losing the connect
       app.render();
       const erased = pictures.every(p => !p.read().some(Boolean)) && !same(before, readName());
       visibility(false);
+      const restored = same(before, readName());
+      const changed = pictures.filter(p => !same(p.before,p.read())).map(p => p.label);
+      const until = performance.now() + 5000;
+      while (slot.querySelector('img') === art && performance.now() < until) await new Promise(requestAnimationFrame);
       const fresh = slot.querySelector('img');
       return {
-        erased,
-        changed:pictures.filter(p => !same(p.before,p.read())).map(p => p.label),
-        name:same(before, readName()),
-        hotkey:fresh !== art && fresh.src === art.src && fresh.alt === art.alt,
+        erased, changed, name:restored,
+        hotkey:fresh !== art && fresh?.src === art.src && fresh.alt === art.alt,
       };
     } finally {
       delete document.hidden;

@@ -839,6 +839,10 @@ export function bindRenderer(
 
   const stopTextRestore = bindWorldTextRestore(() => {
     forgetDrawList();
+    lightMask?.destroy(true);
+    lightMask = undefined;
+    lightKey = lightContent = '';
+    if (lightLayer) update();
     app.render();
   });
   world.onChange = update;

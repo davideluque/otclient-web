@@ -18,20 +18,36 @@ function readPaint(): void {
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => inks);
 }
 
-it('replaces hotkey images at the same address only on a persisted pageshow', () => {
+it.each(['decoded', 'failed', 'moved'])('waits for the new hotkey picture before swapping (%s)', async state => {
   const art = document.body.appendChild(document.createElement('span'));
+  const other = document.body.appendChild(document.createElement('span'));
+  let finish!: () => void;
+  const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockImplementation(() =>
+    new Promise<void>((resolve, reject) => { finish = state === 'failed' ? () => reject(new Error()) : resolve; }));
   try {
     drawHotkey(art, 'action:chase');
     const before = art.querySelector('img')!;
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
-    expect(art.querySelector('img')).toBe(before);
+    expect(decode).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(decode).toHaveBeenCalledOnce();
+    expect(art.querySelector('img')).toBe(before);
+    if (state === 'moved') other.append(before);
+    finish();
+    await Promise.resolve();
+    if (state === 'moved') {
+      expect(other.firstChild).toBe(before);
+      expect(art.firstChild).toBeNull();
+      return;
+    }
     const after = art.querySelector('img')!;
     expect(after).not.toBe(before);
     expect(after.src).toBe(before.src);
     expect(after.alt).toBe(before.alt);
   } finally {
     art.remove();
+    other.remove();
   }
 });
 

@@ -8,6 +8,7 @@
 import { ImageSource, Rectangle, Texture, type TextureSource } from 'pixi.js';
 import { recordFailure } from '../diagnostics';
 import { ThingCategory, type DatFile } from '../dat';
+import { thumbnailPainted } from '../itemThumbnail';
 import { pageReturns, redrawOnReturn } from '../pageBack';
 import { itemPattern } from '../itemPattern';
 import type { SpriteAtlas } from '../spriteAtlas';
@@ -174,8 +175,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   let posesArrived = false;
   let cachedAt = pageReturns;
   const thumbnails = new Map<string, HTMLCanvasElement>();
-  const thumbnailsWaiting = new Map<string, CanvasRenderingContext2D[]>();
-  const paintTokens = new WeakMap<HTMLCanvasElement, object>();
+  const thumbnailsWaiting = new Map<string, { destinations: Set<HTMLCanvasElement>; pruneAt: number }>();
   let view: SceneView | null = null;
   let gpuUpload: ((source: TextureSource) => void) | null = null;
 
@@ -389,6 +389,22 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     const cached = thumbnails.get(key);
     if (cached) {
       context.drawImage(cached, 0, 0);
+      thumbnailPainted.get(canvas)?.();
+      return canvas;
+    }
+    const waiting = thumbnailsWaiting.get(key);
+    if (waiting) {
+      const { destinations } = waiting;
+      destinations.add(canvas);
+      // Panes replace their canvases on every packet. Keep the newest ones until they can be attached.
+      if (destinations.size > waiting.pruneAt) {
+        let older = destinations.size - MAX_WAITING_THUMBNAILS / 2;
+        for (const dest of destinations) {
+          if (!older--) break;
+          if (!dest.isConnected && !thumbnailPainted.has(dest)) destinations.delete(dest);
+        }
+        waiting.pruneAt = Math.max(MAX_WAITING_THUMBNAILS, destinations.size * 2);
+      }
       return canvas;
     }
     const patX = pattern % group.numPatternX;
@@ -404,39 +420,36 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       }
     }
     if (cells.length === 0) return null;
-    const waiting = thumbnailsWaiting.get(key);
-    if (waiting) {
-      if (!target || !waiting.includes(context)) waiting.push(context);
-      // Panes make new canvases on every redraw. A sheet that keeps failing must not hold the old ones.
-      if (waiting.length > MAX_WAITING_THUMBNAILS) {
-        const recent = waiting.length - MAX_WAITING_THUMBNAILS / 2;
-        thumbnailsWaiting.set(key, waiting.filter(({ canvas: c }, i) => i >= recent || c.isConnected));
-      }
-      return canvas;
-    }
-    thumbnailsWaiting.set(key, [context]);
+    const destinations = new Set([canvas]);
+    thumbnailsWaiting.set(key, { destinations, pruneAt: MAX_WAITING_THUMBNAILS });
     store.withImages(sheetsOf(cells.map((cell) => cell.sprite)), SheetPriority.Ahead, () => {
+      thumbnailsWaiting.delete(key);
       // Panes put the canvas they get into the page, so keep a copy.
       const copy = document.createElement('canvas');
       copy.width = canvas.width;
       copy.height = canvas.height;
       const picture = copy.getContext('2d');
-      if (picture) for (const { sprite, x, y } of cells) drawCell(picture, sprite, x, y);
-      for (const dest of thumbnailsWaiting.get(key) ?? []) dest.drawImage(copy, 0, 0);
-      thumbnailsWaiting.delete(key);
+      if (!picture) return;
+      for (const { sprite, x, y } of cells) drawCell(picture, sprite, x, y);
       thumbnails.set(key, copy);
       if (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value as string);
+      for (const dest of destinations) {
+        const ctx = dest.getContext('2d');
+        if (!ctx) continue;
+        ctx.drawImage(copy, 0, 0);
+        thumbnailPainted.get(dest)?.();
+      }
     });
     return canvas;
   }
 
   function paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number, painted?: () => void): boolean {
     const plan = planPose(look, direction, 0, creatureIndex);
-    if (!plan || plan.sprites.length === 0) return false;
-    const token = {};
-    paintTokens.set(canvas, token);
+    if (!plan || plan.sprites.length === 0) {
+      store.cancelImages(canvas);
+      return false;
+    }
     store.withImages(sheetsOf(plan.sprites), SheetPriority.Ahead, () => {
-      if (paintTokens.get(canvas) !== token) return;
       canvas.width = plan.width;
       canvas.height = plan.height;
       const context = canvas.getContext('2d');
@@ -445,7 +458,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       picture.data.set(paintPose(plan, look, readCells));
       context.putImageData(picture, 0, 0);
       painted?.();
-    });
+    }, canvas);
     return true;
   }
 

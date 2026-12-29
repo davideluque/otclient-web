@@ -9,7 +9,7 @@ import { paintPose, planPose, type CellReader } from '../webAssets/creaturePoses
 
 /** The outfit without the empty space around it, for a small picture. */
 export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas, painted?: () => void): void {
-  const whole = readableCanvas();
+  const whole = readableCanvas(canvas);
   paintLook(whole, outfit, Direction.South, atlas, () => {
     const box = figureBox(whole);
     if (!box) return;

@@ -45,7 +45,7 @@ export function createIcon(shapes: readonly IconShape[], className = ''): HTMLCa
   // A detached or hidden icon can come back at exactly its old size.
   let drawn = pageReturns;
   const draw = (): void => { if (paint(canvas, shapes, drawn !== pageReturns)) drawn = pageReturns; };
-  redrawOnReturn(canvas, draw);
+  redrawOnReturn(canvas, () => { drawn = -1; draw(); });
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(canvas);
   return canvas;
 }

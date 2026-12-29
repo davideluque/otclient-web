@@ -55,6 +55,15 @@ describe('createIcon', () => {
     expect(drawn.mock.calls).toEqual([['fill', 'M1 1', 'nonzero']]);
   });
 
+  it('retries an unchanged icon when its context returns late', () => {
+    const icon = createIcon([{ d: 'M1 1' }]);
+    Object.defineProperties(icon, { clientWidth: { value: 20 }, clientHeight: { value: 20 } });
+    resized();
+    icon.dispatchEvent(new Event('contextrestored'));
+    resized();
+    expect(drawn).toHaveBeenCalledTimes(2);
+  });
+
   it('is what the condition icons and the heart use: a first svg during play stops the picture (#768)', () => {
     const bar = createStatusBar(), hud = createHud({ health: 1, maxHealth: 9, mana: 1, maxMana: 9 } as never);
     expect(bar.el.querySelectorAll('.chip canvas')).toHaveLength(17);

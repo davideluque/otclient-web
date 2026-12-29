@@ -118,6 +118,8 @@ const MAX_OUTSTANDING = 3;
 const UNANSWERED_LEAD_MS = 60;
 /** What an uneven line may shift an arrival by, at least. */
 const UNEVEN_MS = 50;
+/** Steps that the way there and back is taken from. */
+const WAYS = 3;
 /** Minimum spacing between a send and its lookahead follow-up. */
 const PREQUEUE_AFTER_MS = 140;
 /** Initial estimate until a send from rest is confirmed. */
@@ -158,6 +160,11 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   let observedSteps = opts.world.selfSteps;
   let roundTrip: number | undefined;
   let deviation = 0;
+  // The way there and back as the last steps showed it. A step tells it when it began on arrival: from rest,
+  // or when the server had been waiting for it. The shortest counts: too early, a step would replace the one before it.
+  let ways: number[] = [];
+  const wayThereAndBack = (): number => ways.length > 0 ? Math.min(...ways) : INITIAL_RTT_MS;
+  let answered = { at: -Infinity, stepMs: 0 };
   // The held press and whether its own move has gone out yet.
   let press: { dir: WalkDirection; sentAt: number | null } | null = null;
   // Released presses whose move hasn't gone out, oldest first.
@@ -202,8 +209,12 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       }
       lastConfirmAt = now;
       occupiedDiagonal = isDiagonal(confirmed.dir);
+      const beganOnArrival = !confirmed.queued || now - answered.at > answered.stepMs + UNEVEN_MS;
+      // Any answer that came sooner shows a way that has become shorter.
+      if ((beganOnArrival || elapsed < wayThereAndBack()) && elapsed <= stepTimeoutMs) ways = [...ways, elapsed].slice(-WAYS);
+      answered = { at: now, stepMs: confirmed.stepMs };
       // This answer dates the server's step, and with it the ones waiting behind it.
-      let endsAt = now - (roundTrip ?? 0) + confirmed.stepMs;
+      let endsAt = now - wayThereAndBack() + confirmed.stepMs;
       for (const s of sent) {
         s.beginsAt = Math.max(s.sentAt, endsAt);
         endsAt = s.beginsAt + s.stepMs;
@@ -255,8 +266,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       const last = sent[sent.length - 1];
       const nextStep = !firstMove && owed.length === 0;
       const uneven = Math.max(UNEVEN_MS, 2 * deviation);
-      if (roundTrip === undefined || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir))
-        || now > sent[0].beginsAt + roundTrip + uneven
+      if (ways.length < 2 || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir))
+        || now > sent[0].beginsAt + wayThereAndBack() + uneven
         || now < last.beginsAt + uneven
         || nextStep && now < last.beginsAt + last.stepMs - UNANSWERED_LEAD_MS
         || nextStep && opts.carefulAt?.(stepDestination(from, dir))) return block('queued');
@@ -321,7 +332,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       queued,
       solid,
       beginsAt: last ? Math.max(now, last.beginsAt + last.stepMs)
-        : queued ? Math.max(now, lastConfirmAt - (roundTrip ?? 0) + (occupiedDuration ?? 0)) : now,
+        : queued ? Math.max(now, lastConfirmAt - wayThereAndBack() + (occupiedDuration ?? 0)) : now,
       stepMs: (opts.stepMs?.(stepDestination(from, dir)) ?? 0) * (isDiagonal(dir) ? diagonalCost() : 1),
     });
     if (owed.length > 0) owed.shift();

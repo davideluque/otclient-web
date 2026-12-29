@@ -19,8 +19,8 @@ afterEach(() => vi.useRealTimers());
 
 const NAMES: MockDirection[] = ['north', 'east', 'south', 'west', 'northeast', 'southeast', 'southwest', 'northwest'];
 const FRAME_MS = 8;
-/** One step before, so that the way there and back is known. */
-const WARM_UP_MS = 2000;
+/** Two steps before, so that the way there and back is known. */
+const WARM_UP_MS = 3000;
 
 interface Far { /** The character itself is slower for a while: so long takes a tile then. */ slowed?: { from: number; to: number; step: number }; /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; roundTrip: number; step: number; jitter?: number; seed?: number }
 interface Held { dir: WalkDirection; from: number; to: number }
@@ -55,6 +55,8 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Fa
     });
   }, () => serverStep);
   const all = [{ dir: Direction.West as WalkDirection, from: 0, to: 40 }, ...held.map(h => ({ ...h, from: h.from + WARM_UP_MS, to: h.to + WARM_UP_MS }))];
+  }, () => step);
+  const all = [{ dir: Direction.West as WalkDirection, from: 0, to: 40 }, { dir: Direction.East as WalkDirection, from: 1000, to: 1040 }, ...held.map(h => ({ ...h, from: h.from + WARM_UP_MS, to: h.to + WARM_UP_MS }))];
   const at = () => ({ x: world.playerX, y: world.playerY, z: 7 });
   const walker = createWalkController({
     client, world, stepMs: () => step,
@@ -81,9 +83,11 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Fa
   const moving = moves.filter(m => m.d > 1e-6), first = moving[0]?.t ?? Infinity, last = moving.at(-1)?.t ?? 0;
   let still = 0, run = 0;
   for (const m of moves) if (m.t > first && m.t < last) { run = m.d > 1e-6 ? 0 : run + FRAME_MS; still = Math.max(still, run); }
-  const walked = steps.slice(1).map(s => s - WARM_UP_MS), gaps = walked.slice(2).map((s, i) => s - walked[i + 1]);
+  const walked = steps.slice(2).map(s => s - WARM_UP_MS), gaps = walked.slice(2).map((s, i) => s - walked[i + 1]);
   return {
-    path: path.slice(1), first, still, server, end: frames.at(-1)!, frames,
+    /** The longest way that the picture goes against a walk to the east. */
+    back: Math.max(0, ...frames.slice(1).map((f, i) => frames[i].x - f.x)),
+    path: path.slice(2), first, still, server, end: frames.at(-1)!, frames,
     ahead: Math.max(...frames.map(f => f.ahead)),
     fastest: Math.max(...moves.map(m => m.d)) / FRAME_MS * usual,
     perTile: gaps.reduce((a, b) => a + b, 0) / gaps.length,
@@ -140,8 +144,18 @@ describe('walking with a slow line', () => {
   it('a line that gets slower while walking: the picture has learned it after a few tiles', () => {
     const r = play({ roundTrip: 60, step: 200, then: { at: 1000, roundTrip: 300 } }, [{ dir: Direction.East, from: 0, to: 6000 }], 8000);
     expect(r.ahead).toBeLessThanOrEqual(1 + 1e-6);
+    expect(r.perTile).toBeLessThan(215); // And walks at the server's pace again.
     const late = r.frames.filter(f => f.t > 2800 && f.t < 6000);
     expect(late.slice(1).filter((f, i) => f.x - late[i].x < 1e-6)).toEqual([]);
+  });
+
+  it('a line that gets faster while walking loses no step', () => {
+    for (let at = 800; at < 1400; at += 50) {
+      const r = play({ roundTrip: 400, step: 200, then: { at, roundTrip: 60 } }, [{ dir: Direction.East, from: 0, to: 4000 }], 7000);
+      expect(r.perTile).toBeLessThan(215);
+      expect(r.back).toBeLessThan(0.05);
+      expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+    }
   });
 
   it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a clicked way shows no black edge either', far => {
@@ -160,8 +174,9 @@ describe('a step sent before the last one is answered', () => {
     let dir: WalkDirection | null = Direction.East;
     const walker = createWalkController({ client, world, getHeldDirection: () => dir, stepMs: () => 200, carefulAt, onStepSent: () => sent.push(performance.now()) });
     const answer = () => { world.playerX++; world.selfSteps++; };
-    // One step from rest tells the way there and back: 250 ms.
-    vi.advanceTimersByTime(25); dir = null; vi.advanceTimersByTime(250); answer(); vi.advanceTimersByTime(1000); sent.length = 0;
+    // Two steps from rest tell the way there and back: 250 ms.
+    for (let i = 0; i < 2; i++) { dir = Direction.East; vi.advanceTimersByTime(25); dir = null; vi.advanceTimersByTime(250); answer(); vi.advanceTimersByTime(1000); }
+    sent.length = 0;
     return { sent, answer, hold: () => { dir = Direction.East; }, done: () => walker.destroy() };
   };
 

@@ -203,3 +203,25 @@ it('offers quick words and saved phrases only where something is said (#810)', (
   field.remove();
   localStorage.clear();
 });
+
+it('keeps up and down in their column where columns stand side by side, and goes sideways between them', () => {
+  const scope = document.createElement('section');
+  scope.innerHTML = '<div data-pad-columns><button>Outfit</button><button>Skills</button><button>Attack</button><button>Defense</button></div>';
+  document.body.appendChild(scope);
+  const [outfit, skills, attack, defense] = Array.from(scope.querySelectorAll('button'));
+  const place = (el: HTMLElement, left: number, top: number) => {
+    const rect = { left, right: left + 200, top, width: 200, height: 40 } as DOMRect;
+    el.getClientRects = () => [rect] as unknown as DOMRectList;
+    el.getBoundingClientRect = () => rect;
+    el.scrollIntoView = () => {};
+  };
+  const go = (from: HTMLElement, direction: Direction) => { from.focus(); focusAction(scope, direction); return document.activeElement?.textContent; };
+  place(outfit, 0, 50); place(skills, 0, 110); place(attack, 220, 40); place(defense, 220, 100); // Skills stands a little lower.
+  expect(go(defense, Direction.South)).toBe('Defense');
+  expect(go(skills, Direction.South)).toBe('Skills');
+  expect(go(skills, Direction.East)).toBe('Defense');
+  expect(go(defense, Direction.West)).toBe('Skills');
+  place(attack, 0, 170); place(defense, 0, 230); // Upright, one below the other.
+  expect(go(skills, Direction.South)).toBe('Attack');
+  scope.remove();
+});

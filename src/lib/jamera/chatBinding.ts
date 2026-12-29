@@ -252,7 +252,8 @@ export function bindChat(
   for (const id of joins) send(protocol.chat.buildOpenChannel(id), false);
   // One that no longer exists, or that the character has left, gets no answer: its tab would take text and send it nowhere.
   const unanswered = setTimeout(() => {
-    if (opts.before) for (const { id } of [...manager.channelList]) if (manager.isServerChannel(id) && !joined.has(toServer(id))) manager.removeChannel(id);
+    if (!opts.before || !protocol.chat.leavesChannelsOnConnect || client.getState() !== 'in_game') return;
+    for (const { id } of manager.channelList) if (manager.isServerChannel(id) && !joined.has(toServer(id))) manager.removeChannel(id);
   }, JOIN_MS);
 
   let lastTextKind: TextMessageKind | null = null;

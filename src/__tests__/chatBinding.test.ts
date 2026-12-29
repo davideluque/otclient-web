@@ -17,12 +17,12 @@ import { TextMessageClass } from '../lib/net/7.6/chatProtocol';
 
 afterEach(() => keepChatInView(true));
 
-function makeClient() {
-  const protocol = new GameProtocol();
+function makeClient(protocol = new GameProtocol()) {
   const dispatcher = new PacketDispatcher();
   const sent: Uint8Array[] = [];
   const client = {
     getProtocol: () => protocol,
+    getState: () => 'in_game',
     getDispatcher: () => dispatcher,
     send: (p: OutputPacket) => sent.push(p.toUint8Array()),
   } as unknown as GameClient;
@@ -85,18 +85,20 @@ it('keeps its tabs and lines over a lost connection, and joins its channels agai
   expect(heard).not.toHaveBeenCalled(); // Whoever listened belongs to the last session.
 });
 
-it('drops a kept channel that the server does not open again', () => {
+it.each([[true, false], [false, true]])('a kept channel without an answer: the server leaves channels on connect %s, its tab stays %s', (leaves, stays) => {
   vi.useFakeTimers();
+  const protocol = new GameProtocol();
+  Object.assign(protocol.chat, { leavesChannelsOnConnect: leaves });
   const old = bindChat(makeClient().client);
   old.manager.addChannel(77, 'Guild hall');
   old.manager.addChannel(78, 'My channel');
   old.destroy();
-  const next = makeClient(), { manager } = bindChat(next.client, document.body, { before: old.manager });
+  const next = makeClient(protocol), { manager } = bindChat(next.client, document.body, { before: old.manager });
   const open = new OutputPacket(); open.addU8(0xac); open.addU16(77); open.addString('Guild hall');
   next.dispatcher.dispatch(new InputPacket(open.toArrayBuffer()));
   vi.advanceTimersByTime(10_000);
   expect(manager.getChannel(77)).toBeDefined();
-  expect(manager.getChannel(78)).toBeUndefined();
+  expect(manager.getChannel(78) !== undefined).toBe(stays);
   vi.useRealTimers();
 });
 

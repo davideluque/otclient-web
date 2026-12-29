@@ -38,7 +38,6 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   let page: ReturnType<typeof createInventoryPage> | null = null;
   let combat: ReturnType<typeof createCombatButtons> | null = null;
   let sheet: ActionSheetHandle | null = null;
-  let floor: number | undefined;
   let shown: Spot | null | undefined;
   let selected: Spot | null = null, amount = 0, aiming = false, closing = false;
   let calm: ReturnType<typeof setTimeout>, ask: ReturnType<typeof setTimeout> | undefined;
@@ -59,25 +58,26 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     clearTimeout(calm);
     sheet?.close();
     sheet = null;
-    floor = undefined;
     page?.destroy();
     page = null;
     combat?.destroy();
     combat = selected = inside = null;
     shown = undefined;
     aiming = false;
+    containers.redraw();
   }
   function close() {
     if (!page) return;
     const windows = new Set(bags().map(bag => bag.id));
     for (const pending of opening.values()) pending.closed = true;
+    closing = true; // Until they are closed, its bags do not come back as small windows.
     leave();
     if (host.interactions()?.isArmed) host.interactions()?.cancelArmed();
-    closing = true;
     containers.whenSent(() => {
       if (!closing) return;
       for (const bag of manager.shown) if (windows.has(bag.id)) containers.close(bag.id);
       closing = false;
+      containers.redraw();
     });
   }
   function aim(start: (game: Aiming, end: (cancelled: boolean) => void) => void) {
@@ -102,7 +102,6 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     const { bag, item, slot } = spot;
     const backpack = !bag && slot === PLAYER_BACKPACK_SLOT;
     if (backpack && pack() || inside?.item === item && manager.shown.some(b => b.id === inside?.id)) return null;
-    if (how !== 'auto') floor = undefined;
     if (!bag && !backpack && manager.kept?.itemId === item.id) {
       for (const other of bags()) if (other !== pack() && other !== manager.kept) containers.close(other.id);
     }
@@ -226,7 +225,6 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
             if (!inside.depth) { containers.close(bag.id); return; }
             inside.depth--;
           }
-          floor = undefined;
           containers.up(bag.id);
         }
       } : undefined,
@@ -243,17 +241,56 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
       if (selected) bar(selected); else page.choose(null);
     }
   }
-  function show(forBag?: number) {
-    if (host.controller()) return;
-    floor = forBag;
-    if (page) return;
+  function show() {
+    if (host.controller() || page) return;
     closing = false;
     combat = createCombatButtons(host.combat, true);
     page = createInventoryPage(parent, combat.el, close);
+    containers.redraw();
     draw();
-    // A floor bag has just used the server's action interval.
-    if (bags().some(bag => bag.onFloor)) ask = setTimeout(askPack, 250);
-    else askPack();
+    askPack();
+  }
+
+  /** The small windows over the game, while the page is closed. The one of the backpack stands on the left, whatever bag it shows. */
+  let first = -1;
+  function left(all = bags()) {
+    const own = all.filter(bag => bag.fromWornSlot && bag !== manager.kept);
+    const bag = own.find(b => !b.hasParent) ?? own.find(b => b.id === first) ?? own[0];
+    if (bag) first = bag.id;
+    return bag;
+  }
+  function openPack() {
+    const item = worn.get(PLAYER_BACKPACK_SLOT);
+    if (item && !manager.awaitingWorn) containers.use(item, from => {
+      openCarried(client, from, () => pack() ? null : manager.nextFreeId(false, true, from.position, item));
+    });
+  }
+  /** What the bag button does. */
+  function toggleBags() {
+    if (page) { close(); return; }
+    if (!worn.has(PLAYER_BACKPACK_SLOT)) { show(); return; } // One sees that there is none.
+    if (!left()) { openPack(); return; }
+    const open = bags();
+    containers.whenSent(() => { for (const bag of open) if (manager.shown.includes(bag)) containers.close(bag.id); });
+  }
+  /** Null while the page has the bags. */
+  function smallWindows() {
+    if (page || closing) return null;
+    const all = bags(), own = left(all);
+    return {
+      list: own ? [own, ...all.filter(bag => bag !== own)] : all,
+      // The bag in the backpack stands beside it then.
+      beside: all.length === 1 && own?.hasParent && worn.has(PLAYER_BACKPACK_SLOT) ? openPack : undefined,
+    };
+  }
+  /** The way up from a bag can end at the backpack that is open already, and a third window takes the place of the second. */
+  function oneTooMany(opened?: OpenContainer) {
+    const all = bags(), item = worn.get(PLAYER_BACKPACK_SLOT)?.id;
+    const same = all.filter(bag => bag.itemId === item && !bag.hasParent && !bag.onFloor && bag !== manager.kept);
+    if (same.length > 1) return same.find(bag => bag !== left(same));
+    if (page || all.length < 3) return undefined;
+    const newest = opened ?? all[all.length - 1];
+    return all.find(bag => bag !== left(all) && bag !== newest);
   }
   function changed(opened?: OpenContainer, source?: MapTileItem) {
     if (opened) {
@@ -267,11 +304,9 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
       }
     }
     if (!host.active() || host.controller() || closing) return;
-    if (!page) {
-      if (opened?.onFloor && !containers.bodies.has(opened.id)) show(opened.id);
-      return;
-    }
-    if (floor !== undefined && !bags().some(bag => bag.id === floor)) { close(); return; }
+    const extra = oneTooMany(opened);
+    if (extra) { containers.close(extra.id); return; }
+    if (!page) return;
     if (inside && !manager.inUse(inside.id)) inside = null;
     const backpack = pack(), others = bags().filter(bag => bag !== backpack);
     if (others.length > 1) { containers.close(others[0].id); return; }
@@ -285,7 +320,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   };
   const stop = manager.subscribe(changed), stopKept = manager.subscribeKept(draw);
   return {
-    show, close, leave, changed, controller: host.controller,
+    show, close, leave, changed, toggleBags, smallWindows, controller: host.controller,
     wornChanged(slot: number) {
       draw();
       if (page && slot === PLAYER_BACKPACK_SLOT && !ask) askPack();

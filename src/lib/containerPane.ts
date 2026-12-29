@@ -8,6 +8,9 @@
  * walking the player — same reason the other overlays are DOM.
  */
 
+import './smallBags.css';
+import { VIEWPORT_EVENT } from './jamera/viewport';
+import { createIcon } from './ui/icon';
 import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
@@ -37,15 +40,20 @@ export interface ContainerPaneOptions {
   note?: (container: OpenContainer) => string | null;
 }
 
+/** On a phone they stand in the order given (smallBags.css). `beside`: opens the backpack beside the only window. */
+export interface SmallWindows { beside?: () => void }
+
 export interface ContainerPaneHandle {
   readonly el: HTMLElement;
   /** `names`: what stands above each, by the number of its window. */
-  update(containers: readonly OpenContainer[], names?: ReadonlyMap<number, string>): void;
+  update(containers: readonly OpenContainer[], names?: ReadonlyMap<number, string>, onPhone?: SmallWindows): void;
   destroy(): void;
 }
 
 const STYLE_ID = 'container-pane-style';
 const GRID_COLUMNS = 4;
+/** Two windows, the right one with something in it. */
+const BESIDE = [{ d: 'M3 5h8v14H3zM13 5h8v14h-8zM15 7v10h4V7z', evenOdd: true }];
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -161,7 +169,12 @@ export function createContainerPane(
 
   const cleanup: (() => void)[] = [];
   let front = 0, seen = -1;
-  const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
+  /** Up and down a finger scrolls, sideways it drags (itemDrag.ts). Without anything to scroll it drags every way. */
+  const measure = (): void => {
+    for (const grid of el.querySelectorAll('.grid')) grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight + 1);
+  };
+  window.addEventListener(VIEWPORT_EVENT, measure);
+  const renderWindow = (container: OpenContainer, title: string, onPhone?: SmallWindows): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
     win.dataset.containerId = String(container.id);
@@ -171,8 +184,18 @@ export function createContainerPane(
     name.className = 'name';
     name.textContent = title;
     head.appendChild(name);
+    if (onPhone) {
+      const thumb = opts.renderThumb?.(container.itemId);
+      if (thumb) { thumb.classList.add('thumb'); head.prepend(thumb); }
+    }
     if (container.hasParent) {
-      head.appendChild(headerButton('⬆', 'Up', () => opts.onUp?.(container.id)));
+      const up = headerButton(onPhone ? '‹' : '⬆', 'Up', () => opts.onUp?.(container.id));
+      if (onPhone) { up.className = 'up'; head.prepend(up); } else head.appendChild(up);
+    }
+    if (onPhone?.beside) {
+      const beside = head.appendChild(headerButton('', 'Beside the backpack', onPhone.beside));
+      beside.className = 'beside';
+      beside.appendChild(createIcon(BESIDE, 'button-icon'));
     }
     const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
@@ -211,27 +234,30 @@ export function createContainerPane(
   let shown: readonly OpenContainer[] = [];
   return {
     el,
-    update: (containers, names) => {
+    update: (containers, names, onPhone) => {
       // Another bag can open in the same window. A change to its contents keeps the same bag.
       if (containers.some(bag => !shown.includes(bag))) closeWholeBattle();
       shown = containers;
       noteOpen([...containers].map(container => container.id));
-      const sorted = [...containers].sort((a, b) => a.id - b.id);
+      el.classList.toggle('small', !!onPhone);
+      const sorted = onPhone ? containers : [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop, scrolled = new Map([...el.querySelectorAll<HTMLElement>('.window')].map(win => [win.dataset.containerId, win.querySelector('.grid')!.scrollTop]));
       for (const stop of cleanup.splice(0)) stop();
       const titles = names ?? windowNames(sorted);
-      el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name)));
+      el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name, onPhone)));
       el.style.display = sorted.length > 0 ? '' : 'none';
       el.scrollTop = scrollTop;
       // On a computer each bag scrolls by itself.
       for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.containerId) ?? 0;
+      measure();
       if (front !== seen) el.querySelector('[data-container-id="' + front + '"]')?.scrollIntoView({ block: 'nearest' });
       seen = front;
     },
     destroy: () => {
       noteOpen([]);
+      window.removeEventListener(VIEWPORT_EVENT, measure);
       for (const stop of cleanup.splice(0)) stop();
       el.remove();
     },

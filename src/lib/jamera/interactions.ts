@@ -220,6 +220,8 @@ export interface InteractionsOptions {
   onServerWalk?: () => void;
   /** The pointer of a TV has one button only: its click does what a finger's tap does. */
   oneButton?: boolean;
+  /** A thing from the floor was let go over something else than the world, perhaps a bag. */
+  onDropBeside?: (item: FloorItem, event: PointerEvent) => void;
   /** Opens the menu of a tile: a finger was held on it, or the mouse asked for it (mouseRules.ts). */
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
@@ -1213,7 +1215,7 @@ export function bindInteractions(
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
-  let dragItem: (ThingRef & { count: number }) | null = null;
+  let dragItem: FloorItem | null = null;
   let dragging = false;
   let suppressClickUntil = 0;
   let dragMarker: HTMLElement | null = null;
@@ -1350,7 +1352,10 @@ export function bindInteractions(
       return;
     }
     if (!onWorld) {
-      if (e.pointerId === dragPointerId) clearDrag();
+      if (e.pointerId === dragPointerId) {
+        if (dragging && dragItem) opts.onDropBeside?.(dragItem, e);
+        clearDrag();
+      }
       cancelPress(e);
       return;
     }

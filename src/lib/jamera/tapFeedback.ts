@@ -26,6 +26,8 @@ export function ensureDragStyles(): void {
       box-shadow: 0 2px 10px rgb(0 0 0 / 55%);
     }
     .world-item-drag canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+    /* Above the finger, that would hide it. */
+    .world-item-drag.by-finger { width: 52px; height: 52px; margin: -58px 0 0 -26px; }
     .world-item-drop { border: 2px dashed rgb(255 255 255 / 80%); }
     .item-dragging * { cursor: grabbing !important; }
     .item-drop-cell { outline: 2px dashed rgb(255 255 255 / 80%); }

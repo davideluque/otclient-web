@@ -22,19 +22,40 @@ export interface DragItemsOptions {
 }
 
 /**
- * Drags things with the mouse between bags, bodies, the depot, the player and the floor (#976), as in Tibia. Dropped on a bag,
+ * Drags things with the mouse, or with a finger out of the small windows of a phone, between bags, bodies, the depot, the player and the floor (#976), as in Tibia. Dropped on a bag,
  * a thing goes into it: the server does that by itself. Every move waits its turn (itemMoves.ts), and only then both the thing
  * and the place are looked up. Whatever is not the same any more by then stays where it is.
  */
-export function bindDragItems(client: GameClient, { bags, worn, floor, isBag, picture, onRefused, onLost }: DragItemsOptions): () => void {
+export interface DragItemsHandle {
+  /** A finger let something from the floor go here (interactions.ts). False when that is no place in a bag. */
+  fromFloor(item: FloorItem, event: MouseEvent): boolean;
+  destroy(): void;
+}
+
+export function bindDragItems(client: GameClient, { bags, worn, floor, isBag, picture, onRefused, onLost }: DragItemsOptions): DragItemsHandle {
   const itemAt = (place: WirePosition): Readonly<MapTileItem> | undefined => {
     const slot = containerSlotOf(place);
     return slot ? bags.manager.get(slot.id)?.items[slot.slot] : worn().get(place.y);
   };
   let marked: HTMLElement | null = null;
-  const stop = bindItemDrag<{ item: Readonly<MapTileItem>; onFloor: FloorItem | null }>({
-    grab: event => {
+  interface Dragged { item: Readonly<MapTileItem>; onFloor: FloorItem | null }
+  const drop = ({ item, onFloor }: Dragged, event: MouseEvent, cell = cellUnder(event)): void => {
+    const tile = cell ? null : floor()?.tileUnder(event) ?? null;
+    const lies = onFloor && floor()?.placeOnFloor(onFloor);
+    if (!(onFloor ? lies?.now() : bags.find(item))) { onLost(); return; }
+    if (!cell && !tile) { onRefused(); return; }
+    if (cell ? itemAt(cell.place) === item : onFloor?.position.x === tile!.x && onFloor.position.y === tile!.y) return; // Put back.
+    const place = cell ? bags.hold(cell.place) : () => tile, there = cell && itemAt(cell.place), window = cell && containerSlotOf(cell.place);
+    const into = cell ? { window: window?.id ?? null, slot: window ? null : cell.place.y, isBag: !!there && isBag(there.id) } : undefined;
+    askHowMany(itemAmount(item), event, count => bags.move(item, from => {
+      const to = place();
+      return to !== null && client.send(client.getProtocol().actions.buildMoveThing(from.position, from.thingId, from.stackPos, to, count)) !== false;
+    }, lies ?? undefined, into));
+  };
+  const stop = bindItemDrag<Dragged>({
+    grab: (event, byFinger) => {
       if (floor()?.isArmed) return null; // This press says what the target is.
+      if (byFinger && !(event.target instanceof Element && event.target.closest('.container-pane.small'))) return null;
       const cell = cellUnder(event), onFloor = cell ? null : floor()?.floorItemUnder(event) ?? null;
       const item = cell ? itemAt(cell.place) : onFloor?.item;
       return item ? { item, onFloor } : null;
@@ -46,22 +67,17 @@ export function bindDragItems(client: GameClient, { bags, worn, floor, isBag, pi
       marked?.classList.add('item-drop-cell');
       floor()?.markTile(event);
     },
-    drop: ({ item, onFloor }, event) => {
-      const cell = cellUnder(event), tile = cell ? null : floor()?.tileUnder(event) ?? null;
-      const lies = onFloor && floor()?.placeOnFloor(onFloor);
-      if (!(onFloor ? lies?.now() : bags.find(item))) { onLost(); return; }
-      if (!cell && !tile) { onRefused(); return; }
-      if (cell ? itemAt(cell.place) === item : onFloor?.position.x === tile!.x && onFloor.position.y === tile!.y) return; // Put back.
-      const place = cell ? bags.hold(cell.place) : () => tile, there = cell && itemAt(cell.place), window = cell && containerSlotOf(cell.place);
-      const into = cell ? { window: window?.id ?? null, slot: window ? null : cell.place.y, isBag: !!there && isBag(there.id) } : undefined;
-      askHowMany(itemAmount(item), event, count => bags.move(item, from => {
-        const to = place();
-        return to !== null && client.send(client.getProtocol().actions.buildMoveThing(from.position, from.thingId, from.stackPos, to, count)) !== false;
-      }, lies ?? undefined, into));
-    },
+    drop,
   });
-  return () => {
-    stop();
-    closeHowMany();
+  return {
+    fromFloor(onFloor, event) {
+      const cell = cellUnder({ target: document.elementFromPoint(event.clientX, event.clientY) });
+      if (cell) drop({ item: onFloor.item, onFloor }, event, cell);
+      return !!cell;
+    },
+    destroy() {
+      stop();
+      closeHowMany();
+    },
   };
 }

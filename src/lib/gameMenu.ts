@@ -42,6 +42,11 @@ export const BAG: readonly IconShape[] = [
   { d: 'M7.5 4.5h9a3 3 0 0 1 3 3V11h-15V7.5a3 3 0 0 1 3-3zM4.5 12.5h15V20a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2zM8 15v4.5h8V15h-2.5v1.8h-3V15z', evenOdd: true },
   { d: 'M2.6 13v6M21.4 13v6', line: 1.8 },
 ];
+/** Somebody between the places for their things. */
+export const CHARACTER: readonly IconShape[] = [
+  { d: 'M12 1.500a3.100 3.100 0 1 1 0 6.200 3.100 3.100 0 0 1 0-6.200zM8 9h8l1 7h-2.200l-.5 6h-4.600l-.5-6H7z' },
+  { d: 'M1.500 5h4v4h-4zM1.500 12h4v4h-4zM18.500 5h4v4h-4zM18.500 12h4v4h-4z', line: 1.3 },
+];
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -270,7 +275,7 @@ export function createGameMenu(
     for (const item of next) if (item.icon) {
       const quick = document.createElement('button');
       quick.type = 'button';
-      quick.className = 'menu-quick-btn';
+      quick.className = 'menu-quick-btn ' + item.label.toLowerCase();
       quick.setAttribute('aria-label', item.label);
       quick.append(createIcon(item.icon, 'button-icon'));
       quick.addEventListener('click', () => item.onSelect?.());

@@ -41,7 +41,7 @@ function start(version = '760') {
   const onRefused = vi.fn(), onLost = vi.fn(), inventory = bindInventory(client, document.body, { move: (item, send) => bags.move(item, send) });
   const bags = bindContainers(client, document.body, { worn: () => inventory.items, isBody: id => id === BODY, onLost, useVerb: () => 'Use' });
   inventory.subscribeItems(() => bags.followMoves());
-  const stop = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, isBag: id => id === BAG, onRefused, onLost });
+  const { destroy: stop } = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, isBag: id => id === BAG, onRefused, onLost });
   stops.push(stop, () => interactions.destroy(), () => bags.destroy(), () => inventory.destroy());
   const say = (...bytes: number[]) => { dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)); };
   /** A message that says nothing about any of this. */

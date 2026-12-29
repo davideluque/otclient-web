@@ -122,7 +122,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     const all = filled();
     if (all.length < 2) return null;
     set = all[(all.indexOf(set) + 1) % all.length];
-    release();
+    update(); // Another finger on attack stays there.
     return set + 1;
   }
   button(turn, nextSet);
@@ -158,6 +158,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     }
     slots.update(set, options.cooldown, now, state);
     attack.hidden = !options.touch();
+    el.classList.toggle('for-finger', !attack.hidden);
     attack.dataset.fighting = String(options.fighting());
   }
   update();

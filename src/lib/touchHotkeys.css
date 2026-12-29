@@ -46,7 +46,7 @@ html:not(.tv-layout) .touch-set b { font-size:17px }
   html:not(.tv-layout) .touch-hotkeys > .touch-set { left:calc(50% - .87*var(--ring) - 22px); top:calc(50% + 1.47*var(--ring) - 22px) }
 }
 /* A tap between the circles must not reach a tile or a square corner of the artwork. */
-@media (pointer:coarse) { html:not(.tv-layout) .touch-hotkeys::before { content:""; position:absolute; right:0; top:0; width:max(100%,var(--keys-wide) - 8px); height:100%; border-radius:50%; pointer-events:auto; touch-action:none } }
+html:not(.tv-layout) .touch-hotkeys.for-finger::before { content:""; position:absolute; right:0; top:0; width:max(100%,var(--keys-wide) - 8px); height:100%; border-radius:50%; pointer-events:auto; touch-action:none }
 html:not(.tv-layout) .touch-hotkeys li > * { pointer-events:none }
 html:not(.tv-layout) .touch-hotkeys li[data-pressed=true] .pad-glow { box-shadow:0 0 0 calc(3.5*var(--key-u)) var(--gp-selected),0 0 4px 2px rgba(240,214,138,.5) }
 html:not(.tv-layout) .touch-hotkeys .pad-item[data-left]::after { top:15%; right:12% }

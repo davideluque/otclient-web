@@ -116,13 +116,13 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone
     --bag-cell:clamp(32px,(var(--room) - 6px) / 3,44px);
     --above:clamp(0px,(103px - var(--room))*200,var(--keys-high) - .5*var(--ring) + 8px);
     --panel-bottom:calc(var(--game-inset-bottom) + max(var(--bags-bottom) + 60px,var(--above)));
-    box-sizing:border-box; left:var(--start); padding:4px 1px; column-gap:1px; width:calc(3*var(--bag-cell) + 6px) }
+    box-sizing:border-box; left:var(--start); padding:4px 1px; display:grid; column-gap:1px; width:calc(3*var(--bag-cell) + 6px) }
 }
 /* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
 @media (orientation:landscape) and (max-width:799px) {
   html.pad-input:not(.tv-layout) .inventory-pane, html.pad-input:not(.tv-layout) .battle-list.whole { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px;
     --bag-cell:clamp(32px,(100vw - var(--start) - var(--beside-keys) - 1px) / 3,44px) }
-  html.pad-input:not(.tv-layout) .inventory-pane { column-gap:1px }
+  html.pad-input:not(.tv-layout) .inventory-pane { display:grid; column-gap:1px }
   html.pad-input:not(.tv-layout) .battle-list.whole { width:calc(3*var(--bag-cell) + 6px) }
   html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
   html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }

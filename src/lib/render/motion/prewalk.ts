@@ -428,8 +428,14 @@ function pullInLaggingGlide(pw: PrewalkState, step: PrewalkStep, now: number): v
       s.shown ??= { startAt: s.startAt, stepMs: s.stepMs };
       t = retimeGlide(s.shown, now, t, Math.min(glideEnd(s), t + PREWALK_CATCHUP_MS / behind.length));
     }
+    const running = glideStart(step) < now;
+    if (running) step.shown ??= { startAt: step.startAt, stepMs: step.stepMs };
     for (const s of pw.steps.slice(index)) s.startAt -= lag;
-    planGlides(pw, index, t);
+    if (running && step.shown) {
+      const end = Math.max(step.startAt + Math.max(step.stepMs, slowAnswer(pw) + ANSWER_SPARE_MS), t + PREWALK_CATCHUP_MS);
+      if (end < glideEnd(step)) retimeGlide(step.shown, now, t, end);
+    }
+    planGlides(pw, running ? index + 1 : index, t);
     return;
   }
   const oldEnd = step.startAt + step.stepMs;

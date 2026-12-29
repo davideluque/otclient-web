@@ -678,6 +678,20 @@ describe('the picture on a slow line (#1192, #1223)', () => {
     expect(prewalkStateAt(pw, 2400)!.x).toBe(103);
   });
 
+  it('an answer that corrects the clock leaves a running glide where it is', () => {
+    const pw = known(250, 330, 330);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    confirmStep(pw, at(101), 1330);
+    beginStep(pw, at(101), Direction.East, 1150, 200); // Expected at 1200, answered as if begun at 1140.
+    pw.steps.at(-1)!.fromRest = false;
+    const t = 1390, before = prewalkStateAt(pw, t)!;
+    expect(before.moving).toBe(true);
+    confirmStep(pw, at(102), t);
+    expect(prewalkStateAt(pw, t)!.x).toBeCloseTo(before.x, 5);
+    expect(prewalkStateAt(pw, t + 1)!.x).toBeGreaterThan(before.x);
+    expect(prewalkStateAt(pw, t + 400)!.x).toBe(102);
+  });
+
   it('glides back from a step that the server refused, and the next one starts from there', () => {
     const pw = known(170);
     beginStep(pw, ANCHOR, Direction.East, 1000, 200);

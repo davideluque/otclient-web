@@ -414,6 +414,9 @@ for (const [name, viewport, tv] of [['upright', {width:390,height:844}], ['sidew
       const back = page.getByRole('button',{name:'Back to Trinity',exact:true}), account = page.getByLabel('Account number',{exact:true});
       await expect(back).toBeInViewport({ratio:1});
       await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeInViewport({ratio:1});
+      // An ordinary long name has room too.
+      const room = await back.evaluate(el => { const text = el.textContent; el.textContent = 'Back to Brugmar Ironfist'; const room = [el.scrollWidth, el.clientWidth]; el.textContent = text; return room; });
+      expect(room[0]).toBeLessThanOrEqual(room[1]);
       await info.attach('login page', {body:await page.screenshot({path:info.outputPath('login.png')}),contentType:'image/png'});
       const press = () => tv ? select(page,'.jamera-login','Back to Trinity') : touch ? back.tap() : back.click();
       await press();

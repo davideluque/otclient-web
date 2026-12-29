@@ -36,9 +36,12 @@ export function looksSolid({ world, dat, floorChangeIds, now }: SolidAheadView, 
   });
 }
 
-/** A tile to stop before in time: a creature on it or next to it, or something no way leads over, as a burning field. */
-export function needsCare({ world, dat }: SolidAheadView, to: { x: number; y: number; z: number }): boolean {
-  if (!dat || world.getTile(to.x, to.y, to.z)?.items.some(({ id }) => dat.get(id)?.attrs.has(DatAttr.NotPathable))) return true;
+/**
+ * A tile to stop before in time: a creature on it or next to it, or something no way leads over, as a burning field.
+ * Also one that leads to another floor: the server takes longer there, and what comes after it is not known.
+ */
+export function needsCare({ world, dat, floorChangeIds }: SolidAheadView, to: { x: number; y: number; z: number }): boolean {
+  if (!dat || world.getTile(to.x, to.y, to.z)?.items.some(({ id }) => floorChangeIds?.has(id) || dat.get(id)?.attrs.has(DatAttr.NotPathable))) return true;
   return world.getAllCreatures().some(c => c.id !== world.playerCreatureId && c.z === to.z && Math.max(Math.abs(c.x - to.x), Math.abs(c.y - to.y)) <= 1);
 }
 

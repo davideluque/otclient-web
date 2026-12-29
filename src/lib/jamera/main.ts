@@ -1803,6 +1803,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     solidAhead: ahead.solid,
     fullPace: () => deviceSetting('fullPace'),
     carefulAt: ahead.careful,
+    onLost: () => cancelPrewalk(selfPrewalk, performance.now()),
     onRefused: ahead.refused,
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).

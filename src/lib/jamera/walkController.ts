@@ -312,7 +312,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       const last = sent[sent.length - 1];
       const nextStep = !firstMove && owed.length === 0;
       if (!opts.fullPace?.() || !onTime || ways.length < 2 || wayThereAndBack() < SLOW_LINE_MS
-        || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir) || takes(s.to, false) > s.stepMs * SLOWED)
+        || last.stepMs <= 0 || sent.some((s) => s.solid || isDiagonal(s.dir) || takes(s.to, false) > s.stepMs * SLOWED)
         || now > sent[0].beginsAt + wayThereAndBack() + UNEVEN_MS
         || now < last.beginsAt + uneven()
         || nextStep && now < last.beginsAt + last.stepMs - UNANSWERED_LEAD_MS

@@ -453,10 +453,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
         const beside = root.classList.contains(SWITCHES_LEFT) ? SWITCHES_PX : 0;
         root.classList.toggle(SWITCHES_LEFT, !rowFits(parseFloat(getComputedStyle(el).maxHeight) - beside, leave + shared));
       }
-      let room = parseFloat(getComputedStyle(el).maxHeight);
-      // The inventory can stand directly below this list. Keep the way back to Battle clear.
-      const inventory = expand && document.querySelector('.inventory-pane.open')?.getBoundingClientRect();
-      if (inventory && inventory.height) room = Math.min(room, inventory.top - el.getBoundingClientRect().top - 4);
+      const room = parseFloat(getComputedStyle(el).maxHeight);
       const tight = shared > 0 && !rowFits(room, leave + shared);
       el.classList.toggle('tight', tight);
       const above = tight ? leave : leave + shared;

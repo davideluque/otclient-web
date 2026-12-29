@@ -13,13 +13,15 @@ for (const [name,width,height] of [['upright',390,844],['sideways',844,390]]) te
     await page.getByRole('button',{name:/Trinity/}).tap();
     await expect(page.locator('.hud')).toBeVisible();
     await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture carried items')));
-    const cells = page.locator('.container-pane .cell.filled'), sheet = page.locator('.action-sheet'), title = page.locator('.container-pane .name');
+    await page.locator('.menu-quick-btn').tap();
+    const cells = page.locator('.inventory-page .other .cell.filled'), sheet = page.locator('.action-sheet'), title = page.locator('.inventory-page .other .name');
     const shot = step => page.screenshot({path:info.outputPath(step + '.png')});
     await expect(cells).toHaveCount(2);
     const before = await title.textContent();
     await shot('1-bag');
     // Food keeps its menu.
     await cells.first().tap();
+    await page.locator('.inventory-page .more').tap();
     await expect(sheet).toBeVisible();
     await shot('2-food-menu');
     await sheet.locator('.cancel').tap();
@@ -29,7 +31,7 @@ for (const [name,width,height] of [['upright',390,844],['sideways',844,390]]) te
     await expect(title).toHaveText('Nested bag');
     await expect(sheet).toHaveCount(0);
     await shot('3-opened');
-    await page.locator('.container-pane').getByRole('button',{name:'Up',exact:true}).tap();
+    await page.locator('.inventory-page').getByRole('button',{name:'Up',exact:true}).tap();
     await expect(title).toHaveText(before);
     await shot('4-back');
 

@@ -72,6 +72,7 @@ export interface ControllerOptions {
   /** The controller became, or stopped being, the input in use. */
   /** The controller took over or left, or the look changed. */
   inputChanged?: () => void;
+  beforeInventory?: () => void;
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
@@ -205,6 +206,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     const host = inventoryHost;
+    options.beforeInventory?.();
     inventory = openInventoryScreen({ ...host, combatModes, offer, closed: () => { inventory = null; },
       aimDrop(drop) {
         if (!aimAt) { drop.done(null); return; }
@@ -1038,6 +1040,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       bindLooting(host, bodies.leaveOut);
     },
     showInventory: () => showInventory(selectedLoot()),
+    leaveInventory: () => inventory?.close(),
+    get inventoryOpen() { return !!inventory; },
     /** R3 opened something: a body joins the row, anything else opens the inventory. */
     expectContainer(id: number, itemId: number, thing: OpenableThing | null) {
       const now = performance.now(), body = isBody(itemId);

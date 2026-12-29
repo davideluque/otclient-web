@@ -87,7 +87,7 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) test('wa
   const menuPicture = () => page.screenshot({clip:{x:at.x + 4,y:at.y + 4,width:at.width - 8,height:at.height - 8}});
   const before = await menuPicture();
   async function closed(name) {
-    await expect(page.locator('.game-menu-pane.open,.pad-editor,.skill-pane:visible,.inventory-pane:visible,.container-pane:visible,.action-sheet,.use-with-hint')).toHaveCount(0);
+    await expect(page.locator('.game-menu-pane.open,.pad-editor,.skill-pane:visible,.inventory-page:visible,.inventory-pane:visible,.container-pane:visible,.action-sheet,.use-with-hint')).toHaveCount(0);
     await expect(page.locator('.touch-hotkeys [data-pressed=true]')).toHaveCount(0);
     await picture(name + '-closed');
     expect(await box(menu)).toEqual(at);
@@ -171,34 +171,38 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) test('wa
 
   // The words saved above ask the mock for a backpack with a targetable item.
   await press(page.locator('.touch-hotkeys ul.on [data-key=cross]'),'pack');
-  await expect(page.locator('.inventory-pane .slot.filled')).toHaveCount(1);
+  await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7)?.items.some(item => item.id === 113));
   await picture('pack-released');
-  const inventory = page.locator('.inventory-pane'), pack = page.locator('.container-pane .window');
+  const inventory = page.locator('.inventory-page'), pack = inventory.locator('.pack');
   const sheet = page.locator('.action-sheet'), hint = page.locator('.use-with-hint');
   for (const round of [1,2]) {
     await press(bag,'inventory');
     await expect(inventory).toBeVisible();
     await picture('inventory');
-    await clearOf(inventory,stick,bag,...await keys.all(),...await page.locator('.touch-hotkeys > button:visible').all());
+    await clearOf(inventory,page.locator('.hud'));
+    for (const control of [stick,bag,...await keys.all()]) await expect(control).toBeHidden();
+    await expect(inventory.locator('.slot.filled')).toHaveCount(1);
     await inventory.locator('.slot.filled').tap();
     const items = pack.locator('.cell.filled');
     await expect(items).toHaveCount(3);
     await picture('backpack');
-    await clearOf(pack,inventory,stick,...await keys.all());
+    await clearOf(pack,inventory.locator('.bar'),inventory.locator('.worn'));
     await items.nth(1).tap();
+    await inventory.locator('.more').tap();
     await box(sheet);
     await picture('item');
     await press(button(sheet,'Use with…'),'use-with');
     await expect(hint).toContainText('Tap a target');
     await picture('target');
-    await clearOf(hint,page.locator('.hud .hp .num'),page.locator('.hud .mp .num'),inventory,pack);
+    await clearOf(hint,page.locator('.hud .hp .num'),page.locator('.hud .mp .num'));
+    await expect(inventory).toBeHidden();
     await press(button(hint,'Cancel use with'),'cancel');
     await expect(hint).toBeHidden();
     await picture('cancelled');
-    await button(pack,'Close').tap();
+    await expect(items.nth(1)).toHaveClass(/selected/);
+    await press(button(inventory,'Close inventory'),'close-inventory');
     await expect(pack).toBeHidden();
     await picture('backpack-closed');
-    await press(button(inventory,'Close inventory'),'close-inventory');
     await closed('inventory-' + round);
   }
 });

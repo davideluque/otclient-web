@@ -39,26 +39,12 @@ html:not(.tv-layout) .skill-pane .head button { width:36px; height:36px }
 html:not(.tv-layout) .world-unit { height:max(calc(var(--map-top) + var(--map)),calc(var(--under-bars) - 32px)) }
 @media (orientation:landscape) { html:not(.tv-layout) .world-unit { height:1px; left:max(240px,min(38vw,420px)) } }
 
-/* Bags on the left and the inventory on the right, each always in the same place: never over the character, the joystick, the buttons or Attack.
-   Bags share their room, and each scrolls by itself. Without room for two rows of each only one is open (containerPane.ts). */
-html:not(.tv-layout) .container-pane, html:not(.tv-layout) .inventory-pane { top:auto; right:auto; left:auto; transform:none; overflow-y:auto }
-html:not(.tv-layout) .container-pane > * + * { margin-top:4px }
-html:not(.tv-layout) .container-pane .window { flex:0 1 auto; display:flex; flex-direction:column; box-sizing:border-box; width:calc(var(--bag-columns)*(var(--bag-cell) + 3px) + 7px); min-height:calc(46px + var(--few-rows)*(var(--bag-cell) + 3px)); padding:4px }
-html:not(.tv-layout) .container-pane .head { flex:none; padding:0 0 4px 4px }
-html:not(.tv-layout) .container-pane .head button { width:36px; height:32px }
-/* Three columns leave little room for a name: "Depot box I" and "Depot chest" take two lines. */
-html:not(.tv-layout) .container-pane .head .name { max-height:32px; font-size:14px; line-height:16px; white-space:normal }
-html:not(.tv-layout) .container-pane .grid { display:grid; grid-template-columns:repeat(var(--bag-columns),var(--bag-cell)); grid-auto-rows:var(--bag-cell); gap:3px; overflow-y:auto }
-html:not(.tv-layout) .container-pane .note { max-width:calc(var(--bag-columns)*(var(--bag-cell) + 3px)) }
-html:not(.tv-layout) .container-pane.one-open .window:not(.front) { flex:none; min-height:0 }
-html:not(.tv-layout) .container-pane.one-open .window:not(.front) .grid, html:not(.tv-layout) .container-pane.one-open .window:not(.front) .note { display:none }
-html:not(.tv-layout) .inventory-pane { display:grid; box-sizing:border-box; grid-template-columns:repeat(3,var(--bag-cell)); grid-template-rows:32px repeat(4,var(--bag-cell)); gap:3px; padding:4px }
-/* The whole battle list has the inventory's head, and sideways its place too. It is as high as its rows need. Only they scroll. */
+/* The whole battle list is as high as its rows need. Only they scroll. */
 html:not(.tv-layout) .battle-list.whole { top:auto; right:auto; width:calc(3*var(--bag-cell) + 16px); padding:4px; background:var(--gp-surface); text-shadow:none; z-index:30 }
 html:not(.tv-layout) .battle-list.whole .drag-handle { display:flex; flex:none; padding:0; margin-bottom:3px; border:0; font-size:.9rem; font-weight:700; color:var(--gp-gold) }
-html:not(.tv-layout) .inventory-pane .drag-handle button, html:not(.tv-layout) .battle-list.whole .drag-handle button { width:36px; height:32px; color:var(--gp-text); font-size:.85rem }
+html:not(.tv-layout) .battle-list.whole .drag-handle button { width:36px; height:32px; color:var(--gp-text); font-size:.85rem }
 /* The keyboard has their place. */
-html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone-typing .battle-list.whole { visibility:hidden }
+html.phone-typing .battle-list.whole { visibility:hidden }
 
 @media (orientation:landscape) {
   /* The buttons have the corner. The map stands below them. The battle list is beside the buttons, so that three rows end above the hotkeys. */
@@ -85,19 +71,16 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone
   html:not(.tv-layout) .skill-pane .skill .bar { height:3px }
   html:not(.tv-layout):not(.pad-input) .skill-pane hr { display:none }
   /* The joystick ends 144px from the left. Outfits reach up to three quarters of a tile to the left of the middle. */
-  html:not(.tv-layout) { --bag-columns:3; --bag-end:calc(var(--player-x) - .75*var(--world-tile) - 4px); --bags-bottom:8px;
+  html:not(.tv-layout) { --bag-end:calc(var(--player-x) - .75*var(--world-tile) - 4px); --bags-bottom:8px;
     --bag-cell:clamp(36px,calc((var(--bag-end) - var(--game-inset-left) - 166px) / 3),44px) }
-  html:not(.tv-layout) .container-pane { right:calc(100vw - var(--bag-end)); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom)); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 84px) }
-  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { left:calc(var(--player-x) + .5*var(--world-tile) + 6px); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom) + 60px); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 64px) }
+  html:not(.tv-layout) .battle-list.whole { left:calc(var(--player-x) + .5*var(--world-tile) + 6px); bottom:calc(var(--game-inset-bottom) + var(--bags-bottom) + 60px); max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 64px) }
   html.body-open:not(.tv-layout) { --bags-bottom:98px }
 }
 /* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
 @media (orientation:landscape) and (max-width:799px) {
-  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px;
+  html:not(.tv-layout) .battle-list.whole { --start:calc(var(--player-x) + .5*var(--world-tile) + 3px); left:var(--start); padding:4px 1px;
     --bag-cell:clamp(32px,(100vw - var(--start) - var(--corner-right) - 286*var(--touch-u) - 9px) / 3,44px) }
-  html:not(.tv-layout) .inventory-pane { display:grid; column-gap:1px }
   html:not(.tv-layout) .battle-list.whole { width:calc(3*var(--bag-cell) + 6px) }
-  html:not(.tv-layout) .inventory-pane .slot { font-size:9px }
   html:not(.tv-layout) .skill-pane .skill-scroll { line-height:1.1 }
   html:not(.tv-layout) .skill-pane .skill, html:not(.tv-layout) .skill-pane .statline { margin:0 }
   html:not(.tv-layout) .skill-pane .skill .row { margin-bottom:1px }
@@ -110,10 +93,8 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone
 @media (orientation:landscape) and (min-width:584px) { html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + var(--map) + 4px); right:var(--corner-right); left:auto; line-height:1; transform:none } }
 /* On a low screen a third row would lie on the tiles beside the player. */
 @media (orientation:landscape) and (max-height:379px) { html:not(.tv-layout) { --rows:2 } }
-/* The smallest phones have room for two columns between the joystick and the character. */
 @media (orientation:landscape) and (max-width:619px) {
-  html:not(.tv-layout) { --bag-columns:2 }
-  html:not(.tv-layout) .inventory-pane, html:not(.tv-layout) .battle-list.whole { max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 116px) }
+  html:not(.tv-layout) .battle-list.whole { max-height:calc(100vh - var(--game-inset-bottom) - var(--bags-bottom) - 116px) }
 }
 @media (orientation:portrait) {
   /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
@@ -136,12 +117,9 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone
   /* Between the bars and the character. */
   html:not(.tv-layout) .use-with-hint { top:calc(var(--below-map) + 4px) }
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
-  html:not(.tv-layout) { --bag-columns:4; --bag-cell:min(46px,calc((100vw - 51px) / 7)); --bags-bottom:calc(var(--above-joystick) + 52px) }
-  html:not(.tv-layout) .container-pane { left:6px; bottom:var(--bags-bottom); max-height:calc(100vh - var(--bags-bottom) - var(--player-y) - .5*var(--world-tile) - 4px) }
-  html:not(.tv-layout) .inventory-pane { right:6px; bottom:var(--bags-bottom) }
+  html:not(.tv-layout) { --bag-cell:min(46px,calc((100vw - 51px) / 7)) }
   /* It grows where it stands, down to the two switches, and covers no control. */
   html:not(.tv-layout) .battle-list.whole { top:var(--battle-top); right:var(--corner-right) }
-  html.body-open:not(.tv-layout) { --bags-bottom:calc(100vh - var(--row-top) + 4px) }
   html:not(.tv-layout) .game-metrics.simple { top:calc(var(--map-top) + max(var(--map),66px) + 4px); right:var(--corner-right); left:auto; line-height:1; transform:none }
 }
 /* Below the world everything stands on the colour of the panels. */

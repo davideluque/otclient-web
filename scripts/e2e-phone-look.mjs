@@ -66,5 +66,5 @@ for (const [width,height] of [[390,844],[844,390],[320,568],[568,320]]) test('af
     await page.touchscreen.tap(12,height / 2); // Beside it.
   }}),pane);
   const bag = page.locator('.menu-quick-btn');
-  await thereAndBack(page,info,'bag',bag,() => bag,page.locator('.inventory-pane'));
+  await thereAndBack(page,info,'bag',bag,() => page.locator('.inventory-page .close'),page.locator('.inventory-page'));
 });

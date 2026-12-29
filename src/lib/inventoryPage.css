@@ -1,0 +1,85 @@
+/* A single scrolling middle. The title and the action bar keep their places even with nothing selected. */
+.inventory-page.gp-panel { --pad:12px; --space:5px; --beside:16px; --wide:min(100vw - 14px - 2*var(--pad),7*48px + 6*var(--space)); --cell:max(40px,(var(--wide) - 6*var(--space))/7); --gp-fade:14px;
+  outline:none; z-index:36; top:calc(var(--under-bars) - 20px); bottom:max(5px,var(--game-inset-bottom,0px));
+  left:max(5px,var(--game-inset-left,0px)); right:max(5px,var(--game-inset-right,0px)); max-width:calc(var(--wide) + 2*var(--pad) + 4px); margin:auto;
+  padding:var(--pad); font-size:14px; line-height:1.2; -webkit-user-select:none; -webkit-touch-callout:none; overscroll-behavior:contain }
+.inventory-page .gp-head { align-items:center }
+.inventory-page .gp-title { font-size:clamp(15px,5vw,21px) }
+.inventory-page .combat-buttons button { box-shadow:none }
+.inventory-page .combat-buttons button + button { margin-left:var(--space) }
+.inventory-page .fight[aria-pressed=true] { border-color:var(--gp-selected); background:var(--gp-key-edge) }
+.inventory-page .gp-list { display:grid; grid-template-columns:auto auto; grid-gap:16px var(--beside); justify-content:start; align-content:start;
+  overflow:auto; overscroll-behavior:contain; margin:14px 0 12px }
+.inventory-page .pack, .inventory-page .other { grid-column:1 / 3 }
+.inventory-page .body { grid-column:2 }
+.inventory-page .worn, .inventory-page .body { --cell:max(40px,(var(--wide) - var(--beside) - 5*var(--space))/7) }
+.inventory-page section { min-width:0 }
+.inventory-page .heading { display:flex; align-items:center; min-height:18px; margin-bottom:7px; font-size:14px; color:var(--gp-soft) }
+.inventory-page .body .name { color:var(--gp-gold) }
+.inventory-page .name::first-letter { text-transform:uppercase }
+.inventory-page .heading .name { margin-right:auto }
+.inventory-page .heading .gp-soft { margin-left:8px }
+/* A long name leaves no room for the hint: it goes, not the name. */
+.inventory-page .body .heading { flex-wrap:wrap; line-height:18px }
+.inventory-page .body .heading:not(:has(.up)) { height:18px; overflow:hidden }
+.inventory-page .body .name { max-width:100% }
+.inventory-page .heading .up { flex:none; width:52px; margin-right:12px }
+.inventory-page .grid { display:grid; grid-gap:var(--space); grid-template-columns:repeat(7,var(--cell)); grid-auto-rows:auto }
+.inventory-page .worn .grid { grid-template-columns:repeat(3,var(--cell)) }
+.inventory-page .body .grid { grid-template-columns:repeat(4,var(--cell)) }
+.inventory-page .cell, .inventory-page .slot { position:relative; height:var(--cell); box-sizing:border-box; display:flex; align-items:center; justify-content:center;
+  border:2px solid var(--gp-divider); border-radius:3px; background:var(--gp-sunken); font-size:11px }
+.inventory-page .filled { cursor:pointer }
+.inventory-page .filled canvas { width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
+.inventory-page .count { position:absolute; bottom:0; right:2px; font-size:12px; text-shadow:0 1px 2px var(--gp-outline),1px 0 var(--gp-outline) }
+.inventory-page .filled.selected, .inventory-page .filled:active { background:var(--gp-selected-fill); border-color:var(--gp-selected) }
+.inventory-page .bar { flex:none; display:grid; grid-template-rows:44px 44px 52px; grid-template-columns:minmax(0,1fr); grid-gap:8px; padding-top:10px; border-top:1px solid var(--gp-divider) }
+.inventory-page .info { display:flex; align-items:center; font-size:16px; color:var(--gp-gold) }
+.inventory-page .gp-item { margin-right:12px; font-size:11px }
+.inventory-page output { font-size:14px }
+.inventory-page .gp-stepper input { flex:1; min-width:0; height:44px; margin:0 14px; accent-color:var(--gp-gold) }
+.inventory-page .actions { display:grid; grid-template-columns:1fr 1fr .7fr 52px; grid-gap:8px }
+.inventory-page .gp-button { min-width:44px; min-height:44px; padding:0; font-size:16px; touch-action:manipulation }
+.inventory-page .gp-button:active { background:var(--gp-selected-fill); border-color:var(--gp-selected) }
+.inventory-page .gp-stepper button, .inventory-page .close, .inventory-page .up { font-size:22px }
+.inventory-page small { display:block; margin-top:1px; font-size:12px; color:var(--gp-soft) }
+.inventory-page.attacked, .inventory-page.attacked .close { border-color:var(--gp-danger) }
+.inventory-page.attacked .gp-title { color:var(--gp-danger) }
+.inventory-page.attacked .close { background:#a02c26; color:#fff }
+/* The edges of a window must not peek out beside the page, even on a tablet. */
+html.sorting .joystick, html.sorting .touch-hotkeys, html.sorting .battle-list, html.sorting .body-row,
+html.sorting .quick-chat, html.sorting .chat-glance-stack, html.sorting body > .combat-buttons,
+html.sorting .skill-pane, html.body-open .loot-row, html.sorting .minimap, html.sorting .game-menu-btn, html.sorting .menu-quick-btn, html.sorting .chat-open-btn { visibility:hidden !important }
+
+/* What the game says stands beside the bars, where the map was, and not over the page. */
+html.sorting .game-message-overlay { top:max(8px,var(--game-inset-top,0px)); left:auto; right:max(10px,var(--game-inset-right,0px)); width:calc(100vw - 256px); height:auto }
+html.sorting .game-message-overlay .message { position:static; width:auto; max-width:none; transform:none; text-align:right; font-size:13px; line-height:1.2 }
+
+@media (orientation:portrait) and (max-width:374px) {
+  .inventory-page.gp-panel { --pad:10px; --space:4px; --beside:14px }
+  .inventory-page .combat-buttons button + button { margin-left:3px }
+}
+@media (orientation:portrait) and (max-width:349px) {
+  .inventory-page.gp-panel { --pad:5px; --space:2px; --beside:7px }
+  .inventory-page .combat-buttons button + button { margin-left:1px }
+}
+@media (orientation:landscape) and (min-width:540px) {
+  .inventory-page.gp-panel { --pad:10px; --space:3px; --cell:clamp(40px,(100vh - 230px)/4,46px); top:calc(var(--under-bars) - 30px);
+    display:grid; grid-template: minmax(0,1fr) 98px / 236px minmax(0,1fr); grid-gap:10px 16px; max-width:820px }
+  .inventory-page.gp-panel[hidden] { display:none }
+  .inventory-page .gp-list { grid-area:1 / 1 / 2 / 3; display:flex; align-items:flex-start; margin:0 }
+  .inventory-page section { flex:none; width:calc(3*var(--cell) + 2*var(--space)) }
+  .inventory-page section + section { margin-left:16px }
+  .inventory-page .worn, .inventory-page .body { --cell:inherit }
+  .inventory-page .body { order:1 }
+  .inventory-page .body .grid { grid-template-columns:repeat(3,var(--cell)) }
+  .inventory-page .pack, .inventory-page .other { width:calc(5*var(--cell) + 4*var(--space)) }
+  .inventory-page .grid { grid-template-columns:repeat(5,var(--cell)) }
+  .inventory-page .heading { min-height:17px; margin-bottom:5px; font-size:13px }
+  .inventory-page .gp-head { flex-direction:column; align-items:flex-start; justify-content:space-between; padding-bottom:1px }
+  .inventory-page .gp-title { flex:none; font-size:17px }
+  .inventory-page .combat-buttons button + button { margin-left:4px }
+  .inventory-page .bar { grid-template:44px 46px / minmax(0,1fr) minmax(150px,1.4fr); padding-top:0; border-top:0 }
+  .inventory-page .actions { grid-column:1 / 3 }
+  .inventory-page .info { font-size:15px }
+}

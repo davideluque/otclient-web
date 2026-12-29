@@ -162,7 +162,7 @@ test('a high chat leaves room for bags and letters', async ({page}) => {
 // #1175. The same on an upright and a sideways phone: a finger needs all of these.
 test.describe('on a phone', () => {
   test.use({hasTouch:true,isMobile:true});
-  for (const [width, height] of [[390,844],[360,640],[844,390],[667,375]]) test('bags and inventory leave the character and the controls free at ' + width + 'x' + height, async ({page}) => {
+  for (const [width, height] of [[390,844],[360,640],[844,390],[667,375]]) test('bags share the inventory page above the controls at ' + width + 'x' + height, async ({page}) => {
     test.setTimeout(90_000);
     await page.setViewportSize({width,height});
     await page.addInitScript(saveHotkeys,{words:['say:Bag|fixture container',...Array(23).fill('')]});
@@ -174,38 +174,28 @@ test.describe('on a phone', () => {
     await page.getByRole('button',{name:/Trinity/}).tap();
     await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
     await page.locator('.touch-hotkeys').getByRole('button',{name:/Bag/}).tap();
-    await openMenu(page);
-    await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).tap();
-    await expect(page.locator('.inventory-pane')).toBeVisible();
-    await expect(page.locator('.container-pane .window')).toHaveCount(1);
-    // An open chat moves the world up and leaves more room.
-    if (await page.evaluate(() => document.documentElement.classList.contains('phone-chat'))) await page.locator('.chat-open-btn').tap();
-    await expect(page.locator('html')).not.toHaveClass(/phone-chat/);
+    const inventory = page.locator('.inventory-page');
+    await expect(inventory).toBeVisible();
+    await expect(inventory.locator('.other')).toHaveCount(1);
+    await expect(page.locator('.inventory-pane:visible,.container-pane:visible')).toHaveCount(0);
     // Two full backpacks, as the page would draw them.
-    await page.evaluate(() => {
-      const pane = document.querySelector('.container-pane'), bag = pane.querySelector('.window'), grid = bag.querySelector('.grid');
+    await inventory.locator('.other .grid').evaluate(grid => {
       while (grid.children.length < 20) grid.append(grid.lastElementChild.cloneNode(true));
-      const other = pane.insertBefore(bag.cloneNode(true),bag);
-      other.dataset.containerId = '9';
-      window.dispatchEvent(new Event('jamera:viewport'));
     });
-    const found = await page.evaluate(() => {
-      const root = document.documentElement.style, [x,y,tile] = ['--player-x','--player-y','--world-tile'].map(name => parseFloat(root.getPropertyValue(name)));
-      const boxes = selector => [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect()).filter(box => box.width);
-      const parts = [['the character',{left:x - tile / 2,right:x + tile / 2,top:y - tile / 2,bottom:y + tile / 2}],
-        ...['.joystick','.game-menu-btn','.chat-open-btn','.menu-quick-btn','.touch-attack'].flatMap(name => boxes(name).map(box => [name,box]))];
-      const windows = [...boxes('.container-pane'),...boxes('.inventory-pane')];
-      parts.push(['the inventory',windows[1]]);
-      const over = windows.flatMap((a,i) => parts.filter(([,b]) => b !== a && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([name]) => i + ' ' + name));
-      return {over, parts:parts.length, inView:windows.every(b => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
-        rows:[...document.querySelectorAll('.container-pane .grid')].map(grid => grid.clientHeight && Math.floor((grid.clientHeight + 4) / (grid.firstElementChild.offsetHeight + 3)))};
+    const found = await inventory.evaluate(page => {
+      const box = page.getBoundingClientRect(), hud = document.querySelector('.hud').getBoundingClientRect();
+      const parts = ['.worn','.pack','.other','.bar','.gp-head'].map(name => page.querySelector(name).getBoundingClientRect());
+      const middle = page.querySelector('.gp-list').getBoundingClientRect();
+      const over = parts.slice(0,3).filter((a,i) => parts.slice(i+1,3).some(b =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+      return {over:over.length, inView:box.left >= 0 && box.top >= hud.bottom && box.right <= innerWidth && box.bottom <= innerHeight,
+        rows:[...page.querySelectorAll('.pack .grid,.other .grid')].map(grid => Math.floor(Math.min(grid.clientHeight,middle.height) / grid.firstElementChild.offsetHeight))};
     });
-    expect(found).toMatchObject({over:[],parts:7,inView:true});
-    // Two rows of each, or all the room for the one opened last.
-    expect(found.rows[1]).toBeGreaterThanOrEqual(2);
-    if (width === 360) expect(found.rows[0]).toBe(0); else expect(found.rows[0]).toBeGreaterThanOrEqual(2);
-    // A window stays where it is.
-    const title = page.locator('.container-pane .window.front .head'), at = await title.boundingBox();
+    expect(found).toMatchObject({over:0,inView:true});
+    for (const rows of found.rows) expect(rows).toBeGreaterThanOrEqual(2);
+    for (const name of ['.joystick','.game-menu-btn','.chat-open-btn','.menu-quick-btn','.touch-attack']) await expect(page.locator(name)).toBeHidden();
+    // Dragging a heading cannot move the page.
+    const title = inventory.locator('.gp-title'), at = await title.boundingBox();
     await page.mouse.move(at.x + 20,at.y + 16);
     await page.mouse.down();
     await page.mouse.move(at.x + 90,at.y - 60,{steps:4});

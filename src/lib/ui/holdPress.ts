@@ -43,8 +43,13 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
     press = pointerType === 'mouse' ? { by: 'mouse', x, y } : { by: 'finger', x, y, pointer: pointerId };
     if (hold && isPrimary && button === 0 && (press.by === 'finger' || oneButton)) stop = afterHold(event, stayed);
   });
-  el.addEventListener('pointermove', ({ clientX, clientY }) => {
-    if (press && Math.hypot(clientX - press.x, clientY - press.y) > SLACK_PX) { stop(); stop = () => {}; }
+  el.addEventListener('pointermove', ({ clientX, clientY, pointerId }) => {
+    if (!press || press.by === 'finger' && pointerId !== press.pointer) return;
+    if (Math.hypot(clientX - press.x, clientY - press.y) > SLACK_PX) {
+      stop();
+      stop = () => {};
+      if (hold && (press.by === 'finger' || oneButton)) press = null;
+    }
   });
   el.addEventListener('pointerup', event => { stop(event); stop = () => {}; });
   for (const type of ['pointercancel', 'pointerleave'] as const) el.addEventListener(type, () => stop());
@@ -56,4 +61,50 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
     if (event.detail && (held || !press || press.by === 'mouse' && withKey(event))) return;
     tap(event.detail ? press : null);
   });
+}
+
+/** A page can disappear or return under a finger, even during pointerup, before its click. */
+export function watchReleases() {
+  const presses = new Map<number, { ignore: boolean; timer?: ReturnType<typeof setTimeout> }>();
+  let lastUp: number | undefined;
+  const forget = (id: number) => {
+    clearTimeout(presses.get(id)?.timer);
+    presses.delete(id);
+    if (presses.size) return;
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', cancel, true);
+    window.removeEventListener('click', click, true);
+  };
+  const down = ({ pointerId }: PointerEvent) => {
+    clearTimeout(presses.get(pointerId)?.timer);
+    presses.set(pointerId, { ignore: false });
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('click', click, true);
+  };
+  const cancel = ({ pointerId }: PointerEvent) => forget(pointerId);
+  const up = ({ pointerId }: PointerEvent) => {
+    const press = presses.get(pointerId);
+    if (!press) return;
+    lastUp = pointerId;
+    // Some browsers delay a touch click, others send none.
+    press.timer = setTimeout(() => forget(pointerId), 500);
+  };
+  const click = (event: MouseEvent) => {
+    if (!event.detail) return;
+    const id = event instanceof PointerEvent ? event.pointerId : lastUp;
+    if (id === undefined) return;
+    const press = presses.get(id);
+    if (press?.timer === undefined) return;
+    if (press.ignore) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    forget(id);
+  };
+  window.addEventListener('pointerdown', down, true);
+  return {
+    ignoreRelease() { for (const press of presses.values()) press.ignore = true; },
+    destroy() { window.removeEventListener('pointerdown', down, true); },
+  };
 }

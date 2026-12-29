@@ -67,14 +67,14 @@ export class ContainerManager {
   private containers = new Map<number, OpenContainer>();
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
-  private asked = new Map<number, { fromWornSlot: boolean; onFloor?: OnFloor; expiresAt: number }>();
+  private asked = new Map<number, { fromWornSlot: boolean; onFloor?: OnFloor; expiresAt: number; source?: MapTileItem }>();
   /** The requests for another bag in the same window (Up, a bag inside it) that still wait for their answer: the `onFloor` of each bag. */
   private others = new Map<number, { onFloor: (OnFloor | undefined)[]; expiresAt: number }>();
   /** The windows that these requests were sent for, and until when: their number belongs to the other bag already. */
   private replaced = new WeakMap<OpenContainer, number>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
   private closingIds = new Set<number>();
-  private listeners = new Set<() => void>();
+  private listeners = new Set<(opened?: OpenContainer, source?: MapTileItem) => void>();
   /** The window that stays open in the background, and whether the player looks into it now. */
   private keptId: number | null = null;
   private keptItem = 0;
@@ -203,7 +203,7 @@ export class ContainerManager {
     // Not the last answer yet, so this one goes too.
     const until = before && this.others.has(event.containerId) ? this.replaced.get(before) : undefined;
     if (until !== undefined) this.replaced.set(window, until);
-    this.notify(event.containerId);
+    this.notify(event.containerId, asked ? window : undefined, asked?.source);
   }
 
   /** 0x6F. Unknown ids are ignored (close echo can race a re-open). */
@@ -256,7 +256,7 @@ export class ContainerManager {
    * its window (#800): the window that answers this request carries the mark.
    * `from`: where the container lies that is opened.
    */
-  nextFreeId(exclusive = false, fromWornSlot = false, from?: WirePosition): number | null {
+  nextFreeId(exclusive = false, fromWornSlot = false, from?: WirePosition, source?: MapTileItem): number | null {
     this.prunePendingOpenIds();
     const onFloor = from && this.onFloorAt(from);
     const expiresAt = Date.now() + (exclusive ? EXCLUSIVE_OPEN_TTL_MS : PENDING_OPEN_TTL_MS);
@@ -264,7 +264,7 @@ export class ContainerManager {
       if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
         if (id === this.keptId) this.keptId = null; // Never answered: free for anyone.
         this.pendingOpenIds.set(id, expiresAt);
-        this.asked.set(id, { fromWornSlot, onFloor, expiresAt });
+        this.asked.set(id, { fromWornSlot, onFloor, expiresAt, source });
         return id;
       }
     }
@@ -273,7 +273,7 @@ export class ContainerManager {
       // not reuse an id while a controller request still awaits its reply.
       for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
         if (id !== this.keptId && this.containers.has(id) && !this.pendingOpenIds.has(id)) {
-          this.asked.set(id, { fromWornSlot, onFloor, expiresAt });
+          this.asked.set(id, { fromWornSlot, onFloor, expiresAt, source });
           this.expect(id, onFloor);
           return id;
         }
@@ -370,16 +370,17 @@ export class ContainerManager {
     return this.closingIds.has(id);
   }
 
-  subscribe(listener: () => void): () => void {
+  /** Only a reply to a request for a window supplies `opened`. */
+  subscribe(listener: (opened?: OpenContainer, source?: MapTileItem) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   /** A change of a hidden window is news only for who keeps it. */
-  private notify(id?: number): void {
+  private notify(id?: number, opened?: OpenContainer, source?: MapTileItem): void {
     if (id !== undefined && id === this.keptId) for (const listener of this.keptListeners) listener();
     if (id !== undefined && this.isHidden(id)) return;
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) listener(opened, source);
   }
 
   private prunePendingOpenIds(): void {

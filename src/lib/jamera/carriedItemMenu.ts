@@ -2,6 +2,7 @@ import type { ActionSheetAction, ActionSheetOptions } from '../actionSheet';
 import { debugConsole } from '../debugConsole';
 import { itemTitle, itemUses, wearSlot, type ItemKinds } from '../items/itemVerb';
 import type { GameClient } from '../net/common/GameClient';
+import { itemAmount } from '../items/itemAmount';
 import { hotkeyAction } from '../items/hotkeyItems';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
@@ -58,7 +59,11 @@ export interface CarriedPlace {
 }
 export type CarriedMenu = Pick<ActionSheetOptions, 'title' | 'actions' | 'amount'>;
 /** `use`, and `window` for a bag: what one click does at once, null where that is not certain: then the menu opens. */
-export interface ItemAnswers { menu: CarriedMenu; look(): void; use: (() => void) | null; window: (() => void) | null }
+export interface ItemAnswers {
+  menu: CarriedMenu; look(): void; use: (() => void) | null; window: (() => void) | null;
+  primary(): void;
+  moveTo(to: () => WirePosition | null): void;
+}
 
 /** Puts it into the worn backpack: a move to its slot goes inside. */
 export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): boolean {
@@ -112,7 +117,7 @@ export function carriedItemMenu(
     with: armUseWith && (() => use(armUseWith)),
   };
   const uses: ActionSheetAction[] = [], rare: ActionSheetAction[] = [];
-  const itself = actions.useOnItself?.(id, count) ?? null;
+  const itself = actions.useOnItself?.(id, place.item ? itemAmount(place.item) : count) ?? null;
   for (const { label, how } of itemUses(kinds, id, itself)) {
     const onSelect = run[how];
     // Everything carried can be used on something, but only for some items is that what they are for.
@@ -126,12 +131,11 @@ export function carriedItemMenu(
   if (inNewWindow && newWindowId) list.push({ label: 'Open in new window', onSelect: inNewWindow, deed: 'window' });
   // Asked again when chosen: a quiver taken off meanwhile takes no arrows.
   const wornNow = () => isWorn ? wearSlot(kinds, id, isWorn) : null;
-  if (wornNow() !== null) list.push({ label: 'Wear', onSelect: () => {
-    moveTo(() => {
-      const slot = wornNow();
-      return slot === null ? null : inventorySlotPosition(slot);
-    });
-  } });
+  const wear = () => moveTo(() => {
+    const slot = wornNow();
+    return slot === null ? null : inventorySlotPosition(slot);
+  });
+  if (wornNow() !== null) list.push({ label: 'Wear', onSelect: wear });
   const bags = place.bags?.() ?? [];
   const toBags = (amount: () => number): ActionSheetAction[] => bags.filter(bag => !bag.here).map(bag =>
     ({ label: 'Move to ' + bag.name, onSelect: () => moveTo(intoBag(bag), amount()) }));
@@ -160,7 +164,16 @@ export function carriedItemMenu(
   // A target is always asked for, for a potion too, as in Tibia. What fills a backpack with coins is only in the menu.
   const certain = itself ? itself.label && itself.plain ? run.itself : null
     : kinds.isContainer(id) ? run.use : opts.isLight?.(id) ? run.use : kinds.needsTarget(id) ? run.with : kinds.useVerb(id) ? run.use : null;
-  return { menu: { title: itemTitle(kinds, id), actions: list }, look, use: certain ?? null, window: inNewWindow };
+  // The inventory page has a separate Use button, like Cross on the controller.
+  const primary = () => {
+    if (kinds.isContainer(id)) run.use();
+    else if (itself) { if (itself.plain) run.itself(); }
+    else if (kinds.needsTarget(id)) run.with?.();
+    else if (!isWorn) moveTo(() => inventorySlotPosition(PLAYER_BACKPACK_SLOT));
+    else if (wornNow() !== null) wear();
+    else run.use();
+  };
+  return { menu: { title: itemTitle(kinds, id), actions: list }, look, use: certain ?? null, window: inNewWindow, primary, moveTo };
 }
 
 /**

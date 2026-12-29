@@ -116,7 +116,7 @@ import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
-  hasSizes, interfaceSizeSetting, isBigScreen, isFinger, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
+  hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
@@ -172,10 +172,24 @@ function changeInterfaceSize(size: InterfaceSize) {
 }
 showInterfaceSize();
 onRoomChange(showInterfaceSize);
-// With a mouse a body has a window, with a finger a row, and the controller has a row of its own.
-const redrawBodies = () => teardownContainers?.redraw();
-onRoomChange(redrawBodies);
-document.addEventListener('pad-input-changed', redrawBodies);
+const phoneInventory = () => !isBigScreen() && !padInput();
+const redrawInventory = () => {
+  if (padInput() || padUsed()) {
+    // Close before the bodies leave their row, so they keep their windows.
+    const wasOpen = teardownInventory?.redraw();
+    // The press that loaded the controller can arrive before it has finished mounting.
+    if (wasOpen) queueMicrotask(() => {
+      if ((padInput() || padUsed()) && !controller?.inventoryOpen) controller?.showInventory();
+    });
+    teardownContainers?.redraw();
+  } else {
+    if (phoneInventory()) controller?.leaveInventory();
+    teardownContainers?.redraw();
+    teardownInventory?.redraw();
+  }
+};
+window.addEventListener(LAYOUT_EVENT, redrawInventory);
+document.addEventListener('pad-input-changed', redrawInventory);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -258,7 +272,11 @@ function loadController(firstPad?: number) {
       const { client } = login, protocol = client.getProtocol();
       if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
       else client.send(protocol.chat.buildSay(text));
-    }, firstPad: pressedPad, letters, inputChanged: () => { settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
+    }, firstPad: pressedPad, letters, beforeInventory: () => teardownInventory?.closePage(),
+    inputChanged: () => {
+      if (fixedPad() === false && !isBigScreen()) redrawInventory();
+      settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet();
+    }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner, teardownCombatModes); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
@@ -676,9 +694,15 @@ const login = mountLoginScreen(root, {
       isWorn: slot => teardownInventory?.items.has(slot) === true,
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
-      byFinger: () => !tvMode && isFinger() && !document.documentElement.classList.contains('pad-input'),
+      onPhone: phoneInventory,
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
+    });
+    teardownInventory.usePage({
+      active: phoneInventory, controller: () => padInput() || padUsed() || !!controller?.inventoryOpen,
+      name: character?.name ?? '', world, combat: teardownCombatModes, containers: teardownContainers,
+      kinds: itemMenu, renderThumb, interactions: () => teardownInteractions,
+      player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
     });
     teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
     const changed = () => {
@@ -1367,7 +1391,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
               ...itemKinds, isStackable: isStackableItem,
-              armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
+              armUseWith: from => interactions.armUseWith(from), useOnSelf: from => useOnSelf(world, from),
               renderThumb,
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),

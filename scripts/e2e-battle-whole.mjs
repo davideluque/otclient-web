@@ -53,18 +53,23 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await page.locator('.game-menu-btn').tap();
   await button(page.locator('.game-menu-pane'),'Battle').tap();
   const list = page.locator('.battle-list'), entries = list.locator('.entries'), creatures = entries.locator('.entry');
-  const more = list.locator('button.rest'), cross = button(list,'Close battle list'), inventory = page.locator('.inventory-pane');
+  const more = list.locator('button.rest'), cross = button(list,'Close battle list'), inventory = page.locator('.inventory-page');
   const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
   const touch = (type,point) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:point ? [point] : []});
   let step = 0;
   async function picture(name) {
     const shot = await page.screenshot({path:info.outputPath(String(++step).padStart(2,'0') + '-' + name + '.png')});
+    if (await inventory.isVisible()) {
+      await expect(list).toBeHidden();
+      expect(overlaps(await box(inventory),await box(page.locator('.hud')))).toBe(false);
+      return shot;
+    }
     const panel = await box(list);
     const controls = ['.hud','.minimap','.joystick','.game-menu-btn','.menu-quick-btn','.chat-open-btn','.touch-attack'];
     const keys = page.locator('.touch-hotkeys ul.on li');
     await expect(keys).toHaveCount(6);
     for (const other of [...controls.map(selector => page.locator(selector)),...await keys.all(),
-      ...await page.locator('.touch-set:visible,body > .combat-buttons button:visible,.inventory-pane:visible,.quick-chat:visible').all()]) {
+      ...await page.locator('.touch-set:visible,body > .combat-buttons button:visible,.inventory-page:visible,.quick-chat:visible').all()]) {
       expect(overlaps(panel,await box(other)), name + ' covers ' + other).toBe(false);
     }
     return shot;
@@ -83,7 +88,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
     await expect(list.locator('.battle-title')).toHaveText('Battle · 12',{useInnerText:true});
     await expect(more).toBeHidden();
     await expect(creatures).toHaveCount(12);
-    await expect(page.locator('.action-sheet,.inventory-pane:visible')).toHaveCount(0);
+    await expect(page.locator('.action-sheet,.inventory-page:visible')).toHaveCount(0);
     expect(overlaps(await box(cross),await box(entries))).toBe(false);
     expect(await creatures.evaluateAll(rows => rows.every(el => el.offsetHeight >= 44))).toBe(true);
     await picture(name);
@@ -153,11 +158,12 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await press(page.locator('.menu-quick-btn'),'inventory');
   await expect(inventory).toBeVisible();
   await expect(cross).toBeHidden();
-  await expect(more).toBeVisible();
+  await expect(list).not.toHaveClass(/whole/);
   await picture('inventory');
+  await press(button(inventory,'Close inventory'),'inventory-cross');
+  await expect(more).toBeVisible();
   await expect(creatures.first()).toBeInViewport({ratio:.999});
-  // Where the inventory or the open chat leaves room for one creature only, the button is there again when they close.
-  if (await more.isDisabled()) await press(button(inventory,'Close inventory'),'inventory-cross');
+  // Where the open chat leaves room for one creature only, the button is there again when it closes.
   await page.waitForTimeout(700);
   if (await more.isDisabled()) {
     await expect(page.locator('.quick-chat')).toBeVisible();

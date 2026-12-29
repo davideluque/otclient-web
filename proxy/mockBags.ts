@@ -15,10 +15,15 @@ const USE_COOLDOWN_MS = 200;
  * and a use inside the cooldown of the one before gets no answer at all.
  * `sendsStack`: the server names the stack position of a thing it adds to a tile (8.60).
  */
-export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }, sendsStack = false) {
+export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }, sendsStack = false, sorting = false) {
   const nested: Item[] = [{ id: LOOSE, count: 1 }];
-  const capacity = (list: Item[]) => list === nested ? 30 : 8; // The inner bag needs scrolling.
+  const inner: Item[] = [];
+  const capacity = (list: Item[]) => sorting ? 20 : list === nested ? 30 : 8; // The inner bag needs scrolling.
   const pack: Item[] = [{ id: STACK, count: 40 }, { id: FOOD, count: 1 }, { id: BAG, count: 1, inside: nested }];
+  if (sorting) {
+    pack[0].count = 87;
+    nested.push({ id: BAG, count: 1, inside: inner });
+  }
   const worn = new Map<number, Item>([[3, { id: BAG, count: 1, inside: pack }]]);
   const windows = new Map<number, Item[]>();
   let usedAt = -Infinity;
@@ -68,12 +73,13 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       usedAt = performance.now();
       const openIn = item.inside && [...windows].find(([, list]) => list === item.inside)?.[0];
       if (openIn !== undefined) this.close(openIn);
-      else if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : 'bag');
+      else if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : item.inside === inner ? 'inner bag' : 'bag');
       else if (item.id === FOOD && at && 'list' in at) {
         at.list!.splice(at.index!, 1);
         each(at.list!, id => send(frame().u8(0x72).u8(id).u8(at.index!)));
       }
     },
+    up(id: number): void { if (windows.get(id) === inner) show(id, nested, 'bag'); },
     close(id: number): void { windows.delete(id); send(frame().u8(0x6f).u8(id)); },
     move(p: Buffer): void {
       const from = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);

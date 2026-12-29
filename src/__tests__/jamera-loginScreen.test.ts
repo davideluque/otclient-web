@@ -749,6 +749,42 @@ describe('coming back', () => {
     expect(select).toHaveBeenLastCalledWith(char('Bo'));
   });
 
+  it('has one button back to the character played last, for a page the phone threw away (#1083)', async () => {
+    const back = () => role('back-to') as HTMLButtonElement;
+    mount();
+    expect(back().hidden).toBe(true);
+    mounted.unmount();
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    expect([back().hidden, back().textContent]).toEqual([false, 'Back to Bo']);
+    login.mockClear();
+    select.mockClear();
+    back().click(); // Nothing filled in: the browser points at the first empty field.
+    expect(login).not.toHaveBeenCalled();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    back().click();
+    expect(login).toHaveBeenCalledExactlyOnceWith('1', 'pw');
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenCalledExactlyOnceWith(char('Bo'));
+  });
+
+  it('shows the characters when the one played last is not among them', async () => {
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    select.mockClear();
+    field('account').value = '2';
+    field('password').value = 'pw';
+    role('back-to').click();
+    list('Neo');
+    await Promise.resolve();
+    expect(select).not.toHaveBeenCalled();
+    expect(role('characters').hidden).toBe(false);
+  });
+
   it('comes back to the characters after the game, also without a saved login', async () => {
     await firstTime(false);
     expect(login).toHaveBeenCalledTimes(1);

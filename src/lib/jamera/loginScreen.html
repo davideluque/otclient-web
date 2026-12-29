@@ -9,7 +9,10 @@
     <input class="gp-field" id="login-password" name="password" type="password" aria-label="Password" autocomplete="current-password" data-pad-next="Log in" required />
     <label class="login-remember" hidden><span></span><input type="checkbox" name="remember" /></label>
     <p class="login-note" data-role="remember-note" hidden></p>
-    <button type="submit" class="gp-button">Log in</button>
+    <div class="login-go">
+      <button type="button" class="gp-button" data-role="back-to" hidden></button>
+      <button type="submit" class="gp-button">Log in</button>
+    </div>
   </form>
   <div class="characters" data-role="characters" hidden></div>
   <div class="login-leave" data-role="leave" hidden>

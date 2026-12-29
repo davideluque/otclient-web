@@ -309,6 +309,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     }
     return box;
   }
+  const lastPlayed = () => loadPlayed().find(c => c.server === serverName)?.name;
   /** Shows the part of the panel for the client's state and selects what most players want there. */
   function draw(): void {
     const next = view();
@@ -316,6 +317,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     shown = next;
     ui.form.hidden = next !== 'form';
     ui.toSignup.hidden = next !== 'form' || !signup;
+    const last = lastPlayed();
+    ui.backTo.hidden = !last;
+    ui.backTo.textContent = last ? 'Back to ' + last : '';
     if (signup) signup.el.hidden = next !== 'signup';
     ui.server.hidden = !server || next === 'signup'; // The answer to a new account would be lost.
     ui.characterListEl.hidden = ui.leave.hidden = next !== 'characters';
@@ -412,7 +416,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       ui.accountInput.value = account;
       ui.passwordInput.value = password;
       showSignup(false);
-      newCharacter = character;
+      straightTo = character;
       logInAgain();
     });
     ui.form.after(signup.el);
@@ -439,12 +443,18 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   // failure path (login error, drop to disconnected, malformed config) so a
   // stale auto-pick can never hijack a later manual login.
   let autoPickCharacter = opts.autoLogin !== undefined;
-  /** The character just made with its account: straight into the game with it, and with no other. */
-  let newCharacter: string | null = null;
+  /** Straight into the game with this character, and with no other: just made with its account, or the one played last. */
+  let straightTo: string | null = null;
   const disarmAutoCharacterPick = (): void => {
     autoPickCharacter = false;
-    newCharacter = null;
+    straightTo = null;
   };
+
+  // A phone can throw the page away while another app is in front. With the login filled in by the browser this is the whole way back.
+  ui.backTo.addEventListener('click', () => {
+    straightTo = lastPlayed() ?? null;
+    if (ui.form.reportValidity()) ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
 
   let selectedCharacter: CharacterInfo | null = null;
   let selectionGeneration = 0;
@@ -701,7 +711,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
     // a no-op when there's no button, i.e. an empty character list.)
-    const made = newCharacter === null ? [] : characters.filter(c => c.name === newCharacter);
+    const made = straightTo === null ? [] : characters.filter(c => c.name === straightTo);
     const first = autoPickCharacter;
     disarmAutoCharacterPick();
     if (made.length === 1) void enter(made[0]);
@@ -819,6 +829,7 @@ interface UiHandles {
   passwordInput: HTMLInputElement;
   cancelQueue: HTMLButtonElement;
   loginButton: HTMLButtonElement;
+  backTo: HTMLButtonElement;
   statusEl: HTMLElement;
   errorEl: HTMLElement;
   characterListEl: HTMLElement;
@@ -872,6 +883,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     passwordInput: container.querySelector('input[name="password"]') as HTMLInputElement,
     cancelQueue: container.querySelector('[data-role="cancel-queue"]')!,
     loginButton: container.querySelector('button[type="submit"]') as HTMLButtonElement,
+    backTo: container.querySelector('[data-role="back-to"]') as HTMLButtonElement,
     statusEl: container.querySelector('[data-role="status"]') as HTMLElement,
     errorEl: container.querySelector('[data-role="error"]') as HTMLElement,
     characterListEl: container.querySelector('[data-role="characters"]') as HTMLElement,
@@ -942,7 +954,7 @@ function applyClientStateToLoginScreen(ui: UiHandles, state: GameClientState): v
 function setLoginFormDisabled(ui: UiHandles, disabled: boolean): void {
   ui.accountInput.disabled = disabled;
   ui.passwordInput.disabled = disabled;
-  ui.loginButton.disabled = disabled;
+  ui.loginButton.disabled = ui.backTo.disabled = disabled;
 }
 
 function setCharacterSelectionDisabled(ui: UiHandles, disabled: boolean): void {

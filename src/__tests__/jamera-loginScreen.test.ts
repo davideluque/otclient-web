@@ -749,6 +749,79 @@ describe('coming back', () => {
     expect(select).toHaveBeenLastCalledWith(char('Bo'));
   });
 
+  it('has one button back to the character played last, for a page the phone threw away (#1083)', async () => {
+    const back = () => role('back-to') as HTMLButtonElement;
+    mount();
+    expect(back().hidden).toBe(true);
+    mounted.unmount();
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    expect([back().hidden, back().textContent]).toEqual([false, 'Back to Bo']);
+    login.mockClear();
+    select.mockClear();
+    back().click(); // Nothing filled in: the browser points at the first empty field.
+    expect(login).not.toHaveBeenCalled();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    back().click();
+    expect(login).toHaveBeenCalledExactlyOnceWith('1', 'pw');
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenCalledExactlyOnceWith(char('Bo'));
+  });
+
+  it('goes to that character also when the network comes back a moment later, and shows the list for Log in', async () => {
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    select.mockClear();
+    role('back-to').click(); // Nothing filled in, so it is forgotten.
+    field('account').value = '1';
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).not.toHaveBeenCalled();
+    mounted.unmount();
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    login.mockClear();
+    role('back-to').click();
+    failure = { text: 'Cannot reach the server.' };
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.('Cannot reach the server.');
+    state('disconnected');
+    vi.advanceTimersByTime(1000);
+    expect(login).toHaveBeenCalledTimes(2);
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenCalledExactlyOnceWith(char('Bo'));
+  });
+
+  it('forgets the name with the login', async () => {
+    await firstTime(true);
+    await leaveGame();
+    role('forget').click();
+    expect(role('back-to').hidden).toBe(true);
+    expect(localStorage.getItem('otclient.characters')).toBe('[]');
+  });
+
+  it('shows the characters when the one played last is not among them', async () => {
+    await firstTime(false);
+    mounted.unmount();
+    mount();
+    select.mockClear();
+    field('account').value = '2';
+    field('password').value = 'pw';
+    role('back-to').click();
+    list('Neo');
+    await Promise.resolve();
+    expect(select).not.toHaveBeenCalled();
+    expect(role('characters').hidden).toBe(false);
+  });
+
   it('comes back to the characters after the game, also without a saved login', async () => {
     await firstTime(false);
     expect(login).toHaveBeenCalledTimes(1);

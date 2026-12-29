@@ -51,7 +51,7 @@ const places = (page, selectors) => page.evaluate(list => Object.fromEntries(lis
     const {x,y,width,height} = el.getBoundingClientRect();
     return [selector + ' ' + i,[x,y,width,height].map(Math.round).join(' ')];
   }))), selectors);
-const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.login-panel form > .gp-button','.login-corner > .gp-button'];
+const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.login-go .gp-button','.login-corner > .gp-button'];
 const inGame = ['.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.status-bar'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['small','medium','large']) {

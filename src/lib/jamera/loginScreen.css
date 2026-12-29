@@ -38,7 +38,14 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-panel .gp-field[type=number] { -moz-appearance:textfield; appearance:textfield }
 .login-panel .gp-field::-webkit-inner-spin-button { display:none }
 .login-panel .gp-field::placeholder { color:transparent }
-.login-panel form > .gp-button { margin-top:calc(26*var(--gp-u)) }
+.login-go { display:flex; margin-top:calc(26*var(--gp-u)) }
+.login-go .gp-button { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.login-go [data-role=back-to]:not([hidden]) + .gp-button { flex:none; margin-left:calc(12*var(--gp-u)) }
+/* A phone held upright has the height for a whole name. */
+@media (max-width:599px) {
+  .login-go { flex-direction:column }
+  .login-go [data-role=back-to]:not([hidden]) + .gp-button { margin:calc(12*var(--gp-u)) 0 0 }
+}
 .login-panel .gp-button { min-height:max(48*var(--px),50*var(--gp-u)) }
 .login-panel .gp-button:disabled { opacity:1; color:var(--gp-soft) }
 
@@ -164,5 +171,5 @@ html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe
   .jamera-login > h1 { margin-bottom:calc(4*var(--px)); font-size:calc(34*var(--px)) }
   /* A phone on its side: Log in stays in view without scrolling. */
   .gp-panel.login-panel { --between:calc(16*var(--gp-u)); padding-top:calc(12*var(--gp-u)) }
-  .login-panel form > .gp-button { margin-top:calc(20*var(--gp-u)) }
+  .login-go { margin-top:calc(20*var(--gp-u)) }
 }

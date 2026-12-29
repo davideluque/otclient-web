@@ -402,3 +402,31 @@ test('a line that died while the page was away is found out on the way back (#12
   await expect(soon(page)).toHaveCount(0);
   await stillThere(page);
 });
+
+for (const [name, viewport, tv] of [['upright', {width:390,height:844}], ['sideways', {width:844,height:390}], ['computer', {width:1280,height:720}], ['tv', {width:1920,height:1080}, true]]) {
+  test.describe('a page that was thrown away, ' + name, () => {
+    const touch = viewport.width < 1000;
+    test.use({hasTouch:touch,isMobile:touch,viewport});
+    test('is one press away from the character played last (#1083)', async ({page}, info) => {
+      if (tv) await page.addInitScript(fakeController);
+      await enter(page,'46822',!!tv,!!tv);
+      await page.reload();
+      const back = page.getByRole('button',{name:'Back to Trinity',exact:true}), account = page.getByLabel('Account number',{exact:true});
+      await expect(back).toBeInViewport({ratio:1});
+      await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeInViewport({ratio:1});
+      // An ordinary long name has room too.
+      const room = await back.evaluate(el => { const text = el.textContent; el.textContent = 'Back to Brugmar Ironfist'; const room = [el.scrollWidth, el.clientWidth]; el.textContent = text; return room; });
+      expect(room[0]).toBeLessThanOrEqual(room[1]);
+      await info.attach('login page', {body:await page.screenshot({path:info.outputPath('login.png')}),contentType:'image/png'});
+      const press = () => tv ? select(page,'.jamera-login','Back to Trinity') : touch ? back.tap() : back.click();
+      await press();
+      if (!tv) await expect(account).toBeFocused(); // Nothing filled in yet.
+      if (tv) return;
+      await account.fill('46822');
+      await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
+      await press();
+      await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
+      await inGame(page);
+    });
+  });
+}

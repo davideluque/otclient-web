@@ -158,4 +158,7 @@ html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe
 @media (max-height:499px) {
   .jamera-login { padding-top:calc(8*var(--px)) }
   .jamera-login > h1 { margin-bottom:calc(4*var(--px)); font-size:calc(34*var(--px)) }
+  /* A phone on its side: Log in stays in view without scrolling. */
+  .gp-panel.login-panel { --between:calc(16*var(--gp-u)); padding-top:calc(12*var(--gp-u)) }
+  .login-panel form > .gp-button { margin-top:calc(20*var(--gp-u)) }
 }

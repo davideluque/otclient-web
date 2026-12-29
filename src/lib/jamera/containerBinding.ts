@@ -233,7 +233,7 @@ export function bindContainers(
   const place = (cid: number, slot: number, item: MapTileItem, press: Press | null): CarriedPlace => ({
     item, toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
     move: send => moves.move(item, send), use: run => moves.use(item, run),
-    windowId: () => { manager.awaitOther(cid, true); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
+    windowId: () => { manager.awaitOther(cid, true, item.id); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
     isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
     bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
   });

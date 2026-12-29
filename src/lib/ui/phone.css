@@ -169,7 +169,11 @@ html.phone-upright.body-open body > .combat-buttons { top:calc(min(var(--world-b
 html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-corner { top:calc(var(--world-bottom) - 104px) }
 html.phone-upright:not(.phone-strip):not(.phone-chat) .controller-hud-notes { top:calc(var(--world-bottom) - 144px) !important }
-/* With two sets the ring reaches the fourth button there. Its page stays in the menu. */
+/* With two sets the ring reaches the fourth button there, and sideways the bars do. Its page stays in the menu. */
+@media (orientation:landscape) and (max-width:567px) {
+  html:not(.tv-layout) .menu-quick-btn.inventory { display:none }
+  html:not(.tv-layout) .battle-list { right:calc(var(--corner-right) + 3*var(--step)) }
+}
 @media (orientation:portrait) and (max-width:359px) { html.has-touch-set:not(.tv-layout) .menu-quick-btn.inventory { display:none } }
 /* The phone's keyboard has the place of the controls. */
 html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing .controller-hud > ul, html.phone-typing .game-menu-btn, html.phone-typing .menu-quick-btn, html.phone-typing .chat-open-btn { visibility:hidden !important }

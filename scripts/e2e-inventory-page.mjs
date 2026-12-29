@@ -381,6 +381,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await expect(small.locator('.name')).toHaveText('bag');
   await expect(inventory).toHaveCount(0);
   await shot('floor-bag');
+  await page.waitForTimeout(250); // The server takes no second use so soon.
   await bag.tap();
   await expect(other.locator('.name')).toHaveText('bag');
   await expect(items).toHaveCount(2);

@@ -107,7 +107,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     }
     if (!bag && manager.showKept(item.id) !== null) return null;
     if (how !== 'separate' && bag && bag !== pack()) {
-      manager.awaitOther(bag.id, true);
+      manager.awaitOther(bag.id, true, item.id);
       if (inside?.id === bag.id) inside.depth++;
       return bag.id;
     }
@@ -255,13 +255,18 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   let first = -1;
   function left(all = bags()) {
     const own = all.filter(bag => bag.fromWornSlot && bag !== manager.kept);
-    const bag = own.find(b => !b.hasParent) ?? own.find(b => b.id === first) ?? own[0];
+    const bag = own.find(b => !b.hasParent) ?? own.find(b => b.id === first) ?? own[0] ?? pack();
     if (bag) first = bag.id;
     return bag;
   }
   function openPack() {
     const item = worn.get(PLAYER_BACKPACK_SLOT);
-    if (item && !manager.awaitingWorn) containers.use(item, from => {
+    if (!item) return;
+    if (manager.awaitingWorn) { // Asked for by the page, which closed before the answer: now it is wanted after all.
+      for (const pending of opening.values()) if (pending.item === item) pending.closed = false;
+      return;
+    }
+    containers.use(item, from => {
       openCarried(client, from, () => pack() ? null : manager.nextFreeId(false, true, from.position, item));
     });
   }
@@ -269,18 +274,20 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   function toggleBags() {
     if (page) { close(); return; }
     if (!worn.has(PLAYER_BACKPACK_SLOT)) { show(); return; } // One sees that there is none.
+    if (closing) { containers.whenSent(() => { if (!page && !left()) openPack(); }); return; } // The bags of the page: one sees none open.
     if (!left()) { openPack(); return; }
     const open = bags();
-    containers.whenSent(() => { for (const bag of open) if (manager.shown.includes(bag)) containers.close(bag.id); });
+    containers.whenSent(() => { if (!page) for (const bag of open) if (manager.shown.includes(bag)) containers.close(bag.id); });
   }
   /** Null while the page has the bags. */
   function smallWindows() {
     if (page || closing) return null;
-    const all = bags(), own = left(all);
+    const all = bags(), own = left(all), others = all.filter(bag => bag !== own);
     return {
-      list: own ? [own, ...all.filter(bag => bag !== own)] : all,
-      // The bag in the backpack stands beside it then.
-      beside: all.length === 1 && own?.hasParent && worn.has(PLAYER_BACKPACK_SLOT) ? openPack : undefined,
+      // Only with a controller there can be more: its own inventory has them all.
+      list: own ? [own, ...others.slice(-1)] : others.slice(-2),
+      // The bag in the backpack stands beside it then. On its way up it is the backpack in a moment, and using that again would close it.
+      beside: all.length === 1 && own?.hasParent && worn.has(PLAYER_BACKPACK_SLOT) ? () => { if (!manager.isReplaced(own)) openPack(); } : undefined,
     };
   }
   /** The way up from a bag can end at the backpack that is open already, and a third window takes the place of the second. */

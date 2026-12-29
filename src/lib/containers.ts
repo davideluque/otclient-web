@@ -68,8 +68,8 @@ export class ContainerManager {
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
   private asked = new Map<number, { fromWornSlot: boolean; onFloor?: OnFloor; expiresAt: number; source?: MapTileItem }>();
-  /** The requests for another bag in the same window (Up, a bag inside it) that still wait for their answer: the `onFloor` of each bag. */
-  private others = new Map<number, { onFloor: (OnFloor | undefined)[]; expiresAt: number }>();
+  /** The requests for another bag in the same window (Up, a bag inside it) that still wait for their answer: the `onFloor` of each bag, and the kind of the last `bag` inside. */
+  private others = new Map<number, { onFloor: (OnFloor | undefined)[]; expiresAt: number; bag?: number }>();
   /** The windows that these requests were sent for, and until when: their number belongs to the other bag already. */
   private replaced = new WeakMap<OpenContainer, number>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
@@ -211,10 +211,16 @@ export class ContainerManager {
     this.pendingOpenIds.delete(id);
     this.asked.delete(id);
     this.others.delete(id);
-    this.closingIds.delete(id);
-    if (!this.containers.has(id)) return;
+    const requested = this.closingIds.delete(id), closed = this.containers.get(id);
+    if (!closed) return;
     const kept = id === this.keptId, hidden = this.isHidden(id);
     this.containers.delete(id);
+    // A bag that is open already closes when it is used: then this is the answer, and no other bag comes in the window it was used in.
+    if (!requested) for (const [window, { bag, onFloor }] of this.others) {
+      if (bag !== closed.itemId || onFloor.length > 1) continue;
+      this.others.delete(window);
+      this.replaced.delete(this.containers.get(window)!);
+    }
     // First free, then told: whoever hears of it may ask for the next one at once.
     if (kept) { this.keptId = null; this.keptShown = false; }
     if (!hidden) this.notify();
@@ -305,10 +311,12 @@ export class ContainerManager {
     this.notify(id);
   }
 
-  /** Call when a request is sent that shows another bag in this window: the one around it, or one `inside` it. That bag may look the same, and is not. */
-  awaitOther(id: number, inside = false): void {
+  /** Call when a request is sent that shows another bag in this window: the one around it, or one `inside` it, of the kind `bag`. That bag may look the same, and is not. */
+  awaitOther(id: number, inside = false, bag?: number): void {
     const waiting = this.expected(id), now = waiting.length ? waiting[waiting.length - 1] : this.containers.get(id)?.onFloor;
     this.expect(id, now && (inside || now.deep > 0) ? { ...now, deep: now.deep + (inside ? 1 : -1) } : undefined);
+    const other = this.others.get(id);
+    if (other) other.bag = bag;
   }
 
   private expect(id: number, onFloor: OnFloor | undefined): void {

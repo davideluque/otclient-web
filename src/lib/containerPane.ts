@@ -232,11 +232,13 @@ export function createContainerPane(
   };
 
   const open = new Map<number, PaneSlot>();
+  /** On a phone the whole battle list stands where the second window is. */
+  const inPlaceOfBattle = (id: number): boolean => el.classList.contains('small') && shown.length > 1 && shown[1].id === id;
   const noteOpen = (ids: readonly number[]): void => {
     for (const [id, slot] of open) if (!ids.includes(id)) { slot.set(false); open.delete(id); }
     for (const id of ids) {
       if (open.has(id)) continue;
-      const slot = paneSlot(() => opts.onClose?.(id));
+      const slot = paneSlot(() => opts.onClose?.(id), () => inPlaceOfBattle(id) ? 'inventory' : undefined);
       slot.set(true);
       open.set(id, slot);
       front = id;

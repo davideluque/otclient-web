@@ -46,7 +46,8 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
   };
   const down = (event: PointerEvent): void => {
     const finger = event.pointerType !== 'mouse';
-    if (finger && from?.finger && event.pointerId !== from.pointer) return;
+    // A new first finger: whatever became of the last one, it is gone.
+    if (finger && from?.finger && event.pointerId !== from.pointer && !event.isPrimary) return;
     end();
     busy = false;
     // On a Mac, the left button with Ctrl can call itself the right one.

@@ -19,7 +19,7 @@ import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlag
 import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
 import { createKeyboard } from '../lib/keyboard';
 import { takesKeys } from '../lib/typing';
-import { closeLastPane } from '../lib/openPanes';
+import { closeLastPane, paneSlot } from '../lib/openPanes';
 
 const PACK = 100, BAG = 101, FOOD = 102, HAT = 103, PILE = 104, POTION = 105, BODY = 106, ROPE = 107;
 const MOVE = 0x78, USE = 0x82, WITH = 0x83, CLOSE = 0x87, UP = 0x88;
@@ -706,6 +706,103 @@ describe('the small windows', () => {
     t.sent.length = 0;
     t.floor();
     expect(t.sent).toEqual([[CLOSE,second]]);
+  });
+
+  /** Something was just used: the next move waits, and closing waits for that. */
+  function moveWaits(t: ReturnType<typeof start>) {
+    const item = t.manager.get(0)!.items[0];
+    t.containers.use(item, () => {});
+    t.containers.move(item, () => true);
+  }
+
+  it('opens the backpack when the bag button is tapped while the page still closes', () => {
+    const t = start();
+    t.show(FOOD);
+    moveWaits(t);
+    press('.close');
+    t.inventory.toggleBags();
+    expect(t.sent).toEqual([]);
+    vi.advanceTimersByTime(600);
+    t.manager.removeItem(0, 0);
+    vi.advanceTimersByTime(100);
+    expect(t.sent).toEqual([[CLOSE,0], [USE,255,255,3,0,0,PACK,0,3,1]]);
+    t.manager.close(0);
+    t.open(1, PACK, []);
+    expect(windows()).toEqual(['1']);
+  });
+
+  it('leaves the bags open for the page that was opened meanwhile', () => {
+    const t = start();
+    t.inventory.toggleBags();
+    t.open(0, PACK, [FOOD]);
+    moveWaits(t);
+    t.sent.length = 0;
+    t.inventory.toggleBags();
+    t.inventory.show();
+    vi.advanceTimersByTime(600);
+    t.manager.removeItem(0, 0);
+    vi.advanceTimersByTime(100);
+    expect(t.sent).toEqual([]);
+    expect(el('.pack').dataset.containerId).toBe('0');
+  });
+
+  it('keeps the left window in use when its bag was open on the right and closes', () => {
+    const t = inside();
+    inWindow(0, '.beside').click();
+    t.open(1, PACK, [BAG, FOOD]);
+    const food = t.manager.get(1)!.items[1];
+    inWindow(1, '.cell.filled').click();
+    expect(t.sent.at(-1)).toEqual([USE,255,255,65,0,0,BAG,0,0,1]);
+    expect(t.containers.find(food)).toBeNull();
+    t.manager.close(0);
+    expect(t.containers.find(food)).not.toBeNull();
+    expect(windows()).toEqual(['1']);
+  });
+
+  it('does not use the backpack again while the way up to it is not answered', () => {
+    const t = inside();
+    inWindow(0, '.up').click();
+    inWindow(0, '.beside').click();
+    expect(t.sent).toEqual([[UP,0]]);
+  });
+
+  it('closes a backpack that came late', () => {
+    const t = start();
+    t.inventory.toggleBags();
+    vi.advanceTimersByTime(6000);
+    t.open(0, PACK, []);
+    expect(windows()).toEqual(['0']);
+    t.inventory.toggleBags();
+    expect(t.sent.at(-1)).toEqual([CLOSE,0]);
+  });
+
+  it('shows the backpack that the page asked for before it closed', () => {
+    const t = start();
+    t.inventory.show();
+    vi.advanceTimersByTime(250);
+    press('.close');
+    t.inventory.toggleBags();
+    t.open(0, PACK, []);
+    expect(windows()).toEqual(['0']);
+    expect(t.sent).toHaveLength(1);
+  });
+
+  it('never draws more than two', () => {
+    const t = start();
+    t.onPhone.controller = true;
+    for (const id of [0, 1, 2, 3]) t.open(id, BAG, []);
+    expect(windows()).toEqual(['2', '3']);
+  });
+
+  it('makes room for the whole battle list, which stands where the second one is', () => {
+    const t = inside();
+    inWindow(0, '.beside').click();
+    t.open(1, PACK, [BAG]);
+    t.sent.length = 0;
+    const list = paneSlot(() => {}, 'whole-battle');
+    list.set(true);
+    list.set(false);
+    expect(t.sent).toEqual([[CLOSE,0]]);
   });
 
   it('leaves a body to its own row', () => {

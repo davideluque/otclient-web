@@ -460,6 +460,18 @@ describe('a finger', () => {
     expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1)]);
   });
 
+  it('drags with the next first finger when nothing was heard of the last one', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 1));
+    finger('pointermove', [document.body, 300, 100]);
+    cell(1, 2)[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: 10, clientY: 10 }));
+    finger('pointermove', cell(0, 5), 9);
+    finger('pointermove', [document.body, 300, 100], 9);
+    finger('pointerup', cell(0, 5), 9);
+    expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1)]);
+  });
+
   it('drags nothing out of the windows of a computer', () => {
     const { sent, cell } = start();
     finger('pointerdown', cell(1, 2));

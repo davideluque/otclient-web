@@ -14,7 +14,7 @@
 .container-pane.small .head .up { font-size:26px }
 .container-pane.small .head button:last-child { margin-right:-3px }
 .container-pane.small .thumb { display:none; flex:none; width:28px; height:28px; margin:0 auto; image-rendering:pixelated }
-.container-pane.small .grid { grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:3px; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
+.container-pane.small .grid { display:grid; grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:3px; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
 .container-pane.small .grid::-webkit-scrollbar { display:none }
 .container-pane.small .cell { border-width:2px; touch-action:none }
 /* The page lets no finger pan a canvas, and the picture of a thing is one. */

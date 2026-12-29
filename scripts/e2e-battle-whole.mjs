@@ -65,7 +65,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
       return shot;
     }
     const panel = await box(list);
-    const controls = ['.hud','.minimap','.joystick','.game-menu-btn','.menu-quick-btn','.chat-open-btn','.touch-attack'];
+    const controls = ['.hud','.minimap','.joystick','.game-menu-btn','.menu-quick-btn.backpack','.menu-quick-btn.inventory','.chat-open-btn','.touch-attack'];
     const keys = page.locator('.touch-hotkeys ul.on li');
     await expect(keys).toHaveCount(6);
     for (const other of [...controls.map(selector => page.locator(selector)),...await keys.all(),

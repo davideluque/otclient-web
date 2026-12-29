@@ -72,7 +72,7 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       // Sideways on the narrowest screens the frame rate stands in the middle of the top.
       const line = innerHeight > innerWidth || innerWidth > 583;
       document.querySelector('.game-metrics').textContent = '60 FPS · Ping ~124–1280 ms';
-      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn.backpack',own:'.menu-quick-btn.inventory',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',chase:'.combat-buttons .chase',hand:'.combat-buttons .secure',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn.backpack',...innerWidth !== 480 && {own:'.menu-quick-btn.inventory'},joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',chase:'.combat-buttons .chase',hand:'.combat-buttons .secure',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
       const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
         .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));

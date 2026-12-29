@@ -5,6 +5,7 @@ import {
   beginRoute,
   prewalkServerTile,
   beginStep,
+  cancelPrewalk,
   confirmSelfMoves,
   confirmStep,
   createPrewalk,
@@ -327,6 +328,10 @@ describe('settlePrewalk', () => {
     settlePrewalk(pw, deadline, RENDER_DELAY_MS);
     expect(pw.steps).toHaveLength(1);
     settlePrewalk(pw, deadline + 1, RENDER_DELAY_MS);
+    // Back to the server's tile, a glide and not a jump, and the chain ends.
+    expect(prewalkStateAt(pw, deadline + 1)).toEqual({ x: 101, y: 200, moving: true });
+    expect(prewalkStateAt(pw, deadline + 1 + PREWALK_CATCHUP_MS)).toEqual({ x: 100, y: 200, moving: false });
+    settlePrewalk(pw, deadline + 1 + PREWALK_CATCHUP_MS + RENDER_DELAY_MS, RENDER_DELAY_MS);
     expect(pw.steps).toHaveLength(0);
   });
 
@@ -671,6 +676,26 @@ describe('the picture on a slow line (#1192, #1223)', () => {
     confirmStep(pw, at(103), 1850);
     expect(prewalkStateAt(pw, 2100)!.x).toBeGreaterThan(102);
     expect(prewalkStateAt(pw, 2400)!.x).toBe(103);
+  });
+
+  it('glides back from a step that the server refused, and the next one starts from there', () => {
+    const pw = known(170);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    const out = prewalkStateAt(pw, 1170)!.x;
+    expect(out).toBeGreaterThan(100.5);
+    cancelPrewalk(pw, 1170);
+    expect(prewalkStateAt(pw, 1170)!.x).toBeCloseTo(out, 5);
+    expect(prewalkStateAt(pw, 1230)!.x).toBeCloseTo((100 + out) / 2, 5);
+    beginStep(pw, ANCHOR, Direction.South, 1240, 200);
+    expect(pw.steps.at(-1)).toMatchObject({ fromX: 100, fromY: 200, toX: 100, toY: 201, startAt: 1240 });
+    expect(prewalkStateAt(pw, 1290)).toMatchObject({ x: 100, moving: true });
+  });
+
+  it('takes a small step out back at once, as on a short line', () => {
+    const pw = known(30);
+    beginStep(pw, ANCHOR, Direction.East, 1000, 200);
+    cancelPrewalk(pw, 1030);
+    expect(pw.steps).toHaveLength(0);
   });
 
   it('a clicked way waits for the server as well, however many tiles it has', () => {

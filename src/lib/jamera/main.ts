@@ -1809,7 +1809,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // routes and a jump back would move the camera (#688 review).
   world.onCancelWalk = (dir) => {
     walker.cancel(dir as WalkDirection, teardownChat?.afterSmallStatus());
-    cancelPrewalk(selfPrewalk);
+    cancelPrewalk(selfPrewalk, performance.now());
     mapWalk?.refused(); // Last: it may send a new route, with steps of its own to show.
   };
 

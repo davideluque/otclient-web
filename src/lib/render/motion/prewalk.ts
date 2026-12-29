@@ -75,6 +75,9 @@ const ANSWER_MAX_MS = 600;
 /** Behind the server's clock, a glide takes this part of its time at least: catching up must not look like a dash. */
 const CATCH_UP_PACE = 0.85;
 
+/** A step the server did not take is undone in one go up to here. Further out, as on a slow line, the picture glides back. */
+const JUMP_BACK_TILES = 0.25;
+
 /** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
 const DIAGONAL_WAIT_FACTOR = 1.5;
 
@@ -178,7 +181,17 @@ export function flushPrewalk(pw: PrewalkState): void {
  * The server cancelled a walk (0xB5): drop the predictions it has not
  * confirmed. Confirmed steps happened on the server and keep gliding.
  */
-export function cancelPrewalk(pw: PrewalkState): void {
+export function cancelPrewalk(pw: PrewalkState, now: number): void {
+  const s = shownStep(pw, now), at = prewalkStateAt(pw, now);
+  if (s && at && !s.confirmed && Math.max(Math.abs(at.x - s.fromX), Math.abs(at.y - s.fromY)) > JUMP_BACK_TILES) {
+    pw.steps = [{
+      fromX: s.fromX, fromY: s.fromY, glideFrom: { x: at.x, y: at.y }, toX: s.fromX, toY: s.fromY, z: s.z,
+      startAt: now, stepMs: 0, shown: { startAt: now, stepMs: PREWALK_CATCHUP_MS }, confirmed: true,
+    }];
+    pw.fromRoute = false;
+    pw.lastConfirmedAt = now;
+    return;
+  }
   const kept = pw.steps.filter((s) => s.confirmed);
   if (kept.length === 0) {
     flushPrewalk(pw);
@@ -566,7 +579,7 @@ export function settlePrewalk(pw: PrewalkState, now: number, handoffDelayMs: num
   const pending = pw.steps.find((s) => !s.confirmed);
   if (pending) {
     if (now > pending.startAt + pending.stepMs + PREWALK_CONFIRM_GRACE_MS) {
-      flushPrewalk(pw);
+      cancelPrewalk(pw, now);
       confirmObserver?.('expire');
     }
     return;

@@ -73,15 +73,19 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     game.send(frame(0xa2, 0xff));
     await expect(page.locator('.look-text .message')).toBeVisible();
     await expect(page.locator('.status-bar .chip.on').first()).toBeVisible();
-    const between = await page.evaluate(pressable => {
+    const between = await page.evaluate(([pressable,touch]) => {
       const found = new Set(), canvas = window.jameraPixi.canvas;
       const world = canvas.getBoundingClientRect();
+      const ring = document.querySelector('html:not(.tv-layout) .touch-hotkeys');
+      const rect = ring?.getBoundingClientRect(), wide = ring && parseFloat(getComputedStyle(ring,'::before').width);
       for (let y = 4; y < world.bottom; y += 8) for (let x = world.left + 4; x < world.right; x += 8) {
         const top = document.elementFromPoint(x, y);
+        // The gaps inside the phone ring swallow taps too.
+        if (touch && top === ring && rect && Math.hypot(2*(rect.right-x)/wide-1,2*(y-rect.top)/rect.height-1) <= 1.02) continue;
         if (top !== canvas && !top?.closest(pressable)) found.add(top?.className || top?.tagName);
       }
       return [...found];
-    }, PRESSABLE);
+    }, [PRESSABLE,touch]);
     expect(between, 'lies between the player and a tile').toEqual([]);
 
     let at = await still();
@@ -160,6 +164,14 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await page.keyboard.press('Escape');
       await expect(chat.locator('input')).not.toBeFocused();
       await expect(chat).toBeVisible();
+
+      await page.setViewportSize({width:844,height:390});
+      await expect(page.locator('html')).not.toHaveClass(/tv-layout/);
+      await expect(page.locator('.touch-attack')).toBeHidden();
+      await expect.poll(() => page.locator('.touch-hotkeys').evaluate(el => {
+        const {left,top,width,height} = el.getBoundingClientRect();
+        return document.elementFromPoint(left+width/2,top+height/2) === window.jameraPixi.canvas;
+      })).toBe(true);
     }
   });
 });

@@ -7,7 +7,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Walk to a place | Tap it, or use the joystick. Hold it towards a corner to walk diagonally | Click it |
 | Attack a monster | Tap it | Click it, or **Alt + click** |
 | Attack a player | Tap them, then **Attack** | Click them, or **Alt + click**. With secure mode on, only a line at the bottom comes |
-| Attack the nearest monster, and with each further press the next one | Tap the red button with the swords | Press **Space** |
+| Attack the nearest monster, and with each further press the next one | Tap the red button with the swords in the middle of your six hotkeys | Press **Space** |
 | Stop the attack | Tap the monster again | Click the monster again, or press **Esc** |
 | Go after your target by yourself, or stand still | Tap the button with the man: he runs and is golden while chase is on. Walking in a fight turns it off, and it stays off until you turn it on again | Click the same button |
 | Keep yourself from hitting players, or allow it | Tap the button with the hand (**secure mode**). A fist with red stripes means you can hit players | Click the same button |

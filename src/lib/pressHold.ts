@@ -9,8 +9,8 @@ export const pointerKey = (event: PointerEvent): number => event.pointerType ===
  * Tells which pointer was released, wherever that happened. `lost`: the window or the page is no longer in front,
  * and a release may never be told.
  */
-export function watchRelease(released: (pointer: number) => void, lost: () => void): () => void {
-  const onRelease = (event: PointerEvent): void => released(pointerKey(event));
+export function watchRelease(released: (pointer: number, event?: PointerEvent) => void, lost: () => void): () => void {
+  const onRelease = (event: PointerEvent): void => released(pointerKey(event), event);
   // A button released outside the browser window sends nothing; the next event of the mouse tells.
   const onMouse = (event: MouseEvent): void => {
     if (event.buttons === 0 && (event as PointerEvent).pointerType !== 'touch') released(MOUSE);

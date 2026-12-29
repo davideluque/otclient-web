@@ -136,9 +136,9 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
     if (way === 'sideways') {
       // Less room now than when they were opened: the rest is a swipe away, and a swipe takes nothing.
       await expect(hint).toHaveText('3 of 5 ›');
-      const {x, y} = await row.locator('.bodies').boundingBox();
-      await touch('touchStart', {x:x + 190,y:y + 45});
-      for (let i = 1; i <= 10; i++) { await touch('touchMove', {x:x + 190 - 18 * i,y:y + 45}); await page.waitForTimeout(16); }
+      const {x, y, width} = await row.locator('.bodies').boundingBox(), from = x + width - 10;
+      await touch('touchStart', {x:from,y:y + 45});
+      for (let i = 1; i <= 10; i++) { await touch('touchMove', {x:from - (width - 20) / 10 * i,y:y + 45}); await page.waitForTimeout(16); }
       await touch('touchEnd');
       await expect(hint).toHaveText('‹ 5 of 5');
       expect(of(MOVE)).toHaveLength(0);

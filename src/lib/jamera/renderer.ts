@@ -40,7 +40,7 @@ import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, getVisibleTiles, setWorldView, VIEWPORT_EVENT } from './viewport';
-import { worldTextScale } from '../render/worldText';
+import { bindWorldTextRestore, worldTextScale } from '../render/worldText';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
 import type { CreatureStep, ViewCell } from '../playtest/instruments';
@@ -837,6 +837,10 @@ export function bindRenderer(
   };
   liveCreatureProbe = creatureProbe;
 
+  const stopTextRestore = bindWorldTextRestore(() => {
+    forgetDrawList();
+    app.render();
+  });
   world.onChange = update;
   // Render immediately in case MapDescription has already populated the
   // world before this binding ran (e.g., assets finished loading after
@@ -844,6 +848,7 @@ export function bindRenderer(
   update();
 
   return () => {
+    stopTextRestore();
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     if (liveViewProbe === viewProbe) liveViewProbe = null;
     if (liveCreatureProbe === creatureProbe) liveCreatureProbe = null;

@@ -366,6 +366,12 @@ it('fills waiting item pictures without holding on to every canvas a pane threw 
     // Loaded now: the next one is filled at once.
     const later = atlas.stream.thumbnail(100)!;
     expect(drawn.at(-1)).toBe(later);
+
+    // Both the picture in the bag and the cached copy may be blank.
+    drawn.length = 0;
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]).toBe(first);
     first.remove();
   } finally {
     getContext.mockRestore();

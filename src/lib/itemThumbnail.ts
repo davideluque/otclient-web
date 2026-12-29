@@ -1,6 +1,7 @@
 import { spriteIndex } from './tileRenderer';
 import { ATLAS_SIZE, type AtlasPages, type SpriteLocation } from './atlas';
 import type { ThingType } from './dat';
+import { redrawOnReturn } from './pageBack';
 import { itemPattern } from './itemPattern';
 
 /**
@@ -37,19 +38,25 @@ export function renderItemThumbnail(
 ): HTMLCanvasElement | null {
   const thing = datIndex.get(clientId);
   if (!thing) return null;
-  const fg = thing.frameGroup;
-
   const canvas = document.createElement('canvas');
+  const draw = () => paint(canvas, thing, layout, pages, subType);
+  if (!draw()) return null;
+  redrawOnReturn(canvas, draw);
+  return canvas;
+}
+
+function paint(canvas: HTMLCanvasElement, thing: ThingType, layout: Map<number, SpriteLocation>, pages: AtlasPages, subType: number): boolean {
+  const fg = thing.frameGroup;
   canvas.width = fg.width * SPRITE;
   canvas.height = fg.height * SPRITE;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx) return false;
 
   const scratch = document.createElement('canvas');
   scratch.width = SPRITE;
   scratch.height = SPRITE;
   const sctx = scratch.getContext('2d');
-  if (!sctx) return null;
+  if (!sctx) return false;
 
   const pattern = itemPattern(thing, subType) ?? 0;
   const patX = pattern % fg.numPatternX;
@@ -74,5 +81,5 @@ export function renderItemThumbnail(
       }
     }
   }
-  return drewAnything ? canvas : null;
+  return drewAnything;
 }

@@ -32,6 +32,29 @@ describe('createIcon', () => {
     expect(drawn).toHaveBeenCalledTimes(4);
   });
 
+  it.each(['visible', 'no layout', 'detached'])('restores a wiped icon at its old size (%s on return)', state => {
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    const icon = document.body.appendChild(createIcon([{ d: 'M1 1' }]));
+    let size = 20;
+    Object.defineProperties(icon, { clientWidth: { get: () => size }, clientHeight: { get: () => size } });
+    resized();
+    expect(drawn).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    icon.width = 20; // Erase the pixels without changing the size.
+    drawn.mockClear();
+    if (state === 'detached') icon.remove();
+    if (state === 'no layout') size = 0;
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(drawn).toHaveBeenCalledTimes(state === 'visible' ? 1 : 0);
+    if (state === 'detached') document.body.appendChild(icon);
+    size = 20;
+    resized();
+    resized();
+    expect(drawn.mock.calls).toEqual([['fill', 'M1 1', 'nonzero']]);
+  });
+
   it('is what the condition icons and the heart use: a first svg during play stops the picture (#768)', () => {
     const bar = createStatusBar(), hud = createHud({ health: 1, maxHealth: 9, mana: 1, maxMana: 9 } as never);
     expect(bar.el.querySelectorAll('.chip canvas')).toHaveLength(17);

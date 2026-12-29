@@ -8,6 +8,7 @@
 import { ImageSource, Rectangle, Texture, type TextureSource } from 'pixi.js';
 import { recordFailure } from '../diagnostics';
 import { ThingCategory, type DatFile } from '../dat';
+import { pageReturns, redrawOnReturn } from '../pageBack';
 import { itemPattern } from '../itemPattern';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { PicturePages } from '../render/picturePages';
@@ -171,6 +172,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   const posePictures = new PicturePages(limits.poseBytes, () => used().textures, (key) => poses.delete(key), () => view?.texturesGone());
   const posesWanted = new Map<string, SheetPriority>();
   let posesArrived = false;
+  let cachedAt = pageReturns;
   const thumbnails = new Map<string, HTMLCanvasElement>();
   const thumbnailsWaiting = new Map<string, CanvasRenderingContext2D[]>();
   const paintTokens = new WeakMap<HTMLCanvasElement, object>();
@@ -364,16 +366,25 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     return poses.get(key) ?? null;
   }
 
-  function thumbnail(clientId: number, subType = 0): HTMLCanvasElement | null {
+  function thumbnail(clientId: number, subType = 0, target?: HTMLCanvasElement): HTMLCanvasElement | null {
     const thing = datIndex.get(clientId);
     if (!thing) return null;
     const { frameGroup: group } = thing;
     const pattern = itemPattern(thing, subType) ?? 0;
-    const canvas = document.createElement('canvas');
-    canvas.width = group.width * SHEET_CELL;
-    canvas.height = group.height * SHEET_CELL;
+    if (cachedAt !== pageReturns) {
+      thumbnails.clear();
+      cachedAt = pageReturns;
+    }
+    const canvas = target ?? document.createElement('canvas');
+    if (!target) {
+      canvas.width = group.width * SHEET_CELL;
+      canvas.height = group.height * SHEET_CELL;
+      redrawOnReturn(canvas, () => thumbnail(clientId, subType, canvas));
+    }
     const context = canvas.getContext('2d');
     if (!context) return null;
+    // Keep the old picture until the sheet is ready, then replace even transparent pixels.
+    if (target) context.globalCompositeOperation = 'copy';
     const key = `${clientId}:${pattern}`;
     const cached = thumbnails.get(key);
     if (cached) {
@@ -395,7 +406,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     if (cells.length === 0) return null;
     const waiting = thumbnailsWaiting.get(key);
     if (waiting) {
-      waiting.push(context);
+      if (!target || !waiting.includes(context)) waiting.push(context);
       // Panes make new canvases on every redraw. A sheet that keeps failing must not hold the old ones.
       if (waiting.length > MAX_WAITING_THUMBNAILS) {
         const recent = waiting.length - MAX_WAITING_THUMBNAILS / 2;
@@ -411,7 +422,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       copy.height = canvas.height;
       const picture = copy.getContext('2d');
       if (picture) for (const { sprite, x, y } of cells) drawCell(picture, sprite, x, y);
-      for (const target of thumbnailsWaiting.get(key) ?? []) target.drawImage(copy, 0, 0);
+      for (const dest of thumbnailsWaiting.get(key) ?? []) dest.drawImage(copy, 0, 0);
       thumbnailsWaiting.delete(key);
       thumbnails.set(key, copy);
       if (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value as string);

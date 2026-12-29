@@ -6,6 +6,7 @@ import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
+import { onPageBack, redrawOnReturn } from '../pageBack';
 import { GAME_NAME } from '../gameName';
 import { isBigScreen } from '../screenLayout';
 import { defaultProxyUrl } from './proxyUrl';
@@ -233,6 +234,13 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const figure = document.createElement('canvas');
     if (look) opts.paintOutfit?.(figure, look, () => { if (standsFor === look) place(figure); });
   }
+  // The town also uses a portrait that never enters the document.
+  const stopPortrait = onPageBack(() => {
+    const figure = standing;
+    if (figure && standsFor) opts.paintOutfit?.(figure, standsFor, () => {
+      if (standing === figure) scene?.stand(figure);
+    });
+  });
   openScene();
   /** The account whose player agreed to have it saved: for another one the choice is made anew. */
   let savedFor: string | null = null;
@@ -285,7 +293,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const box = document.createElement('span');
     box.className = 'login-portrait';
     box.setAttribute('aria-hidden', 'true');
-    if (look && opts.paintOutfit) opts.paintOutfit(box.appendChild(document.createElement('canvas')), look);
+    if (look && opts.paintOutfit) {
+      const canvas = box.appendChild(document.createElement('canvas'));
+      const draw = () => opts.paintOutfit?.(canvas, look);
+      redrawOnReturn(canvas, draw);
+      draw();
+    }
     return box;
   }
   /** Shows the part of the panel for the client's state and selects what most players want there. */
@@ -713,6 +726,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
       stopPad();
+      stopPortrait();
       signup?.destroy();
       settings?.destroy();
       ui.stopFade();

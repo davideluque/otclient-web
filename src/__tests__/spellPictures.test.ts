@@ -18,6 +18,23 @@ function readPaint(): void {
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => inks);
 }
 
+it('replaces hotkey images at the same address only on a persisted pageshow', () => {
+  const art = document.body.appendChild(document.createElement('span'));
+  try {
+    drawHotkey(art, 'action:chase');
+    const before = art.querySelector('img')!;
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(art.querySelector('img')).toBe(before);
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    const after = art.querySelector('img')!;
+    expect(after).not.toBe(before);
+    expect(after.src).toBe(before.src);
+    expect(after.alt).toBe(before.alt);
+  } finally {
+    art.remove();
+  }
+});
+
 it('every spell of every server has a picture', () => {
   readPaint();
   for (const version of ['761', '860']) for (const spell of spellsOf(version)) {

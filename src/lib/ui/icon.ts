@@ -1,3 +1,5 @@
+import { pageReturns, redrawOnReturn } from '../pageBack';
+
 /**
  * Small drawings of the interface as finished pictures.
  *
@@ -16,14 +18,14 @@ export interface IconShape {
 
 const FIELD = 24;
 
-function paint(canvas: HTMLCanvasElement, shapes: readonly IconShape[]): void {
+function paint(canvas: HTMLCanvasElement, shapes: readonly IconShape[], stale: boolean): boolean {
   const ratio = window.devicePixelRatio || 1;
   const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
-  if (!width || !height || (canvas.width === width && canvas.height === height)) return;
+  if (!width || !height || (!stale && canvas.width === width && canvas.height === height)) return false;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true }); // Keeps it off the graphics thread.
-  if (!context) return;
+  if (!context) return false;
   context.scale(width / FIELD, height / FIELD);
   context.fillStyle = context.strokeStyle = getComputedStyle(canvas).color;
   context.lineCap = context.lineJoin = 'round';
@@ -31,6 +33,7 @@ function paint(canvas: HTMLCanvasElement, shapes: readonly IconShape[]): void {
     const path = new Path2D(d);
     if (line) { context.lineWidth = line; context.stroke(path); } else context.fill(path, evenOdd ? 'evenodd' : 'nonzero');
   }
+  return true;
 }
 
 /** A canvas that draws itself in its CSS size and colour, and again when the size changes. */
@@ -39,7 +42,10 @@ export function createIcon(shapes: readonly IconShape[], className = ''): HTMLCa
   canvas.className = className;
   canvas.width = canvas.height = 0;
   canvas.setAttribute('aria-hidden', 'true');
-  // Runs after layout and before the frame is shown, also when the icon appears.
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => paint(canvas, shapes)).observe(canvas);
+  // A detached or hidden icon can come back at exactly its old size.
+  let drawn = pageReturns;
+  const draw = (): void => { if (paint(canvas, shapes, drawn !== pageReturns)) drawn = pageReturns; };
+  redrawOnReturn(canvas, draw);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(canvas);
   return canvas;
 }

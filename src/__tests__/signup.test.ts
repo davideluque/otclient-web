@@ -116,8 +116,10 @@ describe('making an account', () => {
     const write = (name: string, value: string) => { fill({ password: at<HTMLInputElement>('#signup-password').value, again: 'short', [name]: value }); at('#signup-' + name).dispatchEvent(new Event('input', { bubbles: true })); };
     write('password', 'nearly 10');
     expect(say()).toContain('at least 10 characters');
+    expect(at('.login-signup .login-note').hidden).toBe(true); // Not the same twice.
     write('password', 'long enough');
     expect(say()).toBe('');
+    expect(at('.login-signup .login-note').hidden).toBe(false);
     expect(at('#signup-password').hasAttribute('aria-invalid')).toBe(false);
     await send();
     expect(say()).toContain('not the same');

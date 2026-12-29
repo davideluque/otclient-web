@@ -22,25 +22,27 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .jamera-login::-webkit-scrollbar { display:none }
 .jamera-login[hidden], .jamera-login [hidden] { display:none !important }
 .jamera-login > * { flex:none }
-.jamera-login > h1 { margin:0 0 calc(12*var(--gp-u)); color:var(--gp-text); font:700 calc(80*var(--gp-u))/1.1 var(--gp-title-font);
+.jamera-login > h1 { margin:0 0 calc(18*var(--gp-u)); color:var(--gp-text); font:700 calc(80*var(--gp-u))/1.1 var(--gp-title-font);
   text-shadow:0 2px 3px rgba(0,0,0,.7),0 0 calc(18*var(--gp-u)) rgba(240,196,110,.45),0 0 calc(46*var(--gp-u)) rgba(226,160,70,.3) }
 
-.gp-panel.login-panel { position:relative; width:calc(440*var(--gp-u)); max-width:100% }
+.gp-panel.login-panel { --between:calc(20*var(--gp-u)); --below-label:calc(7*var(--gp-u)); /* From one thing to the next, and from its name to a field. */
+  position:relative; width:calc(460*var(--gp-u)); max-width:100%; padding:calc(20*var(--gp-u)) calc(26*var(--gp-u)) }
+.computer .gp-panel.login-panel { padding-bottom:calc(8*var(--gp-u)) } /* The line for a controller's hints is always there. */
 .login-panel section, .login-panel form { display:flex; flex-direction:column }
-.login-panel .gp-title { flex:none; margin-bottom:calc(6*var(--gp-u)) }
+.login-panel .gp-title { flex:none }
 .login-panel p, .login-panel .status, .login-panel .error { font-weight:500; line-height:1.3; white-space:pre-line }
-.login-label { margin:calc(6*var(--gp-u)) 0 calc(3*var(--gp-u)); color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
+.login-label { display:block; margin:var(--between) 0 var(--below-label); color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 /* Under 16px, iOS Safari zooms the page into the field and stays there. */
-.login-panel .gp-field { width:100%; min-height:max(44*var(--px),46*var(--gp-u)); font-size:max(16*var(--px),22*var(--gp-u)) }
+.login-panel .gp-field { width:100%; min-height:max(48*var(--px),50*var(--gp-u)); font-size:max(16*var(--px),22*var(--gp-u)) }
 .login-panel .gp-field:focus, .login-panel .gp-field.pad-field-ring { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .login-panel .gp-field[type=number] { -moz-appearance:textfield; appearance:textfield }
 .login-panel .gp-field::-webkit-inner-spin-button { display:none }
 .login-panel .gp-field::placeholder { color:transparent }
-.login-panel form > .gp-button { margin-top:calc(12*var(--gp-u)) }
-.login-panel .gp-button { min-height:max(44*var(--px),46*var(--gp-u)) }
+.login-panel form > .gp-button { margin-top:calc(26*var(--gp-u)) }
+.login-panel .gp-button { min-height:max(48*var(--px),50*var(--gp-u)) }
 .login-panel .gp-button:disabled { opacity:1; color:var(--gp-soft) }
 
-.login-remember { display:flex; align-items:center; margin-top:calc(10*var(--gp-u)); padding:calc(5*var(--gp-u)) calc(8*var(--gp-u)); border:2px solid transparent; border-radius:3px; cursor:pointer }
+.login-remember { display:flex; align-items:center; margin-top:var(--between); padding:calc(6*var(--gp-u)) calc(8*var(--gp-u)); border:2px solid transparent; border-radius:3px; cursor:pointer }
 .login-remember span { flex:1 }
 .login-remember:focus-within { border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .login-remember input { position:relative; flex:none; box-sizing:border-box; width:calc(48*var(--gp-u)); height:calc(26*var(--gp-u)); margin:0; -webkit-appearance:none; appearance:none; outline:none !important;
@@ -49,18 +51,28 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-remember input:checked { background:var(--gp-key-edge) }
 .login-remember input:checked::after { left:auto; right:calc(4*var(--gp-u)); background:#fff }
 /* How to start the music. Its line is always there, so nothing moves when the words come and go. */
-.login-panel .login-music { min-height:1.3em; margin-top:calc(8*var(--gp-u)); color:var(--gp-soft); font-size:max(14*var(--px),18*var(--gp-u)); text-align:center; opacity:0; transition:opacity .8s }
-.login-panel .login-music.shown { opacity:1 }
-.login-panel .login-row[data-role=to-signup] { justify-content:center; margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent }
+.jamera-login > .login-music { width:calc(460*var(--gp-u)); max-width:100%; min-height:1.3em; margin-top:calc(14*var(--gp-u)); font-size:max(14*var(--px),18*var(--gp-u)); text-align:center; opacity:0; transition:opacity .8s }
+.jamera-login > .login-music.shown { opacity:1 }
+.jamera-login:not(.at-form) > .login-music, .jamera-login.reconnecting > .login-music { display:none }
+.login-panel .login-row[data-role=to-signup] { justify-content:center; margin-top:calc(12*var(--gp-u)); border-bottom-color:transparent }
 .login-panel .login-row[data-role=to-signup]:focus { border-bottom-color:var(--gp-selected) }
-.login-signup .login-note { margin-left:0; margin-right:0 }
-.login-signup:not([hidden]) ~ [data-role=back] { margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent }
+.login-signup .login-note { margin:calc(10*var(--gp-u)) 0 0; line-height:1.4 }
+.login-signup:not([hidden]) ~ [data-role=back] { justify-content:center; margin-top:calc(12*var(--gp-u)); border-bottom-color:transparent }
 .login-signup:not([hidden]) ~ [data-role=back]:focus { border-bottom-color:var(--gp-selected) }
 .login-signup .gp-field[aria-invalid] { border-color:var(--gp-danger) }
-.login-sex { display:flex; margin-top:calc(12*var(--gp-u)) }
+.login-sex { display:flex; margin-top:var(--between) }
 .login-sex .gp-button { flex:1 }
-.login-sex .gp-button + .gp-button { margin-left:calc(8*var(--gp-u)) }
-.login-note { margin:calc(4*var(--gp-u)) calc(8*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
+.login-sex .gp-button + .gp-button { margin-left:calc(12*var(--gp-u)) }
+/* With room, what belongs together stands side by side: more air, and still the whole form in view. */
+@media (min-width:700px) {
+  .making-account .gp-panel.login-panel { width:calc(680*var(--gp-u)) }
+  .login-panel .login-signup:not([hidden]) { display:grid; grid-template:auto auto auto auto auto auto / 1fr 1fr; grid-column-gap:calc(24*var(--gp-u)); align-items:start;
+    grid-template-areas:'title title' 'account account' 'password again' 'note note' 'character sex' 'send send' }
+  .login-signup > .gp-title { grid-area:title } .login-signup > .account { grid-area:account } .login-signup > .password { grid-area:password } .login-signup > .again { grid-area:again }
+  .login-signup > .login-note { grid-area:note } .login-signup > .character { grid-area:character } .login-signup > .login-sex { grid-area:sex; margin-top:calc(var(--between) + 22.5*var(--gp-u) + var(--below-label)) }
+  .login-signup > .gp-button { grid-area:send } .login-signup > .error { grid-column:1 / -1 }
+}
+.login-note { margin:calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
 
 .login-panel .login-row { display:flex; align-items:center; flex:none; box-sizing:border-box; width:100%; min-height:max(44*var(--px),54*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(12*var(--gp-u));
   background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); border-radius:0; text-align:left }
@@ -107,7 +119,7 @@ html.arranging .jamera-login { opacity:0 }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }
 /* Below the characters, side by side: a long list leaves no room for two rows. */
-.login-leave { display:flex; margin-top:calc(8*var(--gp-u)) }
+.login-leave { display:flex; margin-top:calc(14*var(--gp-u)) }
 .login-panel .login-leave .login-row { flex:1; width:auto; min-height:max(44*var(--px),46*var(--gp-u)); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
 .login-panel .login-leave .login-row:focus { border-bottom-color:var(--gp-selected); color:#fff }
 
@@ -120,11 +132,11 @@ html.arranging .jamera-login { opacity:0 }
 .characters .gp-list { max-height:calc(4.5*68*var(--gp-u)) }
 .characters .login-row { height:calc(68*var(--gp-u)) }
 .characters .login-row .last { flex:none; margin-left:calc(12*var(--gp-u)); font-size:calc(18*var(--gp-u)) }
-.characters .motd { margin:0 0 calc(8*var(--gp-u)); overflow:hidden; max-height:3.9em; color:var(--gp-soft); font-weight:500; white-space:pre-line }
+.characters .motd { margin:calc(8*var(--gp-u)) 0 calc(14*var(--gp-u)); overflow:hidden; max-height:3.9em; color:var(--gp-soft); font-weight:500; white-space:pre-line }
 
 .login-panel .status:empty, .login-panel .error:empty { display:none }
 .login-panel .status { padding:calc(6*var(--gp-u)) 0; font-size:max(16*var(--px),22*var(--gp-u)) }
-.login-panel .error { margin-top:calc(8*var(--gp-u)); color:var(--gp-danger) }
+.login-panel .error { margin-top:calc(10*var(--gp-u)); color:var(--gp-danger) }
 html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe-area-inset-bottom)) }
 .jamera-login.busy .status::before { content:''; display:inline-block; box-sizing:border-box; width:calc(22*var(--gp-u)); height:calc(22*var(--gp-u)); margin-right:calc(12*var(--gp-u)); vertical-align:middle;
   border:calc(3*var(--gp-u)) solid var(--gp-divider); border-top-color:var(--gp-selected); border-radius:50%; animation:login-turn 1s linear infinite }
@@ -132,9 +144,9 @@ html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe
 
 /* While reconnecting, only its own message (and the diagnostics link) is on screen. */
 .jamera-login.reconnecting .login-panel > *:not(.reconnect-panel):not(.gp-hints) { display:none !important }
-.reconnect-panel p { margin:calc(6*var(--gp-u)) 0 0 }
+.reconnect-panel p { margin:calc(12*var(--gp-u)) 0 0 }
 .reconnect-panel .progress { color:#fff; font-weight:700 }
-.reconnect-panel .gp-button { margin-top:calc(10*var(--gp-u)) }
+.reconnect-panel .gp-button { margin-top:calc(14*var(--gp-u)) }
 
 .jamera-login > p { max-width:calc(440*var(--gp-u)); margin:calc(10*var(--gp-u)) 0 0; color:var(--gp-soft); text-shadow:0 1px 2px #000 }
 .jamera-login > [data-diagnostic-report] { margin-top:calc(10*var(--gp-u)) }
@@ -146,4 +158,7 @@ html:not(.tv-layout) .login-panel .error { scroll-margin-bottom:max(8px,env(safe
 @media (max-height:499px) {
   .jamera-login { padding-top:calc(8*var(--px)) }
   .jamera-login > h1 { margin-bottom:calc(4*var(--px)); font-size:calc(34*var(--px)) }
+  /* A phone on its side: Log in stays in view without scrolling. */
+  .gp-panel.login-panel { --between:calc(16*var(--gp-u)); padding-top:calc(12*var(--gp-u)) }
+  .login-panel form > .gp-button { margin-top:calc(20*var(--gp-u)) }
 }

@@ -21,6 +21,8 @@ async function overStatus(page) {
           // The shade around a dialog is hit as the dialog itself; what counts is its panel.
           const box = el.getBoundingClientRect();
           if (el.matches('dialog') && (x < box.left || x > box.right || y < box.top || y > box.bottom)) return;
+          // Nor is anything drawn by the layer that takes the presses while a lost connection comes back.
+          if (el.matches('.jamera-login.over-game')) return;
           const colour = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? [];
           const alpha = colour.length === 4 ? Number(colour[3]) : 1;
           // An open dialog takes the status area out of the hit test (own is -1).
@@ -254,6 +256,7 @@ export async function checkLayout(page, info, width, height) {
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.dropMockSession(true));
   const closed = page.getByRole('group',{name:'Connection lost'});
+  await closed.waitFor({timeout:12_000}); // A small line for the first 8 seconds.
   await safe(closed);
   await shot('connection-closed');
   await closed.getByRole('button',{name:'Return to login'}).click();

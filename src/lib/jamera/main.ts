@@ -87,6 +87,8 @@ import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createMouseNotes } from './mouseNotes';
 import { createKeyboard } from '../keyboard';
 import { createLetters, type Letters } from '../letters/binding';
+import { holdGame, lastPicture } from './heldGame';
+import { checkLineOnReturn } from './returnCheck';
 import { letterButtons } from '../letters/letters';
 import { paneOpen } from '../openPanes';
 import { topSurface } from '../ui/openWindows';
@@ -327,7 +329,6 @@ const soundSettings = bindSoundSettings(
   () => musicWorld?.name ?? '', () => settingsPane?.refresh(), () => controller !== null,
 );
 if (tvMode) {
-  void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV }) => configureTV());
 }
 if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
@@ -420,6 +421,8 @@ const fullScreen = bindFullScreen({
 
 /** Remembers how the player looks, for the character list. */
 let noticeOutfit = (): void => {};
+/** Set while a lost connection is on its way back and the game stays in view for it. */
+let letGo: (() => void) | null = null;
 const login = mountLoginScreen(root, {
   // The page asks for it while this module still runs, before there is a pipeline.
   paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, look, atlas, painted))); },
@@ -472,7 +475,12 @@ const login = mountLoginScreen(root, {
   // that starts during this module's evaluation finds its state ready.
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
-  onSessionOver: forgetSent, // Private messages are among them.
+  onSessionOver: () => {
+    forgetSent(); // Private messages are among them.
+    if (!letGo) return;
+    clearGame();
+    uncoverWorld();
+  },
   onLeaveGame: (reconnecting) => {
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();
@@ -480,7 +488,6 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    musicWorld = null; // Back to the login screen's music.
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
@@ -488,80 +495,31 @@ const login = mountLoginScreen(root, {
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
-    if (tvMode) {
-      window.dispatchEvent(new Event('tv-world-left'));
-      document.querySelector('.tv-render-error')?.remove();
-    }
-    controller?.leave(!reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession);
+    if (tvMode) document.querySelector('.tv-render-error')?.remove();
+    const unexplained = !reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession;
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
     diedThisSession = false;
-    // Disconnect/kick: drop the per-session surfaces instead of leaving
-    // a live joystick and chat floating over the re-shown login screen.
-    // The atlas waiter goes too — the game can be entered before the
-    // atlas finishes building, and a still-armed waiter would otherwise
-    // retain the dead session's world and bind a renderer for it over
-    // the login screen when the build lands.
-    assetPipeline.onAtlasReady(null);
-    teardownMovement?.();
-    teardownChat?.destroy();
-    teardownChat = null;
-    teardownStats?.destroy();
-    teardownStats = null;
-    stopItemDrag?.();
-    stopItemDrag = null;
-    teardownInventory?.destroy();
-    teardownInventory = null;
-    teardownContainers?.destroy();
-    teardownContainers = null;
-    teardownShop?.destroy();
-    teardownShop = null;
-    // The renderer too: its container and tinted-outfit textures belong
-    // to the dead session (mountRenderer also bumps the epoch on the
-    // next login, but freeing GPU resources shouldn't wait for one).
-    bindPadWorld = null;
-    teardownRenderer?.();
-    teardownRenderer = null;
-    teardownInteractions?.destroy();
-    teardownInteractions = null;
-    teardownCombat?.destroy();
-    teardownCombat = null;
-    settingsPane?.destroy();
-    settingsPane = null;
-    closeMap();
+    // A game that is taken up again stays in view, and is cleared when it goes on (onEnterGame) or is given up (onSessionOver).
+    if (!reconnecting) return clearGame(unexplained);
+    letGo ??= holdGame();
     mapWalk?.stop();
-    mapWalk = null;
-    teardownMinimap?.destroy();
-    teardownMinimap = null;
-    teardownBattle?.destroy();
-    teardownBattle = null;
-    teardownVip?.destroy();
-    teardownVip = null;
-    quiver?.destroy(); quiver = null;
-    outfits?.destroy(); outfits = null;
-    questLog?.destroy(); questLog = null;
-    choiceWindows?.destroy(); choiceWindows = null;
-    letters.leave();
-    touchHotkeys?.destroy();
-    touchHotkeys = null;
-    setHotkeyItems(null);
-    teardownCombatModes = null;
-    teardownStatus?.destroy();
-    teardownStatus = null;
-    teardownTextWindows?.destroy();
-    teardownTextWindows = null;
-    teardownTrade?.destroy();
-    teardownTrade = null;
+    controller?.hold();
     screenWakeLock?.destroy();
     screenWakeLock = null;
-    setMetricsVisible(false);
-    // Page-lifetime pane, but it must not stay open over the re-shown
-    // login screen after a logout/kick.
-    changelogPane?.close();
+    window.clearTimeout(coverTimer); // Lost again before the new picture came: the last one stays.
+    // The browser puts these above everything, also above the way out.
+    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   },
   onEnterGame: (client, character) => {
     dismissDiagnostics();
+    const goesOn = letGo !== null, battleOpen = goesOn && teardownBattle?.visible === true;
+    const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;
+    if (goesOn) {
+      coverWorld();
+      client.quietly(clearGame);
+    }
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
     // Baseline consumers for the full 7.6 wire vocabulary — without
@@ -631,6 +589,7 @@ const login = mountLoginScreen(root, {
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
+      before: chatBefore,
       onDeathMessage: onDeath,
       onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onLook: lookAnswered,
@@ -649,6 +608,8 @@ const login = mountLoginScreen(root, {
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
+    if (chatMode === 'full') teardownChat.presentation.openFull();
+    else if (chatMode === 'quick') teardownChat.presentation.openQuick();
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
@@ -749,7 +710,7 @@ const login = mountLoginScreen(root, {
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
-    teardownBattle.setVisible(false); // opt-in from the menu
+    teardownBattle.setVisible(battleOpen); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);
     outfits?.destroy();
@@ -1035,6 +996,78 @@ const login = mountLoginScreen(root, {
   },
 });
 
+checkLineOnReturn(() => login.client, () => { login.wake(); });
+
+/** Takes everything of a session that is over off the page. `notice`: a controller's player is told that the game ended. */
+function clearGame(notice = false): void {
+  letGo?.();
+  letGo = null;
+  if (tvMode) window.dispatchEvent(new Event('tv-world-left'));
+  musicWorld = null; // Back to the login screen's music.
+  controller?.leave(notice);
+  // The per-session surfaces: no live joystick and chat may float over the login screen.
+  // The atlas waiter goes too — the game can be entered before the
+  // atlas finishes building, and a still-armed waiter would otherwise
+  // retain the dead session's world and bind a renderer for it over
+  // the login screen when the build lands.
+  assetPipeline.onAtlasReady(null);
+  teardownMovement?.();
+  teardownChat?.destroy();
+  teardownChat = null;
+  teardownStats?.destroy();
+  teardownStats = null;
+  stopItemDrag?.();
+  stopItemDrag = null;
+  teardownInventory?.destroy();
+  teardownInventory = null;
+  teardownContainers?.destroy();
+  teardownContainers = null;
+  teardownShop?.destroy();
+  teardownShop = null;
+  // The renderer too: its container and tinted-outfit textures belong
+  // to the dead session (mountRenderer also bumps the epoch on the
+  // next login, but freeing GPU resources shouldn't wait for one).
+  bindPadWorld = null;
+  teardownRenderer?.();
+  teardownRenderer = null;
+  teardownInteractions?.destroy();
+  teardownInteractions = null;
+  teardownCombat?.destroy();
+  teardownCombat = null;
+  settingsPane?.destroy();
+  settingsPane = null;
+  closeMap();
+  mapWalk?.stop();
+  mapWalk = null;
+  teardownMinimap?.destroy();
+  teardownMinimap = null;
+  teardownBattle?.destroy();
+  teardownBattle = null;
+  teardownVip?.destroy();
+  teardownVip = null;
+  quiver?.destroy(); quiver = null;
+  outfits?.destroy(); outfits = null;
+  questLog?.destroy(); questLog = null;
+  choiceWindows?.destroy(); choiceWindows = null;
+  letters.leave();
+  touchHotkeys?.destroy();
+  touchHotkeys = null;
+  setHotkeyItems(null);
+  teardownCombatModes = null;
+  teardownStatus?.destroy();
+  teardownStatus = null;
+  teardownTextWindows?.destroy();
+  teardownTextWindows = null;
+  teardownTrade?.destroy();
+  teardownTrade = null;
+  screenWakeLock?.destroy();
+  screenWakeLock = null;
+  setMetricsVisible(false);
+  // Page-lifetime pane, but it must not stay open over the re-shown
+  // login screen after a logout/kick.
+  changelogPane?.close();
+}
+
 /**
  * Lazy-init a PIXI Application, at the latest on the first in_game
  * transition. warmUpRenderer starts it earlier, when a login begins;
@@ -1053,7 +1086,28 @@ const login = mountLoginScreen(root, {
  * retry instead of permanently inheriting the failure.
  */
 let pixiPromise: Promise<Application> | null = null;
+let pixiApp: Application | null = null;
 let pixiAttached = false;
+
+/** After a reconnect the last picture of the world hides the empty canvas until the new session has its first one. */
+let worldCover: HTMLCanvasElement | null = null;
+let coverTimer: number | undefined;
+const COVER_MS = 5000;
+function coverWorld(): void {
+  if (!pixiApp || !pixiAttached) return;
+  window.clearTimeout(coverTimer);
+  worldCover ??= lastPicture(pixiApp);
+  coverTimer = window.setTimeout(uncoverWorld, COVER_MS);
+}
+function uncoverWorld(): void {
+  window.clearTimeout(coverTimer);
+  worldCover?.remove();
+  worldCover = null;
+}
+function gameShown(): void {
+  login.gameShown();
+  uncoverWorld();
+}
 
 function ensurePixiApp(): Promise<Application> {
   if (pixiPromise) return pixiPromise;
@@ -1090,6 +1144,7 @@ function ensurePixiApp(): Promise<Application> {
       if (import.meta.env.DEV || import.meta.env.VITE_PERF_HOOKS === '1') {
         (window as unknown as { jameraPixi: Application }).jameraPixi = app;
       }
+      pixiApp = app;
       return app;
     } catch (err) {
       pixiPromise = null;
@@ -1310,8 +1365,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     teardownInteractions?.destroy();
     if (atlas.stream) {
       startSheetUploads(app, atlas.stream);
-      atlas.stream.onFirstPicture = (ms) => { reportMetric('firstPicture', ms); login.gameShown(); savePlacePicture(); };
-    } else requestAnimationFrame(() => login.gameShown());
+      atlas.stream.onFirstPicture = (ms) => { reportMetric('firstPicture', ms); gameShown(); savePlacePicture(); };
+    } else requestAnimationFrame(gameShown);
     // Stack-order classification for 0x6A inserts (top vs down items).
     world.setDatIndex(atlas.datIndex);
     teardownInteractions = client

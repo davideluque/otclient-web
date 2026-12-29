@@ -29,3 +29,7 @@
 .phone-upright.in-game .gp-panel.gp-popup { top:calc(var(--chat-bottom) - 4px); right:var(--corner-right); bottom:auto; max-width:min(440px,100vw - 16px); transform:translateY(-100%) }
 .phone-upright.phone-chat.in-game .gp-panel.gp-popup { top:calc(var(--chat-bottom) - 64px) }
 @media (prefers-reduced-motion:reduce) { .gp-panel.gp-popup { animation:none } }
+
+/* The line of a lost connection (backSoon.ts): on every screen a free place between the bars, the small map and the character. */
+.gp-panel.back-soon { z-index:200; top:14%; left:50%; transform:translateX(-50%); padding:calc(8*var(--gp-u)) calc(16*var(--gp-u)); font-size:max(15px,calc(19*var(--gp-u))); font-weight:500; white-space:nowrap; pointer-events:none }
+.back-soon p { margin:0 }

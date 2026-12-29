@@ -848,6 +848,8 @@ export interface ChatProtocol {
    * when the player picks every channel from the channel list.
    */
   readonly publicChannels: readonly ChatChannelInfo[];
+  /** A new connection takes the character out of every channel: one asked for again and not answered is not open to it. */
+  readonly leavesChannelsOnConnect?: boolean;
   /** The guild channel's server id (0 on 7.6 and 8.60); the client gives it its own tab id. */
   readonly guildChannelId: number;
   /** The list entry that creates a private chat channel instead of joining one. */

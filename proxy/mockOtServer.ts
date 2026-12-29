@@ -140,11 +140,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     send(w);
   }
 
+  let speed = PLAYER_SPEED;
   const walker = createMockWalker(executeMove, () => {
     if (process.env.MOCK_INSTANT_STEPS === '1') return 0;
     const id = groundAt(player.x, strip);
     const groundSpeed = id === 100 || id === 101 || id === 105 ? 100 : 150;
-    return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
+    return Math.floor(1000 * groundSpeed / speed);
   }, {
     preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1',
     // The step just recorded is the one this duration was charged for.
@@ -695,6 +696,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
               .u16(35).u16(90).u8(2).u8(20).u8(100));
           }, 600);
           socket.once('close', () => clearInterval(combatTimer));
+          break;
+        }
+        if (text === 'fixture fast') { // A tile of grass in 200 ms, as with haste.
+          speed = 750;
+          send(new FrameWriter().u8(0x8f).u32(PLAYER_ID).u16(speed));
           break;
         }
         if (text === 'fixture night') {

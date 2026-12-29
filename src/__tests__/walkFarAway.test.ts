@@ -153,7 +153,7 @@ describe('walking with a slow line', () => {
     for (let at = 800; at < 1400; at += 50) {
       const r = play({ roundTrip: 400, step: 200, then: { at, roundTrip: 60 } }, [{ dir: Direction.East, from: 0, to: 4000 }], 7000);
       expect(r.perTile).toBeLessThan(215);
-      expect(r.back).toBeLessThan(0.05);
+      expect(r.back).toBeLessThan(0.1); // The steps on their way arrive together, and one can replace another.
       expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
     }
   });

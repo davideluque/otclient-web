@@ -21,11 +21,18 @@ function look(el: HTMLElement, base: Keyframe, step: 0 | 1 | 2): Keyframe {
   return { transform: `${base.transform} scale(${1 + grow * step / 2})` };
 }
 
+/** One movement takes the place of another: that the first was called off is no error to report. */
+function move(el: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions): Animation {
+  const animation = el.animate(frames, how);
+  (animation.finished as Promise<Animation> | undefined)?.catch(() => {});
+  return animation;
+}
+
 function settle(el: HTMLElement, bounce: Bounce): void {
-  const { base } = bounce, move = el.animate([look(el, base, 1), look(el, base, 0)], { duration: SETTLE_MS, easing: 'ease-out' });
+  const { base } = bounce, back = move(el, [look(el, base, 1), look(el, base, 0)], { duration: SETTLE_MS, easing: 'ease-out' });
   bounce.move?.cancel();
-  bounce.move = move;
-  move.onfinish = () => { if (bounce.move === move) bounce.move = undefined; };
+  bounce.move = back;
+  back.onfinish = () => { if (bounce.move === back) bounce.move = undefined; };
 }
 
 export function pressDown(el: HTMLElement): void {
@@ -39,15 +46,15 @@ export function pressDown(el: HTMLElement): void {
   }
   const calm = !!last && now - last.since < CALM_MS;
   const bounce: Bounce = { down: true, popping: true, since: now, base };
-  const move = el.animate([look(el, base, 0), ...calm ? [] : [{ ...look(el, base, 2), offset: .55 }], look(el, base, 1)],
+  const pop = move(el, [look(el, base, 0), ...calm ? [] : [{ ...look(el, base, 2), offset: .55 }], look(el, base, 1)],
     { duration: calm ? POP_MS / 2 : POP_MS, easing: 'ease-out', fill: 'forwards' });
   last?.move?.cancel();
-  bounce.move = move;
+  bounce.move = pop;
   bounces.set(el, bounce);
   // A quick tap still shows the whole of it.
-  move.onfinish = () => {
+  pop.onfinish = () => {
     bounce.popping = false;
-    if (!bounce.down && bounce.move === move) settle(el, bounce);
+    if (!bounce.down && bounce.move === pop) settle(el, bounce);
   };
 }
 

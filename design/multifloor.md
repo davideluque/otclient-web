@@ -66,28 +66,30 @@ take `max(firstVisible)` (PoC commit fabe172).
 
 ### Occlusion + perf policy
 
-Naive 8-floor rebuilds ≈ 3,840 tile slots per hysteresis crossing — too
-much for phones. Policy:
+Above ground, draw all the way down to z=7, even from z=0 (#1220).
+Underground, stop at `min(playerZ + 2, 15)`. The roof probe limits
+floors above the player. For each floor, subtract `z − playerZ` from
+both ends of the x and y ranges when culling tiles and creatures.
 
-1. **Cap floors below at 3** (offline-viewer precedent) — with the roof
-   probe capping floors above naturally.
-2. **Cascading FullGround occlusion in SCREEN space**: per-depth
-   occlusion sets, computed shallow→deep, snapshotted before rendering
-   (mutating during the loop wrongly hides shallower floors — lesson
-   e66e78c), consumed by `renderTileRegion`'s `skipPositions` param.
-   Covered SCREEN cells accumulate across floors; each floor's skip set
-   is translated back to its own world keys. A tile is skippable only
-   when EVERY screen cell its item sprites touch is covered — a 64×64
-   stair whose up-left corner peeks through a hole must still draw
-   (this extent rule is what 988f86d was missing). In town, floor 7
-   occludes nearly everything below.
-3. **Per-floor containers + per-floor dirty tracking**: split the global
-   `tileRevision` into per-z revisions so the 300ms-throttled revision
-   path rebuilds only touched floors. `movedFar`/`zChanged` still rebuild
-   all drawn floors.
-4. FullGround-only occlusion — never broaden to `Ground` (hid stairs,
-   lesson c0c30cc/55e894c). Black gaps at walls on lower floors are
-   correct classic behavior.
+The padded region is 24×20. Scanning every slot on eight floors would
+take 3,840 ground lookups per repaint, before converting the item stacks.
+
+1. **Open cells.** Walk down from the player's floor. Keep the open
+   columns of each screen row and remove a column when a tile there has
+   `FullGround`. Plain ground and borders can have holes. Empty rows
+   need one lookup. A closed row needs no further ground lookups.
+2. **Overhangs.** Before closing cells on each floor, check the separate
+   index of tiles whose pictures can reach outside their own cell. A
+   64×64 stair under solid ground can show through a hole to its northwest.
+   Use each item's frame size, displacement and height in paint order.
+   Keep anything that reaches beyond the region where cover is known.
+3. **Reuse.** Recheck changed floors and all deeper floors. A change of
+   floor or a two-tile pan checks the whole stack. Retain sprites and
+   animation frames on the overlap. GameWorld replaces the items array
+   on stack edits, so unchanged arrays need no conversion on a pan.
+4. **Light and creatures.** Index tiles carrying lights separately so the
+   merged overlay still includes covered lamps. Creatures keep their own
+   floor layers even where there are no visible tile sprites.
 
 ### Layer order per frame
 
@@ -106,8 +108,8 @@ system.
    tests; upgrade the covering predicate to limitsFloorsView).
 3. `feat/multifloor-world` — GameWorld support: per-z tile revisions,
    `hasFullGround` probe, pure cascade occlusion-set builder + tests.
-4. `feat/multifloor-below` — renderer: per-floor containers for playerZ
-   and up to 3 floors below, occlusion, per-floor dirty rebuilds.
+4. `feat/multifloor-below` — per-floor containers from playerZ through
+   the last drawn floor, occlusion, per-floor dirty rebuilds.
    Creatures stay playerZ-only here.
 5. `feat/multifloor-above` — floors above + roof probe wiring + walk-
    endpoint max + iso offset. The headline: roofs appear, and vanish when

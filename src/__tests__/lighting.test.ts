@@ -3,6 +3,11 @@ import { RenderTexture, Texture, type Application } from 'pixi.js';
 import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, lightContentKey, tibiaColorToHex } from '../lib/lighting';
 import type { TileSource } from '../lib/tileRenderer';
 import { DatAttr, ThingCategory } from '../lib/dat';
+import { GameWorld } from '../lib/GameWorld';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { InputPacket } from '../lib/net/common/InputPacket';
+import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { TileMap } from '../lib/tileMap';
 import type { ThingType, FrameGroup } from '../lib/dat';
 import type { OtbFile } from '../lib/otb';
@@ -201,6 +206,35 @@ describe('tile light caching', () => {
   const datIndex = new Map<number, ThingType>([
     [200, thing(200, new Map([[DatAttr.Light, { intensity: 7, color: 206 }]]))],
   ]);
+
+  it('keeps covered, raised and just-outside lamps in the same order as the full scan, including edits', () => {
+    const world = new GameWorld(new GameProtocol());
+    const dispatcher = new PacketDispatcher();
+    world.registerHandlers(dispatcher);
+    const put = (x: number, y: number, z: number, ...ids: number[]) => {
+      const items = ids.map(id => ({ id }));
+      // @ts-expect-error Seed through the live map ingestion path.
+      world.setTile({ x, y, z, items, creatures: [], things: items.map(item => ({ kind: 'item', item })) });
+    };
+    put(20, 20, 0, 201);
+    put(13, 13, 7, 200, 202); // Down items arrive in reverse paint order.
+    const types = new Map(datIndex);
+    types.set(201, thing(201, new Map([[DatAttr.FullGround, true]])));
+    types.set(202, thing(202, new Map([[DatAttr.Elevation, 16]])));
+    world.setDatIndex(types);
+    put(6, 13, 7, 200); // Seven tiles west of the screen after projection.
+    const lights = (source: TileSource) => collectTileLights(source, types, 20, 20, 22, 22, [7, 0], 0);
+    expect(lights(world.lightTiles)).toEqual(lights(world));
+    expect(lights(world.lightTiles).map(l => [l.x, l.y])).toEqual([[13, 20], [19.5, 19.5]]);
+    put(6, 13, 7, 201);
+    expect(lights(world.lightTiles)).toEqual(lights(world));
+    const out = new OutputPacket();
+    out.addU8(0x69);
+    out.addU16(13); out.addU16(13); out.addU8(7);
+    out.addU16(0xff00);
+    dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    expect(lights(world.lightTiles)).toEqual([]);
+  });
   const source = (tiles: { x: number; y: number }[], scans: number[] = []): TileSource => ({
     *tilesInRegion(x1, y1, x2, y2, z) {
       scans.push(z);

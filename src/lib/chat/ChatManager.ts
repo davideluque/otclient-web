@@ -113,6 +113,17 @@ export class ChatManager {
     this._activeChannelId = DEFAULT_CHANNEL_ID;
   }
 
+  /** The same tabs and lines for the next session, after a lost connection. What belonged to the last one's screen goes. */
+  startOver(): void {
+    this.messageListeners.clear();
+    this.channelListeners.clear();
+    this.stateListeners.clear();
+    this._speechBubbles = [];
+    this.lastSpeechBySender.clear();
+    this._presentationMode = 'glance';
+    this._npcContext = this.quiet = this.localCommand = null;
+  }
+
   /**
    * Client-side commands (e.g. playtest `/pt`): the handler returns true
    * when it consumed the input, which then never reaches the server.

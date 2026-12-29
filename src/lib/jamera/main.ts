@@ -508,6 +508,7 @@ const login = mountLoginScreen(root, {
   onEnterGame: (client, character) => {
     dismissDiagnostics();
     const goesOn = releaseKeys !== null, battleOpen = goesOn && teardownBattle?.visible === true;
+    const chatBefore = goesOn ? teardownChat?.manager : undefined;
     if (goesOn) {
       coverWorld();
       clearGame();
@@ -581,6 +582,7 @@ const login = mountLoginScreen(root, {
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
+      before: chatBefore,
       onDeathMessage: onDeath,
       onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onLook: lookAnswered,

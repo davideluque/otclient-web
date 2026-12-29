@@ -81,6 +81,8 @@ export interface ChatBindingOptions {
   npcInView?: () => boolean;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
+  /** The tabs and lines from before a reconnect. */
+  before?: ChatManager;
   /** Text not sent yet, from before a reconnect. */
   drafts?: ChatDrafts;
   /** Casts a quick-chat spell button through the same checks as a hotkey (cooldown, secure mode). */
@@ -101,7 +103,8 @@ export function bindChat(
   const protocol = client.getProtocol();
   // Server tabs appear when the server confirms a join (0xAC), so a refused
   // login join (e.g. Trade for a player without vocation) shows no dead tab.
-  const manager = new ChatManager();
+  const manager = opts.before ?? new ChatManager();
+  opts.before?.startOver();
   const talk = manager.talk = new NpcTalk({
     near: () => opts.npcsNear?.() ?? [],
     inView: () => opts.npcInView?.() ?? false,
@@ -241,7 +244,10 @@ export function bindChat(
   });
   // Join the tabs shown from login, so talk in them reaches the server and
   // the server relays the channel to this player.
-  for (const channel of protocol.chat.publicChannels) send(protocol.chat.buildOpenChannel(channel.id), false);
+  const joins = new Set(protocol.chat.publicChannels.map(channel => channel.id));
+  // A reconnect finds the character still in the game: then the server tells nothing of the channels it is in.
+  if (opts.before) for (const { id } of manager.channelList) if (manager.isServerChannel(id)) joins.add(toServer(id));
+  for (const id of joins) send(protocol.chat.buildOpenChannel(id), false);
 
   let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {

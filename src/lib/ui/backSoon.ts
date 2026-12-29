@@ -10,7 +10,7 @@ export function backSoon(reason: 'line' | 'reconnect', on: boolean): void {
   if (!reasons.size) { note?.remove(); note = null; return; }
   if (note) return;
   note = document.createElement('div');
-  note.className = 'gp-panel gp-popup back-soon';
+  note.className = 'gp-panel back-soon';
   note.setAttribute('role', 'status');
   note.appendChild(document.createElement('p')).textContent = 'Back in a moment…';
   document.body.appendChild(note);

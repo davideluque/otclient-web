@@ -340,6 +340,9 @@ for (const [name, viewport] of [['upright', {width:390,height:844}], ['sideways'
       await enter(page,'46820',false,true);
       await page.waitForFunction(() => !document.querySelector('.login-backdrop'));
       const modes = await page.evaluate(() => localStorage.getItem('otclient.combatModes'));
+      await page.evaluate(() => window.jameraChat.manager.handleMessage({senderName:'Neo',messageType:'say',text:'Are you there?',timestamp:Date.now()}));
+      const tabs = () => page.evaluate(() => window.jameraChat.manager.channelList.map(channel => channel.name));
+      const before = await tabs();
       gate.mode = RESTARTING;
       await page.evaluate(() => window.dropMockSession());
       await expect(soon(page)).toHaveText('Back in a moment…');
@@ -355,6 +358,8 @@ for (const [name, viewport] of [['upright', {width:390,height:844}], ['sideways'
       await expect(soon(page)).toHaveCount(0);
       await stillThere(page);
       expect(await page.evaluate(() => localStorage.getItem('otclient.combatModes'))).toBe(modes);
+      expect(await tabs()).toEqual(before);
+      expect(await page.evaluate(() => window.jameraChat.manager.getChannel(0).messages.map(m => m.text))).toContain('Are you there?');
       expect(errors).toEqual([]);
     });
   });

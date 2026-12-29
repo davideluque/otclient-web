@@ -55,6 +55,7 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
   .container-pane.small .head .name { display:none }
   .container-pane.small .head button { width:30px }
   .container-pane.small .three-buttons .thumb { display:none }
+  .container-pane.small .three-buttons .head button { width:28px }
   .container-pane.small .three-buttons .beside { margin:0 auto }
 }
 @media (orientation:portrait) and (max-width:409px), (orientation:landscape) and (min-width:700px) and (max-width:799px) {
@@ -66,5 +67,6 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
   html.body-open .container-pane.small .head .name { display:none }
   html.body-open .container-pane.small .head button { width:30px }
   html.body-open .container-pane.small .three-buttons .thumb { display:none }
+  html.body-open .container-pane.small .three-buttons .head button { width:28px }
   html.body-open .container-pane.small .three-buttons .beside { margin:0 auto }
 }

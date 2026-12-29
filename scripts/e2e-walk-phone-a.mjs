@@ -78,7 +78,7 @@ for (const [width,height] of [[390,844],[390,664],[844,390],[667,375]]) test('wa
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !document.querySelector('.login-backdrop'));
   await expect(page.locator('html')).not.toHaveClass(/tv-layout/);
   if (await page.locator('.quick-chat').isVisible()) await page.locator('.chat-open-btn').tap();
-  const menu = page.locator('.game-menu-btn'), pane = page.locator('.game-menu-pane'), bag = page.locator('.menu-quick-btn');
+  const menu = page.locator('.game-menu-btn'), pane = page.locator('.game-menu-pane'), bag = page.locator('.menu-quick-btn.inventory');
   const stick = page.locator('.joystick'), keys = page.locator('.touch-hotkeys ul.on li');
   await expect(keys).toHaveCount(6);
   await picture('game');

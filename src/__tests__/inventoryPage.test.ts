@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
 import { GameWorld } from '../lib/GameWorld';
 import { DatAttr } from '../lib/dat';
@@ -33,6 +33,8 @@ const hold = (selector: string) => {
   vi.advanceTimersByTime(600);
   (button.isConnected ? button : window).dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
 };
+/** The small windows from left to right, by their numbers. */
+const windows = () => [...document.querySelectorAll<HTMLElement>('.container-pane.small .window')].map(win => win.dataset.containerId);
 const action = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent?.startsWith(label))!;
 function mouse(selector: string, init: MouseEventInit) {
   const box = el('.inventory-page ' + selector);
@@ -98,6 +100,7 @@ function start() {
   });
   const containers = bindContainers(client, document.body, {
     ...kinds, onPhone: () => onPhone.active, worn: () => inventory.items, isBody: id => id === BODY, playerPosition: () => position,
+    smallWindows: () => inventory.smallWindows(),
   });
   const { manager } = containers;
   const interactions = bindInteractions(client, world, app, new Map([[FOOD, { id: FOOD, attrs: new Map() }]]) as never,
@@ -417,23 +420,17 @@ it('warns for five seconds from the last hit without closing or disturbing the o
   expect(t.sent).toEqual([]);
 });
 
-it('opens for a floor bag and hands the same bags to the windows and back', () => {
+it('leaves the game in view for a floor bag, and the page has the same bags', () => {
   const t = start();
-  t.manager.nextFreeId(false, false, { x: 100, y: 200, z: 7 });
-  t.open(0, BAG, [FOOD]);
-  expect(el('.other').dataset.containerId).toBe('0');
+  t.open(t.manager.nextFreeId(false, false, { x: 100, y: 200, z: 7 })!, BAG, [FOOD]);
+  expect(page()).toBeNull();
+  expect(windows()).toEqual(['0']);
+  t.inventory.show();
   vi.advanceTimersByTime(250);
   expect(t.sent).toEqual([[USE,255,255,3,0,0,PACK,0,3,1]]);
   t.open(1, PACK, [HAT]);
-  for (const active of [false, true]) {
-    t.onPhone.active = active;
-    t.containers.redraw();
-    t.inventory.redraw();
-    expect(document.querySelectorAll('.container-pane .window')).toHaveLength(active ? 0 : 2);
-    expect(t.sent).toHaveLength(1);
-  }
-  expect(el('.pack').dataset.containerId).toBe('1');
-  expect(el('.other').dataset.containerId).toBe('0');
+  expect(windows()).toEqual([]);
+  expect([el('.pack').dataset.containerId, el('.other').dataset.containerId]).toEqual(['1', '0']);
 });
 
 it('moving out of hold range and back neither aims nor drops', () => {
@@ -542,36 +539,25 @@ it('leaves a floor bag alone when it reuses an unanswered backpack number', () =
   press('.close');
   vi.advanceTimersByTime(6000);
   expect(t.floor()).toBe(0);
-  expect(t.inventory.visible).toBe(true);
+  expect(windows()).toEqual(['0']);
   expect(t.manager.isClosing(0)).toBe(false);
 });
 
-it('ignores restored windows and closes with the floor bag, including the automatic backpack', () => {
+it('closes a floor bag that goes, and leaves the backpack', () => {
   const t = start();
-  t.open(5, BAG, []);
-  t.manager.addItem(5, { id: FOOD });
-  expect(page()).toBeNull();
-  t.manager.close(5);
+  t.inventory.toggleBags();
+  t.open(0, PACK, []);
   const id = t.floor();
-  vi.advanceTimersByTime(250);
-  t.open(1, PACK, []);
-  expect(t.inventory.visible).toBe(true);
+  expect(windows()).toEqual(['0', String(id)]);
+  t.sent.length = 0;
   t.manager.close(id);
-  expect(page()).toBeNull();
-  expect(t.sent.at(-1)).toEqual([CLOSE,1]);
+  expect([windows(), t.sent, page()]).toEqual([['0'], [], null]);
 });
 
-it.each(['page', 'other bag'])('stays when the player opened the %s', what => {
+it('keeps the page when a floor bag goes', () => {
   const t = start();
-  if (what === 'page') t.show();
-  const id = t.floor();
-  if (what === 'other bag') {
-    vi.advanceTimersByTime(250);
-    t.open(1, PACK, [BAG]);
-    press(cell(0, 1));
-    t.open(2, BAG, [], true);
-  }
-  t.manager.close(id);
+  t.show();
+  t.manager.close(t.floor());
   expect(t.inventory.visible).toBe(true);
 });
 
@@ -650,4 +636,83 @@ it('reuses an inventory entry, survives a pending Back and closes on the next Ba
   back();
   expect(page()).toBeNull();
   expect(history.back).toHaveBeenCalledTimes(1);
+});
+
+describe('the small windows', () => {
+  const inWindow = (id: number, what: string) => el(`.container-pane [data-container-id="${id}"] ${what}`);
+  /** The backpack is open, with a bag, and one is inside that bag. */
+  function inside() {
+    const t = start();
+    t.inventory.toggleBags();
+    t.open(0, PACK, [BAG]);
+    t.open(0, BAG, [FOOD], true);
+    t.sent.length = 0;
+    return t;
+  }
+
+  it('opens the backpack with the bag button and closes every bag with it', () => {
+    const t = start();
+    t.inventory.toggleBags();
+    expect(t.sent).toEqual([[USE,255,255,3,0,0,PACK,0,3,0]]);
+    t.open(0, PACK, [FOOD]);
+    t.open(1, BAG, []);
+    expect([page(), windows()]).toEqual([null, ['0', '1']]);
+    t.sent.length = 0;
+    t.inventory.toggleBags();
+    expect(t.sent).toEqual([[CLOSE,0], [CLOSE,1]]);
+  });
+
+  it('closes the page with the bag button, and its bags do not come back as windows', () => {
+    const t = start();
+    t.show(FOOD);
+    t.inventory.toggleBags();
+    expect([page(), windows()]).toEqual([null, []]);
+    expect(t.sent).toEqual([[CLOSE,0]]);
+  });
+
+  it('shows the page when no backpack is worn', () => {
+    const t = start();
+    t.says(0x79, 3);
+    t.inventory.toggleBags();
+    expect(t.inventory.visible).toBe(true);
+  });
+
+  it('puts the backpack beside the bag inside it, on the left', () => {
+    const t = inside();
+    inWindow(0, '.beside').click();
+    expect(t.sent).toEqual([[USE,255,255,3,0,0,PACK,0,3,1]]);
+    t.open(1, PACK, [BAG]);
+    expect(windows()).toEqual(['1', '0']);
+    expect(el('.container-pane .beside')).toBeNull();
+  });
+
+  it('closes the second backpack when the way up ends at the one already open', () => {
+    const t = inside();
+    inWindow(0, '.beside').click();
+    t.open(1, PACK, [BAG]);
+    t.sent.length = 0;
+    inWindow(0, '.up').click();
+    expect(t.sent).toEqual([[UP,0]]);
+    t.open(0, PACK, [BAG]);
+    expect(t.sent.slice(1)).toHaveLength(1);
+    expect(t.sent[1][0]).toBe(CLOSE);
+  });
+
+  it('puts a third window in the place of the second', () => {
+    const t = start();
+    t.inventory.toggleBags();
+    t.open(0, PACK, []);
+    const second = t.floor();
+    t.sent.length = 0;
+    t.floor();
+    expect(t.sent).toEqual([[CLOSE,second]]);
+  });
+
+  it('leaves a body to its own row', () => {
+    const t = start();
+    t.inventory.toggleBags();
+    t.open(0, PACK, []);
+    t.open(1, BODY, [FOOD]);
+    expect(windows()).toEqual(['0']);
+  });
 });

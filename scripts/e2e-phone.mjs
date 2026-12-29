@@ -72,7 +72,7 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       // Sideways on the narrowest screens the frame rate stands in the middle of the top.
       const line = innerHeight > innerWidth || innerWidth > 583;
       document.querySelector('.game-metrics').textContent = '60 FPS · Ping ~124–1280 ms';
-      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',chase:'.combat-buttons .chase',hand:'.combat-buttons .secure',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn.backpack',own:'.menu-quick-btn.inventory',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',chase:'.combat-buttons .chase',hand:'.combat-buttons .secure',...talk && {talk:'.quick-chat'},...line && {'frame rate':'.game-metrics'}};
       const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
         .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));
@@ -88,8 +88,8 @@ for (const party of [false,true]) test('on a phone everything has its own place,
       for (const {name,el,box} of boxes) {
         if (!box?.width) { problems.push(name + ' is missing'); continue; }
         if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
-        if (/menu|chat|bag|joystick|attack|set|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
-        if (/menu|chat|bag|attack|set|spell/.test(name) && !el.contains(document.elementFromPoint(box.x + box.width/2,box.y + box.height/2))) problems.push(name + ' cannot be reached');
+        if (/menu|chat|bag|own|joystick|attack|set|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
+        if (/menu|chat|bag|own|attack|set|spell/.test(name) && !el.contains(document.elementFromPoint(box.x + box.width/2,box.y + box.height/2))) problems.push(name + ' cannot be reached');
       }
       for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
         if (!a.box?.width || !b.box?.width || a.name === 'bars' && b.name === 'numbers') continue;

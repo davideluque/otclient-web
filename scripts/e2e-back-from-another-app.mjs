@@ -23,7 +23,7 @@ test('the same pictures and name after switching apps without losing the connect
     await document.fonts.ready;
   });
   await expect(page.locator('.touch-hotkeys ul.on img').first()).toBeVisible();
-  await page.locator('.menu-quick-btn').tap();
+  await page.locator('.menu-quick-btn.inventory').tap();
   await expect(page.locator('.inventory-page .cell canvas')).toHaveCount(3);
 
   const result = await page.evaluate(async () => {

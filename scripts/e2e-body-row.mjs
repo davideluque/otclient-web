@@ -57,7 +57,7 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
     const measured = async what => {
       const problems = await page.evaluate(() => {
         const found = [], row = document.querySelector('.body-row'), box = row.getBoundingClientRect();
-        const parts = {joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',battle:'.battle-list',map:'.minimap',bars:'.hud',talk:'.quick-chat.open'};
+        const parts = {joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn.backpack',own:'.menu-quick-btn.inventory',battle:'.battle-list',map:'.minimap',bars:'.hud',talk:'.quick-chat.open'};
         const all = [...Object.entries(parts).map(([name, one]) => [name, document.querySelector(one)]), ...[...document.querySelectorAll('.touch-hotkeys ul.on li')].map((el, at) => ['hotkey ' + at, el])];
         for (const [name, el] of all) {
           const other = el?.getBoundingClientRect();

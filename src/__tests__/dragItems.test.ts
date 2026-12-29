@@ -442,3 +442,39 @@ it('a finger drags nothing out of a bag, and however long the left button is hel
   vi.advanceTimersByTime(1);
   expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, onFloor(100), 1)]);
 });
+
+describe('a finger', () => {
+  const finger = (type: string, [el, clientX, clientY]: [Element, number, number], pointerId = 7) =>
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId, clientX, clientY }));
+  const small = () => document.querySelector('.container-pane')!.classList.add('small');
+
+  it('drags out of a small window, whatever the other thumb does', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 2));
+    finger('pointermove', [document.body, 300, 100]);
+    finger('pointerdown', [document.body, 20, 500], 8);
+    finger('pointerup', [document.body, 20, 500], 8);
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1)]);
+  });
+
+  it('drags nothing out of the windows of a computer', () => {
+    const { sent, cell } = start();
+    finger('pointerdown', cell(1, 2));
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([]);
+  });
+
+  it('leaves a thing alone whose menu is open', () => {
+    const { sent, cell } = start();
+    small();
+    finger('pointerdown', cell(1, 2));
+    document.body.appendChild(document.createElement('div')).className = 'action-sheet';
+    finger('pointermove', cell(0, 5));
+    finger('pointerup', cell(0, 5));
+    expect(sent).toEqual([]);
+  });
+});

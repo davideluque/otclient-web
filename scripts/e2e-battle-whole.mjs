@@ -155,7 +155,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
     await expect(creatures.first()).toBeInViewport({ratio:.999});
     await picture('turned');
   } else await opened('turned');
-  await press(page.locator('.menu-quick-btn'),'inventory');
+  await press(page.locator('.menu-quick-btn.inventory'),'inventory');
   await expect(inventory).toBeVisible();
   await expect(cross).toBeHidden();
   await expect(list).not.toHaveClass(/whole/);

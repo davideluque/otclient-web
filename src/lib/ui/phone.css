@@ -116,7 +116,8 @@ html.phone-typing .container-pane, html.phone-typing .inventory-pane, html.phone
     --bag-cell:clamp(32px,(var(--room) - 6px) / 3,44px);
     --above:clamp(0px,(103px - var(--room))*200,var(--keys-high) - .5*var(--ring) + 8px);
     --panel-bottom:calc(var(--game-inset-bottom) + max(var(--bags-bottom) + 60px,var(--above)));
-    box-sizing:border-box; left:var(--start); padding:4px 1px; display:grid; column-gap:1px; width:calc(3*var(--bag-cell) + 6px) }
+    box-sizing:border-box; left:var(--start); padding:4px 1px; width:calc(3*var(--bag-cell) + 6px) }
+  html:not(.tv-layout):not(.pad-input) .inventory-pane { display:grid; column-gap:1px }
 }
 /* Between the character and the hotkeys, keep the slots large by taking the space from the gaps first. */
 @media (orientation:landscape) and (max-width:799px) {

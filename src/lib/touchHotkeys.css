@@ -26,7 +26,7 @@
 .tv-layout .touch-attack { left:calc(195*var(--gp-u)) }
 
 /* A regular hexagon keeps the same distance to the middle and to either neighbour. */
-html:not(.tv-layout) .touch-hotkeys { --pad-u:var(--key-u); right:calc(var(--corner-right) + 3px); bottom:calc(var(--game-inset-bottom) + var(--keys-bottom));
+html:not(.tv-layout) .touch-hotkeys { --pad-u:var(--key-u); right:calc(var(--keys-right) + 3px); bottom:calc(var(--game-inset-bottom) + var(--keys-bottom));
   width:calc(1.732*var(--ring) + 88*var(--key-u)); height:calc(2*var(--ring) + 88*var(--key-u)) }
 html:not(.tv-layout) .touch-hotkeys li, html:not(.tv-layout) .touch-hotkeys > .touch-attack {
   left:calc(50% - 44*var(--key-u) + var(--x,0)*var(--ring)); top:calc(50% - 44*var(--key-u) + var(--y,0)*var(--ring));
@@ -39,14 +39,14 @@ html:not(.tv-layout) .touch-hotkeys li[data-key=circle] { --x:.866; --y:.5 }
 html:not(.tv-layout) .touch-hotkeys li[data-key=cross] { --y:1 }
 html:not(.tv-layout) .touch-hotkeys li[data-key=square] { --x:-.866; --y:.5 }
 html:not(.tv-layout) .touch-hotkeys li[data-key=r1] { --x:-.866; --y:-.5 }
-html:not(.tv-layout) .touch-hotkeys > .touch-set { left:calc(50% - .866*var(--ring) - 72px); top:calc(50% - 22px); width:44px; height:44px; font-size:13px }
+html:not(.tv-layout) .touch-hotkeys > .touch-set { left:calc(50% - .866*var(--ring) - 72px); top:calc(50% - 22px); width:44px; height:44px; font-size:13px; touch-action:none }
 html:not(.tv-layout) .touch-set b { font-size:17px }
 /* Otherwise Set would be over the joystick. */
-@media (orientation:portrait) and (max-width:345px) {
+@media (orientation:portrait) and (max-width:379px) {
   html:not(.tv-layout) .touch-hotkeys > .touch-set { left:calc(50% - .87*var(--ring) - 22px); top:calc(50% + 1.47*var(--ring) - 22px) }
 }
 /* A tap between the circles must not reach a tile or a square corner of the artwork. */
-html:not(.tv-layout) .touch-hotkeys::before { content:""; position:absolute; right:0; top:0; width:max(100%,var(--keys-wide) - 8px); height:100%; border-radius:50%; pointer-events:auto; touch-action:none }
+@media (pointer:coarse) { html:not(.tv-layout) .touch-hotkeys::before { content:""; position:absolute; right:0; top:0; width:max(100%,var(--keys-wide) - 8px); height:100%; border-radius:50%; pointer-events:auto; touch-action:none } }
 html:not(.tv-layout) .touch-hotkeys li > * { pointer-events:none }
 html:not(.tv-layout) .touch-hotkeys li[data-pressed=true] .pad-glow { box-shadow:0 0 0 calc(3.5*var(--key-u)) var(--gp-selected),0 0 4px 2px rgba(240,214,138,.5) }
 html:not(.tv-layout) .touch-hotkeys .pad-item[data-left]::after { top:15%; right:12% }

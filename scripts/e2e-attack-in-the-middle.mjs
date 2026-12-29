@@ -12,7 +12,7 @@ const gap = (a,b,radius = 'rim') => Math.hypot(a.x-b.x,a.y-b.y) - a[radius] - b[
 const clearance = (a,b) => Math.hypot(Math.max(b.left-a.x,0,a.x-b.right),Math.max(b.top-a.y,0,a.y-b.bottom)) - a.rim;
 const middle = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
-async function layout(page, sets) {
+async function layout(page, sets, {left=0,right=0,top=0,bottom=0} = {}) {
   await expect(page.locator('.touch-hotkeys ul.on')).toHaveCSS('transform','none');
   const {buttons,others,width,height} = await page.evaluate(() => {
     const buttons = {}, others = [];
@@ -44,7 +44,7 @@ async function layout(page, sets) {
     expect(b.width,name).toBeGreaterThanOrEqual(44);
     expect(b.height,name).toBe(b.width);
     if (b !== turn && b !== attack) expect(attack.width / b.width,name).toBeCloseTo(104 / 88,1);
-    expect(Math.min(b.x,b.y,width-b.x,height-b.y)-b.rim,name).toBeGreaterThanOrEqual(7);
+    expect(Math.min(b.x-left,b.y-top,width-right-b.x,height-bottom-b.y)-b.rim,name).toBeGreaterThanOrEqual(7);
     for (const other of others) {
       const distance = other.name === 'joystick' ? gap(b,other) : clearance(b,other);
       expect(distance,name + ' to ' + other.name).toBeGreaterThanOrEqual(7);
@@ -61,7 +61,7 @@ async function layout(page, sets) {
     around.push([attack,b]);
     neighbours.push([b,next]);
   });
-  const beside = turn ? [[turn,buttons.square],[turn,width <= 345 ? buttons.cross : buttons.r1]] : [];
+  const beside = turn ? [[turn,buttons.square],[turn,width < 380 ? buttons.cross : buttons.r1]] : [];
   for (const radius of ['r','rim']) {
     for (const pairs of [neighbours,around,...(turn ? [beside] : [])]) {
       const gaps = pairs.map(([a,b]) => gap(a,b,radius));
@@ -106,6 +106,38 @@ async function play(page, sets) {
   await expect(page.locator('.touch-set')).toBeVisible({visible:sets === 2});
 }
 
+// Send separate releases even on browsers whose touch API can only lift every finger at once.
+function finger(el, pointerId, point) {
+  const send = (type, at = point) => el.dispatchEvent(type, {
+    bubbles:true, cancelable:true, pointerType:'touch', pointerId:1000+pointerId, isPrimary:pointerId === 1,
+    clientX:at.x, clientY:at.y,
+  });
+  return {down:() => send('pointerdown'), up:at => send('pointerup',at), move:at => send('pointermove',at)};
+}
+
+async function bodyWithChat(page) {
+  await page.evaluate(() => {
+    const client = window.jameraClient, {chat,actions} = client.getProtocol();
+    client.send(chat.buildSay('fixture loot'));
+    client.send(actions.buildUseItem({x:100,y:100,z:7},118,2,0));
+  });
+  const row = page.locator('.body-row');
+  await expect(row.locator('.cell')).toHaveCount(3);
+  await page.locator('.chat-open-btn').tap();
+  const chat = page.locator('.quick-chat.landscape.open');
+  await expect(chat).toBeVisible();
+  const box = await row.boundingBox(), talk = await chat.boundingBox();
+  expect(box.x - talk.x - talk.width).toBeGreaterThanOrEqual(7);
+  const cell = row.locator('.cell').first(), close = row.locator('.close');
+  await expect(cell).toBeInViewport({ratio:1});
+  await expect(close).toBeInViewport({ratio:1});
+  expect((await cell.boundingBox()).width).toBe(46);
+  await close.tap();
+  await expect(row).toBeHidden();
+  await page.locator('.quick-chat-close').tap();
+  await expect(page.locator('.joystick')).toBeVisible();
+}
+
 async function controller(page, shot) {
   await page.evaluate(() => {
     const pad = window.testPad;
@@ -119,6 +151,28 @@ async function controller(page, shot) {
   await press(page,4,false);
   await expect(hud).toHaveAttribute('data-layer','0');
   await shot('controller');
+  // A short conversation has the minimum width. Measure the same panels at every size.
+  const places = await page.evaluate(() => {
+    const measure = className => {
+      const el = document.body.appendChild(document.createElement('section'));
+      el.className = className;
+      el.textContent = className.includes('gp-popup') ? 'Hello '.repeat(30) : 'Hello';
+      const {left,width,bottom} = el.getBoundingClientRect();
+      el.remove();
+      return [left,width,innerHeight-bottom].map(n => Math.round(n*10)/10);
+    };
+    const boxes = [measure('loot-row'),measure('gp-panel npc-talk')];
+    if (innerWidth > innerHeight) boxes.push(measure('gp-panel gp-popup'),document.querySelector('.chat-glance-stack').offsetWidth);
+    return boxes;
+  });
+  expect(places).toEqual({
+    320:[[8,304,14],[12.8,294.4,12]],
+    360:[[8,344,14],[14.4,331.2,12]],
+    430:[[8,414,14],[35,360,12]],
+    568:[[8,552,14],[104,360,12],[160,230.4,130],200],
+    667:[[8,651,14],[153.5,360,12],[160,285.1,130],299],
+    932:[[8,916,14],[286,360,12],[247.2,440,130],340],
+  }[page.viewportSize().width]);
   await page.evaluate(() => { window.testPad.axes[2] = 1; });
   await expect(hud.locator('.controller-r3 .action').first()).toHaveText('R3 · Open');
   await page.evaluate(() => { window.testPad.axes[2] = 0; });
@@ -190,44 +244,107 @@ for (const [width,height,sets] of sizes) {
     const rest = await shadow();
     await expect(attack).toHaveAttribute('data-fighting','false');
     const chosen = [];
-    for (const id of [0x40000001,0x40000002]) {
-      await attack.tap();
+    const red = first['touch-attack'], off = middle(first.cross,red);
+    const heal = key('cross');
+    async function attacked(id = chosen.length % 2 ? 0x40000002 : 0x40000001) {
       chosen.push('Target ' + id);
       await expect.poll(targets).toEqual(chosen);
       await expect(attack).toHaveAttribute('data-fighting','true');
       expect(await shadow()).not.toBe(rest);
-      await shot('target-' + id);
     }
+    await page.keyboard.press('Tab'); // A finger leaves buttons unfocused.
+    await attack.press('Enter');
+    await attacked();
+    await shot('keyboard-after-gap');
+    await attack.tap();
+    await attacked();
+    await shot('next-monster');
+
+    const stick = page.locator('.joystick'), knob = stick.locator('div');
+    const base = await stick.boundingBox();
+    const walk = finger(stick,1,{x:base.x+base.width/2+12,y:base.y+base.height/2});
+    const second = finger(attack,2,red);
+    await walk.down();
+    const held = await knob.boundingBox();
+    await second.down();
+    expect(await targets()).toEqual(chosen);
+    await second.up();
+    await attacked();
+    expect(await knob.boundingBox()).toEqual(held);
+    await walk.up();
+    expect((await knob.boundingBox()).x).toBeLessThan(held.x);
+
+    // Model a gap retargeted to Attack, even if the finger ends up over the button.
+    for (const gapFirst of [true,false]) for (const liftGapFirst of [true,false]) {
+      const miss = finger(attack,gapFirst ? 1 : 2,off), hit = finger(attack,gapFirst ? 2 : 1,red);
+      for (const f of gapFirst ? [miss,hit] : [hit,miss]) await f.down();
+      for (const f of liftGapFirst ? [miss,hit] : [hit,miss]) {
+        await f.up(red);
+        if (f === hit) await attacked();
+        else expect(await targets()).toEqual(chosen);
+      }
+    }
+
+    const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
+    const touch = (type,...points) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(({x,y},id) => ({x,y,id}))});
+    const gesture = (el,point) => cdp ? {
+      down:() => touch('touchStart',point), move:to => touch('touchMove',to), up:() => touch('touchEnd'),
+    } : finger(el,1,point);
+    async function slide(el, from) {
+      const f = gesture(el,from);
+      await f.down();
+      await f.move(off);
+      await f.up(off);
+      await el.evaluate(el => el.dispatchEvent(new PointerEvent('click',{bubbles:true,detail:1,pointerType:'touch'})));
+    }
+    if (cdp) {
+      await touch('touchStart',off,red);
+      await touch('touchEnd');
+      await attacked();
+    }
+    const before = await state();
+    // A lift outside can arrive without a last move.
+    await second.down();
+    await second.up(off);
+    await slide(key('circle'),first.circle);
+    await slide(attack,red);
+    if (sets === 2) await slide(turn,first['touch-set']);
+    expect(await state()).toEqual(before);
+    await expect(heal).toHaveAttribute('data-words','exura');
+    await expect(attack).toHaveAttribute('data-fighting','true');
     await key('circle').tap();
     await expect(attack).toHaveAttribute('data-fighting','false');
     expect(await targets()).toEqual(chosen);
     expect(await shadow()).toBe(rest);
     await shot('fight-over');
 
-    // Playwright exposes touch moves only through Chromium's debugging protocol.
-    const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
-    const touch = (type,point) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:point ? [{x:point.x,y:point.y}] : []});
-    const heal = key('cross'), off = middle(first.cross,first['touch-attack']);
-    if (cdp) {
-      const casts = () => page.evaluate(() => window.mockExuraTimes.length);
-      await touch('touchStart',first.cross);
-      await expect(heal).toHaveAttribute('data-pressed','true');
-      await expect(page.locator('.touch-hotkeys [data-pressed=true]')).toHaveCount(1);
-      await expect(heal).toHaveAttribute('data-cooling','true');
-      await shot('held');
-      await expect.poll(casts).toBeGreaterThanOrEqual(2);
-      await shot('repeat');
-      await touch('touchMove',off);
-      await expect(heal).toHaveAttribute('data-pressed','false');
-      const stopped = await casts();
-      await shot('off');
-      await expect(heal).toHaveAttribute('data-cooling','false');
-      await page.waitForTimeout(1200);
-      expect(await casts()).toBe(stopped);
-      await shot('no-repeat');
-      await touch('touchEnd');
-      await shot('lifted');
-    }
+    const spell = gesture(heal,first.cross);
+    const casts = () => page.evaluate(() => window.mockExuraTimes.length);
+    await spell.down();
+    await expect(heal).toHaveAttribute('data-pressed','true');
+    await second.down();
+    await second.up();
+    await attacked(0x40000001); // After Stop, the nearest is first again.
+    await expect(heal).toHaveAttribute('data-pressed','true');
+    const during = await casts();
+    expect(during).toBeGreaterThan(0);
+    await expect(page.locator('.touch-hotkeys [data-pressed=true]')).toHaveCount(1);
+    await expect(heal).toHaveAttribute('data-cooling','true');
+    await shot('held');
+    await expect.poll(casts).toBeGreaterThan(during);
+    await shot('repeat');
+    await spell.move(off);
+    await expect(heal).toHaveAttribute('data-pressed','false');
+    const stopped = await casts();
+    await shot('off');
+    await expect(heal).toHaveAttribute('data-cooling','false');
+    await page.waitForTimeout(1200);
+    expect(await casts()).toBe(stopped);
+    await shot('no-repeat');
+    await spell.up(off);
+    await shot('lifted');
+    await key('circle').tap();
+    await expect(attack).toHaveAttribute('data-fighting','false');
 
     for (const [w,h] of [[height,width],[width,height]]) {
       await page.setViewportSize({width:w,height:h});
@@ -239,6 +356,7 @@ for (const [width,height,sets] of sizes) {
     await key('r1').tap();
     await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7).items.some(item => item.id === 108));
     await shot('door');
+    if (width === 568 && sets === 2) await bodyWithChat(page);
     await controller(page,shot);
     await shot('touch-again');
     expect(await layout(page,sets)).toEqual(first);
@@ -252,17 +370,18 @@ for (const [width,height,sets] of sizes) {
     await editor.getByRole('button',{name:'Close',exact:true}).tap();
     await expect(heal).toHaveAttribute('data-empty','true');
     await shot('empty');
-    for (const gesture of cdp ? ['drag','hold'] : ['tap']) {
-      if (cdp) {
-        await touch('touchStart',first.cross);
-        await shot('empty-down');
-        if (gesture === 'drag') await touch('touchMove',off);
-        else await page.waitForTimeout(650);
-        await shot(gesture);
-        await touch('touchEnd');
+    await slide(heal,first.cross);
+    await shot('empty-off');
+    await expect(editor).toBeHidden();
+    for (const kind of ['hold','tap']) {
+      if (kind === 'hold') {
+        await spell.down();
+        await page.waitForTimeout(650);
+        await expect(editor).toBeHidden();
+        await spell.up();
       } else await heal.tap();
       await expect(editor.getByRole('heading',{name:'Button 1',exact:true})).toBeVisible();
-      await shot('choice-' + gesture);
+      await shot('choice-' + kind);
       await editor.getByRole('button',{name:'Back',exact:true}).tap();
       await shot('back');
       await editor.getByRole('button',{name:'Close',exact:true}).tap();
@@ -271,3 +390,29 @@ for (const [width,height,sets] of sizes) {
     }
   });
 }
+
+test('two sets clear the safe areas, minimap and inventory', async ({page}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({width:812,height:375});
+  await play(page,2);
+  for (const [width,height,insets] of [
+    [812,375,{left:44,right:44,top:0,bottom:21}],
+    [568,320,{left:0,right:0,top:0,bottom:21}],
+    [346,748,{left:0,right:0,top:44,bottom:34}],
+  ]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(async free => {
+      for (const side in free) document.documentElement.style.setProperty('--game-inset-' + side,free[side] + 'px','important');
+      window.dispatchEvent(new Event('resize'));
+      for (let i=0;i<4;i++) await new Promise(requestAnimationFrame);
+    },insets);
+    const buttons = await layout(page,2,insets);
+    await page.keyboard.press('i');
+    const inventory = page.locator('.inventory-pane');
+    await expect(inventory).toBeVisible();
+    const box = await inventory.evaluate(el => el.getBoundingClientRect().toJSON());
+    for (const [name,b] of Object.entries(buttons)) expect(clearance(b,box),name).toBeGreaterThanOrEqual(7);
+    await page.keyboard.press('i');
+    await expect(inventory).toBeHidden();
+  }
+});

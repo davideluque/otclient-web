@@ -420,12 +420,14 @@ test('on an iPhone quick taps never zoom, and each of them still counts once',as
   await page.addInitScript(() => { window.ongesturestart = null; });
   await page.addInitScript(saveHotkeys, {words:['exura','exori','utevo lux','','','',...Array(18).fill('')]});
   await page.setViewportSize({width:390,height:844});
+  const attacks = [];
+  page.on('websocket',socket => socket.on('framesent',({payload}) => { if (Buffer.isBuffer(payload) && payload[2] === 0xa1) attacks.push(payload.readUInt32LE(3)); }));
   await play(page);
   // The browser's own answer to a tap (its zoom, and the click) comes only where nobody stopped the touch.
   await page.evaluate(() => {
     window.taps = []; window.presses = [];
     window.addEventListener('touchend',e => window.taps.push(e.defaultPrevented));
-    window.addEventListener('click',e => { if (e.target.closest('.touch-hotkeys li,.menu-quick-btn')) window.presses.push(e.isTrusted ? 'own' : 'given back'); },true);
+    window.addEventListener('click',e => { if (e.target.closest('.touch-hotkeys,.menu-quick-btn')) window.presses.push(e.isTrusted ? 'own' : 'given back'); },true);
   });
   const client = await page.context().newCDPSession(page);
   const middle = async selector => { const box = await page.locator(selector).first().boundingBox(); return {x:box.x + box.width / 2,y:box.y + box.height / 2}; };
@@ -450,7 +452,15 @@ test('on an iPhone quick taps never zoom, and each of them still counts once',as
   expect((await seen())[0]).toEqual([false,true,true]);
 
   await page.waitForTimeout(600);
+  // The round buttons answer the finger themselves and leave the browser nothing to do.
   await taps(3,spell);
+  expect(await seen()).toEqual([[true,true,true],[]]);
+  await page.waitForTimeout(600);
+  await taps(3,await middle('.touch-attack'));
+  expect(await seen()).toEqual([[true,true,true],[]]);
+  await expect.poll(() => attacks.filter(Boolean).length,{message:String(attacks)}).toBe(3);
+  await page.waitForTimeout(600);
+  await taps(3,await middle('.menu-quick-btn'));
   expect(await seen()).toEqual([[false,true,true],['own','given back','given back']]);
 
   expect(await page.evaluate(() => visualViewport.scale)).toBe(1);

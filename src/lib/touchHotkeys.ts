@@ -5,6 +5,7 @@ import { hotkeyName } from './gamepad/hotkeyArt';
 import { createHotkeySlots, type HudState } from './gamepad/hotkeySlots';
 import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
+import { pointerKey, watchRelease } from './pressHold';
 import { isBigScreen } from './screenLayout';
 import { createIcon } from './ui/icon';
 
@@ -50,65 +51,66 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     item.setAttribute('role', 'button');
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
   });
-  let set = 0, drawn = '', held: { index: number; pointer: number; binding: string; item: HTMLElement } | null = null;
+  let set = 0, drawn = '';
+  const held = new Map<number, { item: HTMLElement; index?: number; binding: string; tap?: () => void }>();
   // Everybody starts with looting nearby and the zoom on the second set. For those alone there is no button to turn with: looting has its own, the wheel zooms, and a finger opens the large map.
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
-  function release(pointer?: number): void {
-    if (!held || pointer !== undefined && pointer !== held.pointer) return;
-    pressed.delete(slotButtons[held.index % SLOTS]);
-    held = null;
+  function release(): void {
+    held.clear();
     update();
+  }
+  const stopReleases = watchRelease((pointer, event) => {
+    const press = held.get(pointer);
+    if (!press) return;
+    held.delete(pointer);
+    if (press.tap && event?.type === 'pointerup' && inside(press.item, event)) press.tap();
+    update();
+  }, release);
+
+  function button(item: HTMLElement, tap: () => void, index?: number): void {
+    item.addEventListener('pointerdown', event => {
+      if (event.button) return;
+      const finger = event.pointerType === 'touch' && !isBigScreen();
+      // A phone can give a gap to the nearest button.
+      if (finger && !inside(item, event)) return;
+      const binding = index === undefined ? '' : words[index];
+      if (!finger && !binding) return;
+      // A heal cannot wait for the finger to lift.
+      const immediate = binding && !binding.startsWith('action:');
+      held.set(pointerKey(event), { item, index, binding, tap: finger && !immediate ? tap : undefined });
+      if (immediate) options.press(binding, false);
+      update();
+    });
+    item.addEventListener('click', event => {
+      const click = event as PointerEvent & { sourceCapabilities?: { firesTouchEvents: boolean } };
+      if (event.detail && !isBigScreen() && (click.pointerType === 'touch' || click.sourceCapabilities?.firesTouchEvents)) return;
+      tap();
+    });
   }
   slots.sets.forEach(({ list, slots: items }, layer) => {
     list.setAttribute('role', 'group');
     items.forEach(({ el: item }, slot) => {
       const index = layer * SLOTS + slot;
-      // At once, not when the finger leaves: a heal cannot wait. What opens something waits for the click,
-      // which would otherwise land on what has just opened.
-      item.addEventListener('pointerdown', event => {
-        const binding = words[index];
-        if (event.button || !binding) return;
-        held = { index, pointer: event.pointerId, binding, item };
-        pressed.add(slotButtons[slot]);
-        if (!binding.startsWith('action:')) options.press(binding, false);
-        update();
-      });
-      item.addEventListener('click', () => {
+      button(item, () => {
         const binding = words[index];
         if (!binding) options.choose(index); else if (binding.startsWith('action:')) options.press(binding, false);
-      });
-      // A drag or a long touch may have no click.
-      item.addEventListener('touchend', event => {
-        if (words[index] || isBigScreen()) return;
-        event.preventDefault();
-        options.choose(index);
-      });
-      item.addEventListener('contextmenu', event => event.preventDefault());
+      }, index);
     });
   });
-  // A browser gives a finger's tap in a gap to the nearest button. The place of the first touch is the true one.
-  let missed = false;
-  el.addEventListener('pointerdown', event => {
-    const button = (event.target as HTMLElement).closest('li, button');
-    missed = event.pointerType === 'touch' && !isBigScreen() && !(button && inside(button, event));
-    if (missed) event.stopPropagation();
-  }, true);
-  for (const type of ['touchend', 'click']) el.addEventListener(type, event => {
-    if (!missed) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }, true);
+  el.addEventListener('contextmenu', event => event.preventDefault());
+  // Suppress the compatibility click, including Safari's double-tap fallback.
+  el.addEventListener('touchend', event => {
+    if (event.cancelable && !isBigScreen()) event.preventDefault();
+  }, { passive: false });
   el.addEventListener('pointermove', event => {
-    // Touch capture keeps sending moves to the original button.
-    if (!held || event.pointerId !== held.pointer || event.pointerType !== 'touch' || isBigScreen()) return;
-    if (!inside(held.item, event)) release();
+    if (event.pointerType !== 'touch' || isBigScreen()) return;
+    const press = held.get(event.pointerId);
+    if (press && !press.tap && !inside(press.item, event)) {
+      held.delete(event.pointerId);
+      update();
+    }
   });
-  const up = (event: PointerEvent) => release(event.pointerId);
-  const stop = () => release();
-  window.addEventListener('pointerup', up);
-  window.addEventListener('pointercancel', up);
-  window.addEventListener('blur', stop);
 
   const turn = el.appendChild(document.createElement('button'));
   turn.type = 'button';
@@ -121,16 +123,15 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     if (all.length < 2) return null;
     set = all[(all.indexOf(set) + 1) % all.length];
     release();
-    update();
     return set + 1;
   }
-  turn.addEventListener('click', nextSet);
+  button(turn, nextSet);
   const attack = el.appendChild(document.createElement('button'));
   attack.type = 'button';
   attack.className = 'touch-attack';
   attack.setAttribute('aria-label', 'Attack the next monster');
   attack.append(createIcon(SWORDS));
-  attack.addEventListener('click', () => { options.attack(); update(); });
+  button(attack, () => { options.attack(); update(); });
   parent.appendChild(el);
 
   function update(): void {
@@ -147,9 +148,14 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       turn.hidden = all.length < 2;
       if (parent === document.body) document.documentElement.classList.toggle('has-touch-set', !turn.hidden);
     }
-    // Another preset, or an edited hotkey: what is there now was never pressed.
-    if (held && words[held.index] !== held.binding) { release(); return; }
-    if (held && options.repeats(held.index) && options.cooldown(words[held.index]) <= now) options.press(words[held.index], true);
+    pressed.clear();
+    for (const [pointer, { index, binding }] of held) {
+      if (index === undefined) continue;
+      if (words[index] !== binding || Math.floor(index / SLOTS) !== set) { held.delete(pointer); continue; }
+      if (!binding) continue;
+      pressed.add(slotButtons[index % SLOTS]);
+      if (!binding.startsWith('action:') && options.repeats(index) && options.cooldown(binding) <= now) options.press(binding, true);
+    }
     slots.update(set, options.cooldown, now, state);
     attack.hidden = !options.touch();
     attack.dataset.fighting = String(options.fighting());
@@ -159,13 +165,11 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     el, update, nextSet,
     /** The controller begins with the first set and holds a button for the others: whoever changes to it or back finds the same hotkeys. */
     firstSet(): void {
-      if (!set) return;
       set = 0;
       release();
-      update();
     },
     /** Lets go of a held button: from here on only a new press counts. */
-    release: () => release(),
+    release,
     /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */
     key(number: number): void {
       const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
@@ -173,9 +177,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       update();
     },
     destroy(): void {
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('blur', stop);
+      stopReleases();
       if (parent === document.body) document.documentElement.classList.remove('has-touch-set');
       el.remove();
     },

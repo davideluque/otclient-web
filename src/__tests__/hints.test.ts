@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { chooseHint, HINTS, type HintFacts, type HintMemory } from '../lib/letters/hints';
 import { createLetterBox } from '../lib/letters/letterBox';
-import { LETTERS, letterButtons, type Way } from '../lib/letters/letters';
+import { LETTERS, letterButtons, letterText, type Way } from '../lib/letters/letters';
 import { deedOf, deedOfTap } from '../lib/ui/mouseRules';
 import { resetDeviceSettingCache, saveDeviceSetting } from '../lib/deviceSettings';
 
@@ -52,6 +52,15 @@ it('waits for the same monster, a body, a reason to eat, and five minutes of pla
   expect(look(moments.ladder)?.text).toBe('Click the sewer grate to climb down.');
   expect(look(moments.rope, 'touch')?.text).toBe('Tap the rope spot. Your rope pulls you up.');
   expect(look(moments['no-rope'], 'pad')?.text).toBe('You need a rope to get up here.');
+});
+
+it('leaves out the middle button with Phone controls on a computer', () => {
+  document.documentElement.classList.add('tv-layout');
+  try {
+    expect(look(rat, 'touch')?.text).toBe('Tap the giant rat to attack it.');
+    const attack = LETTERS.find(letter => letter.id === 'attack')!;
+    expect(letterText(attack, 'touch', letterButtons('touch', [], null))).toBe('Tap a monster to attack it. Your character keeps fighting on its own.');
+  } finally { document.documentElement.classList.remove('tv-layout'); }
 });
 
 it('uses the real controller buttons and leaves out an action that has no button', () => {

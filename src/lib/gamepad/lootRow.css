@@ -25,3 +25,4 @@
 /* What the pad has to say goes above the bodies. */
 .loot-row:not([hidden]) ~ .controller-hud .controller-hud-notes, .looting .controller-hud-notes { bottom:calc(max(var(--game-inset-bottom,0px),12*var(--gp-u)) + 250*var(--gp-u)) }
 .inventory-open .loot-row, .use-with-aiming .loot-row { display:none }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .loot-row { right:calc(8*var(--px)); left:calc(8*var(--px)); bottom:calc(14*var(--px) + var(--game-inset-bottom,0px)) } }

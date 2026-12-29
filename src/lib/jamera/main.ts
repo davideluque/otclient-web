@@ -1703,6 +1703,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   flushPrewalk(selfPrewalk);
   // A new session is a new link: its round trip is measured afresh.
   selfPrewalk.roundTrips = [];
+  selfPrewalk.answers = [];
 
   let joystickDir: WalkDirection | null = null;
   const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });

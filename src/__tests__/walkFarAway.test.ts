@@ -8,7 +8,7 @@ import type { GameWorld } from '../lib/GameWorld';
 import { Direction } from '../lib/player';
 import { RENDER_DELAY_MS } from '../lib/render/motion/playout';
 import {
-  beginRoute, beginStep, confirmSelfMoves, createPrewalk, prewalkContinuation, prewalkStateAt, settlePrewalk, stepDestination,
+  beginRoute, beginStep, confirmSelfMoves, createPrewalk, prewalkContinuation, prewalkStateAt, reconcileSelfMoves, settlePrewalk, stepDestination,
 } from '../lib/render/motion/prewalk';
 
 // #973, #1192, #1223: the real walk controller and prediction against the pretend server, with a player
@@ -22,7 +22,7 @@ const FRAME_MS = 8;
 /** One step before, so that the way there and back is known. */
 const WARM_UP_MS = 2000;
 
-interface Far { /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; roundTrip: number; step: number; jitter?: number; seed?: number }
+interface Far { /** The character itself is slower for a while: so long takes a tile then. */ slowed?: { from: number; to: number; step: number }; /** Changes: from this time on, the other way there and back. */ then?: { at: number; roundTrip: number }; roundTrip: number; step: number; jitter?: number; seed?: number }
 interface Held { dir: WalkDirection; from: number; to: number }
 
 function random(seed: number): () => number {
@@ -30,7 +30,7 @@ function random(seed: number): () => number {
   return () => { s = (s * 1103515245 + 12345) % 2 ** 31; return s / 2 ** 31; };
 }
 
-function play({ roundTrip, step, jitter = 0, seed = 1, then }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
+function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Far, held: Held[], ms: number, route?: WalkDirection[]) {
   const protocol = new GameProtocol(), pw = createPrewalk(), rand = random(seed), server = { x: 100, y: 100 };
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0 } as GameWorld;
   const client = { getState: () => 'in_game', getProtocol: () => protocol, send: () => {} } as unknown as GameClient;
@@ -42,16 +42,18 @@ function play({ roundTrip, step, jitter = 0, seed = 1, then }: Far, held: Held[]
       setTimeout(run, last - performance.now());
     };
   };
+  let step = usual, serverStep = usual;
+  if (slowed) for (const [at, ms] of [[slowed.from, slowed.step], [slowed.to, usual]]) setTimeout(() => { serverStep = ms; back(() => { step = ms; }); }, WARM_UP_MS + at);
   const there = line(), back = line(), path: string[] = [], steps: number[] = [];
   const mock = createMockWalker((name) => {
-    const to = stepDestination({ ...server, z: 7 }, NAMES.indexOf(name) as WalkDirection);
+    const from = { ...server, z: 7 }, to = stepDestination(from, NAMES.indexOf(name) as WalkDirection);
     Object.assign(server, { x: to.x, y: to.y });
     path.push(name); steps.push(now());
     back(() => {
       Object.assign(world, { playerX: to.x, playerY: to.y, selfSteps: world.selfSteps + 1 });
-      confirmSelfMoves(pw, 1, to, performance.now());
+      confirmSelfMoves(pw, 1, to, performance.now(), { from, stepMs: step * (to.x !== from.x && to.y !== from.y ? 2 : 1) });
     });
-  }, () => step);
+  }, () => serverStep);
   const all = [{ dir: Direction.West as WalkDirection, from: 0, to: 40 }, ...held.map(h => ({ ...h, from: h.from + WARM_UP_MS, to: h.to + WARM_UP_MS }))];
   const at = () => ({ x: world.playerX, y: world.playerY, z: 7 });
   const walker = createWalkController({
@@ -66,11 +68,12 @@ function play({ roundTrip, step, jitter = 0, seed = 1, then }: Far, held: Held[]
     beginRoute(pw, at(), route, performance.now(), () => step);
     there(() => mock.walkRoute(route.map(d => NAMES[d])));
   }, WARM_UP_MS);
-  const frames: { t: number; x: number; y: number; ahead: number }[] = [];
+  const frames: { t: number; x: number; y: number; ahead: number; /** Walking east. */ behind: number }[] = [];
   const frame = setInterval(() => {
+    reconcileSelfMoves(pw, at(), at(), 0, performance.now(), (_to, diagonal) => step * (diagonal ? 2 : 1));
     settlePrewalk(pw, performance.now(), RENDER_DELAY_MS);
     const p = prewalkStateAt(pw, performance.now()) ?? at();
-    if (now() >= WARM_UP_MS) frames.push({ t: now() - WARM_UP_MS, x: p.x, y: p.y, ahead: Math.max(Math.abs(p.x - world.playerX), Math.abs(p.y - world.playerY)) });
+    if (now() >= WARM_UP_MS) frames.push({ t: now() - WARM_UP_MS, x: p.x, y: p.y, ahead: Math.max(Math.abs(p.x - world.playerX), Math.abs(p.y - world.playerY)), behind: world.playerX - p.x });
   }, FRAME_MS);
   vi.advanceTimersByTime(WARM_UP_MS + ms);
   walker.destroy(); mock.destroy(); clearInterval(frame);
@@ -82,7 +85,7 @@ function play({ roundTrip, step, jitter = 0, seed = 1, then }: Far, held: Held[]
   return {
     path: path.slice(1), first, still, server, end: frames.at(-1)!, frames,
     ahead: Math.max(...frames.map(f => f.ahead)),
-    fastest: Math.max(...moves.map(m => m.d)) / FRAME_MS * step,
+    fastest: Math.max(...moves.map(m => m.d)) / FRAME_MS * usual,
     perTile: gaps.reduce((a, b) => a + b, 0) / gaps.length,
   };
 }
@@ -97,6 +100,15 @@ describe('walking with a slow line', () => {
     expect(r.still).toBeLessThanOrEqual(2 * FRAME_MS);
     expect(r.fastest).toBeLessThanOrEqual(1.2);
     expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+  });
+
+  it.each([30, 100, 250].flatMap(roundTrip => [150, 300].flatMap(step => [2, 3].map(times => ({ roundTrip, step, times })))))('$roundTrip ms there and back, $step ms a tile: a character $times times slower for a second is not taken for a slow line', ({ roundTrip, step, times }) => {
+    for (let from = 700; from < 1000; from += 50) {
+      const r = play({ roundTrip, step, slowed: { from, to: from + 1000, step: step * times } }, [{ dir: Direction.East, from: 0, to: 6000 }], 9000);
+      // 1.33 for a moment where the character gets fast again within the way there and back.
+      expect(Math.max(...r.frames.map(f => f.behind))).toBeLessThanOrEqual(1.35);
+      expect({ x: r.end.x, y: r.end.y }).toEqual(r.server);
+    }
   });
 
   it.each(LINES)('$roundTrip ms there and back, $step ms a tile: a tap is one tile', far => {

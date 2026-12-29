@@ -77,6 +77,11 @@ const ANSWER_MAX_MS = 600;
 /** Behind the server's clock, a glide takes this part of its time at least: catching up must not look like a dash. */
 const CATCH_UP_PACE = 0.85;
 
+/** A step from rest shows how slow the line is now: answers this much later than it were something else. */
+const UNEVEN_LINE_MS = 100;
+/** A tile takes this much longer than predicted: the character has become slower meanwhile. */
+const SLOWED = 1.1;
+
 /** A step the server did not take is undone in one go up to here. Further out, as on a slow line, the picture glides back. */
 const JUMP_BACK_TILES = 0.25;
 
@@ -127,10 +132,12 @@ export interface PrewalkState {
   roundTrips: number[];
   /** How long after their start the last steps were confirmed, from rest or not, newest last. */
   answers: number[];
+  /** The last step takes the server longer than predicted (the character was slowed): it is busy until then, on the send clock. */
+  busyUntil: number;
 }
 
 export function createPrewalk(): PrewalkState {
-  return { steps: [], lastConfirmedAt: 0, fromRoute: false, roundTrips: [], answers: [] };
+  return { steps: [], lastConfirmedAt: 0, fromRoute: false, roundTrips: [], answers: [], busyUntil: -Infinity };
 }
 
 /**
@@ -348,12 +355,14 @@ export function setConfirmStepObserver(observer: ((result: ConfirmStepResult) =>
  * floor changes or unexplained reroutes) flush the chain: the
  * playout buffer already renders those correctly, and a stale prediction
  * on top of them would show the player somewhere the server disagrees
- * with. Returns whether the prediction matched.
+ * with. `takesMs`: how long the step takes by what is known now. Returns
+ * whether the prediction matched.
  */
 export function confirmStep(
   pw: PrewalkState,
   pos: { x: number; y: number; z: number },
   now: number,
+  takesMs?: number,
 ): boolean {
   const step = pw.steps.find((s) => !s.confirmed);
   if (!step || step.toX !== pos.x || step.toY !== pos.y || step.z !== pos.z) {
@@ -386,12 +395,17 @@ export function confirmStep(
   }
   step.confirmed = true;
   pw.lastConfirmedAt = now;
-  if (!step.glideFrom) pw.answers = [...pw.answers, now - step.startAt].slice(-ANSWER_SAMPLES);
+  // Time that the server was still busy with a slowed step is not the line's.
+  const answer = now - Math.max(step.startAt, pw.busyUntil), late = pw.busyUntil > step.startAt;
+  if (!step.glideFrom) pw.answers = [...pw.answers, answer].slice(-ANSWER_SAMPLES);
+  if (step.fromRest && !late) pw.answers = pw.answers.filter((a) => a <= answer + UNEVEN_LINE_MS);
   if (step.fromRest && !step.glideFrom) {
-    pw.roundTrips = [...pw.roundTrips, now - step.startAt].slice(-RTT_SAMPLES);
+    if (!late) pw.roundTrips = [...pw.roundTrips, answer].slice(-RTT_SAMPLES);
   } else {
     pullInLaggingGlide(pw, step, now);
   }
+  const way = prewalkRoundTrip(pw);
+  pw.busyUntil = way !== undefined && takesMs !== undefined && (late || takesMs > step.stepMs * SLOWED) ? now - way + takesMs : -Infinity;
   // The answer came later than planned, and the picture has been waiting for it at the edge of the tile.
   const next = pw.steps.indexOf(step) + 1;
   if (next < pw.steps.length && glideStart(pw.steps[next]) < now) planGlides(pw, next, now);
@@ -500,7 +514,7 @@ export function confirmSelfMoves(
       return;
     }
     const pos = k === count - 1 ? finalPos : { x: pending.toX, y: pending.toY, z: pending.z };
-    if (!confirmStep(pw, pos, now)) return;
+    if (!confirmStep(pw, pos, now, k === count - 1 ? server?.stepMs : undefined)) return;
   }
 }
 
@@ -523,7 +537,17 @@ export function reconcileSelfMoves(
     confirmSelfMoves(pw, delta, pos, now, { from: prev, stepMs: stepMsInto(pos, diagonal) });
   } else if (pos.x !== prev.x || pos.y !== prev.y || pos.z !== prev.z) {
     flushPrewalk(pw);
+  } else {
+    noticeSlowed(pw, now, stepMsInto);
   }
+}
+
+/** The character has become slower in the middle of a step: the server is busy with it for longer than predicted. */
+function noticeSlowed(pw: PrewalkState, now: number, stepMsInto: (to: { x: number; y: number; z: number }, diagonal: boolean) => number): void {
+  const last = pw.steps[pw.steps.length - 1];
+  if (!last?.confirmed || last.glideFrom || now > last.startAt + last.stepMs) return;
+  const takesMs = stepMsInto({ x: last.toX, y: last.toY, z: last.z }, last.toX !== last.fromX && last.toY !== last.fromY);
+  if (takesMs > last.stepMs * SLOWED) pw.busyUntil = Math.max(pw.busyUntil, last.startAt + takesMs);
 }
 
 /** Where the server walked self from, and the step duration it will take there. */

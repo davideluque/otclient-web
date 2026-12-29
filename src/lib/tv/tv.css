@@ -74,7 +74,6 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 190*var(--gp-u))}
 
 .tv-modal-open .game-metrics {display:none!important}
-.tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 
 
 /* The chat is open while the game goes on: what is happening to the character stays readable above it (#1094). */

@@ -287,3 +287,60 @@ describe('silent connections', () => {
     expect(client.lastActionAt).toBe(Date.now());
   });
 });
+
+describe('asking whether the line still lives (#1221)', () => {
+  const ASK = 0x1d;
+  async function back(config: ConstructorParameters<typeof GameProtocol>[0]) {
+    const game = await enter(new GameProtocol(config));
+    game.socket.frame(PING);
+    const send = vi.spyOn(game.socket, 'send'), waiting = vi.fn();
+    game.client.checkLine(waiting);
+    return { ...game, send, waiting };
+  }
+
+  it('asks once and goes on when the server answers', async () => {
+    const { client, socket, send, waiting } = await back({ pingRequest: ASK });
+    vi.advanceTimersByTime(250);
+    expect(send).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(300);
+    socket.frame(PING);
+    vi.advanceTimersByTime(60_000);
+    expect(client.getState()).toBe('in_game');
+    expect(waiting).not.toHaveBeenCalledWith(true);
+  });
+
+  it('ends a dead line within five seconds, whatever had still been under way to the page', async () => {
+    const { client, socket, waiting } = await back({ pingRequest: ASK });
+    vi.advanceTimersByTime(100);
+    socket.frame(PING); // From before the pause.
+    vi.advanceTimersByTime(1000);
+    expect(waiting).toHaveBeenLastCalledWith(true);
+    vi.advanceTimersByTime(4000);
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure?.text).toBe('The server stopped answering.');
+    expect(waiting).toHaveBeenLastCalledWith(false);
+  });
+
+  it('waits for the next ping of a server that takes no question', async () => {
+    const { client, socket, send } = await back({});
+    vi.advanceTimersByTime(8000);
+    expect(send).not.toHaveBeenCalled();
+    expect(client.getState()).toBe('in_game');
+    socket.frame(PING);
+    vi.advanceTimersByTime(60_000);
+    expect(client.getState()).toBe('in_game');
+  });
+
+  it('starts anew after another pause, and leaves a session alone that is over', async () => {
+    const { client, socket, waiting } = await back({ pingRequest: ASK });
+    vi.advanceTimersByTime(3500);
+    client.checkLine(waiting);
+    vi.advanceTimersByTime(3500);
+    expect(client.getState()).toBe('in_game');
+    socket.onclose?.({ code: 1006, reason: '' });
+    waiting.mockClear();
+    client.checkLine(waiting);
+    vi.advanceTimersByTime(60_000);
+    expect(waiting).not.toHaveBeenCalled();
+  });
+});

@@ -478,20 +478,50 @@ describe('reconnect screen', () => {
     vi.useRealTimers();
   });
 
-  it('reconnects by itself, shows the reason and countdown, and goes away in the game', async () => {
-    failure = { text: 'The server stopped answering.' };
+  const note = () => document.querySelector('.back-soon')?.textContent ?? null;
+  const overGame = () => root.querySelector('.jamera-login')!.classList.contains('over-game');
+  const scene = () => root.querySelector('.login-backdrop') !== null;
+  /** The game is lost and the first two tries fail: from here on the panel speaks. */
+  const loseForLonger = () => { state('disconnected'); vi.advanceTimersByTime(0); refuse('Busy', 'later'); vi.advanceTimersByTime(1000); refuse('Busy', 'later'); };
+
+  it('leaves the game in view with a small line, and goes on in it (#1221)', async () => {
+    expect(scene()).toBe(false);
     state('disconnected');
-    expect(panel().hidden).toBe(false);
-    expect(panel().textContent).toContain('The server stopped answering.');
-    expect(document.activeElement).toBe(button('try-now'));
+    expect([note(), panel().hidden, overGame(), scene()]).toEqual(['Back in a moment…', true, true, false]);
     vi.advanceTimersByTime(0);
     expect(login).toHaveBeenCalledExactlyOnceWith('1', 'pw');
+    mounted.back(); // Pressed for the game.
     refuse('You are already logged in.', 'later');
-    expect(panel().textContent).toContain('Reconnecting in 1 s (attempt 2)');
+    expect(note()).not.toBeNull();
     vi.advanceTimersByTime(1000);
     expect(login).toHaveBeenCalledTimes(2);
     await play();
+    expect([note(), panel().hidden, overGame(), scene()]).toEqual([null, true, false, false]);
+    vi.advanceTimersByTime(60_000);
     expect(panel().hidden).toBe(true);
+  });
+
+  it('shows the reason, the countdown and the ways out over the game once two tries have failed', async () => {
+    loseForLonger();
+    expect([note(), panel().hidden, overGame(), scene()]).toEqual([null, false, true, false]);
+    expect(panel().textContent).toContain('Busy');
+    expect(panel().textContent).toContain('Reconnecting in 2 s (attempt 3)');
+    expect(document.activeElement).toBe(button('try-now'));
+    vi.advanceTimersByTime(2000);
+    await play();
+    expect([panel().hidden, overGame()]).toEqual([true, false]);
+  });
+
+  it('says more when the first try hangs, and brings the login page when the player gives up', () => {
+    failure = { text: 'The server stopped answering.' };
+    state('disconnected');
+    vi.advanceTimersByTime(7900);
+    expect(panel().hidden).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(note()).toBeNull();
+    expect(panel().textContent).toContain('The server stopped answering.');
+    button('give-up').dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect([panel().hidden, overGame(), scene()]).toEqual([true, false, true]);
   });
 
   it('waits for the player when another device has the character now (#983)', () => {
@@ -533,11 +563,9 @@ describe('reconnect screen', () => {
   });
 
   it('ignores a press meant for the game, then lets Back return to the login form', () => {
-    state('disconnected');
+    loseForLonger();
     mounted.back();
     expect(panel().hidden).toBe(false);
-    vi.advanceTimersByTime(0);
-    refuse('Busy', 'later');
     vi.advanceTimersByTime(1600);
     mounted.back();
     expect(panel().hidden).toBe(true);
@@ -559,7 +587,7 @@ describe('reconnect screen', () => {
     }
     state('entering_game');
     expect(button('cancel-queue').hidden).toBe(true);
-    expect(panel().hidden).toBe(false);
+    expect(note()).not.toBeNull();
     expect(login).toHaveBeenCalledTimes(1);
   });
 
@@ -579,7 +607,7 @@ describe('reconnect screen', () => {
     it.each<[string, () => void]>([
       ['a logout or a death', () => { interrupted = false; state('disconnected'); }],
       ['Return to login', () => { lose(); button('give-up').dispatchEvent(new MouseEvent('click', { detail: 1 })); }],
-      ['Back', () => { lose(); vi.advanceTimersByTime(1600); mounted.back(); }],
+      ['Back', () => { loseForLonger(); vi.advanceTimersByTime(1600); mounted.back(); }],
       ['a final refusal', () => { state('disconnected'); vi.advanceTimersByTime(0); refuse('Wrong password.', 'final'); }],
       ['another account in the form', () => { lose(); root.querySelector('input[name="account"]')!.dispatchEvent(new Event('input', { bubbles: true })); }],
       ['Cancel in the waiting list', () => { state('disconnected'); vi.advanceTimersByTime(0); state('queued'); button('cancel-queue').click(); }],

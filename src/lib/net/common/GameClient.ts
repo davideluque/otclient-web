@@ -37,6 +37,10 @@ const UNREACHABLE: ConnectionFailure = { text: 'Cannot reach the server.' };
 const LOST: ConnectionFailure = { text: 'The connection to the server was lost.' };
 /** Checks per silence timeout. Counting quiet checks, not elapsed time, survives sleeping devices and throttled tabs. */
 const SILENCE_CHECKS = 5;
+/** A line that is asked about, in steps for the same reason. What came in while the page stood still arrives first and proves nothing. */
+const LINE_STEP_MS = 250, LINE_SLOW_STEPS = 4;
+/** From the question to its answer; and for a server that is not asked but pings by itself every few seconds. */
+const LINE_ANSWER_STEPS = 16, LINE_PING_STEPS = 48;
 
 /**
  * High-level game client that manages the login flow and game connection.
@@ -58,6 +62,7 @@ export class GameClient {
   private lastAction = 0;
   private silenceTimer: ReturnType<typeof setInterval> | undefined;
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopLineCheck: (() => void) | null = null;
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
     this.proxyUrl = proxyUrl;
@@ -457,12 +462,40 @@ export class GameClient {
     let quiet = 0;
     this.silenceTimer = setInterval(() => {
       quiet = conn.takeHeard() ? 0 : quiet + 1;
-      if (quiet < SILENCE_CHECKS) return;
-      conn.disconnect();
-      this.lastFailure ??= { text: 'The server stopped answering.' };
-      this.setState('disconnected');
-      this.events.onDisconnect?.();
+      if (quiet >= SILENCE_CHECKS) this.endSilent(conn);
     }, timeout / SILENCE_CHECKS);
+  }
+  private endSilent(conn: Connection): void {
+    conn.disconnect();
+    this.lastFailure ??= { text: 'The server stopped answering.' };
+    this.setState('disconnected');
+    this.events.onDisconnect?.();
+  }
+
+  /**
+   * Whether the game's line still lives, after the page or its device slept: a dead one ends the session within seconds.
+   * `waiting` hears true when the answer takes a while, and false when that is over, with an answer or without.
+   */
+  checkLine(waiting: (on: boolean) => void): void {
+    this.stopLineCheck?.();
+    const conn = this.gameConn;
+    if (this.state !== 'in_game' || !conn) return;
+    const { pingRequest } = this.protocol.config;
+    const limit = pingRequest === undefined ? LINE_PING_STEPS : LINE_ANSWER_STEPS;
+    let steps = 0, heardUntil = 0;
+    const timer = setInterval(() => {
+      if (++steps === 1) {
+        heardUntil = conn.streamPosition;
+        if (pingRequest !== undefined) this.askPing(pingRequest);
+      } else if (conn.streamPosition !== heardUntil) this.stopLineCheck?.();
+      else if (steps > limit) this.endSilent(conn);
+      else if (steps === LINE_SLOW_STEPS) waiting(true);
+    }, LINE_STEP_MS);
+    this.stopLineCheck = () => {
+      clearInterval(timer);
+      this.stopLineCheck = null;
+      waiting(false);
+    };
   }
 
   /** Nor does it tell a login: without the character list, or the first picture of the game, by then it has hung. */
@@ -486,5 +519,6 @@ export class GameClient {
     this.watchSilence();
     this.limitLogin();
     this.events.onStateChange?.(state);
+    this.stopLineCheck?.(); // Last: the login page has its own line by now, and nothing flickers.
   }
 }

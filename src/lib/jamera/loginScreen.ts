@@ -1,4 +1,5 @@
 import { createReconnector, type ReconnectStatus } from '../net/common/reconnect';
+import { backSoon } from '../ui/backSoon';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
@@ -324,7 +325,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.container.classList.toggle('at-form', next === 'form');
     ui.container.classList.toggle('making-account', next === 'signup');
     drawHints();
-    if (changed && ui.reconnectPanel.hidden) select();
+    if (changed && ui.reconnectPanel.hidden && !quiet) select();
   }
   function select(): void {
     for (const el of ui.container.querySelectorAll('[data-pad-start]')) el.removeAttribute('data-pad-start');
@@ -416,6 +417,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     draw();
   });
   function goBack(): void {
+    if (quiet) return; // Pressed for the game, which is about to go on.
     if (!ui.reconnectPanel.hidden) ui.giveUp.click();
     else if (shown === 'busy') cancelLogin();
     else if (shown === 'characters') backToLogin();
@@ -450,6 +452,19 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** What is tried again: a game that was running, or a login that never got that far. */
   let hadGame = false;
   let panelShownAt = 0;
+  /** A game that is being taken up again stays in view, under this page without its background. */
+  let overGame = false;
+  /** Its first tries: only a small line says so. When they fail, or take long, the panel tells more. */
+  let quiet = false, quietOver = false;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  function setOverGame(on: boolean): void {
+    if (on === overGame) return;
+    overGame = on;
+    ui.container.classList.toggle('over-game', on);
+    clearTimeout(quietTimer);
+    quietOver = false;
+    if (on) quietTimer = setTimeout(() => { quietOver = true; reconnector.refresh(); }, QUIET_MS);
+  }
   const reconnector = createReconnector({
     attempt: reconnect,
     changed: (status) => { showReconnect(status); },
@@ -459,11 +474,15 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const already = !ui.reconnectPanel.hidden;
     // The waiting list has its own countdown and Cancel button in the form.
     const hidden = status.phase === 'idle' || client.getState() === 'queued';
-    ui.reconnectPanel.hidden = hidden;
+    if (status.phase === 'stopped' || status.attempt > QUIET_TRIES) quietOver = true;
+    quiet = overGame && !hidden && !quietOver;
+    backSoon('reconnect', quiet);
+    ui.container.classList.toggle('quiet', quiet);
+    ui.reconnectPanel.hidden = hidden || quiet;
     ui.container.classList.toggle('reconnecting', !hidden);
     drawHints();
     placeCorner();
-    if (hidden) {
+    if (hidden || quiet) {
       if (already) {
         // A new login rebuilds the list. Only this panel can uncover the old one.
         if (shown === 'characters') for (const canvas of ui.characterListEl.querySelectorAll('canvas')) redrawPicture(canvas);
@@ -486,6 +505,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     selectionGeneration++;
     selectedCharacter = null;
     reconnector.cancel();
+    if (overGame) {
+      setOverGame(false);
+      openScene();
+    }
     opts.onSessionOver?.();
   }
   function giveUp(): void {
@@ -573,14 +596,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'queued') reconnector.refresh();
     if (state === 'entering_game') reconnector.refresh();
     if (state === 'in_game') {
-      leaveScene();
       reconnector.entered();
+      if (overGame) setOverGame(false);
+      else leaveScene();
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName });
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
-      openScene();
       const reconnecting = Boolean(opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
+      setOverGame(reconnecting);
+      if (!reconnecting) openScene();
       opts.onLeaveGame?.(reconnecting);
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
@@ -745,6 +770,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       settings?.destroy();
       ui.stopFade();
       cancelLogin();
+      clearTimeout(quietTimer);
       sceneFor++;
       scene?.stop();
       clearTimeout(lateGame);
@@ -846,6 +872,9 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
 
 /** How long after the reconnect screen appears a button press may still be meant for the game. */
 const STRAY_PRESS_MS = 1500;
+
+/** How long, and how many tries, "Back in a moment…" may take before the panel says more and offers a way out. */
+const QUIET_MS = 8000, QUIET_TRIES = 2;
 
 /** The words on the reconnect screen. */
 function reconnectText(status: ReconnectStatus, reason: string, character: string, offline: boolean) {

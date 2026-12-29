@@ -15,7 +15,17 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
+const character = ['Look at yourself','Outfit','Skills',/^Full attack/,/^Balanced/,/^Full defense/];
 const withPad = ['Inventory','Map','Character','Letters','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+
+/** What is wider than its place, or lies over something else, in the Character view. */
+const cut = menu => menu.evaluate(pane => {
+  const parts = [...pane.querySelectorAll('.part')].map(el => el.getBoundingClientRect());
+  return [
+    ...[...pane.querySelectorAll('.part, .part *:not(svg *)')].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className + ' ' + el.textContent),
+    ...parts[0].right > parts[1].left && parts[0].bottom > parts[1].top + 1 ? ['parts overlap'] : [],
+  ];
+});
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
@@ -61,9 +71,19 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     // Character has its own entries. Circle comes back to it, Options closes everything.
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Character');
-    await expect(menu.locator('button:visible')).toHaveText(['Look at yourself','Outfit','Skills']);
+    await expect(menu.locator('button:visible')).toHaveText(character);
     await expect(menu.locator('.gp-title')).toHaveText('Character');
     await expect(focused).toHaveText('Look at yourself');
+    await expect(menu.locator('.character-card')).toContainText('Trinity');
+    expect(await cut(menu)).toEqual([]);
+    // How you fight: a press chooses, and the view stays open.
+    const styles = menu.getByRole('radiogroup',{name:'How you fight'});
+    await expect(styles.getByRole('radio',{checked:true})).toHaveAccessibleName('Balanced');
+    for (let i = 0; i < 5; i++) await tapStick(page,13);
+    await expect(focused).toHaveAccessibleName('Full defense');
+    await tap(page,0);
+    await expect(styles.getByRole('radio',{checked:true})).toHaveAccessibleName('Full defense');
+    await expect(focused).toHaveAccessibleName('Full defense');
     await page.screenshot({path:info.outputPath('menu-character-'+width+'.png')});
     await tap(page,1);
     await expect(focused).toHaveText('Character');
@@ -98,7 +118,10 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.locator('.game-menu-btn').click();
     // Character's own entries, and back with a real click: nothing may lie over the button.
     await menu.getByRole('button',{name:'Character'}).click();
-    await expect(menu.locator('.game-menu-list button:visible')).toHaveText(['Look at yourself','Outfit','Skills']);
+    await expect(menu.locator('.game-menu-list button:visible')).toHaveText(character);
+    expect(await cut(menu)).toEqual([]);
+    await menu.getByRole('radio',{name:'Full attack'}).click();
+    await expect(menu.getByRole('radio',{checked:true})).toHaveAccessibleName('Full attack');
     await page.screenshot({path:info.outputPath('menu-character-'+width+'x'+height+'.png')});
     await menu.getByRole('button',{name:'Back to the menu'}).click();
     await expect(menu.locator('.gp-title')).toHaveText('Menu');

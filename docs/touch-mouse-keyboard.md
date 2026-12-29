@@ -10,6 +10,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Attack the nearest monster, and with each further press the next one | Tap the red button with the swords in the middle of your six hotkeys | Press **Space** |
 | Stop the attack | Tap the monster again | Click the monster again, or press **Esc** |
 | Go after your target by yourself, or stand still | Tap the button with the man: he runs and is golden while chase is on. Walking in a fight turns it off, and it stays off until you turn it on again | Click the same button |
+| Choose how you fight | Menu → Character → **How you fight**: tap **Full attack**, **Balanced** or **Full defense**. If you switch often, put **Fighting style** on a hotkey (Hotkeys → Actions): each tap goes to the next one | The same, with a click or the hotkey's key |
 | Keep yourself from hitting players, or allow it | Tap the button with the hand (**secure mode**). A fist with red stripes means you can hit players | Click the same button |
 | Follow, invite, trade with or write to a player | Tap them | Right-click them |
 | Talk to an NPC | Tap them. A coloured word in what they say is said when you tap it | Click them, and the coloured words too. Too far away, only a line at the bottom comes |

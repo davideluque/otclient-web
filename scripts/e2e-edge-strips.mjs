@@ -46,16 +46,19 @@ async function enter(page, screen, latency) {
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
-  await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0 && window.jameraPixi?.stage.children[0]?.children.length);
+  await page.waitForFunction(() => {
+    const root = window.jameraPixi && window.jameraPixi.stage.children[0];
+    return window.jameraWorld && window.jameraWorld.tileRevision > 0 && root && root.children.length;
+  });
 }
 
 /** Records every frame with a tile on screen that the server has not sent or that is not painted. */
-async function watchEdges(page, mostAhead = Infinity) {
-  await page.evaluate(async (mostAhead) => {
+async function watchEdges(page) {
+  await page.evaluate(async () => {
     const { liveViewCells } = await import('/src/lib/jamera/renderer.ts');
     const app = window.jameraPixi;
     const world = window.jameraWorld;
-    window.edgeFrames = { frames: 0, key: '', bad: {}, ahead: {} };
+    window.edgeFrames = { frames: 0, key: '', bad: {} };
     // After the frame renders: what the player actually saw.
     app.ticker.add(() => {
       const view = liveViewCells();
@@ -69,23 +72,20 @@ async function watchEdges(page, mostAhead = Infinity) {
       const y1 = Math.floor(a.y / 32 + eps), y2 = Math.ceil(b.y / 32 - eps) - 1;
       const cells = new Map(view.cells.map((c) => [`${c.dx},${c.dy}`, c]));
       window.edgeFrames.frames++;
-      // How many tiles the picture is ahead of the confirmed position.
-      const ahead = Math.max(Math.abs((a.x + b.x) / 64 - .5 - world.playerX), Math.abs(((a.y + b.y) / 64 - .5) - world.playerY));
-      window.edgeFrames.ahead[window.edgeFrames.key] = Math.max(window.edgeFrames.ahead[window.edgeFrames.key] ?? 0, Math.round(ahead * 100) / 100);
       for (let y = y1; y <= y2; y++) {
         for (let x = x1; x <= x2; x++) {
           const cell = cells.get(`${x - world.playerX},${y - world.playerY}`);
           const kind = !cell ? 'unsent' : !cell.known ? 'missing' : !cell.painted ? 'unpainted' : null;
-          if (kind && (kind !== 'unsent' || ahead <= mostAhead)) {
+          if (kind) {
             // One count per frame, walking direction and kind of tile.
             const at = `${window.edgeFrames.key} ${kind}`;
-            window.edgeFrames.bad[at] ??= { frames: new Set(), example: [x - world.playerX, y - world.playerY] };
+            if (!window.edgeFrames.bad[at]) window.edgeFrames.bad[at] = { frames: new Set(), example: [x - world.playerX, y - world.playerY] };
             window.edgeFrames.bad[at].frames.add(window.edgeFrames.frames);
           }
         }
       }
     }, undefined, -100);
-  }, mostAhead);
+  });
 }
 
 async function expectNoBlack(page) {
@@ -119,14 +119,12 @@ for (const screen of SCREENS) {
   }
 }
 
-// #1130: a clicked route is drawn ahead as a whole, not step by step.
 const ROUTES = { west:[-5,0], northwest:[-3,-3], north:[0,-3], northeast:[2,-3], east:[4,0], southeast:[3,3], south:[0,3], southwest:[-3,3] };
 for (const latency of [0, 50, 150, 300]) {
   test(`clicked routes, ${latency} ms: no unsent or unpainted tile on screen while walking`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width: 960, height: 540, query: '' }, latency);
-    // On a slow machine the steps come late, and nothing stops the picture of a whole route yet (#1192).
-    await watchEdges(page, 1);
+    await watchEdges(page);
     for (const [name, [dx, dy]] of Object.entries(ROUTES)) {
       const from = await page.evaluate(name => {
         window.edgeFrames.key = name;

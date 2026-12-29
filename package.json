@@ -29,6 +29,7 @@
     "proxy:jamera": "OT_GAME_PORT=7171 npx tsx proxy/server.ts",
     "perf:build": "node scripts/perf-build.mjs",
     "perf:scenes": "tsx scripts/perf-scenes.ts",
+    "perf:slow-line": "PERF_SPEC=perf-slow-line.mjs playwright test --config scripts/perf.config.mjs --workers=1",
     "tv:build": "tsc && vite build --config vite.tv.config.ts --mode tv && node scripts/tv-bundle.mjs",
     "tv:check": "node scripts/tv-bundle.mjs --check",
     "tv:smoke": "npm run tv:build && TV_SMOKE=1 npm run test:e2e",

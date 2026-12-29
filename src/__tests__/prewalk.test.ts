@@ -5,6 +5,7 @@ import {
   beginRoute,
   prewalkServerTile,
   beginStep,
+  cancelPrewalk,
   confirmSelfMoves,
   confirmStep,
   createPrewalk,
@@ -37,6 +38,7 @@ describe('beginStep + prewalkStateAt', () => {
     const mid = prewalkStateAt(pw, 1000 + SLOW_STEP_MS / 2);
     expect(mid?.x).toBeCloseTo(100.5, 5);
     expect(mid?.moving).toBe(true);
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1400);
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS)).toEqual({ x: 101, y: 200, moving: false });
   });
 
@@ -49,6 +51,7 @@ describe('beginStep + prewalkStateAt', () => {
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
     // The controller banks the second send before the first step ends.
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1150);
     // Still crossing the first tile.
     expect(prewalkStateAt(pw, 1500)?.x).toBeLessThan(101);
     // The second glide begins exactly where and when the first lands.
@@ -63,6 +66,8 @@ describe('beginStep + prewalkStateAt', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1150);
+    confirmStep(pw, { ...ANCHOR, x: 102 }, 1830);
     // Sample the whole two-step span: never idle, x strictly advances.
     let prevX = prewalkStateAt(pw, 1000)!.x;
     for (let t = 1050; t < 1000 + 2 * SLOW_STEP_MS; t += 50) {
@@ -89,8 +94,140 @@ describe('beginStep + prewalkStateAt', () => {
     for (const [dir, x, y] of cases) {
       const pw = createPrewalk();
       beginStep(pw, ANCHOR, dir, 1000, SLOW_STEP_MS);
+      confirmStep(pw, { x, y, z: 7 }, 1100);
       expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS)).toEqual({ x, y, moving: false });
     }
+  });
+});
+
+function sampleWalk(route: boolean, stepMs: number, rtt: (i: number) => number, measured = true) {
+  const pw = createPrewalk();
+  if (measured) pw.roundTrips.push(rtt(0));
+  const count = 20, frame = 16;
+  const events: Array<{ at: number; run: () => void }> = [];
+  const arrivals: number[] = [];
+  let confirmed = 0, start = 0;
+  if (route) beginRoute(pw, ANCHOR, Array(count).fill(Direction.East), 0, () => stepMs);
+  for (let i = 0; i < count; i++) {
+    if (!route) {
+      // Bank one move. A late reply can keep both slots full.
+      const send = Math.max(start - 50, arrivals[i - 2] ?? 0);
+      events.push({ at: send, run: () => beginStep(pw, { ...ANCHOR, x: ANCHOR.x + confirmed }, Direction.East, send, stepMs) });
+      start = send >= start ? send : send + 50;
+    }
+    const at = Math.max(start + rtt(i), arrivals[i - 1] ?? 0);
+    arrivals.push(at);
+    events.push({ at, run: () => {
+      confirmed++;
+      expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x + confirmed }, at)).toBe(true);
+    } });
+    start += stepMs;
+  }
+  events.sort((a, b) => a.at - b.at);
+  let x = 0, ahead = 0, back = 0, still = 0, longest = 0, fastest = 0;
+  const frames: number[] = [];
+  for (let t = 0; t <= arrivals[count - 1] + 2 * stepMs; t += frame) {
+    while (events.length && events[0].at <= t) events.shift()!.run();
+    settlePrewalk(pw, t, RENDER_DELAY_MS);
+    const picture = prewalkStateAt(pw, t);
+    const next = picture ? picture.x - ANCHOR.x : confirmed;
+    frames.push(next);
+    ahead = Math.max(ahead, next - confirmed);
+    back = Math.max(back, x - next);
+    still = t > 0 && next === x && x < count ? still + frame : 0;
+    longest = Math.max(longest, still);
+    fastest = Math.max(fastest, (next - x) * stepMs / frame);
+    x = next;
+  }
+  expect(x).toBe(count);
+  expect(ahead).toBeLessThanOrEqual(1);
+  expect(back).toBe(0);
+  expect(longest).toBe(0);
+  expect(fastest).toBeLessThanOrEqual(1 + 1e-9);
+  return frames;
+}
+
+for (const route of [false, true]) describe(route ? 'clicked route' : 'held direction', () => {
+  for (const ms of [200, 300, 500]) {
+    it.each([0, 100, 150, 200, 250, ms - 1])(`${ms} ms steps, %i ms round trip`, rtt => {
+      const frames = sampleWalk(route, ms, () => rtt);
+      expect(frames[1]).toBeGreaterThan(0);
+      if (rtt > ms) expect(frames[5]).toBeLessThan(80 / ms);
+      const delay = rtt < ms ? 0 : 4 * ms - frames[4 * ms / 16] * ms;
+      for (let i = 0; i < frames.length; i++) {
+        if (rtt >= ms && i * 16 < 4 * ms) continue;
+        expect(frames[i]).toBeCloseTo(Math.min(20, (i * 16 - delay) / ms), 8);
+      }
+    });
+
+    it(`${ms} ms steps as Wi-Fi changes between 120 and 250 ms`, () => {
+      sampleWalk(route, ms, i => [120, 150, 210, 250, 190, 125][i % 6]);
+    });
+
+    it(`${ms} ms steps with a 300 ms interruption and ordered delivery afterwards`, () => {
+      sampleWalk(route, ms, i => i === 7 ? 550 : 250);
+    });
+  }
+
+  it('keeps moving before the first round trip has been measured', () => {
+    sampleWalk(route, 200, () => 250, false);
+  });
+});
+
+describe('changing course while the picture waits for a row', () => {
+  const east = { ...ANCHOR, x: 101 };
+
+  it('faces the shown step, then turns and stops on the last requested tile', () => {
+    const pw = createPrewalk();
+    pw.roundTrips.push(250);
+    beginStep(pw, ANCHOR, 1, 0, 200);
+    beginStep(pw, ANCHOR, 0, 150, 200);
+    expect(prewalkActiveStep(pw, 225)).toMatchObject({ toX: 101, toY: 200 });
+    const before = prewalkStateAt(pw, 250);
+    confirmStep(pw, east, 250);
+    expect(prewalkStateAt(pw, 250)).toEqual(before);
+    expect(prewalkActiveStep(pw, 320)).toMatchObject({ toX: 101, toY: 199 });
+    confirmStep(pw, { ...east, y: 199 }, 450);
+    expect(prewalkStateAt(pw, 520)).toEqual({ x: 101, y: 199, moving: false });
+    expect(prewalkActiveStep(pw, 520)).toBeNull();
+  });
+
+  it('plans a second click from the server tile and draws the diagonal after both earlier glides', () => {
+    const pw = createPrewalk();
+    pw.roundTrips.push(250);
+    beginRoute(pw, ANCHOR, [1, 1, 1], 0, () => 200);
+    const before = prewalkStateAt(pw, 225);
+    expect(prewalkServerTile(pw, 225)).toEqual({ x: 102, y: 200 });
+    beginRoute(pw, ANCHOR, [4], 225, () => 400);
+    expect(prewalkStateAt(pw, 225)).toEqual(before);
+    confirmStep(pw, east, 250);
+    confirmStep(pw, { ...east, x: 102 }, 450);
+    expect(prewalkStateAt(pw, 450)!.y).toBe(200);
+    confirmStep(pw, { x: 103, y: 199, z: 7 }, 650);
+    const middle = prewalkStateAt(pw, 700)!;
+    expect(middle.x).toBeGreaterThan(102);
+    expect(middle.x - 102).toBeCloseTo(200 - middle.y);
+    expect(prewalkStateAt(pw, 900)).toEqual({ x: 103, y: 199, moving: false });
+  });
+
+  it('finishes the confirmed glide when the next step is blocked', () => {
+    const pw = createPrewalk();
+    pw.roundTrips.push(250);
+    beginRoute(pw, ANCHOR, [1, 1, 1], 0, () => 200);
+    confirmStep(pw, east, 250);
+    settlePrewalk(pw, 260, RENDER_DELAY_MS);
+    const before = prewalkStateAt(pw, 260);
+    cancelPrewalk(pw);
+    expect(prewalkStateAt(pw, 260)).toEqual(before);
+    expect(prewalkStateAt(pw, 400)).toEqual({ x: 101, y: 200, moving: false });
+  });
+
+  it.each([{ ...east, z: 6 }, { ...east, x: 103 }])('drops the delayed route on a floor change or push to %o', pos => {
+    const pw = createPrewalk();
+    beginRoute(pw, ANCHOR, [1, 1, 1], 0, () => 200);
+    expect(confirmStep(pw, pos, 300)).toBe(false);
+    expect(prewalkStateAt(pw, 300)).toBeNull();
+    expect(prewalkActiveStep(pw, 300)).toBeNull();
   });
 });
 
@@ -281,6 +418,7 @@ describe('prewalkActiveStep', () => {
     const pw = createPrewalk();
     expect(prewalkActiveStep(pw, 1000)).toBeNull();
     beginStep(pw, ANCHOR, Direction.North, 1000, SLOW_STEP_MS);
+    confirmStep(pw, { ...ANCHOR, y: 199 }, 1100);
     expect(prewalkActiveStep(pw, 1300)).toMatchObject({ toX: 100, toY: 199 });
     expect(prewalkActiveStep(pw, 1000 + SLOW_STEP_MS)).toBeNull();
   });
@@ -398,10 +536,13 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, ROUTE, 1000, flatStepMs);
     expect(pw.steps).toHaveLength(3);
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1100);
+    confirmStep(pw, { ...ANCHOR, x: 102 }, 1100 + SLOW_STEP_MS);
     // Mid-second-step: continuous motion, no per-step sends involved.
     const mid = prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 1.5);
     expect(mid?.x).toBeCloseTo(101.5, 5);
     expect(mid?.moving).toBe(true);
+    confirmStep(pw, { x: 102, y: 201, z: 7 }, 1100 + 2 * SLOW_STEP_MS);
     // Route end: rests on the tapped tile.
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))
       .toEqual({ x: 102, y: 201, moving: false });
@@ -421,6 +562,8 @@ describe('beginRoute (tap-to-walk prediction)', () => {
       { x: 102, y: 199, diagonal: true },
     ]);
     // The diagonal lands one tile north-east over its doubled duration.
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1100);
+    confirmStep(pw, { x: 102, y: 199, z: 7 }, 1100 + SLOW_STEP_MS);
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))
       .toEqual({ x: 102, y: 199, moving: false });
   });
@@ -446,6 +589,8 @@ describe('beginRoute (tap-to-walk prediction)', () => {
     beginRoute(pw, ANCHOR, [0], 1200, flatStepMs);
     // The step it has begun stays; nothing else of the old route does.
     expect(pw.steps).toHaveLength(2);
+    confirmStep(pw, { ...ANCHOR, x: 101 }, 1250);
+    confirmStep(pw, { x: 101, y: 199, z: 7 }, 1250 + SLOW_STEP_MS);
     expect(prewalkStateAt(pw, 1000 + 2 * SLOW_STEP_MS))
       .toEqual({ x: 101, y: 199, moving: false });
   });

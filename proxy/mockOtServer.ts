@@ -140,11 +140,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     send(w);
   }
 
+  let speed = PLAYER_SPEED;
   const walker = createMockWalker(executeMove, () => {
     if (process.env.MOCK_INSTANT_STEPS === '1') return 0;
     const id = groundAt(player.x, strip);
     const groundSpeed = id === 100 || id === 101 || id === 105 ? 100 : 150;
-    return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
+    return Math.floor(1000 * groundSpeed / speed);
   }, {
     preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1',
     // The step just recorded is the one this duration was charged for.
@@ -654,6 +655,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           send(new FrameWriter().u8(0xa0).u16(75).u16(150).u16(350).u32(0).u16(1).u8(0)
             .u16(30).u16(30).u8(0).u8(0).u8(100)
             .u8(0xb4).u8(0x14).str('You lose 75 hitpoints due to an attack by Other player.')); break;
+        }
+        if (process.env.MOCK_PACING_FIXTURE === '1' && text === 'fixture fast walk') {
+          speed = 750; // 200 ms on grass, on both ends of the line.
+          send(new FrameWriter().u8(0x8f).u32(PLAYER_ID).u16(speed));
+          break;
         }
         if (process.env.MOCK_PACING_FIXTURE === '1' && text === 'fixture record steps') {
           strip = true;

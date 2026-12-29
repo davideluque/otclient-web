@@ -11,8 +11,11 @@ import { serverStepMs } from '../src/lib/render/motion/forward';
 import {
   Reader, checksumFrame, decryptBody, encryptedFrame, handleLogin, onFrames, readRsaBlock, verifiedBody, type Key,
 } from './mock860';
+import { delayLine, DIRECT, random, type Link } from './delayLine';
 import { createMockWalker, type MockDirection } from './mockWalkPacing';
 import { FrameWriter, PLAYER_ID, directions, moveOpcodes, writeStepSlices } from './mockWorld';
+
+export { delayLine, DIRECT, random, type Link } from './delayLine';
 
 export interface SceneItem {
   id: number;
@@ -27,47 +30,10 @@ export interface SceneMap { tile(x: number, y: number, z: number): SceneTile | u
 export interface Look { lookType: number; head?: number; body?: number; legs?: number; feet?: number; addons?: number }
 export interface Mob { id: number; name: string; look: Look; x: number; y: number; dir: number; speed: number; health: number; nextAt: number; home: { x: number; y: number; reach: number } }
 
-export interface Link {
-  /** Added delay there and back. */
-  rttMs: number;
-  /** Each way, at random up to this much on top. */
-  jitterMs: number;
-  /** Nothing arrives for hiccupMs, every hiccupEveryMs (0: never). */
-  hiccupMs: number; hiccupEveryMs: number;
-}
-export const DIRECT: Link = { rttMs: 0, jitterMs: 0, hiccupMs: 0, hiccupEveryMs: 0 };
-
 const GROUND = 7;
 const TICK_MS = 10; // The server sends what one tick produced in one frame.
 const HASTE = { speed: 2, ms: 8000, effect: 13, words: 'utani hur' };
 const CARDINAL: readonly MockDirection[] = ['north', 'east', 'south', 'west'];
-
-/** Repeatable choices: the same scene every time. */
-export function random(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
-
-/** Hands things on in order, each as late as the link says. */
-export function delayLine<T>(link: () => Link, deliver: (value: T) => void, rand: () => number, now = () => performance.now()): (value: T) => void {
-  let lastAt = 0;
-  const waiting: T[] = [];
-  return (value) => {
-    const { rttMs, jitterMs, hiccupMs, hiccupEveryMs } = link(), t = now();
-    if (!rttMs && !jitterMs && !hiccupMs && !waiting.length) return deliver(value);
-    let at = t + rttMs / 2 + rand() * jitterMs;
-    if (hiccupEveryMs && at % hiccupEveryMs < hiccupMs) at += hiccupMs - at % hiccupEveryMs;
-    lastAt = Math.max(lastAt, at); // TCP keeps the order.
-    waiting.push(value);
-    // Timers can ring in another order, so each hands on whatever is first in line.
-    setTimeout(() => deliver(waiting.shift()!), lastAt - t);
-  };
-}
 
 export interface SceneServer {
   link: Link;

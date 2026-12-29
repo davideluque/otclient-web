@@ -9,10 +9,9 @@ import type { PlaybackState, RenderPos } from './types';
  * duration exceeds it (a low-level character walks ~680 ms/tile) slides
  * for 180 ms and then stands waiting for the next confirmation — the
  * step–pause–step stutter. Prediction removes the wait: the glide starts
- * the moment the walk packet leaves, over the step duration the server
- * will actually take (the ground of the tile entered over the player's
- * speed, Creature::getStepDuration), and the confirmation merely
- * validates it afterwards.
+ * the moment the walk packet leaves. Only one tile beyond the confirmed
+ * position is on the map, so a slow link can stretch the picture without
+ * changing when the server takes each step.
  *
  * Timing model (#450). Steps live on the SEND clock: a move sent from rest
  * at `t` starts at `t` (the server walks it on arrival, one way later,
@@ -58,8 +57,11 @@ export const PREWALK_LAG_TOLERANCE_MS = 40;
 /** Jamera's scheduler floor: a move queued in a step's last 50 ms waits 50 ms. */
 const SCHEDULER_MIN_MS = 50;
 
-/** From-rest round trips kept for the estimate (the smallest wins). */
+/** Keep the latest for setting off and the smallest for drift correction. */
 const RTT_SAMPLES = 8;
+
+// Leave two frames of motion for an answer that misses its expected time.
+const EASE_MS = 32;
 
 /** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
 const DIAGONAL_WAIT_FACTOR = 1.5;
@@ -85,10 +87,13 @@ export interface PrewalkStep {
   toX: number;
   toY: number;
   z: number;
-  /** When the glide into (toX, toY) begins. */
+  /** When the server begins the step on the send clock. */
   startAt: number;
-  /** Expected duration of the glide (the server's step duration). */
   stepMs: number;
+  /** Only the picture can wait. A second click still needs the server's tile. */
+  glide?: { startAt: number; stepMs: number };
+  lastShownAt?: number;
+  lateAt?: number;
   /** The server echoed this step back (0x65–0x68 row update landed). */
   confirmed: boolean;
   /** Sent from rest (started at its send): its confirmation times a round trip. */
@@ -118,6 +123,36 @@ export function createPrewalk(): PrewalkState {
  */
 export function prewalkRoundTrip(pw: PrewalkState): number | undefined {
   return pw.roundTrips.length > 0 ? Math.min(...pw.roundTrips) : undefined;
+}
+
+// If the answer is still missing, ease towards the tile edge. Over the
+// last EASE_MS the remaining distance falls as 1/time, never reaching zero.
+// Freeze the time lost at confirmation so the next frame cannot skip ahead.
+function timeLost(s: PrewalkStep, now: number): number {
+  if (now < s.startAt + s.stepMs) return 0;
+  const { startAt, stepMs } = s.glide ?? s;
+  const end = startAt + stepMs;
+  const tail = Math.min(EASE_MS, stepMs / 2, end - (s.lastShownAt ?? startAt));
+  const t = now - (end - tail);
+  return t > 0 ? t * t / (tail + t) : 0;
+}
+
+function glideEnd(s: PrewalkStep): number {
+  const { startAt, stepMs } = s.glide ?? s;
+  return startAt + stepMs + (s.lateAt === undefined ? 0 : timeLost(s, s.lateAt));
+}
+
+// Each reply dates the next one on the send clock. Carry any delay
+// already paid into the start so the whole walk doesn't slow down.
+function planGlide(pw: PrewalkState, index: number): void {
+  const s = pw.steps[index], prev = pw.steps[index - 1];
+  if (!s || (prev && !prev.confirmed)) return;
+  const startAt = prev ? Math.max(s.startAt, glideEnd(prev)) : s.startAt;
+  const rtt = prev && !s.fromRest
+    ? pw.lastConfirmedAt - prev.startAt
+    : pw.roundTrips[pw.roundTrips.length - 1] ?? 0;
+  const stepMs = rtt >= s.stepMs ? Math.max(s.stepMs, s.startAt + rtt + EASE_MS - startAt) : s.stepMs;
+  if (startAt !== s.startAt || stepMs !== s.stepMs) s.glide = { startAt, stepMs };
 }
 
 /** Drop the chain. The round-trip estimate outlives it: it describes the link. */
@@ -171,7 +206,7 @@ export function leaveRoute(pw: PrewalkState, now: number): void {
  * Predict the step a just-sent walk packet will cause. `anchor` is the
  * server-confirmed position, used only when the chain is empty; otherwise
  * the step continues from the previous prediction's target. Chained steps
- * begin when their predecessor's glide ends — while a direction is held
+ * wait for their predecessor's server duration — while a direction is held
  * the sends run ahead of the steps (the controller banks one server-side),
  * and animating from send time would cross tiles faster than the server
  * walks them.
@@ -210,6 +245,7 @@ export function beginStep(
     confirmed: false,
     fromRest: wait === 0 && !pw.steps.some((s) => !s.confirmed),
   });
+  planGlide(pw, pw.steps.length - 1);
 }
 
 /**
@@ -233,7 +269,8 @@ export function beginRoute(
   // The server takes no step back that it has begun, confirmed or not
   // (#1130), and a glide has to finish, or the camera would snap onto its
   // tile (#688 review). The route continues from it once it ends.
-  pw.steps = pw.steps.filter((s) => s.confirmed ? s.startAt + s.stepMs > now : s.startAt <= now);
+  pw.steps = pw.steps.filter((s) => s.confirmed ? glideEnd(s) > now : s.startAt <= now);
+  const first = pw.steps.length;
   const last = pw.steps[pw.steps.length - 1];
   pw.fromRoute = true;
   let from = last ? { x: last.toX, y: last.toY, z: last.z } : anchor;
@@ -251,10 +288,12 @@ export function beginRoute(
       startAt,
       stepMs,
       confirmed: false,
+      fromRest: pw.steps.length === 0,
     });
     from = { x: from.x + dx, y: from.y + dy, z: from.z };
     startAt += stepMs;
   }
+  planGlide(pw, first);
 }
 
 /**
@@ -316,13 +355,15 @@ export function confirmStep(
     confirmObserver?.('flush');
     return false;
   }
+  if (timeLost(step, now) > 0) step.lateAt = now;
   step.confirmed = true;
   pw.lastConfirmedAt = now;
   if (step.fromRest && !step.glideFrom) {
     pw.roundTrips = [...pw.roundTrips, now - step.startAt].slice(-RTT_SAMPLES);
-  } else {
+  } else if (!step.glide && step.lateAt === undefined) {
     pullInLaggingGlide(pw, step, now);
   }
+  planGlide(pw, pw.steps.indexOf(step) + 1);
   confirmObserver?.('match');
   return true;
 }
@@ -488,11 +529,8 @@ function followServerStep(
  *   overdue was rejected or lost — flush so rendering snaps back to the
  *   server's position (the walk controller times its pipeline out on the
  *   same clock).
- * - Hand off: once every step is confirmed and played out, keep resting
- *   on the final tile for `handoffDelayMs` (the render delay) past both
- *   the glide's end and the confirmation's arrival, then drop the chain.
- *   By then the playout buffer's delayed timeline has settled on the
- *   same tile, so the fallback swap is invisible.
+ * - Hand off only after the picture and the delayed playout buffer
+ *   have both settled on the same tile.
  */
 export function settlePrewalk(pw: PrewalkState, now: number, handoffDelayMs: number): void {
   pruneFinishedConfirmed(pw, now);
@@ -506,8 +544,18 @@ export function settlePrewalk(pw: PrewalkState, now: number, handoffDelayMs: num
     return;
   }
   const last = pw.steps[pw.steps.length - 1];
-  const end = last.startAt + last.stepMs;
-  if (now >= Math.max(end, pw.lastConfirmedAt) + handoffDelayMs) flushPrewalk(pw);
+  const handoff = Math.max(last.startAt + last.stepMs, pw.lastConfirmedAt) + handoffDelayMs;
+  if (now >= handoff && now >= glideEnd(last)) flushPrewalk(pw);
+}
+
+function shownStep(pw: PrewalkState, now: number): PrewalkStep | undefined {
+  let i = 0;
+  while (i + 1 < pw.steps.length && pw.steps[i].confirmed) {
+    const next = pw.steps[i + 1];
+    if ((next.glide ?? next).startAt > now) break;
+    i++;
+  }
+  return pw.steps[i];
 }
 
 /**
@@ -516,17 +564,20 @@ export function settlePrewalk(pw: PrewalkState, now: number, handoffDelayMs: num
  * predicted and the caller should fall back to the playout buffer.
  */
 export function prewalkStateAt(pw: PrewalkState, now: number): PlaybackState | null {
-  if (pw.steps.length === 0) return null;
-  let i = pw.steps.length - 1;
-  while (i > 0 && pw.steps[i].startAt > now) i--;
-  const s = pw.steps[i];
+  const s = shownStep(pw, now);
+  if (!s) return null;
+  const { startAt, stepMs } = s.glide ?? s;
   const fromX = s.glideFrom?.x ?? s.fromX;
   const fromY = s.glideFrom?.y ?? s.fromY;
-  if (now < s.startAt) return { x: fromX, y: fromY, moving: false };
+  if (now < startAt) return { x: fromX, y: fromY, moving: false };
   // Degenerate duration (nothing produces one today, but the module is
   // generic): treat as an instant step rather than dividing by zero.
-  if (s.stepMs <= 0) return { x: s.toX, y: s.toY, moving: false };
-  const u = (now - s.startAt) / s.stepMs;
+  if (stepMs <= 0) return { x: s.toX, y: s.toY, moving: false };
+  // Keep the original pace until a whole step has passed. An unexpected
+  // delay can only stretch the distance left since the last picture.
+  if (!s.confirmed && now < s.startAt + s.stepMs && now > startAt + stepMs - EASE_MS) s.lastShownAt = now;
+  const lost = s.confirmed && s.lateAt === undefined ? 0 : timeLost(s, Math.min(now, s.lateAt ?? now));
+  const u = (now - startAt - lost) / stepMs;
   if (u >= 1) return { x: s.toX, y: s.toY, moving: false };
   return {
     x: fromX + (s.toX - fromX) * u,
@@ -535,12 +586,6 @@ export function prewalkStateAt(pw: PrewalkState, now: number): PlaybackState | n
   };
 }
 
-/**
- * The step whose glide spans `now`, or null while resting (before the
- * first glide, between a finished chain and its handoff, or empty).
- * Callers derive the character's facing from it — the server only
- * turns the creature at confirmation, a step too late to look right.
- */
 /**
  * The tile the NEXT predicted step will leave, or null when it leaves
  * the anchor. Mirrors beginStep's continuation rule — including the
@@ -554,12 +599,10 @@ export function prewalkContinuation(pw: PrewalkState, now: number): { x: number;
   return last ? { x: last.toX, y: last.toY, z: last.z } : null;
 }
 
+/** Facing follows the glide. The server may turn earlier or later. */
 export function prewalkActiveStep(pw: PrewalkState, now: number): PrewalkStep | null {
-  if (pw.steps.length === 0) return null;
-  let i = pw.steps.length - 1;
-  while (i > 0 && pw.steps[i].startAt > now) i--;
-  const s = pw.steps[i];
-  if (now < s.startAt || now >= s.startAt + s.stepMs) return null;
+  const s = shownStep(pw, now);
+  if (!s || now < (s.glide ?? s).startAt || (s.confirmed && now >= glideEnd(s))) return null;
   return s;
 }
 
@@ -574,7 +617,7 @@ function pruneFinishedConfirmed(pw: PrewalkState, now: number): void {
   while (
     pw.steps.length > 1
     && pw.steps[0].confirmed
-    && now >= pw.steps[0].startAt + pw.steps[0].stepMs
+    && now >= glideEnd(pw.steps[0])
   ) {
     pw.steps.shift();
   }

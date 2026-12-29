@@ -1,0 +1,35 @@
+/* The menu's Character view (#1237): who one is, what one can do with oneself, and how one fights. It has the room of a window. */
+.game-menu-pane.gp-panel.view { width:min(88vw,360*var(--px)) }
+.view .game-menu-list { display:block; margin-top:calc(10*var(--px)) }
+.view .part + .part { margin-top:calc(22*var(--px)) }
+.view .part h3 { margin:0 0 calc(8*var(--px)); padding:0 calc(12*var(--px)) calc(7*var(--px)); border-bottom:1px solid var(--gp-divider); color:var(--gp-gold);
+  font:700 calc(20*var(--px))/1.25 var(--gp-title-font) }
+.character-card { display:flex; align-items:center; margin-bottom:calc(14*var(--px)); padding:0 calc(12*var(--px)) }
+.character-card .figure { display:flex; flex:none; align-items:center; justify-content:center; box-sizing:border-box; width:calc(92*var(--px)); height:calc(92*var(--px)); margin-right:calc(16*var(--px));
+  overflow:hidden; background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px)) }
+.character-card canvas { width:calc(72*var(--px)); height:calc(72*var(--px)); object-fit:contain; image-rendering:pixelated }
+.character-card b { display:block; overflow-wrap:anywhere; color:var(--gp-gold); font:700 calc(22*var(--px))/1.2 var(--gp-title-font) }
+.character-card span { display:block; margin-top:calc(5*var(--px)); color:var(--gp-soft); font-size:calc(17*var(--px)) }
+.game-menu-pane.view .game-menu-list button { display:block; width:100%; min-height:calc(48*var(--px)); font-size:calc(19*var(--px)) }
+.game-menu-pane.view .game-menu-list button[role=radio] { display:flex; align-items:center; min-height:calc(64*var(--px)); margin-top:calc(6*var(--px)); padding:calc(6*var(--px)) calc(10*var(--px));
+  border-color:var(--gp-divider); white-space:normal }
+.game-menu-pane.view [role=radio] svg { flex:none; width:calc(32*var(--px)); height:calc(32*var(--px)); margin-right:calc(14*var(--px)); color:var(--gp-soft) }
+.view .words { flex:1; line-height:1.2 }
+.view .words small { display:block; margin-top:calc(3*var(--px)); color:var(--gp-soft); font-size:calc(15*var(--px)); font-weight:500 }
+.game-menu-pane.view .game-menu-list button[aria-checked=true] { border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
+.view [aria-checked=true] svg { color:var(--gp-selected) }
+.view [aria-checked=true] small { color:var(--gp-text) }
+/* With a controller the selected entry has the same frame: the ring tells it from the style that is on. */
+.pad-active .game-menu-pane.view .game-menu-list button[role=radio]:focus { box-shadow:0 0 0 2px var(--gp-outline) inset,0 0 0 4px var(--gp-selected) inset }
+
+/* A wide screen has both parts side by side. */
+@media (orientation:landscape) and (min-width:560px) {
+  .game-menu-pane.gp-panel.view { width:min(90vw,660*var(--px)) }
+  .view .game-menu-list { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); grid-gap:calc(26*var(--px)); align-content:start }
+  .view .part + .part { margin-top:0 }
+}
+@media (orientation:landscape) and (max-height:499px) {
+  .character-card .figure { width:calc(76*var(--px)); height:calc(76*var(--px)) }
+  .character-card canvas { width:calc(60*var(--px)); height:calc(60*var(--px)) }
+  .character-card { margin-bottom:calc(8*var(--px)) }
+}

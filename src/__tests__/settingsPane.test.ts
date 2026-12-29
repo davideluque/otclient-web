@@ -126,7 +126,7 @@ it('runs a settings action from its labelled row and supplies the focus return b
 it('the press that hides the selected row does not change the row selected instead', async () => {
   let mouse = true, style = 1;
   const pane = createSettingsPane([
-    { kind: 'choice', section: 'Gameplay', label: 'Fighting style', defaultValue: 1, options: [{ value: 1, label: 'Offensive' }, { value: 2, label: 'Balanced' }], get: () => style, set: v => { style = v; } },
+    { kind: 'choice', section: 'Gameplay', label: 'Fighting style', defaultValue: 1, options: [{ value: 1, label: 'Full attack' }, { value: 2, label: 'Balanced' }], get: () => style, set: v => { style = v; } },
     { kind: 'toggle', section: 'Gameplay', label: 'Tap to walk', defaultValue: true, visible: () => mouse, get: () => true, set: () => {} },
   ]);
   pane.open();

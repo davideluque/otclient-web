@@ -17,7 +17,7 @@ function setup() {
     {kind:'toggle',section:'Gameplay',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
     {kind:'toggle',section:'Gameplay',label:'Secure mode',hint:'Protects players.',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
     {kind:'choice',section:'Gameplay',label:'Fighting style',defaultValue:2,
-      options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
+      options:[{value:1,label:'Full attack'},{value:2,label:'Balanced'},{value:3,label:'Full defense'}],
       get:()=>state.stance,set:v=>{state.stance=v;}},
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>state.minimap,set:v=>{state.minimap=v;}},
     {kind:'choice',section:'Display',label:'Text size',defaultValue:2,
@@ -119,7 +119,7 @@ describe('Settings with a controller', () => {
     pad('down'); pad('down');
     pad('right');
     expect(state.stance).toBe(3);
-    expect(document.activeElement?.textContent).toBe('Defensive');
+    expect(document.activeElement?.textContent).toBe('Full defense');
     pad('right',true);
     expect(state.stance).toBe(3);
     pad('right');
@@ -257,7 +257,7 @@ describe('Settings with a mouse', () => {
     pane.open();
     expect(pane.el.querySelector('.gp-key')).toBeNull();
     expect(hints()).toBe('');
-    const option = Array.from(pane.el.querySelectorAll<HTMLElement>('.settings-choice button')).find(b => b.textContent === 'Offensive')!;
+    const option = Array.from(pane.el.querySelectorAll<HTMLElement>('.settings-choice button')).find(b => b.textContent === 'Full attack')!;
     option.focus();
     option.click();
     expect(state.stance).toBe(1);

@@ -4,6 +4,7 @@
  * screen; on a small phone the list fades out where it goes on.
  * Self-contained component (joystick.ts pattern).
  */
+import './characterView.css';
 import { createIcon, type IconShape } from './ui/icon';
 import { paneSlot } from './openPanes';
 import { onPadChange, padInput, padUsed, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
@@ -13,6 +14,15 @@ export interface GameMenuItem {
   onSelect?: () => void;
   /** Entries behind this one. They take its place in the menu until the player goes back. */
   items?: GameMenuItem[];
+  /** With `items`: stands above them, and gives them the room of a view of its own. Drawn each time. */
+  top?: () => HTMLElement;
+  /** Stands above this entry, where another part of that view begins. */
+  heading?: string;
+  /** One of several to choose from: whether it is the one now. Choosing leaves the menu open. */
+  chosen?: () => boolean;
+  /** An SVG before the name, and a line below it. */
+  picture?: string;
+  hint?: string;
   /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
   visible?: () => boolean;
   /** For a pane that stays open: draws a switch that shows whether it is. */
@@ -161,7 +171,7 @@ export function createGameMenu(
   el.append(btn, backdrop, pane);
   parent.appendChild(el);
 
-  let shown: GameMenuItem[] = [];
+  let shown: GameMenuItem[] = [], buttons: HTMLButtonElement[] = [];
   let main: GameMenuItem[] = [];
   /** The entry whose own entries are shown. */
   let inside: GameMenuItem | null = null;
@@ -184,8 +194,9 @@ export function createGameMenu(
   function arrange(): void {
     let previous: GameMenuItem | null = null;
     shown.forEach((item, i) => {
-      const button = list.children[i] as HTMLElement;
+      const button = buttons[i];
       button.hidden = !!item.visible && !item.visible();
+      if (item.chosen) button.setAttribute('aria-checked', String(item.chosen()));
       if (item.on) button.setAttribute('aria-pressed', String(item.on()));
       if (item.mark) drawMark(button, item.label, item.mark());
       if (button.hidden) return;
@@ -235,7 +246,7 @@ export function createGameMenu(
   function leave(): void {
     const at = inside ? main.indexOf(inside) : -1;
     show(null);
-    if (padUsed()) (list.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    if (padUsed()) buttons[at]?.focus({ preventScroll: true });
   }
   function show(entry: GameMenuItem | null): void {
     inside = entry;
@@ -252,22 +263,61 @@ export function createGameMenu(
       up.addEventListener('click', leave);
       head.prepend(up); // The menu's own button lies over the other end.
     }
-    list.replaceChildren(...shown.map(item => {
+    pane.classList.toggle('view', !!entry?.top);
+    buttons = shown.map(item => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = item.label;
+      if (item.chosen) b.setAttribute('role', 'radio');
+      if (item.picture || item.hint) {
+        const name = document.createElement('span'), hint = document.createElement('small');
+        name.className = 'words';
+        name.textContent = item.label;
+        hint.textContent = item.hint ?? '';
+        name.append(hint);
+        b.innerHTML = item.picture ?? '';
+        b.append(name);
+        b.setAttribute('aria-label', item.label);
+        b.title = item.hint ?? '';
+      }
       b.addEventListener('click', () => {
         if (item.items) {
           show(item);
           if (padUsed()) selectFirst();
           return;
         }
-        close();
+        if (!item.chosen) close();
         item.onSelect?.();
+        if (item.chosen) arrange();
       });
       return b;
-    }));
+    });
+    if (entry?.top) list.replaceChildren(...parts(entry.top())); else list.replaceChildren(...buttons);
     arrange();
+    list.scrollTop = 0;
+    updateFade(list);
+  }
+  /** The parts of a view, each in its own box: side by side where the screen is wide. */
+  function parts(top: HTMLElement): HTMLElement[] {
+    const all: HTMLElement[] = [];
+    const begin = (first: HTMLElement): void => {
+      const part = document.createElement('section');
+      part.className = 'part';
+      part.append(first);
+      all.push(part);
+    };
+    begin(top);
+    shown.forEach((item, i) => {
+      if (item.heading) {
+        const heading = document.createElement('h3');
+        heading.textContent = item.heading;
+        begin(heading);
+        if (item.chosen) all[all.length - 1].setAttribute('role', 'radiogroup');
+        all[all.length - 1].setAttribute('aria-label', item.heading);
+      }
+      all[all.length - 1].append(buttons[i]);
+    });
+    return all;
   }
   function setItems(next: GameMenuItem[]): void {
     main = next;

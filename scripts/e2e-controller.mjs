@@ -391,7 +391,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   const stance = page.getByRole('group',{name:'Fighting style'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
   await tapStick(page,15);
-  await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
+  await expect(stance.getByRole('button',{name:'Full defense'})).toHaveAttribute('aria-pressed','true');
   await tapStick(page,13);
   await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
   await tapStick(page,0);

@@ -101,8 +101,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
         }
         const cells = kind => [...el.querySelectorAll(kind + ' .grid')].map(grid => grid.getBoundingClientRect())[0];
         if (cells('.body') && cells('.body').left - cells('.worn').right < 7) problems.push('the body sticks to the equipment');
-        if (el.querySelectorAll('.combat-buttons button').length !== 5) problems.push('combat buttons');
-        if (el.querySelectorAll('.fight[aria-pressed=true]').length !== 1) problems.push('fight mode');
+        if (el.querySelector('.combat-buttons')) problems.push('combat buttons');
         if (el.querySelectorAll('.selected').length > 1) problems.push('two selections');
         if (document.activeElement.matches('input:not([type=range]),textarea')) problems.push('keyboard');
         return problems;

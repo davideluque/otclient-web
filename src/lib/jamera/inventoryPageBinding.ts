@@ -1,6 +1,5 @@
 import type { ActionSheetHandle } from '../actionSheet';
 import { createInventoryPage, type PageCell, type PageSection } from '../inventoryPage';
-import { createCombatButtons } from '../combatButtons';
 import { windowNames, type OpenContainer } from '../containers';
 import type { GameWorld } from '../GameWorld';
 import { itemAmount } from '../items/itemAmount';
@@ -10,7 +9,6 @@ import type { MapTileItem, WirePosition } from '../net/common/types';
 import { PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { Press } from '../ui/holdPress';
 import { carriedItemMenu, mouseOnItem, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
-import type { CombatModesBindingHandle } from './combatModesBinding';
 import type { ContainerBindingHandle } from './containerBinding';
 import type { InteractionsHandle, ThingRef } from './interactions';
 
@@ -21,7 +19,6 @@ export interface InventoryPageHost {
   controller(): boolean;
   name: string;
   world: Pick<GameWorld, 'onPlayerAttacked'>;
-  combat: CombatModesBindingHandle;
   containers: ContainerBindingHandle;
   kinds: ItemKinds & CarriedItemOptions;
   player(): WirePosition;
@@ -36,7 +33,6 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   wornMenu: (slot: number, menu: CarriedMenu, press: Press | null, stayed?: boolean) => ActionSheetHandle) {
   const { containers, kinds } = host, { manager } = containers;
   let page: ReturnType<typeof createInventoryPage> | null = null;
-  let combat: ReturnType<typeof createCombatButtons> | null = null;
   let sheet: ActionSheetHandle | null = null;
   let shown: Spot | null | undefined;
   let selected: Spot | null = null, amount = 0, aiming = false, closing = false;
@@ -60,8 +56,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     sheet = null;
     page?.destroy();
     page = null;
-    combat?.destroy();
-    combat = selected = inside = null;
+    selected = inside = null;
     shown = undefined;
     aiming = false;
     containers.redraw();
@@ -244,8 +239,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   function show() {
     if (host.controller() || page) return;
     closing = false;
-    combat = createCombatButtons(host.combat, true);
-    page = createInventoryPage(parent, combat.el, close);
+    page = createInventoryPage(parent, close);
     containers.redraw();
     draw();
     askPack();

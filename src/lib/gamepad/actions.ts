@@ -11,6 +11,7 @@ export const namedActions = [
   {id:'action:stop', action:'stop', label:'Stop attacking'},
   {id:'action:chase', action:'chase', label:'Chase'},
   {id:'action:secure', action:'secure', label:'Secure mode'},
+  {id:'action:fighting-style', action:'fighting-style', label:'Fighting style'},
   {id:'action:loot-nearby', action:'loot-nearby', label:'Loot nearby'},
   {id:'action:inventory', action:'inventory', label:'Inventory'},
   {id:'action:map', action:'map', label:'Map'},

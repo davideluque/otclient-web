@@ -182,7 +182,7 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   await secure.tap();
   await expect(secure).toHaveAttribute('aria-checked','false');
   await page.getByRole('switch',{name:'Chase opponent',exact:true}).tap();
-  // The arrows of a choice: from Balanced to Defensive.
+  // The arrows of a choice: from Balanced to Full defense.
   const style = page.locator('.settings-row').filter({hasText:'Fighting style'});
   await style.locator('button').last().tap();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('otclient.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});

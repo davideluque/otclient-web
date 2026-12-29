@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from 'vitest';
 import { Container, RenderTexture, Texture, type Application } from 'pixi.js';
-import { GameWorld } from '../lib/GameWorld';
-import { GameProtocol } from '../lib/net/8.6/GameProtocol';
 import { bindRenderer } from '../lib/jamera/renderer';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, lightContentKey, tibiaColorToHex } from '../lib/lighting';

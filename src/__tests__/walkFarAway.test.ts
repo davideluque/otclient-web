@@ -87,7 +87,7 @@ function play({ roundTrip, step: usual, jitter = 0, seed = 1, then, slowed }: Fa
   return {
     /** The longest way that the picture goes against a walk to the east. */
     back: Math.max(0, ...frames.slice(1).map((f, i) => frames[i].x - f.x)),
-    path: path.slice(2), first, still, server, end: frames.at(-1)!, frames,
+    walked, path: path.slice(2), first, still, server, end: frames.at(-1)!, frames,
     ahead: Math.max(...frames.map(f => f.ahead)),
     fastest: Math.max(...moves.map(m => m.d)) / FRAME_MS * usual,
     perTile: gaps.reduce((a, b) => a + b, 0) / gaps.length,
@@ -147,6 +147,12 @@ describe('walking with a slow line', () => {
     expect(r.perTile).toBeLessThan(215); // And walks at the server's pace again.
     const late = r.frames.filter(f => f.t > 2800 && f.t < 6000);
     expect(late.slice(1).filter((f, i) => f.x - late[i].x < 1e-6)).toEqual([]);
+  });
+
+  it('walks at full pace again soon after the line has changed between two walks', () => {
+    const r = play({ roundTrip: 30, step: 150, then: { at: -500, roundTrip: 250 } }, [{ dir: Direction.East, from: 0, to: 2400 }, { dir: Direction.West, from: 3500, to: 5900 }], 8000);
+    const back = r.walked.filter(t => t > 3500);
+    expect((back.at(-1)! - back[1]) / (back.length - 2)).toBeLessThan(160);
   });
 
   it('a line that gets faster while walking loses no step', () => {

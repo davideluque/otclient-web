@@ -265,7 +265,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     if (sent.some((s) => s.queued)) {
       const last = sent[sent.length - 1];
       const nextStep = !firstMove && owed.length === 0;
-      const uneven = Math.max(UNEVEN_MS, 2 * deviation);
+      const uneven = Math.max(UNEVEN_MS, Math.max(...ways) - wayThereAndBack());
       if (ways.length < 2 || last.stepMs <= 0 || isDiagonal(dir) || sent.some((s) => s.solid || isDiagonal(s.dir))
         || now > sent[0].beginsAt + wayThereAndBack() + uneven
         || now < last.beginsAt + uneven

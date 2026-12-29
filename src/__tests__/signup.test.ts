@@ -108,6 +108,25 @@ describe('making an account', () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it('says it only as long as it is wrong', async () => {
+    await open();
+    offer().click();
+    fill({ password: 'short', again: 'short' });
+    await send();
+    const write = (name: string, value: string) => { fill({ password: at<HTMLInputElement>('#signup-password').value, again: 'short', [name]: value }); at('#signup-' + name).dispatchEvent(new Event('input', { bubbles: true })); };
+    write('password', 'nearly 10');
+    expect(say()).toContain('at least 10 characters');
+    write('password', 'long enough');
+    expect(say()).toBe('');
+    expect(at('#signup-password').hasAttribute('aria-invalid')).toBe(false);
+    await send();
+    expect(say()).toContain('not the same');
+    write('account', '');
+    expect(say()).toContain('not the same');
+    write('again', 'long enough');
+    expect(say()).toBe('');
+  });
+
   it.each([
     [[409, { ok: false, error: 'character_taken', field: 'character', message: 'This name is taken.' }], 'This name is taken.', 'signup-character'],
     [[403, { ok: false, error: 'full', message: 'No more accounts can be made now.' }], 'No more accounts can be made now.', ''],
@@ -125,6 +144,9 @@ describe('making an account', () => {
     expect(form().querySelector('.error')!.previousElementSibling!.id).toBe(field);
     expect(at<HTMLInputElement>('#signup-password').value).toBe('a long password');
     expect(login).not.toHaveBeenCalled();
+    // Typing on does not take away what only the server can judge.
+    at('#signup-character').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(say()).toContain(text);
     // The next try starts without the old words.
     asked.mockReturnValue([201, { ok: true, account: 'ben' }]);
     await send();

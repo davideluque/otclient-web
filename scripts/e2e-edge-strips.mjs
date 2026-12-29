@@ -50,8 +50,8 @@ async function enter(page, screen, latency) {
 }
 
 /** Records every frame with a tile on screen that the server has not sent or that is not painted. */
-async function watchEdges(page, mostAhead = Infinity) {
-  await page.evaluate(async (mostAhead) => {
+async function watchEdges(page) {
+  await page.evaluate(async () => {
     const { liveViewCells } = await import('/src/lib/jamera/renderer.ts');
     const app = window.jameraPixi;
     const world = window.jameraWorld;
@@ -81,7 +81,7 @@ async function watchEdges(page, mostAhead = Infinity) {
             window.edgeFrames.sawNewCell = !cells.has(`${x - fromX},${y - fromY}`);
           }
           const kind = !cell ? 'unsent' : !cell.known ? 'missing' : !cell.painted ? 'unpainted' : null;
-          if (kind && (kind !== 'unsent' || ahead <= mostAhead)) {
+          if (kind) {
             // One count per frame, walking direction and kind of tile.
             const at = `${window.edgeFrames.key} ${kind}`;
             window.edgeFrames.bad[at] ??= { frames: new Set(), example: [x - world.playerX, y - world.playerY] };
@@ -90,7 +90,7 @@ async function watchEdges(page, mostAhead = Infinity) {
         }
       }
     }, undefined, -100);
-  }, mostAhead);
+  });
 }
 
 async function expectNoBlack(page) {
@@ -125,15 +125,14 @@ for (const screen of SCREENS) {
 }
 
 // #1223: with haste a step is over before the ground was painted again.
-for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [100, 150]) {
-  test(`fast steps, ${width}x${height}, ${latency} ms: every tile that was sent is painted when it is on screen`, async ({ page }) => {
+for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [150, 400]) {
+  test(`fast steps, ${width}x${height}, ${latency} ms: no unsent or unpainted tile on screen`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width, height, query: '' }, latency);
     if (width < height) await page.getByRole('button', { name: 'Close chat', exact: true }).click();
     await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture fast')));
     await page.waitForFunction(() => window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId)?.speed === 750);
-    // With a slower line the picture is ahead of the server by more than the spare tile (#1192).
-    await watchEdges(page, 1);
+    await watchEdges(page);
     for (const key of KEYS) {
       const start = await page.evaluate(k => { window.edgeFrames.key = k; return window.jameraWorld.selfSteps; }, key);
       await page.keyboard.down(key);
@@ -155,8 +154,7 @@ for (const latency of [0, 50, 150, 300]) {
   test(`clicked routes, ${latency} ms: no unsent or unpainted tile on screen while walking`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width: 960, height: 540, query: '' }, latency);
-    // On a slow machine the steps come late, and nothing stops the picture of a whole route yet (#1192).
-    await watchEdges(page, 1);
+    await watchEdges(page);
     for (const [name, [dx, dy]] of Object.entries(ROUTES)) {
       const from = await page.evaluate(name => {
         window.edgeFrames.key = name;

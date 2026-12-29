@@ -67,7 +67,7 @@ function server(o: Options) {
     blocked: (dir) => !!o.blocked?.(stepDestination({ ...pos, z: 7 }, NAMES.indexOf(dir) as WalkDirection)),
     onCancel: () => {
       const wire = facing;
-      later(() => { walker.cancel(wire); cancelPrewalk(pw); });
+      later(() => { walker.cancel(wire); cancelPrewalk(pw, performance.now()); });
     },
   });
   const walker = createWalkController({

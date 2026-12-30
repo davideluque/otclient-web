@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindStats } from '../lib/jamera/statsBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
@@ -45,7 +45,7 @@ describe('bindStats', () => {
 
   it('renders 0xA1 skills into the pane, hidden until toggled via the menu', () => {
     const { client, dispatcher } = makeClient();
-    bindStats(client);
+    const binding = bindStats(client);
 
     const out = new OutputPacket();
     out.addU8(0xa1);
@@ -71,6 +71,21 @@ describe('bindStats', () => {
     skillsItem.click();
     // '' restores the stylesheet display (flex) — 'block' broke the scroll clip.
     expect(pane.style.display).not.toBe('none');
+    binding.destroy();
+
+    const toggled = vi.fn();
+    const again = bindStats(client, document.body, [], undefined, undefined, toggled);
+    dispatcher.dispatch(statsFrame());
+    const restored = document.querySelector<HTMLElement>('.skill-pane')!;
+    expect(restored.style.display).toBe('');
+    expect(toggled).not.toHaveBeenCalled(); // Nothing new for the controller to close.
+    restored.querySelector('button')!.click();
+    again.destroy();
+
+    const last = bindStats(client);
+    dispatcher.dispatch(statsFrame());
+    expect(document.querySelector<HTMLElement>('.skill-pane')!.style.display).toBe('none');
+    last.destroy();
   });
 
   it.each([true, false])('puts Inventory and Map before Character in the menu, quest log: %s (#1004)', quests => {

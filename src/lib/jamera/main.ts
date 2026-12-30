@@ -1622,6 +1622,11 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
       return carriedThings({ list, kept }, teardownInventory.items);
     },
+    openBags: () => {
+      if (!teardownContainers) return 0;
+      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.onFloor);
+      return bags.length + Number(!!kept && !bags.includes(kept));
+    },
     use: item => {
       const interactions = teardownInteractions;
       if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {

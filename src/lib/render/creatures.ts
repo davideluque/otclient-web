@@ -4,7 +4,6 @@ import {
   type AnimatedSprite, type PixelDisplacement, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
 import { floorLayerOffset, partitionByFloor } from './floorStack';
-import { tileCorners } from './tileCorners';
 import { createNameplate, BAR_TOP, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { Direction } from '../player';
@@ -52,7 +51,7 @@ export function creatureDrawnAt(
 }
 
 interface CreatureSlot {
-  /** Body sprites first, then the attack marker when it is not in the plate layer. */
+  /** The attack marker first, when there is one, then the body sprites. */
   node: Container;
   /** What the body children show; '' when nothing is drawn. */
   bodyKey: string;
@@ -146,9 +145,8 @@ export class CreatureSprites {
  * draw-order position, so a creature on z paints between tiles(z) and
  * tiles(z−1) and roofs occlude the people under them. North-to-south
  * within each floor so southern creatures overlap the ones behind them,
- * matching the tile painter order. Nameplates and the attack marker go
- * into `plateLayer`, above the light overlay, or night makes them
- * unreadable (#762). A creature under a drawn upper floor keeps them in
+ * matching the tile painter order. Nameplates go into `plateLayer`, above
+ * the light overlay, or night makes them unreadable (#762). A creature under a drawn upper floor keeps them in
  * its own floor's container: a roof that hides a creature must hide its
  * nameplate too. The PLAYER's own plate is always in the layer: standing
  * under a stairwell opening, the floor-above ground paints exactly where
@@ -236,7 +234,7 @@ export function drawCreatures(
       const sprite = updateCreatureNode(
         slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsMarker(world, c, markedId) ? PICK_MARKER_COLOR : showsMarker(world, c, targetId) ? ATTACK_MARKER_COLOR : showsMarker(world, c, followId) ? FOLLOW_MARKER_COLOR : null,
-        c.id === world.playerCreatureId, z === world.playerZ, topLayer,
+        c.id === world.playerCreatureId, z === world.playerZ,
       );
       if (sprite) {
         // The glide pass offsets the node from its build-time origin.
@@ -244,9 +242,6 @@ export function drawCreatures(
         sprite.zIndex = order;
         append(container, sprite);
         movables.push({ node: sprite, baseX: 0, baseY: 0, c, isSprite: true });
-      }
-      if (slot.marker && slot.marker.parent === topLayer) {
-        movables.push({ node: slot.marker, baseX: 0, baseY: 0, c, isSprite: false });
       }
 
       if (!plate) continue;
@@ -347,7 +342,7 @@ function floorCovers(world: GameWorld, atlas: SpriteAtlas, z: number, shift: num
   return false;
 }
 
-const ATTACK_MARKER_COLOR = 0xff5144, FOLLOW_MARKER_COLOR = 0x3ddc4a, PICK_MARKER_COLOR = 0xffffff;
+const ATTACK_MARKER_COLOR = 0xff0000, FOLLOW_MARKER_COLOR = 0x00ff00, PICK_MARKER_COLOR = 0xffffff;
 
 /**
  * The classic client outlines the player's own attack target in red for as
@@ -362,9 +357,13 @@ export function showsMarker(world: GameWorld, c: WorldCreature, id: number): boo
     && c.z === world.playerZ && world.canSee(c);
 }
 
-/** Inset so a server 0x86 square on the same creature stays visible around it. */
-function creatureMarker(c: WorldCreature, color: number, { x, y }: PixelDisplacement): Graphics {
-  const marker = tileCorners(color, { x: c.x * TILE_SIZE - x, y: c.y * TILE_SIZE - y, inset: 3.5, width: 1.25, alpha: 1 });
+/**
+ * The square of the original client, a whole tile and two pixels thick. The original moves it with the outfit. Most
+ * outfits are drawn up and to the left, with the feet near the middle of the tile: here the square stays on the tile, or
+ * the feet would stand in its corner.
+ */
+function creatureMarker(c: WorldCreature, color: number): Graphics {
+  const marker = new Graphics().rect(c.x * TILE_SIZE + 1, c.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2).stroke({ color, width: 2 });
   marker.label = color === ATTACK_MARKER_COLOR ? 'attack-target' : color === PICK_MARKER_COLOR ? 'marked' : 'followed';
   return marker;
 }
@@ -384,9 +383,15 @@ function updateCreatureNode(
   marked: number | null,
   isSelf: boolean,
   onPlayerFloor: boolean,
-  topLayer: Container | null,
 ): Container | null {
   const { node } = slot;
+  const markerKey = marked === null ? '' : `${marked}:${c.x}:${c.y}`;
+  if (markerKey !== slot.markerKey) {
+    slot.marker?.destroy();
+    // Behind the body, whose position and roof it shares.
+    slot.marker = marked === null ? null : node.addChildAt(creatureMarker(c, marked), 0);
+    slot.markerKey = markerKey;
+  }
   let bodyKey = creatureBodyKey(c, animationPhase);
   if (bodyKey !== slot.bodyKey) {
     slot.poseMissing = false;
@@ -403,7 +408,7 @@ function updateCreatureNode(
       }
       if (slot.outfitBody && pieces.length === slot.bodyCount) {
         for (let i = 0; i < pieces.length; i++) {
-          const sprite = node.children[i] as Sprite;
+          const sprite = node.children[i + Number(!!slot.marker)] as Sprite;
           if (sprite.texture !== pieces[i].texture) sprite.texture = pieces[i].texture;
           sprite.position.set(pieces[i].x, pieces[i].y);
         }
@@ -421,21 +426,6 @@ function updateCreatureNode(
       slot.outfitBody = false;
     }
     slot.bodyKey = bodyKey;
-  }
-
-  const aside = marked !== null ? creatureDisplacement(c, atlas) : null;
-  const markerKey = aside ? `${marked}:${c.x}:${c.y}:${aside.x}:${aside.y}` : '';
-  if (markerKey !== slot.markerKey) {
-    slot.marker?.destroy();
-    slot.marker = aside ? creatureMarker(c, marked!, aside) : null;
-    slot.markerKey = markerKey;
-  }
-  // As a child of the body it shares the body's position and roof occlusion.
-  const markerParent = topLayer ?? node;
-  if (slot.marker && slot.marker.parent !== markerParent) {
-    slot.marker.position.set(0, 0);
-    // Behind the names in the top layer, in front of the body otherwise.
-    markerParent.addChildAt(slot.marker, topLayer ? 0 : node.children.length);
   }
 
   if (node.children.length > 0) return node;
@@ -485,11 +475,12 @@ function streamedPieces(
 }
 
 function replaceBody(slot: CreatureSlot, body: Container[]): void {
+  const first = slot.marker ? 1 : 0;
   // Pixi throws on an empty range while the marker is still a child.
   if (slot.bodyCount > 0) {
-    for (const old of slot.node.removeChildren(0, slot.bodyCount)) old.destroy({ children: true });
+    for (const old of slot.node.removeChildren(first, first + slot.bodyCount)) old.destroy({ children: true });
   }
-  body.forEach((child, i) => slot.node.addChildAt(child, i));
+  if (body.length) slot.node.addChild(...body);
   slot.bodyCount = body.length;
 }
 

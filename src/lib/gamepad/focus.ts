@@ -318,7 +318,7 @@ export function back(scope: HTMLElement | null): void {
     if (scope.dispatchEvent(new Event('cancel', { cancelable: true })) && scope.open) scope.close();
     return;
   }
-  const close = scope.querySelector<HTMLButtonElement>('[data-pad-back],button[aria-label^="Close" i],.action-sheet .cancel,.death-dialog .continue,.trade-actions button:not(.accept)');
+  const close = scope.querySelector<HTMLButtonElement>('[data-pad-back],button[aria-label^="Close" i],.action-sheet .cancel,.death-dialog .cancel,.trade-actions button:not(.accept)');
   if (close) { close.click(); return; }
   if (scope.matches('.pad-keyboard')) { closeDialog(scope); return; }
   if (scope.matches('.game-menu-pane')) { document.querySelector<HTMLElement>('.game-menu-backdrop')?.click(); return; }

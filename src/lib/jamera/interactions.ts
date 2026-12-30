@@ -155,6 +155,8 @@ export interface TileActions {
   /** False when the client has no copy of the tile yet (absent = loaded). */
   loaded?: boolean;
   canPickUp: boolean;
+  /** The top loose item can be different from the one Use lands on. */
+  pickupTarget?: FloorItem | null;
   canUseWith: boolean;
   canLook: boolean;
   /** The top item is Rotatable in the .dat (absent = false). */
@@ -714,7 +716,7 @@ export function bindInteractions(
     const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
     const look = lookTargetItem(position);
     const readable = look !== null && (opts.objectRoles?.distRead.has(look.thingId) ?? false);
-    const useWith = tileUseWithSource(position), rotate = rotatableTopItem(position);
+    const useWith = tileUseWithSource(position), rotate = rotatableTopItem(position), pickup = pickupItem(position);
     return {
       items: { use: useable?.item, useWith: useWith?.item, rotate: rotate?.item, look: itemInView(position)?.item },
       loaded: world.getTile(position.x, position.y, position.z) !== undefined,
@@ -733,7 +735,8 @@ export function bindInteractions(
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
       furniture: !!useable && isFurniture(datIndex?.get(useable.thingId)?.attrs),
       canUseWith: useWith !== null,
-      canPickUp: pickupItem(position) !== null,
+      canPickUp: pickup !== null,
+      pickupTarget: pickup,
       canLook: topStackThingAtTile(position) !== null,
       canRotate: rotate !== null,
       creatureId: topCreatureAtTile(position),

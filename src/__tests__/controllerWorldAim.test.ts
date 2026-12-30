@@ -13,6 +13,8 @@ const lever = {...door, useVerb:'Use'} as const;
 const body = {use:'open', useVerb:'Open'} as const;
 const chest = {...body, furniture:true};
 const food = {use:'use', useVerb:'Eat'} as const;
+const looseRope = {canPickUp:true, canUseWith:true};
+const gold = {canPickUp:true};
 const sign = {readable:true};
 const blackboard = {use:'use', useVerb:'Read'} as const;
 const npc = {creatureId:77};
@@ -68,6 +70,14 @@ const cases: Row[] = [
   ['a player and a wall', {ahead:{creatureId:17},right:wall}, null],
   ['a further NPC', {ahead:wall}, 'Talk','further',true],
   ['a further NPC waits for food', {left:food}, 'Eat','left',true],
+  ['door ahead before rope underfoot', {ahead:door,here:looseRope}, 'Open','ahead'],
+  ['rope ahead before gold underfoot', {ahead:looseRope,here:gold}, 'Pick up','ahead'],
+  ['underfoot before a diagonal', {here:gold,aheadRight:looseRope}, 'Pick up','here'],
+  ['gold diagonally, right on ties', {aheadLeft:looseRope,aheadRight:gold,right:gold}, 'Pick up','aheadRight'],
+  ['a further NPC before gold', {ahead:gold}, 'Talk','further',true],
+  ['eat before picking up', {ahead:{...food,...gold},here:looseRope}, 'Eat','ahead'],
+  ['open a bag beside before picking up', {ahead:gold,left:{...body,...gold}}, 'Open','left'],
+  ['only loaded items in reach', {ahead:{...gold,inReach:false},here:{...gold,loaded:false}}, null],
   ['nothing', {}, null],
 ];
 
@@ -103,10 +113,4 @@ it('holding shows the thing ahead, also with a body underfoot', () => {
   expect(aim.verb).toBe('Open');
   expect(aim.menu.position).toEqual({x:100,y:79,z:7});
   expect(aim.other?.position).toEqual(self);
-});
-
-it('offers the hold sheet for a movable item without making a short press pick it up', () => {
-  const aim = chooseInteractionTile(self,Direction.North,() => ({...ground,canPickUp:true}),() => false);
-  expect(aim.verb).toBeNull();
-  expect(aim.hint).toEqual({binding:'action:tile-options',label:'Pick up'});
 });

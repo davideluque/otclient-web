@@ -565,7 +565,7 @@ const login = mountLoginScreen(root, {
       diedThisSession = true;
       teardownCombat?.fightOver();
       touchHotkeys?.release();
-      showDeathDialog({ onContinue: () => leaveDeadGame(client) });
+      showDeathDialog({ onOk: () => character ? login.playAgain(character) : leaveDeadGame(client), onCancel: () => leaveDeadGame(client) });
     };
     client.getDispatcher().on(client.getProtocol().serverOpcodes.ReloginWindow, onDeath);
     logoutIntent?.dispose();

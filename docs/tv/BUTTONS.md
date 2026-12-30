@@ -14,7 +14,7 @@ A hold takes half a second by default. Releasing during the ring cancels, except
 | L1 + ✕ | Loot nearby on servers that allow it (default hotkey) | – |
 | L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
-| R3 | Use, climb or talk, even in a fight | Battle list, or tile menu if alone |
+| R3 | Use, climb or talk, then pick up if nothing else applies, even in a fight | Battle list, or tile menu if alone |
 | Touchpad | Inventory | Large map |
 | L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
 | Create | Chat | Quick phrases |
@@ -62,7 +62,7 @@ Everything else works as always: walking with the left stick, turning, targeting
 
 | Button | "Use with…" | "Move" |
 |---|---|---|
-| D-pad | Choose the tile | Choose the tile |
+| D-pad | Choose the tile | Choose a visible tile. Hold to keep moving |
 | ✕ | Use it there | Move it there |
 | □ | – | Put it in your backpack |
 | L1 / R1 | Previous / next target | – |

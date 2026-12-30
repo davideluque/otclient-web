@@ -5,10 +5,12 @@ import { leaveDeadGame, showDeathDialog, type DeathDialogHandle } from '../lib/d
 
 let handle: DeathDialogHandle | null = null;
 
-function show(onContinue: () => void = () => {}): DeathDialogHandle {
-  handle = showDeathDialog({ onContinue });
+function show(onOk: () => void = () => {}, onCancel: () => void = () => {}): DeathDialogHandle {
+  handle = showDeathDialog({ onOk, onCancel });
   return handle;
 }
+const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.death-dialog button')].find(b => b.textContent === label)!;
+const click = (label: string, detail = 1) => button(label).dispatchEvent(new MouseEvent('click', { detail }));
 
 afterEach(() => {
   // destroy() clears the module-level guard so the next test can show
@@ -19,50 +21,52 @@ afterEach(() => {
 });
 
 describe('showDeathDialog', () => {
-  it('shows the death message and respawn hint', () => {
+  it('says what the original says, with Ok first and chosen', () => {
     show();
     const dialog = document.querySelector('.death-dialog')!;
-    expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain('You are dead.');
-    expect(dialog.textContent).toContain('Your character will respawn at the temple.');
+    expect(dialog.querySelector('h2')!.textContent).toBe('You are dead');
+    expect(dialog.textContent).toContain('Alas! Brave adventurer, you have met a sad fate.');
+    expect([...dialog.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Ok', 'Cancel']);
+    expect(document.activeElement).toBe(button('Ok'));
   });
 
-  it('Continue invokes onContinue and removes the dialog', () => {
-    const onContinue = vi.fn();
-    show(onContinue);
-
-    const btn = [...document.querySelectorAll('.death-dialog button')]
-      .find((b) => b.textContent === 'Continue') as HTMLButtonElement;
-    expect(btn).toBeDefined();
-    btn.click();
-
-    expect(onContinue).toHaveBeenCalledTimes(1);
+  it.each([['Ok', 0], ['Cancel', 1]] as const)('%s goes its own way and removes the dialog', (label, way) => {
+    const ways = [vi.fn(), vi.fn()];
+    show(ways[0], ways[1]);
+    click(label);
+    expect(ways.map(fn => fn.mock.calls.length)).toEqual(way === 0 ? [1, 0] : [0, 1]);
     expect(document.querySelector('.death-dialog')).toBeNull();
   });
 
-  it('Escape invokes onContinue and removes the dialog', () => {
-    const onContinue = vi.fn();
-    show(onContinue);
-
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
-    expect(onContinue).toHaveBeenCalledTimes(1);
+  it('takes Escape for Cancel, and no key or button in the first second: it was meant for the fight', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+    const onOk = vi.fn(), onCancel = vi.fn();
+    show(onOk, onCancel);
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    now.mockReturnValue(5900);
+    click('Ok', 0);
+    escape();
+    expect([onOk, onCancel].map(fn => fn.mock.calls.length)).toEqual([0, 0]);
+    now.mockReturnValue(6100);
+    escape();
+    expect([onOk, onCancel].map(fn => fn.mock.calls.length)).toEqual([0, 1]);
     expect(document.querySelector('.death-dialog')).toBeNull();
+    now.mockRestore();
   });
 
   it('is idempotent — a second show while open does not stack a second dialog', () => {
     const first = show();
-    const second = showDeathDialog({ onContinue: () => {} });
+    const second = showDeathDialog({ onOk() {}, onCancel() {} });
 
     expect(second).toBe(first);
     expect(document.querySelectorAll('.death-dialog')).toHaveLength(1);
   });
 
-  it('destroy removes the dialog without firing onContinue, and a new one can show after', () => {
-    const onContinue = vi.fn();
-    show(onContinue).destroy();
+  it('destroy removes the dialog without going either way, and a new one can show after', () => {
+    const way = vi.fn();
+    show(way, way).destroy();
 
-    expect(onContinue).not.toHaveBeenCalled();
+    expect(way).not.toHaveBeenCalled();
     expect(document.querySelector('.death-dialog')).toBeNull();
 
     show();
@@ -70,7 +74,7 @@ describe('showDeathDialog', () => {
   });
 });
 
-describe('Continue after a death', () => {
+describe('Cancel after a death', () => {
   const clientIn = (state: ReturnType<Parameters<typeof leaveDeadGame>[0]['getState']>) => ({ getState: () => state, disconnect: vi.fn() });
 
   it('ends a game the server has not closed yet', () => {

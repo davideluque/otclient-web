@@ -24,13 +24,17 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | ✕ | A | Take the loot after a fight, select in a menu |
 | L1 + ✕ | LB + A | Loot nearby bodies on servers that allow it |
 | ○ | B | Back, close |
-| R3 | RS | Use, climb or talk, even in a fight. Hold for the battle list or tile menu |
+| R3 | RS | Use, climb or talk, even in a fight. If there’s nothing else to do, pick up a loose item. Hold for the battle list or tile menu |
 | Touchpad, or L1 + Create | LB + View | Inventory |
 | L2 + Create, or L1 + touchpad | LT + View | Next preset of hotkeys |
 | Create | View | Chat. Hold it for quick phrases |
 | Options | Menu | Game menu |
 
 Set ✕, ○, □, △ and R1 in **Menu → Hotkeys**. An empty hotkey only shows a hint. Hold L1, L2 or both for six more each, including R2.
+
+When **Pick up** appears, press **R3** (**RS**) to take the whole pile into your backpack. The button marks the item ahead, underfoot or beside you, including diagonals. To pick up food, bags or bodies, hold the button and choose **Pick up**. If the battle list opens, press △ (**Y**) for the tile menu first.
+
+To move an item, choose **Move** in that menu. Hold the D-pad to move the ring across the visible map. Press ✕ (**A**) to put the item there, □ (**X**) to put it in your backpack or ○ (**B**) to cancel.
 
 ## If something does not work
 
@@ -67,13 +71,17 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
 | L1 + ✕ | LB + A | Recoger el botín de todos los cadáveres cercanos si el servidor lo permite |
 | ○ | B | Volver, cerrar |
-| R3 | RS | Usar, subir, bajar o hablar, incluso en combate. Mantén pulsado para ver la lista de combate o el menú de la casilla |
+| R3 | RS | Usar, subir, bajar o hablar, incluso en combate. Si no hay nada más que hacer, recoger un objeto del suelo. Mantén pulsado para ver la lista de combate o el menú de la casilla |
 | Panel táctil, o L1 + Create | LB + View | Inventario |
 | L2 + Create, o L1 + panel táctil | LT + View | Siguiente grupo de teclas rápidas |
 | Create | View | Chat. Mantenlo pulsado para las frases rápidas |
 | Options | Menu | Menú del juego |
 
 Configura ✕, ○, □, △ y R1 en **Menú → Hotkeys**. Un atajo vacío solo muestra una pista. Mantén L1, L2 o ambos para otros seis atajos por grupo, incluido R2.
+
+Cuando veas **Pick up**, pulsa **R3** (**RS**) para guardar toda la pila en la mochila. El botón marca el objeto que tienes delante, bajo los pies o a tu alrededor, también en diagonal. Para recoger comida, bolsas o cadáveres, mantén pulsado el botón y elige **Pick up**. Si se abre la lista de combate, pulsa primero △ (**Y**) para ver el menú de la casilla.
+
+Para mover un objeto, elige **Move** en ese menú. Mantén pulsada la cruceta para mover el recuadro por la parte visible del mapa. Pulsa ✕ (**A**) para dejar el objeto ahí, □ (**X**) para guardarlo en la mochila u ○ (**B**) para cancelar.
 
 ## Si algo no funciona
 

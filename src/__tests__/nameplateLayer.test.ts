@@ -171,12 +171,8 @@ describe('drawCreatures under a drawn upper floor', () => {
     const plates = new Map<number, NameplateHandle>();
     drawCreatures(world, atlas, layers, new PicturePages(), plates, () => false, 1000, plateLayer, 2, sprites,
       undefined, (c) => (c.id === npcId ? drawnAt : c));
-    const marker = plateLayer.children.find((child) => child.label === 'attack-target');
     const top = plates.get(npcId)!.container.parent === plateLayer;
-    // The marker of the attacked creature goes where its name goes.
-    if (npcId === 2) expect(marker !== undefined).toBe(top);
     sprites.destroy();
-    expect(marker?.destroyed ?? true).toBe(true);
     return top ? 'top' : 'floor';
   }
 

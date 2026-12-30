@@ -72,7 +72,7 @@ it('names the body even with a monster on it', () => {
   controls.destroy();
 });
 
-it.each([[{canPickUp:true}, 'Hold R3 · then Top: Pick up'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: Battle list']] as const)(
+it.each([[{canPickUp:true}, 'R3 · Pick up\nHold: Battle list'], [{canUseWith:true}, 'Hold R3 · then Top: Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: Battle list']] as const)(
   'with somebody around, holding opens the Battle list, and the menu of the tile is one press further', (tile, line) => {
   const {controls} = setup(tile as Partial<TileActions>);
   let anybody = true;
@@ -84,7 +84,7 @@ it.each([[{canPickUp:true}, 'Hold R3 · then Top: Pick up'], [{use:'use', useVer
   controls.destroy();
 });
 
-it.each([[{canPickUp:true}, 'Hold R3 · Pick up'], [{canUseWith:true}, 'Hold R3 · Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
+it.each([[{canPickUp:true}, 'R3 · Pick up\nHold: more'], [{canUseWith:true}, 'Hold R3 · Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
   'says what a long press does', (tile, line) => {
   const {controls} = setup(tile as Partial<TileActions>);
   expect(controls.update(true, withHold, false, 1000)).toBe(line);
@@ -100,7 +100,7 @@ it('describes a walk-on staircase without offering a use action', () => {
   controls.destroy();
 });
 
-it.each([[{creatureId:42}, 'Walk onto stairs'], [{canPickUp:true}, ''], [{canUseWith:true}, '']] as const)(
+it.each([[{creatureId:42}, 'Walk onto stairs'], [{canPickUp:true}, 'R3 · Pick up'], [{canUseWith:true}, '']] as const)(
   'keeps quiet about stairs under a competing interaction', (tile, prompt) => {
   const {controls, frame} = setup({walkOnTransition:'stairs', ...tile});
   expect(frame(900)).toBe(prompt);
@@ -193,11 +193,80 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const interactions = { floorItem, moveFloorItem, describeTile: describe, useTile, lookAtTile, containersOn, openThing, cancelArmed() {}, tooLate } as unknown as InteractionsHandle;
   const combat = {attackTarget, targetId, nextMonster: () => null};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
-    combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
+    combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5,
+    id => id === 50 ? 'Rope' : id === 51 ? 'Gold' : null);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
   return {controls, world, tiles, frame, at, moveFloorItem, useTile, lookAtTile, openThing, tooLate, attackTarget, combat};
 }
+
+const rope: FloorItem = {position:{x:101,y:100,z:7}, thingId:50, item:{id:50}, stackPos:1, count:1};
+const gold: FloorItem = {...rope, thingId:51, item:{id:51, count:37}, count:37};
+
+it('takes the top item once and waits for a later press to take the whole pile below', () => {
+  const t = live({'101,100': {canPickUp:true, pickupTarget:rope}});
+  const pack = {x:0xffff,y:3,z:0};
+  expect(t.frame(400)).toBe('R3 · Pick up: Rope');
+  t.controls.press();
+  t.controls.use();
+  expect(t.moveFloorItem).toHaveBeenCalledExactlyOnceWith(rope, pack);
+  t.tiles['101,100'] = {canPickUp:true, pickupTarget:gold};
+  t.world.tileRevision++;
+  expect(t.frame(999)).toBe('R3 · Pick up: Gold');
+  t.controls.press();
+  t.controls.use();
+  expect(t.moveFloorItem).toHaveBeenCalledOnce();
+  t.frame(1000);
+  t.controls.press();
+  t.controls.use();
+  expect(t.moveFloorItem).toHaveBeenCalledTimes(2);
+  expect(t.moveFloorItem).toHaveBeenLastCalledWith(gold, pack);
+  expect(t.tooLate).not.toHaveBeenCalled();
+  t.controls.destroy();
+});
+
+it('never takes a different item on release and reports a failed move once', () => {
+  const t = live({'101,100': {canPickUp:true, pickupTarget:rope}});
+  t.frame(400);
+  t.controls.press();
+  t.tiles['101,100'] = {canPickUp:true, pickupTarget:gold};
+  t.world.tileRevision++;
+  t.controls.use();
+  expect(t.moveFloorItem).not.toHaveBeenCalled();
+  t.frame(500);
+  t.moveFloorItem.mockReturnValue(false);
+  t.controls.use();
+  expect(t.moveFloorItem).toHaveBeenCalledOnce();
+  expect(t.tooLate).toHaveBeenCalledOnce();
+  t.controls.destroy();
+});
+
+it('allows a quick second pickup on another tile', () => {
+  const under = {...gold, position:{x:100,y:100,z:7}};
+  const t = live({'101,100': {canPickUp:true, pickupTarget:rope}, '100,100': {canPickUp:true, pickupTarget:under}});
+  t.frame(400);
+  t.controls.use();
+  delete t.tiles['101,100'];
+  t.world.tileRevision++;
+  expect(t.frame(500)).toBe('R3 · Pick up: Gold');
+  t.controls.use();
+  expect(t.moveFloorItem).toHaveBeenCalledTimes(2);
+  expect(t.moveFloorItem).toHaveBeenLastCalledWith(under, {x:0xffff,y:3,z:0});
+  t.controls.destroy();
+});
+
+it('puts Pick up and Move before creature actions only when the tile has no use', () => {
+  const t = live({'101,100': {canPickUp:true, creatureId:42}});
+  t.controls.moveWith(vi.fn());
+  t.controls.options();
+  expect(sheetLabels().slice(0,4)).toEqual(['Pick up','Move','Attack','Follow']);
+  expect(document.activeElement?.textContent).toBe('Pick up');
+  t.tiles['101,100'] = {canPickUp:true, creatureId:42, use:'open'};
+  t.world.tileRevision++;
+  t.controls.options();
+  expect(sheetLabels().slice(0,5)).toEqual(['Open','Attack','Follow','Pick up','Move']);
+  t.controls.destroy();
+});
 
 it('offers the top item underfoot and on every surrounding tile in the same R3 menu', () => {
   const tiles: Record<string, Partial<TileActions>> = {};

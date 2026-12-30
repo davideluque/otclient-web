@@ -46,11 +46,13 @@ export function stopSafariZoom(doc: Document = document): () => void {
   doc.addEventListener('touchend', onEnd, { passive: false });
   doc.addEventListener('touchcancel', onCancel, true);
   doc.addEventListener('gesturestart', stop);
+  doc.addEventListener('gesturechange', stop);
   return () => {
     doc.removeEventListener('touchstart', onStart, true);
     doc.removeEventListener('touchmove', onMove, true);
     doc.removeEventListener('touchend', onEnd);
     doc.removeEventListener('touchcancel', onCancel, true);
     doc.removeEventListener('gesturestart', stop);
+    doc.removeEventListener('gesturechange', stop);
   };
 }

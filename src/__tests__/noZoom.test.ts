@@ -70,6 +70,7 @@ describe('stopSafariZoom', () => {
 
   it('forbids zooming with two fingers', () => {
     expect(document.body.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true }))).toBe(false);
+    expect(document.body.dispatchEvent(new Event('gesturechange', { bubbles: true, cancelable: true }))).toBe(false);
   });
 
   it('does nothing in other browsers', () => {

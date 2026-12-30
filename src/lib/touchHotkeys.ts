@@ -62,10 +62,12 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
   const root = document.documentElement;
-  const tools = part(el, 'touch-edit');
+  /** Stands in the row with Chase and Secure mode. */
+  const tools = document.createElement('div');
+  tools.className = 'touch-edit';
   const pencil = part(tools, 'touch-pencil', 'button');
   pencil.setAttribute('aria-label', 'Edit hotkeys');
-  part(pencil, 'pencil-sign').append(
+  pencil.append(
     createIcon([{ d: 'M3 21l1.2-5.8L15 4.4l4.6 4.6L8.8 19.8zM16.2 3.2l1.3-1.3q1-1 2 0l2.6 2.6q1 1 0 2l-1.3 1.3zM4.6 19.4l.7-3.1 2.4 2.4z', evenOdd: true }]),
     createIcon([{ d: 'M4 12.5l5 5L20 6.5', line: 3.1 }]));
   part(tools, 'touch-guide').textContent = 'Tap a hotkey to change it';
@@ -77,6 +79,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     editing = on;
     pencil.setAttribute('aria-pressed', String(on));
     el.classList.toggle('editing', on);
+    tools.classList.toggle('editing', on);
     attack.setAttribute('aria-disabled', String(on));
     shield.hidden = !on;
     held.clear();
@@ -86,7 +89,10 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   // Only the first finger can begin a tap. Any other finger arriving cancels it.
   window.addEventListener('pointerdown', cancel, true);
   pencil.addEventListener('pointermove', cancel);
+  pencil.addEventListener('mousedown', e => e.preventDefault());
   pencil.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
     if (!e.isPrimary || e.pointerType !== 'touch' || held.size || pencil.hidden) return;
     const { left, right, top, bottom } = pencil.getBoundingClientRect();
     if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) start = e;
@@ -187,7 +193,6 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     const hide = attack.hidden || !isFinger() || padUsed() || paneOpen()
       || root.matches('.tv-layout,.pad-input,.pad-playing,.phone-chat,.sorting,.chat-full');
     if (pencil.hidden !== hide) pencil.hidden = hide;
-    if (parent === document.body) root.classList.toggle('has-pencil', !hide);
     if (editing || start) {
       const view = topSurface();
       if (hide || upright !== portrait() || view && !view.matches('.pad-editor')) edit(false);
@@ -220,7 +225,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   }
   update();
   return {
-    el, update, nextSet,
+    el, tools, update, nextSet,
     /** The controller begins with the first set and holds a button for the others: whoever changes to it or back finds the same hotkeys. */
     firstSet(): void {
       set = 0;
@@ -240,7 +245,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       window.removeEventListener('pointerdown', cancel, true);
       shield.remove();
       stopReleases();
-      if (parent === document.body) document.documentElement.classList.remove('has-touch-set', 'has-pencil');
+      if (parent === document.body) document.documentElement.classList.remove('has-touch-set');
+      tools.remove();
       el.remove();
     },
   };

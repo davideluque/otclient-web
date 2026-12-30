@@ -53,29 +53,22 @@ html:not(.tv-layout) .touch-hotkeys .pad-item[data-left]::after { top:15%; right
 html:not(.tv-layout) .touch-hotkeys .pad-seconds { line-height:calc(88*var(--key-u)) }
 html:not(.tv-layout) .touch-hotkeys .pad-tag { box-sizing:border-box; max-width:80%; bottom:20%; font-size:11px }
 
-/* Only the sign is round. All four corners belong to the finger. */
-.touch-pencil { position:absolute; pointer-events:auto; touch-action:none; padding:0; border:0; background:none; width:44px; height:44px;
-  left:calc(44*var(--key-u) - 22px); top:calc(50% - .5*var(--ring) - 108px) }
-.touch-pencil canvas { width:20px; height:20px }
-.editing .touch-pencil canvas { width:23px; height:23px }
-.pencil-sign { display:grid; place-items:center; margin:auto; width:32px; height:32px; border-radius:50%;
-  color:var(--gp-gold); background:var(--gp-raised); border:1px solid #a48a56;
-  box-shadow:0 0 0 1px var(--gp-outline),0 2px 6px #0006,inset 0 1px 2px #ffffff12 }
-.editing .pencil-sign { width:34px; height:34px; background:var(--gp-selected);
-  border-color:#ffe8a6; color:var(--gp-surface); box-shadow:0 0 0 2px #231608,0 0 11px #e6b75252 }
-.touch-hotkeys:not(.editing) .touch-pencil canvas:last-child, .editing .touch-pencil canvas:first-child { display:none }
+/* The pencil stands beside Chase and Secure mode, framed like them. */
+.touch-edit { order:-1; margin-right:6px }
+.combat-buttons .touch-pencil { display:block; padding:8px; touch-action:none; color:var(--gp-gold) }
+.combat-buttons .touch-pencil[hidden] { display:none }
+.touch-pencil canvas { display:block; width:100%; height:100%; pointer-events:none }
+.touch-edit.editing .touch-pencil { background:var(--gp-selected); border-color:#ffe8a6; color:var(--gp-surface) }
+.touch-edit:not(.editing) canvas:last-child, .editing .touch-pencil canvas:first-child { display:none }
 .touch-edit-world { position:fixed; z-index:1; top:0; bottom:0; left:0; right:0; touch-action:none }
-.touch-guide { display:none; position:fixed; left:calc(100vw - var(--combat-right) - 186px);
-  top:calc(100vh - var(--game-inset-bottom) - var(--keys-bottom) - var(--ring) - 44*var(--key-u) - 20px);
+.touch-guide { display:none; position:absolute; right:0; bottom:calc(100% + 10px);
   color:var(--gp-selected); background:var(--gp-surface); border:1px solid #87683e; padding:7px 12px;
   font:700 16px/18px var(--gp-font); border-radius:5px; white-space:nowrap; box-shadow:0 0 0 1px #110c07,0 2px 7px #0005 }
 .editing .touch-guide { display:block }
-@media (orientation:portrait) {
-  .touch-pencil { left:auto; right:calc(44*var(--key-u) - 22px); top:calc(50% - .5*var(--ring) - 118px) }
-  html.has-pencil .chat-glance-stack { --glance-width:calc(100vw - var(--glance-left) - var(--keys-right) - 44*var(--key-u) - 42px) }
-  .touch-guide { left:calc(100vw - var(--corner-right) - 302px); top:calc(var(--world-bottom) - 45px) }
+/* On its side the phone has the last chat lines in this row, so the pencil goes on top of it. */
+@media (orientation:landscape) {
+  .touch-edit { position:absolute; right:0; bottom:calc(100% + 6px); margin:0 }
 }
-@media (orientation:portrait) and (max-width:379px) { .touch-pencil { right:1px } }
 .touch-hotkeys.editing ul.on li { opacity:1 }
 .touch-hotkeys.editing ul.on .pad-ring { background:var(--gp-surface); border:2px solid var(--gp-selected) !important;
   box-shadow:0 0 0 1px var(--gp-outline),0 2px 5px #0006 }
@@ -85,6 +78,3 @@ html:not(.tv-layout) .touch-hotkeys .pad-tag { box-sizing:border-box; max-width:
   background:linear-gradient(var(--gp-selected),var(--gp-selected)) center/100% 2px no-repeat,linear-gradient(var(--gp-selected),var(--gp-selected)) center/2px 100% no-repeat }
 .touch-hotkeys.editing > .touch-attack { background:#271d19; border-color:#665546; box-shadow:none !important }
 .editing .touch-attack canvas { opacity:.32 }
-/* Without a dedicated chat strip, reserve both rows even before the first message arrives. */
-html.has-pencil.phone-upright:not(.phone-strip):not(.phone-chat):not(.body-open) body > .combat-buttons { top:calc(var(--world-bottom) - 64px) }
-html.phone-upright:not(.phone-strip) .touch-guide { top:calc(var(--world-bottom) - 103px) }

@@ -291,9 +291,10 @@ it('presses the second set with 7 to 12 whatever set is on, and turns only when 
 function phoneButtons() {
   const coarse = vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
   const { touch, options } = buttons(filled([0, 'exura'], [1, 'item:self:107'], [2, 'action:next'], [6, 'exori']), { repeats: () => true });
-  const pencil = touch.el.querySelector<HTMLElement>('.touch-pencil')!;
+  const pencil = touch.tools.querySelector<HTMLElement>('.touch-pencil')!;
   const editing = () => pencil.getAttribute('aria-pressed') === 'true';
   const attack = touch.el.querySelector<HTMLElement>('.touch-attack')!;
+  document.body.appendChild(touch.tools);
   const stick = document.body.appendChild(document.createElement('div'));
   stick.className = 'joystick';
   const finger = (el: HTMLElement, type: string, pointerId = 1, clientX = 0) =>

@@ -41,12 +41,15 @@ async function layout(page, editing) {
   await waitForBounces(page);
   await expect(page.locator('.touch-hotkeys ul.on')).toHaveCSS('transform','none');
   const pencil = page.locator('.touch-pencil');
+  const {width,height} = page.viewportSize(), upright = height > width;
+  // The row moves up as soon as the last chat lines have their height.
+  if (upright) await expect.poll(() => page.evaluate(() => document.querySelector('.chat-glance-stack').getBoundingClientRect().top
+    - document.querySelector('body > .combat-buttons').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(6);
   const p = await pencil.boundingBox();
   expect([p.width,p.height]).toEqual([44,44]);
-  const {width,height} = page.viewportSize(), upright = height > width;
   const boxes = await page.evaluate(() => {
     const boxes = {};
-    for (const el of document.querySelectorAll('.touch-hotkeys ul.on li,.touch-set,.touch-attack,.game-menu-btn,.menu-quick-btn,.joystick,.chat-open-btn,.chat-glance-stack,body > .combat-buttons button,.minimap,.game-metrics,.battle-list,.hud')) {
+    for (const el of document.querySelectorAll('.touch-hotkeys ul.on li,.touch-set,.touch-attack,.game-menu-btn,.menu-quick-btn,.joystick,.chat-open-btn,.chat-glance-stack,body > .combat-buttons > button,.minimap,.game-metrics,.battle-list,.hud')) {
       const r = el.getBoundingClientRect();
       if (r.width && r.height && getComputedStyle(el).visibility === 'visible')
         boxes[el.dataset.key || el.classList[0]] = {x:r.x,y:r.y,width:r.width,height:r.height,round:el.matches('li,.joystick,.touch-set,.touch-attack')};
@@ -55,20 +58,20 @@ async function layout(page, editing) {
   });
   expect(Object.keys(boxes)).toEqual(expect.arrayContaining(['cross','square','circle','triangle','r1','r2','touch-set','touch-attack',
     'chase','secure','chat-glance-stack','game-metrics','minimap','joystick']));
-  const shoulder = boxes[upright ? 'r2' : 'r1'];
-  expect(Math.round(p.x+22)).toBe(Math.min(width-34,Math.round(shoulder.x+shoulder.width/2)));
-  expect(Math.round(p.y+22)).toBe(Math.round(shoulder.y+shoulder.height/2)-(upright ? 96 : 86));
-  expect(Math.min(p.x,p.y,width-p.x-44,height-p.y-44)).toBeGreaterThanOrEqual(12);
+  // Beside Chase on an upright phone, on top of Secure mode on its side: the room for the chat stays as it was.
+  const {chase,secure} = boxes;
+  expect([p.x,p.y]).toEqual(upright ? [chase.x-50,chase.y] : [secure.x,secure.y-50]);
+  const frame = el => el.evaluate(e => { const s = getComputedStyle(e); return [s.borderRadius,s.borderWidth,s.width,s.height]; });
+  expect(await frame(pencil)).toEqual(await frame(page.locator('body > .combat-buttons .chase')));
   const gap = (a,b) => {
     const radius = b.round ? b.width/2 : 0;
     const axis = (pos,len) => Math.max(0,b[pos]+radius-a[pos]-a[len],a[pos]-b[pos]-b[len]+radius);
     return Math.hypot(axis('x','width'),axis('y','height'))-radius;
   };
   const hint = editing && await page.getByText('Tap a hotkey to change it',{exact:true}).boundingBox();
-  if (editing) expect(gap(p,hint)).toBeGreaterThanOrEqual(12);
-  await expect(pencil.locator('.pencil-sign')).toHaveCSS('width', editing ? '34px' : '32px');
+  if (editing) expect(hint.x).toBeGreaterThanOrEqual(8);
   for (const [name,box] of Object.entries(boxes)) {
-    expect(gap(p,box),width+' pencil to '+name).toBeGreaterThanOrEqual(12);
+    expect(gap(p,box),width+' pencil to '+name).toBeGreaterThanOrEqual(6);
     if (editing) expect(gap(hint,box),width+' hint to '+name).toBeGreaterThanOrEqual(6);
   }
   if ([320,390,844].includes(width))

@@ -31,7 +31,7 @@ html:not(.tv-layout) .menu-quick-btn.inventory { right:calc(var(--corner-right) 
 html:not(.tv-layout) .battle-list { left:auto; width:min(124px,34vw); }
 @media (orientation:landscape) { html:not(.tv-layout) .battle-list { width:min(124px,17vw) } }
 html:not(.tv-layout) .battle-list .drag-handle { display:none }
-html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-1; margin:0 6px 0 0 }
+html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-2; margin:0 6px 0 0 }
 /* Whole rows without a strip above them: as many as fit, the rest scrolls and is counted below them. */
 /* In a party its two buttons stand above the rows. */
 /* It lies under the chat and the hotkeys: should it ever get too high, a tap there is still theirs. */

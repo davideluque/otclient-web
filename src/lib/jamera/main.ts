@@ -1463,7 +1463,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     askVocation(world.playerCreatureId);
     if (client) bindHotkeyItems(client, world);
     const buttons = teardownCombatModes && teardownInteractions
-      ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody) : null;
+      ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody, touchHotkeys?.tools) : null;
     if (buttons) app.ticker.add(buttons.updateLoot);
     const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,

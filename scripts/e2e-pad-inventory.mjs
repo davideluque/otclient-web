@@ -1,7 +1,7 @@
 import { waitForBounces } from './lib/pressBounce.mjs';
 import { expect, test } from '@playwright/test';
 import { fakeController, holdForTile, press, select, tap } from './controller-flow.mjs';
-import { differentPixels } from './lib/pictures.mjs';
+import { differentPixels, hideMetricValues } from './lib/pictures.mjs';
 import { carriedAssets, mockAssets } from './mock-assets.mjs';
 
 // #749, #464: with only the controller, open the inventory, wear and take off,
@@ -337,16 +337,16 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
     }, dx);
     let step = 0, round = 0;
     /** Pictures of the first time only: a big one takes seconds on CI. */
-    const shot = async (name, always = false) => {
+    const shot = async (name, always = false, style) => {
       if (await screen.isVisible()) await fits(screen);
-      if (round < 2 || always) return page.screenshot({path:info.outputPath('inventory', String(++step).padStart(2,'0') + '-' + name + '.png')});
+      if (round < 2 || always) return page.screenshot({style, path:info.outputPath('inventory', String(++step).padStart(2,'0') + '-' + name + '.png')});
     };
-    const rest = async name => {
+    const rest = async (name, style) => {
       await expect(page.locator('.inventory-screen,.action-sheet,.use-with-aim,.hold-ring,.container-pane .window')).toHaveCount(0);
       await expect(page.locator('.controller-hud [data-pressed=true]')).toHaveCount(0);
       await expect(page.locator('.controller-r3')).toBeVisible();
       await waitForBounces(page);
-      return shot(name, true);
+      return shot(name, true, style);
     };
     const choosePlace = async name => {
       await press(page,X);
@@ -420,7 +420,7 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
       await tap(page,A);
       await expect.poll(() => onFloor(1)).toBe(round * 2);
       // The drop changed the map. Use that new map as the reference for closing the next panel.
-      const before = await rest('dropped-east');
+      const before = await rest('dropped-east', hideMetricValues);
       await tap(page,TOUCHPAD);
       await expect(amount).toHaveText((left - 3) + ' / ' + (left - 3));
       await shot('reopened');
@@ -454,7 +454,7 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
       await expect(chosen).toHaveAttribute('aria-label','Balanced');
       await shot('restored');
       await tap(page,B);
-      const after = await rest('closed');
+      const after = await rest('closed', hideMetricValues);
       expect(await differentPixels(page,before,after), 'same screen after closing').toBeLessThan(200);
     }
   });

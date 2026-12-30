@@ -775,8 +775,8 @@ const login = mountLoginScreen(root, {
       ...soundSettings.entries,
       {
         kind: 'toggle',
-        section: 'Display' as const, group: 'Screen', defaultValue:false, label: 'Show FPS and ping',
-        hint: 'FPS: pictures per second. Ping: the time to the server and back. The second number is the recent worst.',
+        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Show FPS and ping',
+        hint: 'FPS: pictures per second. Ping: the time to the server and back.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
@@ -808,8 +808,8 @@ const login = mountLoginScreen(root, {
         run: () => askFirst({ title: 'Forget the explored map of this world?', note: 'You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
       },
       {
-        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsShown === 'simple',
-        hint: 'How long this device keeps the game waiting.',
+        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy below the ping', visible: () => metricsShown === 'simple',
+        hint: 'The longest this device kept the game waiting in the last seconds.',
         get: () => deviceSetting('showBusy'),
         set: on => saveDeviceSetting('showBusy', on),
       },
@@ -1972,7 +1972,7 @@ function setMetricsVisible(on: boolean): void {
   metricsShown = wanted;
   watchLag(on);
   if (wanted === 'simple' && !metricsOverlay) {
-    metricsOverlay = createSimpleMetrics(document.body, tvMode ? 'TV' : undefined);
+    metricsOverlay = createSimpleMetrics();
     proxyProbe.sampleNow();
   } else if (wanted && !metricsOverlay) {
     metricsOverlay = createMetricsOverlay(document.body, tvMode || assetPipeline.atlas?.stream ? () => {

@@ -49,13 +49,11 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
    the map does. Without the map it stands beside the button, or in the corner where a controller leaves no button. */
 .tv-layout .game-menu-btn {top:max(var(--game-inset-top),20*var(--gp-u));right:max(var(--game-inset-right),20*var(--gp-u))}
 .tv-layout:not(.pad-playing) .game-metrics,.tv-layout.computer .game-metrics {right:calc(56*var(--px) + max(var(--game-inset-right),20*var(--gp-u)))}
-/* Never wider than the map: the battle list begins beside it. */
-.tv-layout:not(.no-minimap) .game-metrics.simple {box-sizing:border-box;max-width:calc(var(--map) + 4px);white-space:normal;text-align:right}
 /* As the map, which a narrow page has under the menu button (minimap.ts). */
 @media (max-width:600px) {
   .tv-layout:not(.no-minimap) .game-metrics.simple {top:calc(56*var(--px) + var(--game-inset-top,0px) + var(--map) + 8px)!important;right:max(var(--game-inset-right,0px),8*var(--px))}
 }
-.tv-layout.no-minimap .game-metrics.simple {top:max(var(--game-inset-top),20*var(--gp-u))!important;line-height:max(40*var(--px),25*var(--gp-u))!important}
+.tv-layout.no-minimap .game-metrics.simple {top:max(var(--game-inset-top),20*var(--gp-u))!important;line-height:calc(max(40*var(--px),25*var(--gp-u)) / 2)!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout {--under-bars:calc(max(var(--game-inset-top),20*var(--gp-u)) + (134 + var(--hud-line,0))*var(--hud-u))}
@@ -120,6 +118,8 @@ html.computer:not(.pad-input) .picture-progress {bottom:calc(var(--strip-space) 
 html.computer:not(.pad-input) .inventory-pane {top:calc(20*var(--gp-u));right:calc(264*var(--gp-u));transform:none}
 /* The battle list stands beside the map there. */
 html.computer:not(.pad-input).metrics-shown .inventory-pane, html.computer:not(.pad-input).low-world:not(.no-minimap) .inventory-pane {right:calc(447*var(--gp-u))}
+/* The trade prompt's cancel button must stay clear of the inventory's close button and slots. */
+html.computer:not(.pad-input) .use-with-hint.choose-item {top:auto;bottom:calc(var(--strip-space) + 40*var(--gp-u));max-width:50vw;white-space:normal}
 html.computer:not(.pad-input) .trade-pane {top:var(--below-status);max-height:var(--panel-room);overflow-y:auto}
 html.computer:not(.pad-input) .game-menu-pane.gp-panel {max-height:calc(var(--above-strip) - 5vh)}
 html.computer:not(.pad-input) .map-screen, html.computer:not(.pad-input) .npc-talk, html.computer:not(.pad-input) .phrase-bar,

@@ -574,6 +574,7 @@ test('TV relaunch probes the host and ends a silent game session', async ({page}
 });
 
 test('TV relaunch without --metrics removes the readout a --metrics launch showed (#692)', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.showMetrics', 'false'));
   await fallbackSession(page);
   await expect(page.locator('.game-metrics')).toBeVisible();
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('webOSRelaunch', {detail:{origin:location.origin}})));

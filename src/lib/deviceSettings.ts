@@ -1,5 +1,5 @@
 /** Device-local booleans. Separate keys let tabs change different options independently. */
-export const defaults = { tapToWalk: true, fullPace: true, classicControls: false, showMetrics: false, showBusy: false };
+export const defaults = { tapToWalk: true, fullPace: true, classicControls: false, showMetrics: true, showBusy: false };
 type Setting = keyof typeof defaults;
 
 const cache = new Map<Setting,boolean>();
@@ -27,7 +27,7 @@ export function resetDeviceSettingCache(setting: Setting): void { cache.delete(s
 /**
  * Whether this launch shows the metrics readout. `metrics=1` or `metrics=0`
  * in the address decides for this launch only and is never saved; without
- * either, the saved Show FPS and ping choice applies (off on a new device).
+ * either, the saved Show FPS and ping choice applies (on until somebody switches it off).
  */
 export function metricsForLaunch(flag: string | null): boolean {
   if (flag === '1') return true;

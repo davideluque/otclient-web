@@ -34,14 +34,49 @@ afterEach(() => {
 const save = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 const wait = (ms: number) => { now += ms; frame(now); };
 const hold = (button: number, down: boolean) => { pad.buttons[button] = { pressed: down, value: Number(down) }; wait(16); };
-function login(): void {
+function login(tv = false): void {
   controller?.destroy();
-  controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  controller = mountController(tv, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   controller.enter({ targetId: 0, cooldownUntil: () => 0, manaCost: () => 0, cast, attackNextMonster: vi.fn(), stopAll: vi.fn() } as unknown as CombatBindingHandle,
     { id: ME, level: () => 100, people: () => null } as unknown as HotkeyOwner);
   controller.level(100);
   hold(L1, true); hold(L1, false); wait(700);
 }
+
+it('keeps playing with empty hotkeys on a computer and a TV', () => {
+  save(PRESETS, { active: 0, list: [{ name: 'Empty', words: Array(24).fill('') }] });
+  save(GESTURES, { r2: { press: '', hold: '' } });
+  const hint = () => document.querySelector('.gp-popup')?.textContent;
+  for (const tv of [false, true]) {
+    login(tv);
+    const focus = document.activeElement;
+    vi.advanceTimersByTime(5000); // The controller connection notice has gone.
+    const close = vi.fn();
+    controller!.paneToggled(close);
+    hold(BUTTONS.circle, true);
+    hold(BUTTONS.circle, false);
+    expect(close).toHaveBeenCalledOnce();
+    expect(hint()).toBeUndefined();
+    hold(BUTTONS.cross, true);
+    expect(hint()).toBe('Nothing on this hotkey yet. Menu, then Hotkeys.');
+    vi.advanceTimersByTime(5000);
+    hold(BUTTONS.cross, false);
+    hold(L2, true);
+    hold(BUTTONS.square, true);
+    expect(hint()).toBeUndefined();
+    wait(10_000);
+    expect(hint()).toBeUndefined();
+    hold(BUTTONS.square, false);
+    hold(L2, false);
+    hold(BUTTONS.r2, true);
+    expect(hint()).toBe('Nothing on this hotkey yet. Menu, then Hotkeys.');
+    hold(BUTTONS.r2, false);
+    expect(document.querySelector('.pad-editor,.controller-hud [data-pressed=true]')).toBeNull();
+    expect(document.activeElement).toBe(focus);
+    expect(cast).not.toHaveBeenCalled();
+    wait(10_000);
+  }
+});
 /** What each button casts, pressed and held, in each set. Whatever a button opens instead is closed again. */
 function everything(): Record<string, string[]> {
   const found: Record<string, string[]> = {};

@@ -79,9 +79,8 @@ test('a moved window keeps its place, stays in view, and goes back with one butt
   await open(page,1920,1080);
   const inventory = page.locator('.inventory-pane'), bags = page.locator('.container-pane');
   const show = async () => {
-    await menu(page,'Inventory');
-    await fixture(page,'container');
     await expect(inventory).toBeVisible();
+    await fixture(page,'container');
     await expect(bags).toBeVisible();
   };
   const at = async pane => { const box = await pane.boundingBox(); return [Math.round(box.x),Math.round(box.y)]; };
@@ -92,6 +91,7 @@ test('a moved window keeps its place, stays in view, and goes back with one butt
     await page.mouse.move(box.x + 30 + x,box.y + box.height / 2 + y,{steps:5});
     await page.mouse.up();
   };
+  await menu(page,'Inventory');
   await show();
   const first = [await at(inventory),await at(bags)];
   await move(inventory,'.drag-handle',-100,300);

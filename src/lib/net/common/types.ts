@@ -224,6 +224,7 @@ export type TextMessageKind =
 
 export interface ChatMessage {
   senderName: string;
+  level?: number;
   messageType: SpeakKind;
   text: string;
   position?: { x: number; y: number; z: number };
@@ -1067,8 +1068,17 @@ export interface QuestProtocol {
   parseQuest(packet: InputPacket): QuestMissions;
 }
 
+/** The server tells how many of each thing the character carries, closed bags too. */
+export interface CarriedItemsProtocol {
+  buildRequest(): OutputPacket;
+  /** 'offer': it can be asked. Amounts by the number of the item; null: it cannot say right now. Undefined: another message. */
+  parse(text: string): 'offer' | { amounts: ReadonlyMap<number, number> | null } | undefined;
+}
+
 export interface GameProtocol {
   readonly discover?: DiscoverProtocol;
+  /** Its messages come along with the answer to `lootNearby`'s question. */
+  readonly carriedItems?: CarriedItemsProtocol;
   /** Can ask about nearby loot. Only a positive reply enables it for this login. */
   readonly lootNearby?: {
     readonly opcode: number;

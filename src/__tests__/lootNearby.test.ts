@@ -120,3 +120,18 @@ it('shows the bag only for a body within one tile on this floor, including under
   buttons.destroy();
   expect(take.isConnected).toBe(false);
 });
+
+it('asks for what is carried once the server offers it, and takes only whole lists (#1262)', () => {
+  const { carriedItems } = resolveProtocolProfile('860').createGameProtocol();
+  expect(['items 3031:87 7618:6', 'items', 'items-off'].map(text => carriedItems!.parse(text))).toEqual([
+    { amounts: new Map([[3031, 87], [7618, 6]]) }, { amounts: new Map() }, { amounts: null },
+  ]);
+  expect(['items 3031', 'items 3031:x', 'items  3031:1', 'items-off now', 'food 9'].map(text => carriedItems!.parse(text))).toEqual(Array(5).fill(undefined));
+  const t = game();
+  t.enter();
+  expect(t.sent()).toEqual([[0xa0, 2, 0, 1], query]);
+  t.reply('can items');
+  expect(t.sent().slice(2)).toEqual([[0x32, 70, 5, 0, ...[...'items'].map(c => c.charCodeAt(0))]]);
+  expect(t.send.mock.lastCall![1]).toBe(false);
+  expect(resolveProtocolProfile('760').createGameProtocol().carriedItems).toBeUndefined();
+});

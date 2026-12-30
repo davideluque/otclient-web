@@ -71,13 +71,13 @@ test('the right stick rolled in circles leaves a held D-pad walk straight, and t
   expect(await position(page)).toEqual([x, y]);
 });
 
-test('the left stick never walks diagonally, not even pushed into a corner', async ({page}) => {
+test('the left stick walks diagonally only when held into a corner', async ({page}) => {
   await enterWorld(page);
-  await setPad(page, {left:[.5, -.866]});
+  await setPad(page, {left:[.24, -.97]});
   await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(98);
   expect((await position(page))[0]).toBe(100);
-  // Drifting into the corner keeps going north.
-  await setPad(page, {left:[.72, -.69]});
+  // Drifting towards the corner keeps going north.
+  await setPad(page, {left:[.4, -.9]});
   const [, cornerY] = await position(page);
   await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(cornerY - 2);
   expect((await position(page))[0]).toBe(100);
@@ -87,6 +87,16 @@ test('the left stick never walks diagonally, not even pushed into a corner', asy
   const [x, y] = await position(page);
   await expect.poll(async () => (await position(page))[0], {timeout: 10_000}).toBeGreaterThanOrEqual(x + 2);
   expect((await position(page))[1]).toBe(y);
+  // Held into the corner every step goes both ways.
+  await setPad(page, {});
+  await page.waitForTimeout(1600);
+  const from = await position(page);
+  await setPad(page, {left:[-.72, .69]});
+  await expect.poll(async () => (await position(page))[0], {timeout: 10_000}).toBeLessThanOrEqual(from[0] - 2);
+  await setPad(page, {});
+  await page.waitForTimeout(1600);
+  const to = await position(page);
+  expect(from[0] - to[0]).toBe(to[1] - from[1]);
 });
 
 test('two D-pad directions held together walk diagonally, every step', async ({page}) => {

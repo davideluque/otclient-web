@@ -92,7 +92,7 @@ it('a stick already pressed keeps its press when L1 comes or goes', () => {
 for (const held of [['l1'], ['l2'], ['l1','l2']] as Button[][]) it('keeps a trigger pull in its original set with ' + held.join('+'), () => {
   const step = pad();
   step(0, held);
-  expect(step(20, [...held, 'r2'])).toEqual([]);
+  expect(step(20, [...held, 'r2'])).toEqual([{empty:'r2'}]);
   expect(step(40, ['r2'])).toEqual([]);
   step(60, []);
   expect(step(80, ['r2'])).toEqual(['next']);

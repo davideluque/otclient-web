@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
 import { buttonName } from '../lib/gamepad/buttonNames';
+import { buildMessageRow, chatLevelsSetting } from '../lib/chat/chatDom';
+import { resetDeviceSettingCache } from '../lib/deviceSettings';
 import { type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
 
 const PS = (button: Parameters<typeof buttonName>[0]) => buttonName(button, 'playstation');
@@ -20,6 +22,7 @@ function setup() {
       options:[{value:1,label:'Full attack'},{value:2,label:'Balanced'},{value:3,label:'Full defense'}],
       get:()=>state.stance,set:v=>{state.stance=v;}},
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>state.minimap,set:v=>{state.minimap=v;}},
+    chatLevelsSetting,
     {kind:'choice',section:'Display',label:'Text size',defaultValue:2,
       options:[{value:1,label:'Small'},{value:2,label:'Medium'},{value:3,label:'Large'}],
       get:()=>state.size,set:v=>{state.size=v;}},
@@ -41,6 +44,30 @@ function setup() {
 }
 
 describe('Settings with a controller', () => {
+  it('shows levels by default and changes old and new lines in every chat view', () => {
+    const {pane, pad, focusedRow} = setup();
+    const msg = {senderName:'Sir Bob', messageType:'say' as const, text:'hello', timestamp:1};
+    const rows = ['msg','chat-glance-msg','strip-message'].map(kind => buildMessageRow({...msg,level:23},kind));
+    document.body.append(...rows);
+    expect(buildMessageRow(msg).querySelector('.sender')?.textContent).toBe('Sir Bob: ');
+    expect(chatLevelsSetting.get()).toBe(true);
+    for (const row of rows) expect(row.textContent).toContain('Sir Bob [23]: hello');
+    pane.open();
+    pad('r1'); pad('down');
+    expect(focusedRow()).toBe('Levels in chat');
+    pad('activate');
+    resetDeviceSettingCache('chatLevels');
+    expect(chatLevelsSetting.get()).toBe(false);
+    const next = buildMessageRow({...msg,level:1234});
+    document.body.append(next);
+    const levels = [...document.querySelectorAll<HTMLElement>('.sender-level')];
+    expect(levels).toHaveLength(4);
+    expect(levels.every(level => level.hidden)).toBe(true);
+    pad('triangle');
+    expect(levels.every(level => !level.hidden)).toBe(true);
+    pane.destroy();
+  });
+
   it('shows a fact in its own section only, and never selects it', () => {
     root.classList.add('pad-input');
     const entries: SettingsEntry[] = (['Display','Sound'] as const).map(section =>
@@ -211,7 +238,7 @@ describe('Settings with arrow keys', () => {
     expect(state.minimap).toBe(false);
     key('Enter');
     expect(state.minimap).toBe(true);
-    key('ArrowDown'); key('ArrowDown');
+    key('ArrowDown'); key('ArrowDown'); key('ArrowDown');
     key('ArrowLeft'); key('ArrowLeft',true); key('ArrowLeft',true);
     expect(state.darkness).toBe(0);
     key('Escape');

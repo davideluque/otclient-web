@@ -1,13 +1,14 @@
-import { carriedItemMenu, mouseOnItem, pressUses, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, mouseOnItem, openCarried, pressUses, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
-import { ANY_SLOT, containerSlotOf, containerSlotPosition } from '../net/common/virtualPosition';
+import { ANY_SLOT, containerSlotOf, containerSlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { carriedThings } from './carriedThings';
 import type { ThingRef } from './interactions';
 import { createItemMoves, type ItemMoves, type ItemPlace, type SendMove } from './itemMoves';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
+import { rememberWindow, wasOpen } from '../openWindows';
 import { createBodyRow, type BodyRowHandle } from '../bodyRow';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
@@ -73,6 +74,8 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isQuiver?: (itemId: number) => boolean;
   /** Whether the inventory is one page: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
   onPhone?: () => boolean;
+  /** Only a computer remembers the backpack window. */
+  onComputer?: () => boolean;
   /** The bags that stand over the game on a phone, in this order, and what the button does that puts one beside the backpack. Null: none. */
   smallWindows?: () => { list: OpenContainer[]; beside?: () => void } | null;
   /** Something that was to be moved is gone, or has nowhere to go. */
@@ -199,12 +202,27 @@ export function bindContainers(
       },
     });
   };
+  // Using a bag twice closes it. Wait for every old window's close to go out
+  // and for the worn slot, whichever comes last. The player may get there first.
+  const matchesPack = (bag: OpenContainer) => !bag.hasParent && !bag.onFloor && bag.fromWornSlot !== false
+    && bag.itemId === opts.worn?.().get(PLAYER_BACKPACK_SLOT)?.id;
+  let reopen = false;
+  const restoreBackpack = () => {
+    if (!reopen) return;
+    const item = opts.worn?.().get(PLAYER_BACKPACK_SLOT);
+    if (!item) return;
+    reopen = false;
+    if (!opts.onComputer?.() || manager.awaitingWorn || manager.list.some(matchesPack)) return;
+    const from = find(item);
+    if (from) openCarried(client, from, () => manager.nextFreeId(true, true), false);
+  };
   let wornBefore = new Map(opts.worn?.());
   const followMoves = (): void => {
     const worn = new Map(opts.worn?.());
     for (const [slot, item] of worn) if (wornBefore.get(slot) !== item) arrived(item, wornBefore.get(slot), null, slot);
     wornBefore = worn;
     moves.follow();
+    restoreBackpack();
   };
   const hold = (to: WirePosition): () => WirePosition | null => {
     const slot = containerSlotOf(to);
@@ -257,6 +275,9 @@ export function bindContainers(
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
     if (manager.hideKept(id)) return;
+    // The server can have reopened it itself, without a request from the worn slot.
+    const bag = manager.get(id);
+    if (bag && matchesPack(bag) && opts.onComputer?.()) rememberWindow('backpack', false);
     if (send(protocol.containers.buildClose(id))) manager.markClosing(id);
   };
   const up = (cid: number) => { if (send(protocol.containers.buildUp(cid))) manager.awaitOther(cid); };
@@ -279,7 +300,11 @@ export function bindContainers(
     };
     pane = createContainerPane(parent, inWindows);
     row = createBodyRow(parent, inWindows);
+    let backpackOpen = false;
     unsubscribe = manager.subscribe(() => {
+      const open = manager.shown.some(bag => isBackpack(bag.id));
+      if (open !== backpackOpen && opts.onComputer?.()) rememberWindow('backpack', open);
+      backpackOpen = open;
       drawPane();
       // What the menu does follows its thing to a new place. Changed, gone or behind a closed window, it is not the thing that was tapped.
       if (sheetItem && (!placeIn(manager.shown.filter(isOpen), sheetItem) || sheetBags !== bagNames())) closeSheet();
@@ -327,7 +352,10 @@ export function bindContainers(
     refused() { if (!moves.stop()) manager.refused(); }, // A move under way was sent first, so it is the one refused.
     closeLeftovers() {
       leftovers?.stop();
-      leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
+      leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false), () => {
+        reopen = wasOpen('backpack') && !!opts.onComputer?.();
+        restoreBackpack();
+      });
     },
     leaveOut(ids) {
       if (ids.size === elsewhere.size && [...ids].every(id => elsewhere.has(id))) return;

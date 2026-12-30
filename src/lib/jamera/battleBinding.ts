@@ -5,6 +5,7 @@ import type { ActionSheetHandle } from '../actionSheet';
 import { buildPartyPacket, inParty, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
 import { watchPress } from '../pressHold';
+import { rememberWindow } from '../openWindows';
 import { creatureOnScreen } from './viewport';
 
 /**
@@ -17,6 +18,8 @@ import { creatureOnScreen } from './viewport';
  */
 export interface BattleBindingHandle {
   readonly list: BattleListHandle;
+  /** The player's choice. Target picking only changes visibility. */
+  setOpen(open: boolean): void;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
   /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. Hiding the list ends it. */
@@ -98,7 +101,7 @@ export function bindBattleList(
       else menu(id, press, false);
     },
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
-    onClose: () => setVisible(false),
+    onClose: () => setOpen(false),
   }, parent);
 
   const press = watchPress(list.el);
@@ -145,6 +148,11 @@ export function bindBattleList(
     }
   };
 
+  function setOpen(open: boolean): void {
+    rememberWindow('battle', open);
+    setVisible(open);
+  }
+
   function setVisible(visible: boolean): void {
     if (visible === list.visible) return;
     list.setVisible(visible);
@@ -163,6 +171,7 @@ export function bindBattleList(
   return {
     list,
     get visible() { return list.visible; },
+    setOpen,
     setVisible,
     refresh,
     holdOrder: (hold) => {

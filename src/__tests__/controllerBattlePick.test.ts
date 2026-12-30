@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasTextMetrics, Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
+import { wasOpen } from '../lib/openWindows';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
 import { createPresets } from '../lib/gamepad/presets';
@@ -197,17 +198,23 @@ describe('R3 held', () => {
     expect(t.battle.visible).toBe(false);
     t.holdR3();
     expect([t.battle.visible, t.marked(), t.control.markedId]).toEqual([true, 'Wolf', t.WOLF]);
+    expect(wasOpen('battle')).toBe(false); // A reconnect here must not keep the picker.
     expect(t.sent).toEqual([]);
     t.tap(CIRCLE);
     expect([t.battle.visible, t.marked(), t.control.markedId, t.hints()]).toEqual([false, null, 0, null]);
+    expect(wasOpen('battle')).toBe(false);
   });
 
   it('leaves a list open that was open before', () => {
-    const t = play({ open: true });
+    const t = play();
+    t.battle.setOpen(true);
     t.holdR3();
     expect(t.marked()).toBe('Wolf');
     t.holdR3(); // Once more ends it too.
     expect([t.battle.visible, t.marked()]).toEqual([true, null]);
+    expect(wasOpen('battle')).toBe(true);
+    t.battle.list.el.querySelector<HTMLButtonElement>('[aria-label="Close battle list"]')!.click();
+    expect(wasOpen('battle')).toBe(false);
   });
 
   it('starts on the target', () => {
@@ -662,7 +669,7 @@ describe('the other buttons', () => {
     });
 
     it.each([['its own ✕', () => document.querySelector<HTMLElement>('[aria-label="Close battle list"]')!.click()],
-      ['the game menu', (t: ReturnType<typeof play>) => t.battle.setVisible(false)]] as const)('when it is closed with %s', (_, close) => {
+      ['the game menu', (t: ReturnType<typeof play>) => t.battle.setOpen(false)]] as const)('when it is closed with %s', (_, close) => {
       const t = play({ open: true });
       t.holdR3();
       close(t);

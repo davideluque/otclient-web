@@ -211,3 +211,25 @@ it('offers an attack on a player on its own, never first, held while secure mode
   expect(interactions.tooLate).not.toHaveBeenCalled();
   vi.useRealTimers();
 });
+
+it('offers the loot action before Look for a loose item, never for a creature or a fixed tile', () => {
+  const { host, now, sheet, item } = setup({ canLook: true, canPickUp: true });
+  sheet?.close();
+  const toggle = vi.fn();
+  host.lootAction = id => ({ label: 'Never loot this', onSelect: () => toggle(id) });
+  const open = () => openTileMenu(host, at, { by: 'mouse', x: 1, y: 1 }, () => 'apple')!;
+  const labels = () => [...document.querySelectorAll('.action-sheet .gp-list button')].map(b => b.textContent);
+  const menu = open();
+  expect(labels()).toEqual(['Pick up', 'Move', 'Never loot this', 'Look (Shift)']);
+  menu.el.querySelectorAll<HTMLButtonElement>('.gp-list button')[2].click();
+  expect(toggle).toHaveBeenCalledExactlyOnceWith(item.thingId);
+  now.creatureId = RAT;
+  const creature = open();
+  expect(labels()).not.toContain('Never loot this');
+  creature.close();
+  now.creatureId = null;
+  now.canPickUp = false;
+  const floor = open();
+  expect(labels()).toEqual(['Look (Shift)']);
+  floor.close();
+});

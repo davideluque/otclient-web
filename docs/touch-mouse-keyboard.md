@@ -22,7 +22,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
 | Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
-| Loot all bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
+| Loot nearby bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
+| Choose what the bag takes, where offered in **Settings → Gameplay → What to loot** | Hold the loot bag | Right-click the loot bag |
 | Take a thing from a dead body, the whole pile | Tap it. Swipe the row sideways when there are more | Click it |
 | Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once. For the rest tap **Eat**, **Use** or the other action shown | Click it |
 | Open a bag that lies in a bag in a new window | Hold a finger on it, then **Open in new window** | **Ctrl + click** it (or Cmd) |

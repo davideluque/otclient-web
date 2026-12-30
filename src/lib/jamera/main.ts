@@ -71,7 +71,9 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import { pressHotkeyItem } from './pressHotkeyItem';
 import { refreshHotkeyItems, setHotkeyItems } from '../items/hotkeyItems';
-import type { ItemKinds } from '../items/itemVerb';
+import { itemTitle, type ItemKinds } from '../items/itemVerb';
+import { lootAction } from '../loot/lootList';
+import { openLootPage } from '../loot/page';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
 import { bindDragItems } from './dragItems';
@@ -160,6 +162,12 @@ function startGame(root: HTMLElement): void {
 const padFlag = params.get('gamepad');
 const padMode = tvMode || padFlag === '1';
 let controller: Controller | null = null;
+let closeLootPage: (() => void) | null = null;
+function whatToLoot() {
+  if (closeLootPage) return;
+  closeLootPage = openLootPage(teardownCombatModes?.lootList, id => itemTitle(itemKinds, id), renderThumb,
+    () => controller?.buttonName ?? null, () => { closeLootPage = null; });
+}
 /** Settings and the login page change it; the input in use does not. A phone and a very small window have none. */
 let interfaceSize = loadInterfaceSize();
 const sized = () => tvMode || hasSizes();
@@ -498,6 +506,8 @@ const login = mountLoginScreen(root, {
   onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
+    closeLootPage?.();
+    teardownCombatModes?.lootList?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();
     window.clearInterval(placeTimer);
@@ -589,6 +599,7 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Walking turned chase off.');
     }, () => readManualDirection() !== null, on => teardownStatus?.bar.setSecureOff(!on));
     teardownCombatModes.subscribe(() => settingsPane?.refresh());
+    teardownCombatModes.lootList?.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     teardownCombat.onTarget?.(() => { if (teardownCombat?.targetId) letters.did('attack'); });
@@ -788,6 +799,9 @@ const login = mountLoginScreen(root, {
         hint:'Chase stays off until you turn it on again.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
+      { kind: 'action', section: 'Gameplay', group: 'Fighting', label: 'What to loot',
+        hint: 'Choose which items the loot button takes from nearby bodies.',
+        visible: () => !!teardownCombatModes?.lootList?.offered, run: whatToLoot },
       {
         kind: 'toggle', section: 'Gameplay', group: 'Safety', defaultValue: true, label: 'Secure mode',
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
@@ -1488,7 +1502,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     askVocation(world.playerCreatureId);
     if (client) bindHotkeyItems(client, world);
     const buttons = teardownCombatModes && teardownInteractions
-      ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody) : null;
+      ? showCombatButtons(teardownCombatModes, world, teardownInteractions.containersOn, isBody, whatToLoot) : null;
     if (buttons) app.ticker.add(buttons.updateLoot);
     const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,
@@ -1519,7 +1533,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,itemId,thing) => controller?.expectContainer(id,itemId,thing), selfMoving, makePartyHost(client, world),
-            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody, nameplateOf);
+            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody, nameplateOf, itemKinds.lootAction);
           if (teardownBattle) controller.bindBattle(teardownBattle, name => teardownChat?.manager.openPrivateChannel(name, true));
         };
         bindPadWorld();
@@ -1562,6 +1576,8 @@ const itemAttr = (id: number, name: DatAttr) => assetPipeline.atlas?.datIndex.ge
 
 /** What the client knows about items, for every menu of an item. Until the atlas is there it knows nothing. */
 const itemKinds: ItemKinds = {
+  lootAction: id => itemAttr(id, DatAttr.Pickupable) === true && !(itemKinds.isContainer(id) && isBody(id))
+    ? lootAction(teardownCombatModes?.lootList, id) : undefined,
   onItemUse: id => letters.used(id),
   isContainer: id => itemAttr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true,
   needsTarget: id => itemAttr(id, DatAttr.MultiUse) === true,
@@ -1587,7 +1603,7 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
   const protocol = client.getProtocol();
   const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
   return {
-    world, interactions, combat, isMonster: isMonsterId, party: makePartyHost(client, world),
+    world, interactions, combat, isMonster: isMonsterId, party: makePartyHost(client, world), lootAction: itemKinds.lootAction,
     people: {
       isNpc: isNpcId, isPlayer: isPlayerId,
       talk: ({ id, name }) => {
@@ -1828,7 +1844,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world.onChange?.();
   };
   readManualDirection = () => {
-    if (settingsPane?.el.classList.contains('open')) return null;
+    if (closeLootPage || settingsPane?.el.classList.contains('open')) return null;
     return joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
   };
   const ahead = createSolidAhead(() => ({
@@ -1849,7 +1865,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       const taps = keyboard.takeTaps();
       const padTaps = controller?.takeTaps() ?? [], stickTaps = joystickTaps;
       joystickTaps = [];
-      if (settingsPane?.el.classList.contains('open')) return [];
+      if (closeLootPage || settingsPane?.el.classList.contains('open')) return [];
       const walked = (dir: WalkDirection, from: 'key' | 'stick' | 'pad') => {
         mapWalk?.stop();
         teardownCombat?.stopFollowing();

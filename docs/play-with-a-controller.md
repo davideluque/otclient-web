@@ -22,7 +22,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | R2 | RT | Attack the next monster |
 | L3 | LS | Next target. Hold to stop attacking |
 | ✕ | A | Take the loot after a fight, select in a menu |
-| L1 + ✕ | LB + A | Loot nearby bodies on servers that allow it |
+| L1 + ✕ | LB + A | Loot nearby bodies on servers that allow it. Choose items in **Settings → Gameplay → What to loot** where offered. |
 | ○ | B | Back, close |
 | R3 | RS | Use, climb or talk, even in a fight. If there’s nothing else to do, pick up a loose item. Hold for the battle list or tile menu |
 | Touchpad, or L1 + Create | LB + View | Inventory |

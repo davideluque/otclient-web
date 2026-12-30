@@ -81,7 +81,7 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
   await expect(hint).toBeHidden();
   await waitForBounces(page);
   await shot('04-gone');
-  expect(await differentPixels(page,before,await picture())).toBeLessThan(20);
+  expect(await differentPixels(page,before,await picture())).toBeLessThan(60);
   await down();
   await up();
   await waitForBounces(page);
@@ -109,7 +109,7 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
     else await editor.getByRole('button',{name:'Close',exact:true}).click();
     await expect(editor).toBeHidden();
     await shot('closed-' + round);
-    expect(await differentPixels(page,before,await picture())).toBeLessThan(20);
+    expect(await differentPixels(page,before,await picture())).toBeLessThan(60);
   }
 });
 

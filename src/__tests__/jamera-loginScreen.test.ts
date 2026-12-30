@@ -95,6 +95,47 @@ describe('mountLoginScreen', () => {
     screen.unmount();
   });
 
+  it('brings the character back into the game after a death, wherever the way to the characters is', async () => {
+    const { client } = mounted, events = (client as unknown as { events: { onStateChange(state: string): void; onCharacterList(list: object[], days: number): void } }).events;
+    let state = 'disconnected';
+    const go = (next: string) => { state = next; events.onStateChange(next); };
+    vi.spyOn(client, 'getState').mockImplementation(() => state as ReturnType<typeof client.getState>);
+    vi.spyOn(client, 'login').mockImplementation(async () => { go('logging_in'); });
+    vi.spyOn(client, 'disconnect').mockImplementation(() => { if (state !== 'disconnected') go('disconnected'); });
+    const enter = vi.spyOn(client, 'selectCharacter').mockImplementation(async () => {});
+    const list = () => { go('character_list'); events.onCharacterList(['Ann', 'Bob'].map(name => ({ name, worldName: 'World', worldIp: '127.0.0.1', worldPort: 7172 })), 0); };
+    root.querySelector<HTMLInputElement>('input[name="account"]')!.value = '1';
+    root.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'mock';
+    const entered = async () => { await new Promise(done => setTimeout(done)); return enter.mock.calls.splice(0).map(([c]) => c.name); };
+
+    go('in_game'); // The server has not closed the game yet.
+    mounted.playAgain({ name: 'Bob' });
+    list();
+    expect(await entered()).toEqual(['Bob']);
+
+    go('in_game');
+    go('disconnected'); // The server closed it, and the characters are asked for.
+    await entered();
+    mounted.playAgain({ name: 'Bob' });
+    list();
+    expect(await entered()).toEqual(['Bob']);
+
+    go('in_game');
+    go('disconnected');
+    await entered();
+    list(); // They are there already.
+    expect(await entered()).toEqual([]);
+    mounted.playAgain({ name: 'Bob' });
+    expect(await entered()).toEqual(['Bob']);
+
+    go('in_game'); // And without it nobody is chosen.
+    go('disconnected');
+    await entered();
+    list();
+    expect(await entered()).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it('returns a GameClient and disconnects it on unmount', () => {
     expect(mounted.client.getState()).toBe('disconnected');
   });

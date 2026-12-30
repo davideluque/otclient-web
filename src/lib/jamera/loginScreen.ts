@@ -141,6 +141,8 @@ export interface MountedScreen {
   client: GameClient;
   /** Controller or remote Back: out of the reconnect screen or the character list. */
   back(): void;
+  /** After a death: into the game again with this character, wherever the way back to the characters is by now. */
+  playAgain(character: Pick<CharacterInfo, 'name'>): void;
   /** The level and outfit of the character in the game, for its row here next time. */
   characterSeen(seen: { level?: number; look?: PlayerOutfit }): void;
   /** The controller's button names, or what the corner's buttons say, changed. */
@@ -462,6 +464,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   let autoPickCharacter = opts.autoLogin !== undefined;
   /** Straight into the game with this character, and with no other: just made with its account, or the one played last. */
   let straightTo: string | null = null;
+  /** Enters with a character of the list that is on the page. */
+  let enterFromList: (name: string) => void = () => {};
   const disarmAutoCharacterPick = (): void => { autoPickCharacter = false; };
 
   // A phone can throw the page away while another app is in front. With the login filled in by the browser this is the whole way back.
@@ -721,6 +725,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         setCharacterSelectionDisabled(ui, false);
       }
     };
+    enterFromList = name => {
+      const same = characters.filter(c => c.name === name);
+      if (same.length === 1) void enter(same[0]);
+    };
     renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), portrait, motd, enter, seen => { stand(seen?.look ?? null); });
     select();
     if (reconnector.phase === 'trying' && !selectedCharacter) {
@@ -737,11 +745,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
     // a no-op when there's no button, i.e. an empty character list.)
-    const made = straightTo === null ? [] : characters.filter(c => c.name === straightTo);
+    const made = straightTo;
     const first = autoPickCharacter;
     disarmAutoCharacterPick();
     straightTo = null;
-    if (made.length === 1) void enter(made[0]);
+    if (made !== null) enterFromList(made);
     else if (first) clickFirstCharacterButton(ui);
   };
   // No onDisconnect handler needed: GameClient calls setState('disconnected')
@@ -800,6 +808,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     back: goBack,
     wake,
     gameShown,
+    playAgain({ name }) {
+      // The server can still hold the game open. Leaving it starts the way back to the characters.
+      if (client.getState() === 'in_game') client.disconnect();
+      if (client.getState() === 'character_list') {
+        if (selectedCharacter === null) enterFromList(name);
+        return;
+      }
+      straightTo = name;
+      logInAgain();
+    },
     characterSeen(seen) {
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });
     },

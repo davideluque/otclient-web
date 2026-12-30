@@ -1,4 +1,5 @@
 import type { DiscoverProtocol } from '../../discover/state';
+import type { LootListProtocol } from '../../loot/lootList';
 import type { NpcHearing } from '../../npcEarshot';
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
@@ -34,7 +35,8 @@ export interface MapTileItem {
 export interface CreatureMarkers {
   /** 'Black' exists from 8.x on (TFS Skulls_t SKULL_BLACK). */
   skull?: 'Yellow' | 'Green' | 'White' | 'Red' | 'Black';
-  shield?: 'Inviting you' | 'Invited' | 'Member' | 'Leader';
+  /** 'Another party': in a party, but not in the player's. Only some servers say it. */
+  shield?: 'Inviting you' | 'Invited' | 'Member' | 'Leader' | 'Another party';
   /**
    * Shared-experience state on a party shield; 8.x only (TFS PartyShields_t
    * *_SHAREDEXP / *_NOSHAREDEXP[_BLINK]). Absent while the leader has it off.
@@ -1079,6 +1081,7 @@ export interface GameProtocol {
   readonly discover?: DiscoverProtocol;
   /** Its messages come along with the answer to `lootNearby`'s question. */
   readonly carriedItems?: CarriedItemsProtocol;
+  readonly lootList?: LootListProtocol;
   /** Can ask about nearby loot. Only a positive reply enables it for this login. */
   readonly lootNearby?: {
     readonly opcode: number;

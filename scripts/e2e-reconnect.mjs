@@ -17,8 +17,13 @@ async function drop(page, reason = 'fixture drop session') {
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
   if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill(reason);
+  // The first new try can succeed before another frame is drawn: every change of the login page counts.
+  await page.evaluate(() => {
+    const login = document.querySelector('.jamera-login');
+    window.lostConnection = new Promise(done => new MutationObserver(() => { if (!login.hidden) done(); }).observe(login,{attributes:true}));
+  });
   await page.locator('.full-chat-input-row button').click();
-  await expect(page.locator('.jamera-login')).toBeVisible();
+  await page.evaluate(() => window.lostConnection);
 }
 
 /** Decide what happens to each account login: pass, stay silent, or close with a proxy code. */

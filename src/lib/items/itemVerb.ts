@@ -3,6 +3,7 @@ import { PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 
 /** What the client knows about a kind of item. */
 export interface ItemKinds {
+  lootAction?(itemId: number): { label: string; onSelect(): void } | undefined;
   /** A direct use of an item was sent. */
   onItemUse?(itemId: number): void;
   isContainer(itemId: number): boolean;

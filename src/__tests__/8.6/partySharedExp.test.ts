@@ -52,6 +52,7 @@ describe('8.6 shared-experience shields', () => {
     [8, 'Leader', 'Ineligible'], // SHIELD_YELLOW_NOSHAREDEXP_BLINK
     [9, 'Member', 'Inactive'], // SHIELD_BLUE_NOSHAREDEXP
     [10, 'Leader', 'Inactive'], // SHIELD_YELLOW_NOSHAREDEXP
+    [11, 'Another party', undefined], // SHIELD_GRAY
   ] as const)('0x91 code %i is %s / %s', (code, shield, sharedExp) => {
     expect(protocol.creature.parseShield(shieldPacket(5, code)).markers).toEqual({ shield, sharedExp });
   });

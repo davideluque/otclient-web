@@ -270,7 +270,10 @@ export function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number)
 
 // --- Game server (ProtocolGame::onConnect / onRecvFirstMessage / login) ---
 
+const lootLists = new Map<string, { revision: number; text: string }>();
+
 function gameSession(socket: net.Socket): void {
+  let owner = '';
   const player = { ...SPAWN };
   const challenge = { timestamp: Math.floor(Date.now() / 1000) >>> 0, random: crypto.randomInt(256) };
   let key: Key | null = null;
@@ -408,6 +411,7 @@ function gameSession(socket: net.Socket): void {
       socket.end();
       return;
     }
+    owner = JSON.stringify([account, character]);
     enterGame();
   }
 
@@ -416,11 +420,28 @@ function gameSession(socket: net.Socket): void {
     const opcode = reader.u8();
     switch (opcode) {
       case 0x14: socket.end(); break; // logout
-      case 0x32:
-        if (payload.equals(new FrameWriter().u8(0x32).u8(70).str('get').payload())) {
-          send(new FrameWriter().u8(0x32).u8(70).str('can loot-nearby'));
+      case 0x32: {
+        if (reader.left < 3 || reader.u8() !== 70) break;
+        const request = reader.str();
+        if (reader.left !== 0) break;
+        const answer = (text: string) => send(new FrameWriter().u8(0x32).u8(70).str(text));
+        const saved = lootLists.get(owner) ?? { revision: 0, text: 'all never only' };
+        const part = () => answer(`part loot ${saved.revision} ${saved.text}`);
+        if (request === 'get') {
+          if (saved.revision) part();
+          answer('can loot-list');
+          answer('can loot-nearby');
+        } else if (request.startsWith('put loot ')) {
+          const put = /^put loot (\d+) ((?:all|except|only) never(?: \d+)* only(?: \d+)*)$/.exec(request);
+          if (!put) answer('refused loot invalid');
+          else if (Number(put[1]) !== saved.revision) part();
+          else {
+            lootLists.set(owner, { revision: saved.revision + 1, text: put[2] });
+            answer('saved loot ' + (saved.revision + 1));
+          }
         }
         break;
+      }
       case 0x8f:
         if (reader.left === 1 && reader.u8() === 2) {
           send(new FrameWriter().u8(0xb4).u8(MESSAGE_INFO_DESCR).str('You took the loot from nearby bodies.'));

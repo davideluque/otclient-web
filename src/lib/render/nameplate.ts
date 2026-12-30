@@ -18,8 +18,8 @@ const NAME_GAP = 2;
 export const BAR_TOP = -14;
 /** Bottom of the name relative to the bar's top. NPCs use the space of the bar and gap. */
 export const nameBottom = (npc: boolean): number => npc ? BAR_HEIGHT : -NAME_GAP;
-/** The upper right corner of what hangs under the right end of the health bar: beside the bar it would be as near to that of a creature on the next tile. */
-export const UNDER_BAR = { right: BAR_WIDTH / 2, y: BAR_HEIGHT + 1 };
+/** Where a controller's button hangs under the health bar: left of its middle. The right half belongs to the marks. */
+export const UNDER_BAR = { right: -1, y: BAR_HEIGHT + 1 };
 
 function colorForPercent(percent: number): number {
   if (percent > 92) return healthBand.brightGreen;
@@ -30,79 +30,86 @@ function colorForPercent(percent: number): number {
   return healthBand.darkerRed;
 }
 
-const ICON_SIZE = 7;
-const ICON_GAP = 1;
+/**
+ * The original draws its marks 11 pixels wide beside a bar of 31. The party shield starts under the middle
+ * of the bar, the skull 12 pixels further right, both one pixel below the bar.
+ */
+const ICON_CELL = BAR_WIDTH / 31;
+const ICON_SIZE = 11;
+const SHIELD_X = 0, SKULL_X = 12 * ICON_CELL, ICON_Y = BAR_HEIGHT + ICON_CELL;
 
-// 'X' = icon colour, 'o' = dark detail, '.' = transparent. Procedural, so no sprite assets.
+// 'X' = icon colour, 'w' = second colour, 'o' = edge, 'e' = dark detail, '.' = transparent. Procedural, so no sprite assets.
 const SKULL_BITMAP = [
-  '.XXXXX.',
-  'XXXXXXX',
-  'XooXooX',
-  'XXXXXXX',
-  '.XXXXX.',
-  '..XoX..',
-  '..XXX..',
+  '..ooooooo..',
+  '.oXXXXXXXo.',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  'oXeeXXXeeXo',
+  'oXeeXXXeeXo',
+  'oXXXXeXXXXo',
+  '.oXXXXXXXo.',
+  '..oXeXeXo..',
+  '..oXXXXXo..',
+  '...ooooo...',
 ];
 const SHIELD_BITMAP = [
-  'XXXXXXX',
-  'XoooooX',
-  'XoXXXoX',
-  'XoXXXoX',
-  'XoXXXoX',
-  '.XoooX.',
-  '..XoX..',
+  'ooooooooooo',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  'oXXXXXXXXXo',
+  '.oXXXXXXXo.',
+  '..oXXXXXo..',
+  '...oXXXo...',
+  '....ooo....',
 ];
-
-// 8.x shared-experience shields: the same shield with its centre in the
-// state colour ('*'), so role (yellow/blue rim) and sharing read together.
-const SHARED_SHIELD_BITMAP = [
-  'XXXXXXX',
-  'XoooooX',
-  'Xo***oX',
-  'Xo***oX',
-  'Xo***oX',
-  '.XoooX.',
-  '..XoX..',
-];
+// An invitation: half white.
+const INVITED_BITMAP = SHIELD_BITMAP.map((row, y) => [...row].map((cell, x) => cell === 'X' && x < y + 1 ? 'w' : cell).join(''));
+// Shared experience: a tick, or a cross while it does not work.
+const TICK = [[2, 5], [3, 6], [4, 7], [5, 6], [6, 5], [7, 4], [8, 3], [2, 4], [3, 5], [4, 6], [5, 5], [6, 4], [7, 3], [8, 2], [2, 3], [3, 4], [4, 5], [5, 4], [6, 3], [7, 2]];
+const CROSS = [2, 3, 4, 5, 6, 7, 8].flatMap(y => [[y, y], [y + (y < 5 ? 1 : -1), y], [10 - y, y], [10 - y + (y < 5 ? -1 : 1), y]]);
+const withSign = (cells: number[][]) => SHIELD_BITMAP.map((row, y) => [...row].map((cell, x) => cells.some(([cx, cy]) => cx === x && cy === y) ? '*' : cell).join(''));
+const SHARED_BITMAPS = { Active: withSign(TICK), Inactive: withSign(CROSS), Ineligible: withSign(CROSS) };
 
 const SKULL_COLORS: Record<NonNullable<CreatureMarkers['skull']>, number> = {
   Yellow: 0xffe600,
   Green: 0x20d020,
   White: 0xffffff,
   Red: 0xff2020,
-  // 8.x only (TFS Skulls_t SKULL_BLACK); its detail pixels are drawn light.
-  Black: 0x202020,
+  // 8.x only (TFS Skulls_t SKULL_BLACK), with a red edge.
+  Black: 0x686868,
 };
 // Jamera const76.h: 1 white-yellow (inviting you), 2 white-blue (invited), 3 blue (member), 4 yellow (leader).
 const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
-  'Inviting you': 0xffe680,
-  Invited: 0xc8d8ff,
-  Member: 0x3a7bff,
+  'Inviting you': 0xffd800,
+  Invited: 0x5a7bff,
+  Member: 0x5a7bff,
   Leader: 0xffd800,
+  'Another party': 0xa0a0a0,
 };
+/** With shared experience the whole shield changes, as in the original: light while it works, dark while it does not. */
+const SHARED_COLORS = { Member: [0xb4c8ff, 0x46548c], Leader: [0xffe650, 0xa86414] };
 // Green while experience is shared; red when on but not working.
 const SHARED_EXP_COLORS: Record<NonNullable<CreatureMarkers['sharedExp']>, number> = {
-  Active: 0x30e030,
-  Inactive: 0xe03030,
-  Ineligible: 0xe03030,
+  Active: 0x008c00,
+  Inactive: 0xff2020,
+  Ineligible: 0xff2020,
 };
 /** The real client blinks the shield of a member who keeps sharing off. */
 const SHIELD_BLINK_MS = 500;
 
-function drawIcon(label: string, bitmap: readonly string[], color: number, x: number, accent = color): Graphics {
+function drawIcon(label: string, bitmap: readonly string[], color: number, x: number, sign = color): Graphics {
   const icon = new Graphics();
-  // Dark detail would vanish on a near-black icon (the black skull).
-  const detail = color === SKULL_COLORS.Black ? 0xffffff : 0x000000;
+  const colors: Record<string, number> = { X: color, w: 0xffffff, '*': sign, e: 0x000000, o: color === SKULL_COLORS.Black ? 0xd01010 : 0x000000 };
   icon.label = label;
   bitmap.forEach((row, py) => {
-    for (let px = 0; px < row.length; px++) {
-      const cell = row[px];
-      if (cell === '.') continue;
-      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : cell === '*' ? accent : detail);
-    }
+    // One piece for each run of a colour: single cells would show seams between them.
+    for (const { 0: run, index } of row.matchAll(/X+|w+|o+|e+|\*+/g)) icon.rect(index, py, run.length, 1).fill(colors[run[0]]);
   });
-  icon.x = x;
-  icon.y = BAR_HEIGHT / 2 - ICON_SIZE / 2;
+  icon.scale.set(ICON_CELL);
+  icon.position.set(x, ICON_Y);
   return icon;
 }
 
@@ -153,11 +160,11 @@ export function createNameplate(
     blinkTimer = undefined;
   }
 
-  /** Skull sits left of the bar, party shield right of it, like the classic client. */
+  /** Under the right half of the bar, as in the original: they stay there when one of them is missing. */
   function syncIcons({ skull, shield, sharedExp }: CreatureMarkers): void {
     if (skull !== lastSkull) {
       skullIcon?.destroy();
-      skullIcon = skull ? drawIcon('skull-icon', SKULL_BITMAP, SKULL_COLORS[skull], -BAR_WIDTH / 2 - ICON_GAP - ICON_SIZE) : null;
+      skullIcon = skull ? drawIcon('skull-icon', SKULL_BITMAP, SKULL_COLORS[skull], SKULL_X) : null;
       if (skullIcon) container.addChild(skullIcon);
       lastSkull = skull;
     }
@@ -166,10 +173,9 @@ export function createNameplate(
       shieldIcon?.destroy();
       shieldIcon = null;
       if (shield) {
-        const x = BAR_WIDTH / 2 + ICON_GAP;
-        const icon = sharedExp
-          ? drawIcon('shield-icon', SHARED_SHIELD_BITMAP, SHIELD_COLORS[shield], x, SHARED_EXP_COLORS[sharedExp])
-          : drawIcon('shield-icon', SHIELD_BITMAP, SHIELD_COLORS[shield], x);
+        const icon = drawIcon('shield-icon',
+          sharedExp ? SHARED_BITMAPS[sharedExp] : shield === 'Invited' || shield === 'Inviting you' ? INVITED_BITMAP : SHIELD_BITMAP,
+          sharedExp && (shield === 'Member' || shield === 'Leader') ? SHARED_COLORS[shield][sharedExp === 'Active' ? 0 : 1] : SHIELD_COLORS[shield], SHIELD_X, sharedExp && SHARED_EXP_COLORS[sharedExp]);
         container.addChild(icon);
         shieldIcon = icon;
         if (sharedExp === 'Ineligible') blinkTimer = setInterval(() => { icon.visible = !icon.visible; }, SHIELD_BLINK_MS);
@@ -218,7 +224,7 @@ export function createNameplate(
     container,
     update,
     halfWidth: () => !bar.visible ? nameText.width / 2
-      : Math.max(nameText.width / 2, BAR_WIDTH / 2 + (skullIcon || shieldIcon ? ICON_GAP + ICON_SIZE : 0)),
+      : Math.max(nameText.width / 2, skullIcon ? SKULL_X + ICON_SIZE * ICON_CELL : BAR_WIDTH / 2),
     destroy: () => {
       stopBlink();
       container.destroy({ children: true });

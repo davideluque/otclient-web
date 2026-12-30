@@ -10,6 +10,12 @@ export const FULL_SCREEN_ENDED = 'Full screen ended. You can switch it on again 
 /** Chrome and Edge: a page in full screen may keep Escape, so only holding it leaves. Newer Safari and Firefox take it as an option. */
 interface KeyboardLock { lock?(keys: string[]): Promise<void> }
 
+/**
+ * Escape belongs to the game now: some programs also send it for a controller's circle or Options. The others close or
+ * change a tab with Ctrl or Cmd, also in full screen, unless they are asked for by name (docs/browser-keys.md).
+ */
+const KEPT = ['Escape', 'KeyW', 'KeyT', 'KeyN', 'Tab', 'PageUp', 'PageDown'];
+
 interface FullScreenHost {
   /** The browser said no. */
   refused(text: string): void;
@@ -31,8 +37,7 @@ export function bindFullScreen(host: FullScreenHost, doc: Document = document,
   const refused = () => host.refused(FULL_SCREEN_REFUSED);
   doc.addEventListener('fullscreenchange', () => {
     const on = !!doc.fullscreenElement;
-    // Escape belongs to the game now: some programs also send it for a controller's circle or Options.
-    if (on) keyboard?.lock?.(['Escape'])?.catch(() => { /* Then Escape leaves, as in other browsers. */ });
+    if (on) keyboard?.lock?.(KEPT)?.catch(() => { /* Then Escape leaves, as in other browsers. */ });
     else if (wasOn && !leaving) host.ended(FULL_SCREEN_ENDED);
     wasOn = on;
     leaving = false;

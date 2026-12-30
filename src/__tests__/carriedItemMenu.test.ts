@@ -146,3 +146,15 @@ it('splits a pile: first how many, then where to', () => {
   expect(t.sent).toEqual([[...from, slot(3), 7], [...from, { x: 0xffff, y: 0x41, z: 255 }, 7], [...from, { x: 0xffff, y: 0x40, z: 255 }, 7], [...from, { x: 1, y: 2, z: 7 }, 7]]);
   expect(setup(FOOD, 1, {}, { show }).labels).not.toContain('Only a part…');
 });
+
+it('offers the list action just before Look for both bag contents and equipment', () => {
+  const toggle = vi.fn();
+  const lootAction = (id: number) => ({ label: 'Never loot this', onSelect: () => toggle(id) });
+  for (const isWorn of [() => false, undefined]) {
+    const t = setup(SWORD, 1, { lootAction }, { isWorn });
+    expect(t.labels.slice(-2)).toEqual(['Never loot this', 'Look']);
+    t.choose('Never loot this');
+    expect(toggle).toHaveBeenCalledWith(SWORD);
+    expect(t.sent).toEqual([]);
+  }
+});

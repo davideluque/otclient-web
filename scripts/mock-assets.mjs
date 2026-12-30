@@ -13,20 +13,22 @@ function thing(sprite, attrs = [], animated = false) {
   return [...attrs, 0xff, 1, 1, 1, 1, 1, 1, animated ? 2 : 1, ...u16(sprite), ...(animated ? u16(2) : [])];
 }
 
-function dat(stress = false, lamp = false, automap = false, carried = false) {
-  const bytes = [...u32(0), ...u16(118), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+function dat(stress = false, lamp = false, automap = false, carried = false, coins = []) {
+  const last = Math.max(118, ...coins);
+  const bytes = [...u32(0), ...u16(last), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100), ...(automap ? [28,...u16(51)] : [])], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
   bytes.push(...thing(4, lamp ? [3, 21, ...u16(7), ...u16(206)] : [3]), ...thing(5, [0, ...u16(100)]));
-  bytes.push(...thing(2, [4]), ...thing(1, carried ? [7] : [])); // 106: bag (DAT Container), 107: food.
+  bytes.push(...thing(2, [4,16]), ...thing(1, carried ? [7,16] : [16])); // 106: bag (DAT Container), 107: food.
   // Closed/open door, force-use ladder, lever before/after, and a loose item.
   bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6,29,...u16(1100)]),
-    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3, carried ? [32,...u16(6)] : []));
-  bytes.push(...thing(1,[5])); // 114: stackable loot.
+    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3, carried ? [16,32,...u16(6)] : [16]));
+  bytes.push(...thing(1,[5,16])); // 114: stackable loot.
   // 115: standing sign (LensHelp 1111), 116: empty blueberry bush, 117: blueberries.
   bytes.push(...thing(4,[2,12,13,29,...u16(1111)]), ...thing(1,[2,12,13]), ...thing(5,[5,16]));
   bytes.push(...thing(3,[4,26])); // 118: corpse.
+  for (let id = 119; id <= last; id++) bytes.push(...thing(coins.includes(id) ? coins.indexOf(id) + 2 : 0));
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
   if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);
@@ -86,5 +88,11 @@ const roles = { format: 'otc-web-items-1', names: { 107: 'health potion' } };
 for (const field of ['floorChange', 'stairs', 'ladders', 'doors', 'closedDoors', 'food', 'scripted', 'distRead', 'useRead', 'useable', 'moveable']) roles[field] = [];
 export const carriedAssets = { ...mockAssets, 'Tibia.dat': dat(false, false, false, true), 'roles.json': JSON.stringify(roles),
   'manifest.json': JSON.stringify({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb', roles: 'roles.json' } }) };
+
+export function lootAssets() {
+  const names = { 3031: 'gold coin', 3035: 'platinum coin', 3043: 'crystal coin' };
+  return { ...carriedAssets, 'Tibia.dat': dat(false, false, false, true, Object.keys(names).map(Number)),
+    'roles.json': JSON.stringify({ ...roles, names: { ...roles.names, ...names } }) };
+}
 
 export const automapAssets = { ...mockAssets, 'Tibia.dat': dat(false,false,true) };

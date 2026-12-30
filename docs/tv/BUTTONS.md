@@ -11,7 +11,7 @@ A hold takes half a second by default. Releasing during the ring cancels, except
 | ✕ ○ □ △ R1 | Hotkey | – |
 | R2 | Attack the next monster | – |
 | L1, L2 or both + any of the six | Hotkey of that set | – |
-| L1 + ✕ | Loot nearby on servers that allow it (default hotkey) | – |
+| L1 + ✕ | Loot nearby on servers that allow it (default hotkey). Choose items in **Settings → Gameplay → What to loot** where offered. | – |
 | L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
 | R3 | Use, climb or talk, then pick up if nothing else applies, even in a fight | Battle list, or tile menu if alone |

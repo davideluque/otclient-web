@@ -34,7 +34,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   containerOpened?: (id:number, itemId:number, thing:OpenableThing | null) => void,
   selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean,
   itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null,
-  nameplateOf: (id: number) => Container | null = () => null) {
+  nameplateOf: (id: number) => Container | null = () => null, lootAction?: TileMenuHost['lootAction']) {
   const pulse = tileCorners(0xffffff);
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
@@ -200,12 +200,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       const npc = nearby;
       talkEntry = {label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }};
     }
-    const entries = tileEntries({world, interactions, combat, isMonster, party}, position, tile, {
-      open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
-      move: mover ?? undefined,
-      pickupFirst: !tile.use,
-      talk: talkEntry,
-    });
+    const extra: ActionSheetAction[] = [];
     // This tile already has Pick up. Turning cannot reach the diagonals or uncover something underfoot.
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const at = { x: world.playerX + dx, y: world.playerY + dy, z: world.playerZ };
@@ -213,19 +208,25 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       const item = interactions.floorItem(at);
       if (!item) continue;
       const where = (dy < 0 ? 'north' : dy > 0 ? 'south' : '') + (dx < 0 ? 'west' : dx > 0 ? 'east' : '');
-      entries.push({ label: 'Pick up ' + (where || 'underfoot'), onSelect: () => pickUp(item) });
+      extra.push({ label: 'Pick up ' + (where || 'underfoot'), onSelect: () => pickUp(item) });
     }
     // The other tile's own tap action, so a door in front never hides the ladder underfoot.
     const other = target.other;
     if (other?.verb && (other.method !== 'talk' || talk)) {
       const where = other.position.x === world.playerX && other.position.y === world.playerY ? 'underfoot' : 'ahead';
       const otherKey = choiceKey(other);
-      entries.push({label:other.verb + ' ' + where,onSelect:() => {
+      extra.push({label:other.verb + ' ' + where,onSelect:() => {
         const now = aim();
         const current = now && [now.menu, now.other].find(choice => choice && choiceKey(choice) === otherKey);
         if (current) act(current, talk);
       }});
     }
+    const entries = tileEntries({world, interactions, combat, isMonster, party, lootAction}, position, tile, {
+      open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
+      move: mover ?? undefined,
+      pickupFirst: !tile.use,
+      talk: talkEntry, extra,
+    });
     if (!entries.length) return;
     sheet?.close();
     sheet = showActionSheet({title:'Tile actions',actions:entries});

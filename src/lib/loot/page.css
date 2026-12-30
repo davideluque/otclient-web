@@ -1,0 +1,10 @@
+.loot-page .gp-close, .loot-page .gp-button { width:max(44px,calc(44*var(--gp-u))); height:max(44px,calc(44*var(--gp-u))); padding:0 }
+.loot-page .gp-button { border-radius:50% }
+.loot-page .gp-close, .loot-page .gp-button { font-size:max(20px,calc(22*var(--gp-u))); line-height:1 }
+.loot-page .gp-empty { padding:calc(28*var(--gp-u)) calc(16*var(--gp-u)); line-height:1.4 }
+.loot-page .gp-tabs button { flex:1 1 0; min-height:44px; padding:0 3px }
+.loot-page .gp-tabs button[aria-pressed=true] { background:var(--gp-selected-fill); font-weight:700 }
+.pad-input .loot-page .gp-tabs.selected button[aria-pressed=true] { background:var(--gp-selected); color:var(--gp-outline) }
+.loot-page .settings-row { height:auto; padding:calc(10*var(--gp-u)) calc(12*var(--gp-u)) }
+.loot-page .gp-label { white-space:normal; overflow-wrap:anywhere }
+.loot-page .gp-hints { margin-top:auto }

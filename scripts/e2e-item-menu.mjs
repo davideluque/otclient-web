@@ -189,7 +189,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     }
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
-    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Put on a hotkey…','Drop','Trade with…',touch ? 'Look' : 'Look (Shift)','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Put on a hotkey…','Drop','Trade with…','Never loot this',touch ? 'Look' : 'Look (Shift)','Cancel']);
     await press(sheet.getByRole('button',{name:'Use on yourself',exact:true}));
     // The server heard of the potion, on the player's own tile, and no crosshair stays.
     await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(bubble => bubble.text.includes('Used 107 at 100, 100, 7.')));

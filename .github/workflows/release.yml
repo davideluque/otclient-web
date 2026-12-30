@@ -23,13 +23,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Only from main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Only a simple version number on a commit of main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          [ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$GITHUB_SHA" ]
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
-      # No library may run anything of its own while it is installed. The package needs none of that.
+      # No library may run anything while it is installed; none of ours needs to.
       - run: npm ci --ignore-scripts
       - run: npm run server:package
       - id: package
@@ -62,10 +64,11 @@ jobs:
         run: |
           file=otclient-web-$GITHUB_REF_NAME.tar.gz
           echo "$SUM  in/$file" | sha256sum -c
-          ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || { echo "This release exists already."; exit 1; }
-          gh release create "$GITHUB_REF_NAME" "in/$file" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          # There already: from an earlier try of this run. What counts is what is read back below.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" "in/$file" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
           for try in 1 2 3 4 5; do
-            there=$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq '[(.immutable | tostring), (.assets | length | tostring), .assets[0].name, .assets[0].digest] | join(" ")')
+            there=$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq '[(.immutable | tostring), (.assets | length | tostring), .assets[0].name, .assets[0].digest] | join(" ")') || there="no answer"
             [ "$there" != "true 1 $file sha256:$SUM" ] || exit 0
             sleep 5
           done

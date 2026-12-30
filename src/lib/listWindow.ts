@@ -174,6 +174,16 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   });
   // A keyboard, or OK on a remote. A button that has the focus keeps its own Enter.
   el.addEventListener('keydown', event => {
+    if (event.key === 'Tab') { // It stays in the window: behind it the chat would take the letters.
+      const all = [...el.querySelectorAll<HTMLElement>('button:not([disabled])')].filter(b => b.getClientRects().length);
+      const end = event.shiftKey ? all[0] : all[all.length - 1];
+      if (!all.length || document.activeElement === end || event.shiftKey && document.activeElement === el) {
+        event.preventDefault();
+        (event.shiftKey ? all[all.length - 1] : all[0])?.focus();
+      }
+      event.stopPropagation();
+      return;
+    }
     const input = KEYS[event.key];
     if (!input || event.target instanceof HTMLButtonElement && input === 'activate') return;
     event.preventDefault();

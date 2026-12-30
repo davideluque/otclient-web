@@ -22,6 +22,8 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   if (!state.offered) return;
   /** What a pad, a remote or the arrow keys go through: the languages, then every place. */
   let stops: { id: string; el: HTMLElement }[] = [], at: string | undefined, whole = false;
+  /** The list comes back at the player's place, and so does the keyboard. */
+  let stay = false, focus: string | undefined;
   const both = () => state.langs.includes('en') && state.langs.includes('es');
   const t = (en: string, translated: string) => state.spanish ? translated : en;
 
@@ -39,12 +41,15 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   }
   function mark() {
     if (!stops.some(stop => stop.id === at)) at = (stops.find(stop => stop.id !== LANGUAGES) ?? stops[0])?.id;
-    for (const stop of stops) stop.el.classList.toggle('marked', stop.id === at);
+    for (const stop of stops) { stop.el.dataset.stop = stop.id; stop.el.classList.toggle('marked', stop.id === at); }
     dialog.drawHints();
   }
   function step(by: 1 | -1) {
     const from = stops.findIndex(stop => stop.id === at);
     if (from < 0) return;
+    stay = true;
+    focus = undefined;
+    el.focus({ preventScroll: true }); // From here on Enter presses the mark, not the button that had the focus.
     // A story longer than the window is read to its end first.
     const window = list.getBoundingClientRect(), row = stops[from].el.getBoundingClientRect();
     const beyond = by > 0 ? row.bottom - window.bottom : window.top - row.top;
@@ -94,7 +99,9 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     if (!state.offered) return close();
     const es = state.spanish;
     // The pressed button goes away with the old list. Without this the next arrow key would walk.
-    const focused = list.contains(document.activeElement), before = whole;
+    const held = document.activeElement, before = whole;
+    if (list.contains(held)) focus = held!.closest<HTMLElement>('[data-stop]')?.dataset.stop;
+    const focused = list.contains(held);
     whole = state.active === undefined && state.status !== 'ready';
     stops = [];
     el.lang = es ? 'es' : 'en';
@@ -142,7 +149,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         const next = name === 'Español';
         button.setAttribute('aria-pressed', String(es === next));
         button.disabled = state.busy;
-        button.onclick = () => speak(next);
+        button.onclick = () => { stay = false; speak(next); };
       }
     }
     for (const [town, points] of towns) {
@@ -152,7 +159,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         stops.push({ id: p.id, el: row });
         const main = add(row, 'button', '', 'hook');
         main.disabled = state.busy;
-        main.onclick = () => { at = p.id; state.hint(p.id, 3); };
+        main.onclick = () => { at = p.id; stay = true; state.hint(p.id, 3); };
         if (p.been) {
           main.setAttribute('aria-expanded', String(selected));
           add(main, 'strong', p.title);
@@ -168,7 +175,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         if (p.level === 1) {
           const hint = add(row, 'button', t('Give me a hint', 'Dame una pista'), 'gp-button');
           hint.disabled = state.busy;
-          hint.onclick = () => { at = p.id; state.hint(p.id, 2); };
+          hint.onclick = () => { at = p.id; stay = true; state.hint(p.id, 2); };
         }
         if (selected) {
           if (story !== undefined) add(row, 'div', story, 'story');
@@ -178,7 +185,12 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       }
     }
     mark();
-    if (before && (padInput() || el.matches('.aimed'))) stops.find(stop => stop.id === at)?.el.scrollIntoView({ block: 'nearest' });
+    if (focus !== undefined && !state.busy) {
+      const stop = stops.find(stop => stop.id === focus)?.el;
+      stop?.querySelector<HTMLElement>(focus === LANGUAGES ? '[aria-pressed=true]' : 'button')?.focus({ preventScroll: true });
+      focus = undefined;
+    }
+    if (before && (stay || padInput())) stops.find(stop => stop.id === at)?.el.scrollIntoView({ block: 'nearest' });
   }
   state.changed = draw;
   draw();

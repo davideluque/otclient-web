@@ -167,7 +167,7 @@ const rows: Row[] = [
   {name: 'berries alone', front: [BERRIES], verb: 'Eat', where: 'front', thing: BERRIES},
   {name: 'berries on an empty bush', front: [BUSH_EMPTY, BERRIES], verb: 'Eat', where: 'front', thing: BERRIES},
   {name: 'berries on a full bush', front: [BUSH_FULL, BERRIES], verb: 'Use', where: 'front', thing: BUSH_FULL},
-  {name: 'non-food item: pick up on hold only', front: [SWORD], verb: null, where: 'front', hint: 'Pick up'},
+  {name: 'non-food item: pick up on press', front: [SWORD], verb: 'Pick up', method: 'pickup', where: 'front', hint: 'Pick up'},
   {name: 'standing sign', front: [SIGN], verb: 'Read', where: 'front', method: 'look'},
   {name: 'sign hanging on a wall', front: [WALL, HANGING_SIGN], verb: 'Read', where: 'front', method: 'look'},
   {name: 'readable blackboard', front: [WALL, BLACKBOARD], verb: 'Read', where: 'front', method: 'use', thing: BLACKBOARD},

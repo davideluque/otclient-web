@@ -40,6 +40,13 @@ it('puts what is done most first and Look last for a finger, and Look first for 
   expect(setup(everything, 'mouse').labels).toEqual(['Look (Shift)', ...rest]);
 });
 
+it('keeps creature actions before Pick up and Move for touch and mouse', () => {
+  const tile = { creatureId: RAT, canPickUp: true, canLook: true };
+  expect(setup(tile).labels).toEqual(['Attack', 'Follow', 'Pick up', 'Move', 'Look']);
+  document.body.replaceChildren();
+  expect(setup(tile, 'mouse').labels).toEqual(['Look (Shift)', 'Attack (Alt)', 'Follow', 'Pick up', 'Move']);
+});
+
 it('names the key for an attack only where the key does it', () => {
   expect(setup({ creatureId: RAT, canLook: true }, 'mouse').labels).toEqual(['Look (Shift)', 'Attack (Alt)', 'Follow']);
   document.body.replaceChildren();

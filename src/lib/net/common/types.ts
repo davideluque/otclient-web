@@ -224,6 +224,7 @@ export type TextMessageKind =
 
 export interface ChatMessage {
   senderName: string;
+  level?: number;
   messageType: SpeakKind;
   text: string;
   position?: { x: number; y: number; z: number };

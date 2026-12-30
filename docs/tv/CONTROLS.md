@@ -184,6 +184,8 @@ Spell buttons keep casting while the NPC prompt is shown.
 
 ## Chat
 
+**Settings → Display → Levels in chat** is on by default. When the server sends a player's level, it appears after their name, as in **Ann [23]: Hi!** Turning it off hides levels on earlier lines too.
+
 The latest chat lines stay at the bottom left while you play: at most seven rows, above the Use prompt. Lines that need more than four rows are shortened there; the full chat has them whole. **Settings → Display → Keep chat in view** turns this off: the lines then fade eight seconds after the last one.
 
 **Chat** in the game menu opens the full chat. **Default** has what players say around you and private messages, **Server Log** everything the server tells you (hits, loot, levels), and **NPCs** your talk with them; it comes with their first line, and to the front when an NPC answers you, unless you are writing. The line above the message field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**. Channels and private chats are tabs beside these. The open one is pressed in, with a yellow line; a number on a tab counts what was said there since you last looked.

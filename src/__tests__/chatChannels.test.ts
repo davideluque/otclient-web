@@ -92,6 +92,24 @@ describe('ChannelListRequests', () => {
 });
 
 describe('ChatManager private tabs', () => {
+  it('shows the level in the line and addresses the reply to the bare name', () => {
+    const protocol = new GameProtocol86();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    binding.presentation.openFull();
+    dispatcher.dispatch(serverPacket(o => {
+      o.addU8(0xaa); o.addU32(1); o.addString('Sir Bob'); o.addU16(23); o.addU8(6); o.addString('hi');
+    }));
+    const tab = document.querySelector<HTMLButtonElement>('.full-chat-tabs [data-unread]')!;
+    expect(tab.textContent).toBe('Sir Bob');
+    tab.click();
+    expect(document.querySelector('.full-chat-messages')?.textContent).toContain('Sir Bob [23]: hi');
+    document.querySelector<HTMLInputElement>('.full-chat-input-row input')!.value = 'hello';
+    document.querySelector<HTMLButtonElement>('.full-chat-input-row button')!.click();
+    expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildPrivateMessage('Sir Bob', 'hello')));
+    binding.destroy();
+  });
+
   it('opens a tab for an incoming private message and keeps it in Default', () => {
     const chat = new ChatManager();
     chat.handleMessage({ senderName: 'Bob', messageType: 'privateFrom', text: 'hi', timestamp: 1 });

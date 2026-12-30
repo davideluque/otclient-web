@@ -1,4 +1,5 @@
 /* global URL, window, localStorage, sessionStorage, document, getComputedStyle, getSelection, Event */
+import { differentPixels } from './lib/pictures.mjs';
 import { expect, test } from '@playwright/test';
 import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
@@ -33,7 +34,8 @@ async function enter76(page) {
   await expect(page.locator('.hud')).toBeVisible();
 }
 
-async function login860(page) {
+async function login860(page, tv = false) {
+  if (tv) await page.addInitScript(fakeController);
   await page.route('**/assets/860/*', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
     if (name === 'manifest.json') {
@@ -42,7 +44,11 @@ async function login860(page) {
     const body = mockAssets[name];
     return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
   });
-  await page.goto(`/play.html?version=860&autologin=0&telemetry=0&proxy=${PROXY_860}`);
+  await page.goto(`/play.html?version=860&tv=${Number(tv)}&autologin=0&telemetry=0&proxy=${PROXY_860}`);
+  if (tv) {
+    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+    await tap(page, 9);
+  }
   await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -63,7 +69,7 @@ async function say(page, text) {
 }
 
 /** Join `channel` from the list, talk in it, then leave it from its tab. */
-async function joinTalkLeave(page, listed, channel) {
+async function joinTalkLeave(page, listed, channel, level = '') {
   const tabs = page.locator('.full-chat-tabs');
   await page.getByRole('button', { name: 'Channels' }).click();
   const picker = page.locator('.chat-channel-picker');
@@ -72,14 +78,14 @@ async function joinTalkLeave(page, listed, channel) {
   await expect(tabs.locator('[aria-pressed=true]')).toHaveText(channel);
 
   await say(page, `hello ${channel}`);
-  await expect(page.locator('.full-chat-messages')).toContainText(`Trinity: hello ${channel}`);
+  await expect(page.locator('.full-chat-messages')).toContainText(`Trinity${level}: hello ${channel}`);
 
   await page.getByRole('button', { name: `Leave ${channel}` }).click();
   await expect(tabs.getByRole('button', { name: channel, exact: true })).toHaveCount(0);
   await expect(tabs.locator('[aria-pressed=true]')).toHaveText('Default');
 }
 
-async function privateConversation(page) {
+async function privateConversation(page, level = '') {
   await page.getByRole('button', { name: 'New private chat' }).click();
   await page.getByLabel('Name of the player').fill('Bob');
   await page.getByRole('button', { name: 'Start private chat' }).click();
@@ -88,7 +94,7 @@ async function privateConversation(page) {
   const messages = page.locator('.full-chat-messages');
   await expect(messages).toContainText('You: psst');
   // The receiver's answer lands in the same tab.
-  await expect(messages).toContainText('Bob: echo: psst');
+  await expect(messages).toContainText(`Bob${level}: echo: psst`);
 }
 
 test('7.6: login tabs are joined, channels open from the list, private chat opens a tab', async ({ page }) => {
@@ -115,8 +121,8 @@ test('8.60: TFS channels open from the list instead of 7.6 tabs', async ({ page 
   await page.locator('.full-chat-tabs').getByRole('button', { name: 'Default' }).click();
   await expect(page.locator('.full-chat-messages')).not.toContainText('Welcome to the 8.60 mock server.');
 
-  await joinTalkLeave(page, ['World Chat', 'English Chat', 'Advertising', 'Help'], 'World Chat');
-  await privateConversation(page);
+  await joinTalkLeave(page, ['World Chat', 'English Chat', 'Advertising', 'Help'], 'World Chat', ' [8]');
+  await privateConversation(page, ' [8]');
   expect(errors).toEqual([]);
 });
 
@@ -466,6 +472,161 @@ for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
       await expect(sheet).toHaveCount(0);
       await expect(game).toHaveCount(0);
       await expect(active).toHaveText('Default');
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], [844, 390], [1920, 1080, true]]) {
+  const phone = width < 900, computer = !phone && !tv;
+  test.describe('Levels in chat at ' + width + 'x' + height, () => {
+    test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+    test('the same lines with levels on, off and on again', async ({ page, browserName }, info) => {
+      test.setTimeout(300_000);
+      const errors = watchErrors(page);
+      await login860(page, tv);
+      await expect(page.locator('.login-backdrop')).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.locator('.game-message-overlay .answer')).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      const quick = page.locator('.quick-chat.open'), full = page.locator('.full-chat.open');
+      const chat = page.locator('.chat-open-btn'), settings = page.locator('.settings-pane');
+      const toggle = settings.getByRole('switch', { name: 'Levels in chat' });
+      const speaker = 'Alexandriasilvermoonriver';
+      let step = 0;
+      const shot = name => page.screenshot({ path: info.outputPath('levels', String(++step).padStart(2, '0') + '-' + name + '.png') });
+      const click = button => phone ? button.tap() : button.click();
+      const cdp = phone && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+
+      async function fromMenu(name) {
+        if (tv) await tap(page, 9); else await click(page.locator('.game-menu-btn'));
+        const menu = page.locator('.game-menu-pane.open');
+        await expect(menu).toBeVisible();
+        await shot('menu');
+        if (tv) await select(page, '.game-menu-pane.open', name);
+        else await click(menu.getByRole('button', { name, exact: true }));
+      }
+
+      async function change(on) {
+        await fromMenu('Settings');
+        await expect(settings).toBeVisible();
+        await shot('settings');
+        if (tv) {
+          await tap(page, 5);
+          for (let i = 0; i < 20 && !await toggle.evaluate(el => el === document.activeElement); i++) await tap(page, 13);
+          await expect(toggle).toBeFocused();
+        } else {
+          await click(settings.getByRole('tab', { name: 'Display' }));
+          await toggle.scrollIntoViewIfNeeded();
+        }
+        await expect(toggle).toHaveAttribute('aria-checked', String(!on));
+        await separate(toggle.locator('span'));
+        await shot('display');
+        if (tv) await press(page, 0);
+        else {
+          const choice = toggle.locator(on ? '.on' : '.off');
+          const box = await choice.boundingBox();
+          const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+          else if (phone) await choice.tap();
+          else { await page.mouse.move(point.x, point.y); await page.mouse.down(); }
+        }
+        await shot('pressed');
+        if (tv) await press(page, 0, false);
+        else if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        else if (!phone) await page.mouse.up();
+        await expect(toggle).toHaveAttribute('aria-checked', String(on));
+        await expect(settings.locator('.settings-help')).toContainText('level');
+        await separate(settings.locator('.settings-row.selected .gp-label,.settings-row.selected .settings-switch,.settings-help'));
+        await shot(on ? 'on' : 'off');
+        if (tv) await tap(page, 1); else await click(settings.locator('.gp-close'));
+        await expect(settings).toBeHidden();
+        await shot('settings-closed');
+      }
+
+      async function check(row, on) {
+        await expect(row.locator('.sender')).toHaveText(speaker + (on ? ' [1234]:' : ':'), { useInnerText: true });
+        expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        const level = row.locator('.sender-level');
+        if (!on) return expect(level).toBeHidden();
+        expect(await level.evaluate(el => {
+          const style = getComputedStyle(el);
+          return el.getClientRects().length === 1 && style.color === getComputedStyle(el.parentElement).color
+            && Number(style.opacity) > 0 && Number(style.opacity) < 1;
+        })).toBe(true);
+      }
+
+      async function separate(items) {
+        const boxes = [];
+        for (const item of await items.all()) {
+          const box = await item.boundingBox();
+          expect(box).toBeTruthy();
+          expect(box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1).toBe(true);
+          // Borders may touch.
+          for (const other of boxes) expect(box.x > other.x + other.width - 2 || other.x > box.x + box.width - 2 ||
+            box.y > other.y + other.height - 2 || other.y > box.y + box.height - 2).toBe(true);
+          boxes.push(box);
+        }
+      }
+
+      if (phone && await quick.isVisible()) await chat.tap();
+      await page.evaluate(() => {
+        const client = window.jameraClient;
+        client.send(client.getProtocol().chat.buildSay('fixture chat levels'));
+      });
+      await page.waitForFunction(() => window.jameraChat.manager.latest?.text === 'Ready?');
+      expect(await page.evaluate(() => window.jameraChat.manager.speechBubbles.map(b => b.senderName))).toContain(speaker);
+      await shot('rest');
+      let first, plain;
+      for (const state of ['on', 'off', 'again']) {
+        const on = state !== 'off';
+        if (state !== 'on') {
+          if (phone && height > width) await chat.tap();
+          await change(on);
+          if (await quick.isVisible()) {
+            const last = quick.locator('.msg').last();
+            await check(last, on);
+            await expect(last).toBeInViewport({ ratio: 0.99 });
+            if (phone) await chat.tap();
+          }
+        }
+        if (computer) await quick.locator('.quick-chat-close').click();
+        const preview = page.locator(computer ? '.strip-message' : '.chat-glance-msg').first();
+        await expect(preview).toBeInViewport({ ratio: 0.99 });
+        await check(preview, on);
+        await shot(state + '-preview');
+        if (computer) await quick.locator('.quick-chat-close').click();
+        // The game keeps moving behind the preview. Compare just the chat when we come back.
+        const resting = computer ? quick.locator('.quick-chat-messages') : page.locator('.chat-glance-stack');
+        const picture = () => resting.screenshot({ style: 'canvas { visibility:hidden !important }' });
+        const before = await picture();
+        if (phone) await chat.tap();
+        if (!tv) {
+          await check(quick.locator('.msg').filter({ hasText: 'Meet me' }), on);
+          await check(quick.locator('.msg').last(), on);
+          await separate(quick.locator('.quick-chat-head,.quick-chat-messages,.quick-chat-input-row'));
+          await shot(state + '-small');
+        }
+        if (tv || height > width) await fromMenu('Chat');
+        else await click(quick.locator('.quick-chat-expand'));
+        const log = full.locator('.full-chat-messages');
+        await expect(log).toContainText(on ? 'Ann [23]: Hi!' : 'Ann: Hi!', { useInnerText: true });
+        await check(log.locator('.msg').filter({ hasText: 'Meet me' }), on);
+        expect(await log.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        await separate(full.locator('.gp-tabs,.full-chat-messages,.full-chat-input-row'));
+        await separate(log.locator('.msg'));
+        await shot(state + '-full');
+        if (state === 'on') {
+          first = await log.screenshot();
+          plain = await log.screenshot({ style: '.sender-level { display:none !important }' });
+        } else expect(await differentPixels(page, on ? first : plain, await log.screenshot())).toBeLessThan(20);
+        if (tv) await tap(page, 1); else await click(full.locator('.full-chat-close'));
+        await expect(full).toBeHidden();
+        await shot(state + '-closed');
+        if (phone && await quick.isVisible()) { await chat.tap(); await shot(state + '-small-closed'); }
+        if (phone) await expect(chat).toHaveAttribute('aria-pressed', 'false');
+        // The browser smooths the quieter level a shade differently after another view was in front.
+        expect(await differentPixels(page, before, await picture())).toBeLessThan(1000);
+      }
       expect(errors).toEqual([]);
     });
   });

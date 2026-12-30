@@ -44,6 +44,8 @@ Choose **Put on a hotkey…** in an item's menu, then pick a button. You can als
 
 **On yourself** leaves your attack and walk alone. **On your target** needs someone you're attacking. With **You choose the target**, tap or click the target, or press ✕ on the hint to cancel.
 
+Chat shows a player's level after their name when the server sends it, as in **Ann [23]: Hi!** Turn off **Settings → Display → Levels in chat** to hide levels on new and earlier lines.
+
 The sign in the chat strip shows what the keys do, even when the strip is folded. With **Hotkeys on**, letters and numbers control the game. With **Chat on**, they write. **F1–F6** use your hotkeys either way. Press **Enter** with an empty field to go back to playing without sending anything.
 
 To send several lines in a row, press **Shift + Enter** or click **Hotkeys on**. Press **Esc**, press **Shift + Enter** again, click **Chat on** or click the game to go back to playing.

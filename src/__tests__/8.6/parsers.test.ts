@@ -186,16 +186,18 @@ describe('8.6 player state', () => {
 
 describe('8.6 chat', () => {
   it('0xAA say: statement id, name, level, class 1, position (sendCreatureSay :4317-4355)', () => {
-    const p = packet((o) => { o.addU32(0); o.addString('Trinity'); o.addU16(85); o.addU8(1); addPos(o, 100, 200, 7); o.addString('hi'); });
+    const p = packet((o) => { o.addU32(0); o.addString('Trinity'); o.addU16(23); o.addU8(1); addPos(o, 100, 200, 7); o.addString('hi'); });
     expect(protocol.chat.parseSpeak(p)).toMatchObject({
-      senderName: 'Trinity', messageType: 'say', text: 'hi', position: { x: 100, y: 200, z: 7 },
+      senderName: 'Trinity', level: 23, messageType: 'say', text: 'hi', position: { x: 100, y: 200, z: 7 },
     });
     done(p);
   });
 
   it('0xAA NPC private (class 5) has a position (npc.cpp:913 → sendCreatureSay)', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Sam'); o.addU16(0); o.addU8(5); addPos(o, 1, 2, 7); o.addString('Hello'); });
-    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: 'say', position: { x: 1, y: 2, z: 7 }, toPlayer: true });
+    const msg = protocol.chat.parseSpeak(p);
+    expect(msg).toMatchObject({ messageType: 'say', position: { x: 1, y: 2, z: 7 }, toPlayer: true });
+    expect(msg).not.toHaveProperty('level');
     done(p);
   });
 
@@ -220,7 +222,7 @@ describe('8.6 chat', () => {
   it('0xAA private (class 6): incrementing statement id, no position or channel (sendPrivateMessage :4390-4409)', () => {
     const p = packet((o) => { o.addU32(17); o.addString('Bob'); o.addU16(20); o.addU8(6); o.addString('psst'); });
     const msg = protocol.chat.parseSpeak(p);
-    expect(msg).toMatchObject({ senderName: 'Bob', messageType: 'privateFrom', text: 'psst' });
+    expect(msg).toMatchObject({ senderName: 'Bob', level: 20, messageType: 'privateFrom', text: 'psst' });
     expect(msg.position).toBeUndefined();
     expect(msg.channelId).toBeUndefined();
     done(p);

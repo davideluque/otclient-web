@@ -1,3 +1,4 @@
+import { Discover } from '../discover/state';
 import { debugConsole } from '../debugConsole';
 import { createCombatModes, type CombatModesHandle, type CombatModesState } from '../combatModes';
 import { telemetry } from './telemetry';
@@ -10,6 +11,7 @@ import { showPopup } from '../ui/popup';
  * every login so the server matches what Settings shows.
  */
 export interface CombatModesBindingHandle {
+  readonly discover?: Discover;
   readonly canLootNearby: boolean;
   lootNearby(): void;
   update(next: Partial<CombatModesState>): void;
@@ -68,11 +70,12 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   const modes = createCombatModes(load());
   send(modes.state, false);
 
-  const loot = client.getProtocol().lootNearby;
+  const { lootNearby: loot, discover: wire } = client.getProtocol();
+  const discover = wire && new Discover(wire, packet => client.send(packet));
   let canLootNearby = false;
   if (loot) {
     client.getDispatcher().on(loot.opcode, packet => {
-      if (loot.parseReply(packet)) canLootNearby = true;
+      if (loot.parseReply(packet, discover?.receive)) canLootNearby = true;
     });
     client.send(loot.buildQuery(), false);
   }
@@ -92,7 +95,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   }
 
   return {
-    modes,
+    modes, discover,
     get canLootNearby() { return canLootNearby; },
     lootNearby() {
       if (loot && canLootNearby) client.send(loot.buildLoot());

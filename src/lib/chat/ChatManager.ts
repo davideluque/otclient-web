@@ -78,6 +78,10 @@ export function isLocalChannel(id: number): boolean {
   return id === DEFAULT_CHANNEL_ID || id === SERVER_LOG_CHANNEL_ID || id === NPC_CHANNEL_ID || id === PLAYTEST_CHANNEL_ID;
 }
 
+export function canCloseChannel(id: number): boolean {
+  return !isLocalChannel(id) || id === NPC_CHANNEL_ID;
+}
+
 /** Sender shown on the player's own lines in a private tab. */
 export const OWN_PRIVATE_SENDER = 'You';
 

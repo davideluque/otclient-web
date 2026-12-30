@@ -118,6 +118,8 @@ html.computer:not(.pad-input) .picture-progress {bottom:calc(var(--strip-space) 
 html.computer:not(.pad-input) .inventory-pane {top:calc(20*var(--gp-u));right:calc(264*var(--gp-u));transform:none}
 /* The battle list stands beside the map there. */
 html.computer:not(.pad-input).metrics-shown .inventory-pane, html.computer:not(.pad-input).low-world:not(.no-minimap) .inventory-pane {right:calc(447*var(--gp-u))}
+/* The trade prompt's cancel button must stay clear of the inventory's close button and slots. */
+html.computer:not(.pad-input) .use-with-hint.choose-item {top:auto;bottom:calc(var(--strip-space) + 40*var(--gp-u));max-width:50vw;white-space:normal}
 html.computer:not(.pad-input) .trade-pane {top:var(--below-status);max-height:var(--panel-room);overflow-y:auto}
 html.computer:not(.pad-input) .game-menu-pane.gp-panel {max-height:calc(var(--above-strip) - 5vh)}
 html.computer:not(.pad-input) .map-screen, html.computer:not(.pad-input) .npc-talk, html.computer:not(.pad-input) .phrase-bar,

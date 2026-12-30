@@ -73,6 +73,10 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     game.send(frame(0xa2, 0xff));
     await expect(page.locator('.look-text .message')).toBeVisible();
     await expect(page.locator('.status-bar .chip.on').first()).toBeVisible();
+    // On wide screens the readout can also stand outside the canvas scanned below.
+    const metrics = page.locator('.game-metrics');
+    await expect(metrics).toBeVisible();
+    expect(await metrics.evaluate(el => [el, ...el.querySelectorAll('*')].every(part => getComputedStyle(part).pointerEvents === 'none'))).toBe(true);
     const between = await page.evaluate(([pressable,touch]) => {
       const found = new Set(), canvas = window.jameraPixi.canvas;
       const world = canvas.getBoundingClientRect();

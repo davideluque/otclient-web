@@ -53,6 +53,7 @@ import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { createCharacterCard } from '../characterView';
+import { openDiscover } from '../discover/page';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
@@ -486,6 +487,7 @@ const login = mountLoginScreen(root, {
     uncoverWorld();
   },
   onLeaveGame: (reconnecting) => {
+    teardownCombatModes?.discover?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();
     window.clearInterval(placeTimer);
@@ -928,6 +930,7 @@ const login = mountLoginScreen(root, {
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
+    const discover = teardownCombatModes.discover;
     let levelSeen = 0, outfitSeen = '';
     noticeOutfit = () => {
       const look = world.getCreature(world.playerCreatureId)?.outfit;
@@ -944,6 +947,8 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', icon: CHARACTER, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
+      { label: 'Discover', group: 'character', visible: () => !!discover?.offered && !tvMode && !padInput() && !padUsed(),
+        onSelect: () => discover && openDiscover(discover) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);

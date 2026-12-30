@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      What nginx shows instead of its own "401" (platforms/server/nginx-site.conf.example): after Cancel in the browser's
+      password question, and on phones that show no such question to a game opened from the home screen. It stands in front
+      of the password, so it loads nothing but the icon and says nothing private.
+    -->
+    <!-- Nothing but the icon, and questions to this site. The form itself may send nothing: only the script asks, in a header. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Ardora</title>
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      html { height: 100%; background: #060912; color: #f0e6d2; font: 500 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%;
+        padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+      img { display: block; width: 88px; height: 88px; border-radius: 20px; }
+      form { width: 100%; max-width: 400px; margin-top: 28px; padding: 28px 24px 32px; border: 2px solid #5a4530; border-radius: 6px; background: #1c140f; }
+      h1 { color: #dfb560; font: 700 28px/1.2 Georgia, "Times New Roman", serif; }
+      p { margin-top: 12px; }
+      label { display: block; margin: 22px 0 8px; color: #b9a98c; }
+      input { display: block; width: 100%; min-height: 50px; padding: 0 12px; border: 2px solid #5a4530; border-radius: 4px; background: #0f0b07; color: #fff; font: inherit; }
+      input:focus { border-color: #f5d67f; outline: none; }
+      button { display: block; width: 100%; min-height: 50px; margin-top: 28px; border: 2px solid #f5d67f; border-radius: 4px; background: #45361a; color: #fff; font: inherit; font-weight: 700; }
+      button:disabled { opacity: .6; }
+      [role=alert] { color: #ff8d7a; }
+      [role=alert]:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <img src="/icon-180.png" alt="" />
+    <!-- The fields have no names: if the script does not run, a browser would put them in the address, and nginx in its log. -->
+    <form method="post">
+      <h1>Ardora</h1>
+      <p>For now the game is only open to friends. Write the name and the password you got with the link. You make your own account after this.</p>
+      <label for="name">Name</label>
+      <input id="name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <p role="alert"></p>
+      <button>Open the game</button>
+    </form>
+    <script>
+      (function () {
+        var form = document.querySelector('form'), says = document.querySelector('[role=alert]'), button = document.querySelector('button');
+        var home = '/play.html';
+        function ask(credentials) {
+          // The letters of the password can be any: nginx compares bytes of UTF-8.
+          var bytes = unescape(encodeURIComponent(document.getElementById('name').value.trim() + ':' + document.getElementById('password').value));
+          return fetch(home, { headers: { Authorization: 'Basic ' + btoa(bytes) }, credentials: credentials, cache: 'no-store' });
+        }
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+          button.disabled = true;
+          says.textContent = '';
+          // First without cookies: a wrong password then never opens the browser's own question over this page.
+          ask('omit').then(function (answer) {
+            if (answer.status === 401) throw 'Name or password is not right.';
+            if (answer.status === 429) throw 'Too many tries. Wait a minute, then try again.';
+            if (!answer.ok) throw 'The game does not answer. Try again in a moment.';
+            return ask('same-origin'); // This one brings the cookie that opens everything else.
+          }).then(function () { location.replace(home); }).catch(function (reason) {
+            says.textContent = typeof reason === 'string' ? reason : 'No connection. Try again in a moment.';
+            button.disabled = false;
+          });
+        });
+        // An iPhone can keep back the cookie of this site when the game starts from its icon, but not on the next page.
+        var installed = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+        try {
+          if (installed && !sessionStorage.getItem('otclient.door')) {
+            sessionStorage.setItem('otclient.door', '1');
+            location.replace(home);
+          }
+        } catch (e) { /* The form is there. */ }
+      })();
+    </script>
+  </body>
+</html>

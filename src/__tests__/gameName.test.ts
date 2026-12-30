@@ -8,6 +8,8 @@ it('is the same in the files that cannot import it', () => {
   const manifest = JSON.parse(read('public/manifest.json'));
   expect([manifest.name, manifest.short_name]).toEqual([GAME_NAME, GAME_NAME]);
   expect(JSON.parse(read('platforms/webos/shell/appinfo.json')).title).toBe(GAME_NAME);
+  expect(read('public/door.html')).toContain(`<title>${GAME_NAME}</title>`);
+  expect(read('public/door.html')).toContain(`<h1>${GAME_NAME}</h1>`);
   expect(read('platforms/webos/shell/index.html')).toContain(`<title>${GAME_NAME}</title>`);
 });
 

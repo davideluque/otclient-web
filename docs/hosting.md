@@ -242,7 +242,7 @@ for page in / /play.html /assets/860/manifest.json /login /game /ping; do
 done
 ```
 
-Every line must begin with **401**, unless you switched the password off. Only `/icon-180.png` is open: the TV app uses it to see if the site is there.
+Every line must begin with **401**, unless you switched the password off. Only the icons are open: the TV app uses one to see if the site is there, and phones fetch them when the game is put on the home screen. The content of a 401 is a small page (`door.html`) that asks for the name and the password. It is for whoever pressed Cancel, and for phones that show no question of their own to a game on the home screen.
 
 If something does not work, on the server:
 

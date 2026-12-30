@@ -2,8 +2,8 @@
 # /etc/nginx/conf.d/otclient.conf with your domain and port, and again at every
 # update: put your own rules in /etc/nginx/otclient/local.conf (docs/hosting.md).
 #
-# Everything is behind a password except /icon-180.png and certificate
-# renewal. A browser that gave the password gets a cookie, which then opens
+# Everything is behind a password except the icons, the page that asks for the
+# password (door.html) and certificate renewal. A browser that gave the password gets a cookie, which then opens
 # every request, including WebSockets (browsers do not reliably send a typed
 # password with those). The TV cannot show a password prompt: it opens
 # /enter/<secret>, which sets the same cookie.
@@ -78,8 +78,8 @@ server {
     # Your own rules, if the file exists.
     include /etc/nginx/otclient/local*.conf;
 
-    # The password gate. Every location inherits it; only /icon-180.png and
-    # /enter/ switch it off. Do not use `return` or `rewrite` in a gated
+    # The password gate. Every location inherits it; only the icons,
+    # /door.html and /enter/ switch it off. Do not use `return` or `rewrite` in a gated
     # location: nginx runs those before it checks the password.
     auth_basic $otclient_realm;
     auth_basic_user_file /etc/nginx/otclient/htpasswd;
@@ -117,9 +117,19 @@ server {
         add_header Cache-Control $otclient_asset_cache;
     }
 
-    # Open: the TV launcher loads this image to check that the site is reachable.
-    location = /icon-180.png {
+    # Open: the TV launcher loads one of these to check that the site is reachable,
+    # and phones fetch them without the password when the game is put on the home screen.
+    location ~ ^/icon-(48|180|192|512|maskable)\.png$ {
         auth_basic off;
+    }
+    # Open: the page that asks for the password where the browser's own question
+    # is not shown. It is the content of every 401, never an address of its own.
+    error_page 401 /door.html;
+    location = /door.html {
+        internal;
+        auth_basic off;
+        include /etc/nginx/otclient/security-headers.conf;
+        add_header Cache-Control "no-store" always;
     }
 
     # The TV's way in: /enter/<secret>?... sets the cookie and opens the game

@@ -1,3 +1,6 @@
+/** Keep the labels and layout in both pictures. Only the live FPS and ping numbers change on their own. */
+export const hideMetricValues = '.game-metrics b { visibility:hidden }';
+
 /** How many pixels differ between two screenshots. The browser can draw the edge of a round button a shade differently: compare with a small number, not with zero. */
 export const differentPixels = (page,...shots) => page.evaluate(async shots => {
   const [a,b] = await Promise.all(shots.map(async data => {

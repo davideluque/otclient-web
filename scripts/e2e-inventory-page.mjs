@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {carriedAssets} from './mock-assets.mjs';
-import {differentPixels} from './lib/pictures.mjs';
+import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 
 // #969. Run one phone at a time. INVENTORY_SHOTS gets one folder per size.
 test.describe.configure({mode:'serial'});
@@ -49,8 +49,8 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   };
   const path = process.env.INVENTORY_SHOTS ?? info.outputPath('inventory');
   let step = 0;
-  async function shot(name) {
-    const image = await page.screenshot({path:path + '/' + width + 'x' + height + '/' + String(++step).padStart(2,'0') + '-' + name + '.png'});
+  async function shot(name, style) {
+    const image = await page.screenshot({style, path:path + '/' + width + 'x' + height + '/' + String(++step).padStart(2,'0') + '-' + name + '.png'});
     if (await inventory.isVisible()) {
       const bad = await inventory.evaluate(el => {
         const problems = [], page = el.getBoundingClientRect(), middle = el.querySelector('.gp-list').getBoundingClientRect();
@@ -125,7 +125,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
   await page.waitForTimeout(1000);
   // Only the world stands still for the comparison. The windows hear every packet.
   await page.evaluate(() => window.jameraPixi.ticker.stop());
-  const before = await shot('rest');
+  const before = await shot('rest', hideMetricValues);
   for (const round of [1,2]) {
     slow = true;
     await down(bag);
@@ -185,7 +185,7 @@ for (const [width,height] of sizes) test('sort on one page at ' + width + 'x' + 
     await expect(inventory).toHaveCount(0);
     await expect(page.locator('.touch-hotkeys [data-pressed=true],button:active,.container-pane .window,.inventory-pane:visible')).toHaveCount(0);
     await page.waitForTimeout(300);
-    expect(await differentPixels(page,before,await shot('closed-' + round))).toBeLessThan(20);
+    expect(await differentPixels(page,before,await shot('closed-' + round, hideMetricValues))).toBeLessThan(20);
   }
   await page.evaluate(() => window.jameraPixi.ticker.start());
   await open();

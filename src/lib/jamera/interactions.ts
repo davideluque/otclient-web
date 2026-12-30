@@ -956,6 +956,7 @@ export function bindInteractions(
     ensureHintStyles();
     hint = document.createElement('div');
     hint.className = 'use-with-hint';
+    if (next.kind === 'partner') hint.classList.add('choose-item');
     const label = document.createElement('span');
     label.textContent = text;
     const cancel = document.createElement('button');

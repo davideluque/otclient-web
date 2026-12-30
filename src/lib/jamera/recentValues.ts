@@ -44,6 +44,11 @@ export class RecentValues {
   }
 }
 
+/** One number that is never longer than "999 ms": "1.3 s" from a second on. */
+export function shortMs(ms: number): string {
+  return Math.round(ms) < 1000 ? Math.round(ms) + ' ms' : (Math.min(ms, 99_900) / 1000).toFixed(1) + ' s';
+}
+
 /** "38 ms", or "38–140 ms" while the worst is clearly more. */
 export function showMs(usual: number, worst: number): string {
   const range = worst - usual >= CLEARLY_MORE_MS ? `–${Math.round(worst)}` : '';

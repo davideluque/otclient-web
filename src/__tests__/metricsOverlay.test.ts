@@ -54,19 +54,19 @@ describe('createMetricsOverlay', () => {
 
 describe('createSimpleMetrics (#816, #890)', () => {
   /** Shows the readout for `seconds` after what `measure` reported. */
-  function readout(device?: 'TV') {
+  function readout() {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'performance'] });
-    const overlay = createSimpleMetrics(document.body, device);
+    const overlay = createSimpleMetrics();
     return { el: overlay.el, after: (seconds: number) => {
       for (let i = 0; i < seconds * 63; i++) vi.advanceTimersToNextFrame();
-      return overlay.el.textContent!.replace(/^6\d FPS · /, '');
+      return [...overlay.el.children].filter(line => !(line as HTMLElement).hidden).map(line => line.textContent).join(' · ').replace(/^FPS 6\d · /, '');
     } };
   }
   afterEach(() => { vi.useRealTimers(); saveDeviceSetting('showBusy', false); });
 
   it('shows the frame rate and the whole way as the ping, and for testers how busy the device is', () => {
-    const { el, after } = readout('TV');
-    expect(el.textContent).toBe('— FPS · Ping —');
+    const { el, after } = readout();
+    expect([...el.children].map(line => (line as HTMLElement).hidden ? '' : line.textContent)).toEqual(['FPS —', 'Ping —', '']);
     reportMetric('repaint', 6);
     reportMetric('proxyRtt', 7.6);
     expect(after(1.1)).toBe('Ping —'); // Half of the way is no ping.
@@ -75,14 +75,14 @@ describe('createSimpleMetrics (#816, #890)', () => {
     reportMetric('busy', 3);
     expect(after(1)).toBe('Ping 38 ms');
     saveDeviceSetting('showBusy', true);
-    expect(after(1)).toBe('Ping 38 ms · TV busy 3 ms');
+    expect(after(1)).toBe('Ping 38 ms · Busy 9 ms');
   });
 
-  it('keeps the usual ping through one spike, and shows the worst beside it for 5 seconds', () => {
+  it('keeps the usual ping through one spike, as one steady number', () => {
     const { after } = readout();
     reportMetric('serverTurn', 30);
     for (const ms of [4, 5, 110, 4]) reportMetric('proxyRtt', ms);
-    expect(after(1.1)).toBe('Ping 35–140 ms');
+    expect(after(1.1)).toBe('Ping 35 ms');
     expect(after(5)).toBe('Ping 35 ms');
   });
 
@@ -95,16 +95,16 @@ describe('createSimpleMetrics (#816, #890)', () => {
       reportMetric('busyWorst', i === 4 ? 85 : 6);
       reportMetric('busy', 3);
     }
-    expect(after(1.1)).toBe('Ping 35 ms · Busy 3–85 ms');
+    expect(after(1.1)).toBe('Ping 35 ms · Busy 85 ms');
   });
 
-  it('marks an estimate, and drops it for the real thing', () => {
+  it('takes an estimate until the real thing is there', () => {
     const { after } = readout();
     reportMetric('proxyRttRough', 9);
     reportMetric('serverRough', 1);
-    expect(after(1.1)).toBe('Ping ~10 ms');
+    expect(after(1.1)).toBe('Ping 10 ms');
     reportMetric('proxyRtt', 4);
-    expect(after(1)).toBe('Ping ~5 ms');
+    expect(after(1)).toBe('Ping 5 ms');
     reportMetric('serverTurn', 31);
     expect(after(1)).toBe('Ping 35 ms');
   });
@@ -115,7 +115,7 @@ describe('createSimpleMetrics (#816, #890)', () => {
     reportMetric('serverTurn', 31);
     after(6);
     reportMetric('proxyRttRough', 60);
-    expect(after(1.1)).toBe('Ping ~91 ms');
+    expect(after(1.1)).toBe('Ping 91 ms');
   });
 
   it('does not add up two spikes that came at different times', () => {
@@ -123,7 +123,7 @@ describe('createSimpleMetrics (#816, #890)', () => {
     for (const ms of [5, 5, 155]) reportMetric('proxyRtt', ms);
     after(2);
     for (const ms of [30, 30, 120]) reportMetric('serverTurn', ms);
-    expect(after(1)).toBe('Ping 35–185 ms');
+    expect(after(1)).toBe('Ping 35 ms');
   });
 
   it('forgets numbers that no longer arrive', () => {

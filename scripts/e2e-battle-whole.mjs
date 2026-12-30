@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {differentPixels} from './lib/pictures.mjs';
+import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 test.use({hasTouch:true, isMobile:true, userAgent:'Mozilla/5.0 (Linux; Android) Mobile'});
@@ -57,8 +57,8 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
   const touch = (type,point) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:point ? [point] : []});
   let step = 0;
-  async function picture(name) {
-    const shot = await page.screenshot({path:info.outputPath(String(++step).padStart(2,'0') + '-' + name + '.png')});
+  async function picture(name, style) {
+    const shot = await page.screenshot({style, path:info.outputPath(String(++step).padStart(2,'0') + '-' + name + '.png')});
     if (await inventory.isVisible()) {
       await expect(list).toBeHidden();
       expect(overlaps(await box(inventory),await box(page.locator('.hud')))).toBe(false);
@@ -103,7 +103,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await page.waitForTimeout(1000); // Let the minimap paint and the health bars settle after login.
   // Hold the moving world still for the two full-screen pictures.
   await page.evaluate(() => window.jameraPixi.ticker.stop());
-  const before = await picture('rest');
+  const before = await picture('rest', hideMetricValues);
   await press(more,'more');
   await opened('open');
   expect(attacks).toEqual([]);
@@ -142,7 +142,7 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
   await expect(more).toHaveText((12 - rows) + ' more ›');
   await expect(page.locator('.touch-hotkeys [data-pressed=true],.touch-attack[data-fighting=true],.battle-list :active')).toHaveCount(0);
   // The browser can draw the edge of a round button a shade differently: a few single pixels are no change.
-  expect(await differentPixels(page,before,await picture('closed'))).toBeLessThan(20);
+  expect(await differentPixels(page,before,await picture('closed', hideMetricValues))).toBeLessThan(20);
   await page.evaluate(() => window.jameraPixi.ticker.start());
 
   await press(more,'again');

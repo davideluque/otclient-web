@@ -7,6 +7,7 @@ import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtu
 import type { ThingRef } from './interactions';
 import type { ItemMoves } from './itemMoves';
 import { itemAmount } from '../items/itemAmount';
+import { rememberWindow, wasOpen } from '../openWindows';
 import type { Press } from '../ui/holdPress';
 import { withShortWays } from '../ui/mouseRules';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
@@ -15,8 +16,7 @@ import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
  * Feeds the inventory pane from live equipment packets, replacing #146's
  * discard consumers: 0x78 InventorySet (U8 slot + item) and 0x79
  * InventoryClear (U8 slot). Tapping a filled slot opens its action sheet
- * or directly toggles the equipped backpack. The pane starts hidden behind a game-menu entry, like the
- * skill pane. Registered after registerWireSkips so these handlers
+ * or directly toggles the equipped backpack. Registered after registerWireSkips so these handlers
  * override per opcode.
  */
 export interface InventoryBindingHandle {
@@ -112,16 +112,18 @@ export function bindInventory(
       if (pressUses(opts, all, itemId, press)) all.use!(); else openMenu(wireSlot, all.menu, press);
     }
   };
-  let open = false;
+  let open = wasOpen('inventory');
+  const computerWindow = () => !onPhone() && !page?.controller() && !opts.oneButton;
+  const setOpen = (visible: boolean) => {
+    open = visible;
+    if (computerWindow()) rememberWindow('inventory', open);
+    if (pane) pane.setVisible(open); else ensurePane();
+  };
   const ensurePane = (): InventoryPaneHandle => {
     if (!pane) {
       pane = createInventoryPane(parent, {
         ...opts,
-        // The ✕ and the menu toggle flip the same flag (see statsBinding).
-        onClose: () => {
-          open = false;
-          pane?.setVisible(false);
-        },
+        onClose: () => setOpen(false),
         onSlotTap: tapSlot,
         onSlotHold: (wireSlot, itemId, count, press) => openMenu(wireSlot, answers(wireSlot, itemId, count, press).menu, press, true),
         onSlotMouse: opts.oneButton ? undefined : (wireSlot, itemId, count, press, event) => {
@@ -151,6 +153,9 @@ export function bindInventory(
     usePage(host) {
       onPhone = host.active;
       page = bindInventoryPage(client, parent, host, items, (slot, item, press) => place(slot, item.id, press), openMenu);
+      // Only restore the computer window. A later redraw must not open a page on login.
+      if (!computerWindow()) open = false;
+      else if (open) ensurePane();
     },
     closePage: () => page?.close(),
     toggleBags: () => page?.toggleBags(),
@@ -187,8 +192,7 @@ export function bindInventory(
     get visible() { return onPhone() ? !!page?.visible : open && (pane?.el.getClientRects().length ?? 0) > 0; },
     toggle: () => {
       if (onPhone()) { if (page?.visible) page.close(); else page?.show(); return; }
-      open = !open;
-      ensurePane().setVisible(open);
+      setOpen(!open);
     },
     destroy: () => {
       dispatcher.off(op.InventorySet);

@@ -71,7 +71,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     host.combat()?.cast(text ?? binding);
   }
   const buttons = createTouchHotkeys({
-    words, press, choose: index => void edit(index), repeats: index => repeat[index],
+    words, press, repeats: index => repeat[index],
     attack: () => host.combat()?.attackNextMonster(),
     fighting: () => !!host.combat()?.targetId,
     touch: showsJoystick,

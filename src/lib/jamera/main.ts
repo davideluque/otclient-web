@@ -119,6 +119,7 @@ import { isStackableItem } from '../net/common/itemFlags';
 import { inventorySlotPosition, isWornBackpackPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
+import { wasOpen } from '../openWindows';
 import { hudSkillSettings } from '../hudSkills';
 import {
   hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
@@ -538,7 +539,7 @@ const login = mountLoginScreen(root, {
       }, 3000);
     }
     dismissDiagnostics();
-    const goesOn = letGo !== null, battleOpen = goesOn && teardownBattle?.visible === true;
+    const goesOn = letGo !== null;
     const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;
     if (goesOn) {
       coverWorld();
@@ -681,6 +682,7 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       onPhone: phoneInventory,
+      onComputer: () => mouseComputer() && !padUsed() && !controller?.inventoryOpen,
       smallWindows: () => teardownInventory?.smallWindows() ?? null,
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
@@ -736,7 +738,7 @@ const login = mountLoginScreen(root, {
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
-    teardownBattle.setVisible(battleOpen); // opt-in from the menu
+    teardownBattle.setVisible(wasOpen('battle'));
     teardownVip?.destroy();
     teardownVip = bindVip(client);
     outfits?.destroy();
@@ -972,8 +974,8 @@ const login = mountLoginScreen(root, {
       { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
-        teardownBattle?.setVisible(!teardownBattle.visible);
-        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
+        teardownBattle?.setOpen(!teardownBattle.visible);
+        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setOpen(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFromMenu() },
@@ -1623,6 +1625,11 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       const { shown, kept } = teardownContainers.manager;
       const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
       return carriedThings({ list, kept }, teardownInventory.items);
+    },
+    openBags: () => {
+      if (!teardownContainers) return 0;
+      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.onFloor);
+      return bags.length + Number(!!kept && !bags.includes(kept));
     },
     use: item => {
       const interactions = teardownInteractions;

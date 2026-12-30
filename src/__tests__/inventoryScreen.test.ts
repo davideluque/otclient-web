@@ -681,7 +681,7 @@ describe('inventory screen', () => {
       const t = setup(), putOnHotkey = vi.fn();
       setHotkeyItems({
         kinds: { isContainer: () => false, needsTarget: () => false, useVerb: () => 'Eat', wornIn: () => null, nameOf: () => 'ham' },
-        picture: () => null, holdsFluid: () => false, special: () => false, carried: () => [], notice: vi.fn(), use: vi.fn(), putOnHotkey,
+        picture: () => null, holdsFluid: () => false, special: () => false, carried: () => [], openBags: () => 0, notice: vi.fn(), use: vi.fn(), putOnHotkey,
       });
       point(t.screen.el, '0', 2);
       t.press('triangle');

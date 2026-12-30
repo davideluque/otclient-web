@@ -40,6 +40,8 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
 
+An empty hotkey only shows a hint. To set it, open **Menu → Hotkeys**, pick a button and press **Choose…**.
+
 Choose **Put on a hotkey…** in an item's menu, then pick a button. You can also pick a button in **Hotkeys** and open **Change… → Items** to see what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows how many are left when known and dims when you run out.
 
 **On yourself** leaves your attack and walk alone. **On your target** needs someone you're attacking. With **You choose the target**, tap or click the target, or press ✕ on the hint to cancel.

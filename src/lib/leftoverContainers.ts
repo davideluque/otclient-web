@@ -9,7 +9,7 @@ const EVERY_MS = 50;
  * windows open on the server, and the server closes an open bag when it is used
  * (#876). A new session starts without windows, so it closes the leftovers first.
  */
-export function closeLeftoverContainers(manager: ContainerManager, sendClose: (id: number) => void) {
+export function closeLeftoverContainers(manager: ContainerManager, sendClose: (id: number) => void, done: () => void) {
   const unanswered = new Set<number>();
   let next = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -20,6 +20,7 @@ export function closeLeftoverContainers(manager: ContainerManager, sendClose: (i
   function goOn(): void {
     closeNext();
     if (next <= MAX_CONTAINER_ID) timer = setTimeout(goOn, EVERY_MS);
+    else done();
   }
   while (next < AT_ONCE) closeNext();
   timer = setTimeout(goOn, EVERY_MS);

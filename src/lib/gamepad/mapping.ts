@@ -39,7 +39,7 @@ export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot ==
 export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
 export type Action = 'activate' | 'back' | 'menu' | 'letter' | NamedAction
   | 'hold-cross' | 'hold-circle' | 'hold-square' | 'square' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
-  | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
+  | { turn: Direction } | { cast: string } | { empty: Button } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle'|'square',GestureDown<string>>>;
   /** Presses that looted: nothing else until they are let go. */
@@ -359,10 +359,16 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
     slots.forEach((button, i) => {
-      if (lootPresses.has(button) || slotGesture(button, layer)) return;
+      if (lootPresses.has(button) || !pressed.has(button)) return;
+      // Plain R2 shows its own press or hold in place of the shared sixth hotkey.
+      const gesture = slotGesture(button, layer);
+      if (gesture && (gestures[gesture].press || gestures[gesture].hold)) return;
       const slot = layer * slots.length + i;
-      const words = bindings[slot];
-      if (!words || !pressed.has(button)) return;
+      const words = gesture ? '' : bindings[slot];
+      if (!words) {
+        if (edge(button)) actions.push({ empty: button });
+        return;
+      }
       const command = namedAction(words);
       if (command) {
         if (edge(button)) actions.push(command.action);

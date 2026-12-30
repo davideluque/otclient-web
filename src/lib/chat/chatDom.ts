@@ -37,7 +37,7 @@ export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElemen
     return row;
   }
   const div = document.createElement('div');
-  div.className = msg.system ? className + ' system' : className;
+  div.className = className + (msg.system ? ' system' : msg.fromNpc ? ' npc' : '');
   const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const text = makeSpan('text', msg.text);
   if (msg.fromNpc) text.replaceChildren(...npcTextNodes(msg.text));

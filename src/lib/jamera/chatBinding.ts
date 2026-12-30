@@ -1,5 +1,5 @@
 import { debugConsole } from '../debugConsole';
-import { ChatManager, GUILD_CHANNEL_TAB_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
+import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
 import { createDrafts, type ChatDrafts } from '../chat/drafts';
@@ -220,8 +220,15 @@ export function bindChat(
     manager.handleMessage(msg);
     // The 7.6 server says everything aloud: there the answer is what comes after the greeting.
     const answer = msg.toPlayer || !protocol.chat.buildSayToNpc && msg.fromNpc && talk.waiting && talk.near.includes(msg.senderName);
-    // As in OTClient the talk comes to the front, but never away from a line that is half written.
-    if (answer && talk.answered(msg.senderName)) manager.bringToFront(NPC_CHANNEL_ID);
+    // As in Tibia the talk comes to the front, and what was written since the greeting comes along: it is for the NPC (#1289).
+    // Later answers never take the tab away from a line that is half written.
+    const first = talk.waiting;
+    if (answer && talk.answered(msg.senderName)) {
+      const npcs = manager.getChannel(NPC_CHANNEL_ID);
+      if (first && npcs && manager.activeChannelId === DEFAULT_CHANNEL_ID && !manager.talksElsewhere
+        && !drafts.get(npcs) && !document.querySelector('.pad-keyboard')) drafts.carry(manager.activeChannel, npcs);
+      manager.bringToFront(NPC_CHANNEL_ID);
+    }
   });
   // A talk from before a refresh or a lost connection may still be open, and no NPC answers a second greeting (#1093).
   if (protocol.chat.buildCloseNpcTalk) send(protocol.chat.buildCloseNpcTalk(), false);

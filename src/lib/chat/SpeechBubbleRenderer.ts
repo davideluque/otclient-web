@@ -6,8 +6,9 @@ import { floorLayerOffset } from '../render/floorStack';
 import { TILE_SIZE } from '../../constants';
 
 // Classic Tibia on-screen text colors (OTClient statictext.cpp):
-// players speak in yellow, monsters in orange.
+// players speak in yellow, NPCs in light blue, monsters in orange.
 const SAY_YELLOW = '#efef00';
+const NPC_BLUE = '#5ff7f7';
 const MONSTER_ORANGE = '#fe6500';
 
 const WRAP_WIDTH = 20 * WORLD_TEXT.speech; // About 40 letters.
@@ -77,6 +78,7 @@ export class SpeechBubbleRenderer {
   private container = new Container();
   private sprites: BubbleSprite[] = [];
   private playerStyle = makeStyle(SAY_YELLOW);
+  private npcStyle = makeStyle(NPC_BLUE);
   private monsterStyle = makeStyle(MONSTER_ORANGE);
 
   getContainer(): Container {
@@ -122,7 +124,7 @@ export class SpeechBubbleRenderer {
     const width = view ? Math.floor((view.right - view.left - covered.left - 2) / worldTextScale() - STROKE) : WRAP_WIDTH;
     const wrap = Math.max(1, Math.min(WRAP_WIDTH, width));
     if (this.playerStyle.wordWrapWidth !== wrap) {
-      this.playerStyle.wordWrapWidth = this.monsterStyle.wordWrapWidth = wrap;
+      this.playerStyle.wordWrapWidth = this.npcStyle.wordWrapWidth = this.monsterStyle.wordWrapWidth = wrap;
     }
 
     // Update positions and text, the newest first: on a phone it stays where two would lie on each other.
@@ -136,7 +138,7 @@ export class SpeechBubbleRenderer {
       // Only swap styles on an actual change — assignment dirties the
       // PIXI text layout even for the identical object, and this runs
       // every frame.
-      const style = monster ? this.monsterStyle : this.playerStyle;
+      const style = bubble.fromNpc ? this.npcStyle : monster ? this.monsterStyle : this.playerStyle;
       if (sprite.text.style !== style) sprite.text.style = style;
       if (covered.top && sprite.said !== wrap + text) {
         sprite.said = wrap + text;

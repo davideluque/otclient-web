@@ -60,6 +60,8 @@ export interface ChatBindingOptions {
    */
   onDeathMessage?: () => void;
   onSmallStatus?: (text: string) => void;
+  /** Hide the refusal only if the player looked at the object instead. */
+  onUseAnswer?: (cannotUse: boolean) => boolean;
   /** The answer to a Look. True when the game had asked by itself: then nobody sees it. */
   onLook?: (text: string) => boolean;
   /** The server said that this attacker ("a snake") hurt the player. */
@@ -258,9 +260,10 @@ export function bindChat(
 
   let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {
-    const { messageClass, text, restartSeconds, itemUse } = protocol.chat.parseTextMessage(p);
+    const { messageClass, text, restartSeconds, itemUse, cannotUse } = protocol.chat.parseTextMessage(p);
     if (itemUse) noteHotkeyUse(itemUse);
     lastTextKind = messageClass;
+    if ((messageClass === 'statusSmall' || itemUse) && opts.onUseAnswer?.(!!cannotUse)) return;
     if (isLookText(messageClass, text) && opts.onLook?.(text)) return;
     const route = routeServerText(messageClass, text);
     if (restartSeconds !== undefined) gameMessages.restart(restartSeconds);

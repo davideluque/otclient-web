@@ -62,12 +62,13 @@ export interface InteractionsHandle {
   useVerbOf(itemId: number): UseVerb | null;
   /** Use a reachable container or tap-useable item, or a carried rope on a rope spot; never start a walk. With `only`, nothing but that very item. */
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void, only?: Readonly<MapTileItem>): boolean;
+  useAnswered(cannotUse: boolean): boolean;
   /** Open the reachable container or body on a tile, also when Use climbs there. */
   openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean;
   /** The bodies, bags and chests on a tile that Use can open, the newest first. */
   containersOn(position: WirePosition): OpenableThing[];
   /** Opens exactly this one, also under others; nothing when it is gone or out of reach. */
-  openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void): boolean;
+  openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void, source?: 'automatic'): boolean;
   lookAtTile(position: WirePosition, only?: Readonly<MapTileItem>): boolean;
   /** Looks at this creature, wherever it stands now; false when the server would describe another one. */
   lookAtCreature(creatureId: number): boolean;
@@ -348,8 +349,7 @@ export function bindInteractions(
 
   function send(packet: Parameters<GameClient['send']>[0]): boolean {
     try {
-      client.send(packet);
-      return true;
+      return client.send(packet) !== false;
     } catch (e) {
       debugConsole?.warn('[jamera] interaction send failed:', e instanceof Error ? e.message : e);
       return false;
@@ -413,7 +413,18 @@ export function bindInteractions(
     return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
   }
 
-  function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void): boolean {
+  // The refusal names no object. Only the most recent press can still have an answer.
+  let pendingUse: (TileThing & { at: number; action: number }) | null = null;
+  function useAnswered(cannotUse: boolean): boolean {
+    const used = pendingUse;
+    pendingUse = null;
+    if (!cannotUse || !used || used.action !== client.interactionCount || performance.now() - used.at > 2000) return false;
+    const { position, thingId, stackPos, item } = used;
+    if (itemAt(position, stackPos)?.item !== item || item.id !== thingId) return false;
+    return send(protocol.actions.buildLookAt(position, thingId, stackPos));
+  }
+
+  function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void, source?: 'automatic'): boolean {
     if (!target) return false;
     // The byte is always sent, but only real containers should reserve an
     // id; doors/ladders/ropes may also use 0x82 and never answer with 0x6E.
@@ -424,6 +435,8 @@ export function bindInteractions(
       target.position, target.thingId, target.stackPos,
       containerId,
     ));
+    const used = sent && source !== 'automatic' && itemAt({ ...target.position }, target.stackPos);
+    pendingUse = used ? { ...used, at: performance.now(), action: client.interactionCount } : null;
     if (sent && container) onContainer?.(containerId,target.thingId);
     if (sent && !container) opts.onItemUse?.(target.thingId, target.position);
     return sent;
@@ -754,10 +767,10 @@ export function bindInteractions(
     return all.filter(thing => thing.stackPos === first);
   }
 
-  function openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void): boolean {
+  function openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void, source?: 'automatic'): boolean {
     if (!isWithinReach(thing.position)) return false;
     const now = containersOn(thing.position).find(other => other.item === thing.item);
-    return !!now && sendUseItem(now, onContainer);
+    return !!now && sendUseItem(now, onContainer, source);
   }
 
   function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
@@ -950,6 +963,7 @@ export function bindInteractions(
 
   function arm(next: Armed, text: string, cancelLabel: string): void {
     disarm();
+    if (next.kind === 'use') pendingUse = null;
     armed = next;
     watch = setInterval(checkArmed, ARMED_CHECK_MS);
     canvas.style.cursor = 'crosshair';
@@ -1406,7 +1420,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armed?.kind === 'use'; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,

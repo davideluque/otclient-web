@@ -682,6 +682,7 @@ export interface PlayerSkills {
 
 /** Server text message (status line / event feedback). */
 export interface TextMessageEvent {
+  cannotUse?: boolean;
   /** The server counted the item just used. No number for an uncountable item. */
   itemUse?: { name: string; left?: number };
   /** Time explicitly given by a server restart warning. */
@@ -970,6 +971,11 @@ export interface ServerOpcodes {
 }
 
 export interface ClientOpcodes {
+  readonly UseItem: number;
+  readonly UseItemWith: number;
+  readonly UseItemOnCreature: number;
+  readonly LookAt: number;
+  readonly Attack: number;
   readonly LoginServerRequest: number;
   readonly GameServerRequest: number;
   readonly Logout: number;

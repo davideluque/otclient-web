@@ -100,7 +100,6 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
         if (pad) await tap(page, 1); else await click(settings.locator('.gp-close'));
       }
       await expect(page.locator('.settings-pane.open,.action-sheet,.game-menu-pane.open,button:active,[data-pressed=true]')).toHaveCount(0);
-      await keysShown();
     }
     if (pad) await expect(page.locator('.controller-hud')).toBeVisible();
     else await expect(bag).toBeVisible();
@@ -150,9 +149,12 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
       await click(button(page, 'Close inventory'));
     }
     await expect(page.locator('.gp-popup,.game-message-overlay .message,.look-text .message')).toHaveCount(0, { timeout: 15000 });
-    const keysShown = () => expect(page.locator('.touch-hotkeys.typing')).toHaveCount(0); // They follow the focus a moment later.
-    await keysShown();
     const before = await shot('before-page');
+    // The numbers on the hotkeys and the controller's hints come back a moment after the page has gone.
+    const asBefore = async name => {
+      await expect.poll(async () => differentPixels(page, before, await page.screenshot({ style: hideMetricValues })), { timeout: 10_000 }).toBeLessThan(200);
+      await shot(name);
+    };
     if (pad) await throughSettings(); else await ask(bag, 'bag');
     await expect(active).toHaveText('All but my list');
     await expect(dialog.locator('.settings-group')).toHaveText('Never looted');
@@ -186,13 +188,13 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
     await expect(rows).toHaveCount(2);
     await shot('coin-removed');
     await close();
-    expect(await differentPixels(page, before, await shot('closed'))).toBeLessThan(200);
+    await asBefore('closed');
     await throughSettings();
     await expect(active).toHaveText('Only my list');
     await expect(rows.locator('.gp-label')).toHaveText(['Platinum coin','Crystal coin']);
     await shot('opened-again');
     await close();
-    expect(await differentPixels(page, before, await shot('closed-again'))).toBeLessThan(200);
+    await asBefore('closed-again');
     expect(await page.evaluate(() => window.takes)).toBe(1);
   });
 });

@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createJoystick, DIAGONAL_HOLD_MS, directionFromKnob, walkFromKnob } from '../lib/joystick';
+import { createJoystick, directionFromKnob, followKnob, KNOB_REST, SLANTED_MS } from '../lib/joystick';
 import { Direction } from '../lib/player';
 import type { WalkDirection } from '../lib/net/common/types';
 import type { JoystickHandle } from '../lib/joystick';
@@ -222,24 +222,50 @@ describe('diagonal steps', () => {
     return { changes, stick };
   }
 
-  it('takes the four corners as diagonals and leaves a wide part to each straight way', () => {
-    expect([[40, -40], [40, 40], [-40, 40], [-40, -40]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([4, 5, 6, 7]);
-    expect([[50, 25], [25, 50], [-50, -25]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([Direction.East, Direction.South, Direction.West]);
-    // North and east with a thumb that is a good way off, or that is in the corner but hardly out: no diagonal by accident.
-    expect([[30, -48], [48, 30], [25, -25], [-30, 30]].map(([x, y]) => walkFromKnob(x, y, 60, null))).toEqual([Direction.North, Direction.East, Direction.East, Direction.West]);
-    // A thumb that wobbles at the border stays on the diagonal it walks.
-    expect(walkFromKnob(50, 25, 60, 5)).toBe(5);
-    expect(walkFromKnob(50, 15, 60, 5)).toBe(Direction.East);
-    expect(walkFromKnob(8, 8, 60, 5)).toBeNull();
+  /** What a thumb gets that goes from place to place (degrees from north, how far out), staying 16 ms at each. */
+  function steps(...places: [degrees: number, out: number, times?: number][]) {
+    let push = KNOB_REST, now = 0;
+    const seen: Array<WalkDirection | null> = [];
+    for (const [degrees, out, times = 1] of places) for (let i = 0; i < times; i++) {
+      const r = degrees * Math.PI / 180;
+      push = followKnob(Math.sin(r) * out, -Math.cos(r) * out, 1, push, now += 16);
+      for (const walk of push.flick === undefined ? [push.walk] : [push.flick, push.walk]) if (walk !== (seen.at(-1) ?? null)) seen.push(walk);
+    }
+    return seen;
+  }
+  const out = (degrees: number, times: number): [number, number, number?][] => [[degrees, .3], [degrees, .5], [degrees, .8], [degrees, 1, times]];
+
+  it('walks the way that a thumb means which is some degrees off, without another step first', () => {
+    for (const side of [0, 1, 2, 3]) for (const off of [-19, -10, 0, 10, 19]) {
+      expect(steps(...out(side * 90 + 45 + off, 20)), `diagonal ${side}, ${off} off`).toEqual([4 + side]);
+      expect(steps(...out(side * 90 + off, 20)), `straight ${side}, ${off} off`).toEqual([side]);
+    }
+  });
+
+  it('takes a light push into the corner as a diagonal too', () => {
+    expect(steps([45, .3], [45, .4, 10])).toEqual([4]);
+  });
+
+  it('makes one step of a flick that is over before it is clear', () => {
+    expect(steps(...out(45, 1), [0, 0, 5])).toEqual([4, null]);
+    expect(steps(...out(20, 1), [0, 0, 5])).toEqual([Direction.North, null]);
+    expect(steps(...out(0, 1), [0, 0, 5])).toEqual([Direction.North, null]);
+  });
+
+  it('goes from straight to diagonal and back, and does not flicker between them', () => {
+    expect(steps(...out(0, 20), [45, 1, 10], [90, 1, 10])).toEqual([Direction.North, 4, Direction.East]);
+    expect(steps(...out(45, 10), [28, 1, 9], [18, 1, 9], [45, 1, 9])).toEqual([4]);
+    // A tired thumb drifts on a long way.
+    expect(steps(...out(0, 20), [15, 1, 9], [26, 1, 40], [-26, 1, 40])).toEqual([Direction.North]);
   });
 
   it('walks a diagonal once the thumb stays there', () => {
     const { changes, stick } = hold();
     drag(stick.el, 40, -40);
-    vi.advanceTimersByTime(DIAGONAL_HOLD_MS - 1);
+    vi.advanceTimersByTime(SLANTED_MS - 1);
     drag(stick.el, 41, -40);
     expect(changes).toEqual([]);
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(2);
     expect(changes).toEqual([4]);
     stick.el.dispatchEvent(pointer('pointerup'));
     expect(changes).toEqual([4, null]);
@@ -250,17 +276,27 @@ describe('diagonal steps', () => {
     const { changes, stick } = hold();
     drag(stick.el, 0, -50);
     drag(stick.el, 40, -40);
-    vi.advanceTimersByTime(DIAGONAL_HOLD_MS / 2);
+    vi.advanceTimersByTime(SLANTED_MS / 2);
     drag(stick.el, 50, 0);
     drag(stick.el, 40, 40);
     stick.el.dispatchEvent(pointer('pointerup'));
-    vi.advanceTimersByTime(DIAGONAL_HOLD_MS * 2);
+    vi.advanceTimersByTime(SLANTED_MS * 2);
     expect(changes).toEqual([Direction.North, Direction.East, null]);
     stick.destroy();
   });
 
+  it('makes one step when the finger is lifted before the push is clear', () => {
+    const { changes, stick } = hold();
+    drag(stick.el, 40, -40);
+    stick.el.dispatchEvent(pointer('pointerup'));
+    vi.advanceTimersByTime(SLANTED_MS * 2);
+    expect(changes).toEqual([4, null]);
+    stick.destroy();
+  });
+
   it('does not go on in a direction that the thumb has left', () => {
-    expect(walkFromKnob(30, 25, 60, Direction.North)).toBe(Direction.East);
-    expect(walkFromKnob(-20, -30, 60, Direction.South)).toBe(Direction.North);
+    const from = (walk: WalkDirection, x: number, y: number) => followKnob(x, y, 60, { ...KNOB_REST, walk }, 0).walk;
+    expect(from(Direction.North, 50, 20)).toBe(Direction.East);
+    expect(from(Direction.South, -14, -50)).toBe(Direction.North);
   });
 });

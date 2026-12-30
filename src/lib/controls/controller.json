@@ -240,9 +240,10 @@
       "buttons": ["leftStick"], "with": ["", "l1", "l2", "l1+l2"],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "walk" },
       "hold": "goes on",
-      "why": "Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.",
+      "why": "Held into a corner it walks diagonally, for whom moves the thumb there and stays, not for whom rolls it from up to right. A click of L3 changes nothing, and a diagonal of the right stick goes first.",
       "history": [
-        { "date": "2026-12-23", "pr": 712, "what": "The left stick walks, the right stick looks" }
+        { "date": "2026-12-23", "pr": 712, "what": "The left stick walks, the right stick looks" },
+        { "date": "2026-12-30", "pr": 1277, "what": "Walks diagonally too" }
       ]
     },
     {

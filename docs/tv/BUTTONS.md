@@ -20,7 +20,7 @@ A hold takes half a second by default. Releasing during the ring cancels, except
 | Create | Chat | Quick phrases |
 | L1 + Create | Inventory | – |
 | Options | Game menu | – |
-| Left stick or D-pad | Walk | Keep walking |
+| Left stick or D-pad | Walk, also diagonally | Keep walking |
 | Right stick | Turn | – |
 | L2 + right stick | One diagonal step | Walk diagonally |
 

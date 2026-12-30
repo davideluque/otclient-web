@@ -1766,7 +1766,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   selfPrewalk.answers = [];
 
   let joystickDir: WalkDirection | null = null;
-  const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });
+  // A push that began and ended between two looks at the input, as `takeTaps` of the keyboard.
+  let joystickSeen = true, joystickTaps: WalkDirection[] = [];
+  const joystick = createJoystick({ onChange: (dir) => {
+    if (dir === null && !joystickSeen && joystickDir !== null) joystickTaps.push(joystickDir);
+    joystickDir = dir;
+    joystickSeen = false;
+  } });
   const joystickQuery = window.matchMedia('(pointer: coarse)');
   const applyJoystickVisibility = (): void => {
     document.documentElement.classList.toggle('own-joystick', !tvMode && ownJoystick());
@@ -1824,6 +1830,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
+      joystickSeen = true;
       if (dir !== null) { mapWalk?.stop(); teardownCombat?.stopFollowing(); }
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
@@ -1831,15 +1838,18 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     takeTaps: () => {
       const taps = keyboard.takeTaps();
-      const padTaps = controller?.takeTaps() ?? [];
+      const padTaps = controller?.takeTaps() ?? [], stickTaps = joystickTaps;
+      joystickTaps = [];
       if (settingsPane?.el.classList.contains('open')) return [];
-      const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
+      const walked = (dir: WalkDirection, from: 'key' | 'stick' | 'pad') => {
         mapWalk?.stop();
         teardownCombat?.stopFollowing();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };
       for (const dir of taps) walked(dir, 'key');
+      for (const dir of stickTaps) walked(dir, 'stick');
+      taps.push(...stickTaps);
       if (controller?.blocksMovement) return taps;
       for (const dir of padTaps) walked(dir, 'pad');
       return [...taps, ...padTaps];

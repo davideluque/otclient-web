@@ -73,6 +73,32 @@ export interface SettingsPaneOptions {
   buttonName?: () => PanelButtonName | null;
 }
 
+export function settingsFrame(title: string, back: string) {
+  const el = element('div','settings-pane');
+  el.dataset.padInput = '';
+  el.setAttribute('role','dialog');
+  el.setAttribute('aria-modal','true');
+  el.setAttribute('aria-label',title);
+  const panel = element('div','gp-panel settings-panel');
+  const head = element('header','gp-head settings-head');
+  const closeButton = button('gp-close','×');
+  closeButton.setAttribute('aria-label',back);
+  head.append(element('h1','gp-title',title),closeButton);
+  panel.append(head);
+  el.appendChild(panel);
+  el.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    const stops = Array.from(el.querySelectorAll<HTMLElement>('button:enabled,input:enabled'))
+      .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+    const boundary = event.shiftKey ? stops[0] : stops[stops.length-1];
+    if (document.activeElement === boundary) {
+      event.preventDefault();
+      (event.shiftKey ? stops[stops.length-1] : stops[0])?.focus();
+    }
+  });
+  return { el, panel, closeButton };
+}
+
 /**
  * Settings (#748): sections on tabs, one setting selected, its value changed
  * in place and explained at the bottom. A controller, a keyboard, the TV
@@ -80,16 +106,7 @@ export interface SettingsPaneOptions {
  */
 export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement = document.body,
   opts: SettingsPaneOptions = {}): SettingsPaneHandle {
-  const el = element('div','settings-pane');
-  el.dataset.padInput = '';
-  el.setAttribute('role','dialog');
-  el.setAttribute('aria-modal','true');
-  el.setAttribute('aria-label','Settings');
-  const panel = element('div','gp-panel settings-panel');
-  const head = element('header','gp-head settings-head');
-  const closeButton = button('gp-close','×');
-  closeButton.setAttribute('aria-label','Close settings');
-  head.append(element('h1','gp-title','Settings'),closeButton);
+  const { el, panel, closeButton } = settingsFrame('Settings', 'Close settings');
   const tabs = element('nav','gp-tabs settings-tabs');
   tabs.setAttribute('role','tablist');
   tabs.setAttribute('aria-label','Settings sections');
@@ -99,8 +116,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   help.id = 'settings-help';
   const hints = element('p','gp-hints');
   const facts = (opts.facts ?? []).map(({section: of, text}) => ({of, text, node: element('p','settings-fact')}));
-  panel.append(head,tabs,list,...facts.map(({node}) => node),help,hints);
-  el.appendChild(panel);
+  panel.append(tabs,list,...facts.map(({node}) => node),help,hints);
   parent.appendChild(el);
 
   let section: SettingsSection = 'Display';
@@ -442,16 +458,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   });
   const commands: Record<string,PadInput> = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'activate',Escape:'back'};
   el.addEventListener('keydown', event => {
-    if (event.key === 'Tab') {
-      const stops = Array.from(el.querySelectorAll<HTMLElement>('button:enabled,input:enabled'))
-        .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
-      const boundary = event.shiftKey ? stops[0] : stops[stops.length-1];
-      if (document.activeElement === boundary) {
-        event.preventDefault();
-        (event.shiftKey ? stops[stops.length-1] : stops[0])?.focus();
-      }
-      return;
-    }
+    if (event.key === 'Tab') return;
     const input = commands[event.key];
     // Enter on the close or reset button is that button's own.
     const own = input === 'activate' && (document.activeElement === closeButton || document.activeElement === resetSection);

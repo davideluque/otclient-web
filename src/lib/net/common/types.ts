@@ -1,4 +1,5 @@
 import type { DiscoverProtocol } from '../../discover/state';
+import type { LootListProtocol } from '../../loot/lootList';
 import type { NpcHearing } from '../../npcEarshot';
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
@@ -1079,6 +1080,7 @@ export interface GameProtocol {
   readonly discover?: DiscoverProtocol;
   /** Its messages come along with the answer to `lootNearby`'s question. */
   readonly carriedItems?: CarriedItemsProtocol;
+  readonly lootList?: LootListProtocol;
   /** Can ask about nearby loot. Only a positive reply enables it for this login. */
   readonly lootNearby?: {
     readonly opcode: number;

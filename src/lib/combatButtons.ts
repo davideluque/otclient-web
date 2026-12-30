@@ -5,6 +5,8 @@ import type { InteractionsHandle } from './jamera/interactions';
 import type { CombatModesState } from './combatModes';
 import type { CombatModesBindingHandle } from './jamera/combatModesBinding';
 import { showPopup } from './ui/popup';
+import { onPress } from './ui/holdPress';
+import { onMousePress } from './ui/mousePress';
 
 type Mode = 'chase' | 'secure';
 
@@ -35,16 +37,18 @@ export function nextFightingStyle(binding: CombatModesBindingHandle): void {
 export function createCombatButtons(binding: CombatModesBindingHandle, withStyles = false) {
   const el = document.createElement('div');
   el.className = 'combat-buttons';
-  function button(name: string, press: () => void) {
+  function button(name: string, press: () => void, mousePress = false) {
     const b = el.appendChild(document.createElement('button'));
     b.type = 'button';
     b.className = name;
-    b.addEventListener('pointerdown', event => { event.preventDefault(); event.stopPropagation(); });
-    b.addEventListener('mousedown', event => event.preventDefault());
-    b.addEventListener('click', event => {
+    b.addEventListener('pointerdown', event => {
+      // onMousePress needs the mouseup that cancelling pointerdown would suppress.
+      if (!mousePress || event.pointerType !== 'mouse') event.preventDefault();
       event.stopPropagation();
-      press();
     });
+    b.addEventListener('mousedown', event => event.preventDefault());
+    b.addEventListener('click', event => event.stopPropagation());
+    b.addEventListener('click', press);
     return b;
   }
   const choices = withStyles ? fightingStyles.map(([fightMode, name, hint, icon]) => {
@@ -78,9 +82,10 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
 
 /** On a computer the chat and its last lines start at the same height from the bottom. */
 export function showCombatButtons(binding: CombatModesBindingHandle, world: GameWorld,
-  containersOn: InteractionsHandle['containersOn'], isBody: (id: number) => boolean | null) {
+  containersOn: InteractionsHandle['containersOn'], isBody: (id: number) => boolean | null, openList?: () => void) {
   const pair = createCombatButtons(binding);
-  const take = pair.button('loot-nearby', binding.lootNearby);
+  const take = pair.button('loot-nearby', binding.lootNearby, true);
+  let mouse: ReturnType<typeof onMousePress> | undefined;
   take.title = 'Loot nearby';
   take.setAttribute('aria-label', take.title);
   take.innerHTML = loot;
@@ -88,6 +93,11 @@ export function showCombatButtons(binding: CombatModesBindingHandle, world: Game
   let revision = -1, x = -1, y = -1, z = -1;
   function updateLoot() {
     if (!binding.canLootNearby) return;
+    if (!mouse && binding.lootList?.offered && openList) {
+      take.removeEventListener('click', binding.lootNearby);
+      mouse = onMousePress(take, press => { if (press === 'right') openList(); });
+      onPress(take, binding.lootNearby, openList);
+    }
     if (revision === world.tileRevision && x === world.playerX && y === world.playerY && z === world.playerZ) return;
     revision = world.tileRevision;
     x = world.playerX; y = world.playerY; z = world.playerZ;
@@ -106,5 +116,5 @@ export function showCombatButtons(binding: CombatModesBindingHandle, world: Game
   const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   chat.forEach(el => sizes?.observe(el));
   place();
-  return { updateLoot, destroy() { sizes?.disconnect(); pair.destroy(); } };
+  return { updateLoot, destroy() { mouse?.destroy(); sizes?.disconnect(); pair.destroy(); } };
 }

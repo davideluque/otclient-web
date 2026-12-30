@@ -35,7 +35,8 @@ async function layout(page, sets, {left=0,right=0,top=0,bottom=0} = {}) {
     return {buttons,others,width:innerWidth,height:innerHeight};
   });
   const attack = buttons['touch-attack'], turn = buttons['touch-set'];
-  expect(Object.keys(buttons).sort()).toEqual([...clockwise,'touch-attack',...(sets === 2 ? ['touch-set'] : [])].sort());
+  // The pencil goes away while the chat or a window is open.
+  expect(Object.keys(buttons).filter(name => name !== 'touch-pencil').sort()).toEqual([...clockwise,'touch-attack',...(sets === 2 ? ['touch-set'] : [])].sort());
   const controls = others.map(b => b.name);
   expect(controls).toEqual(expect.arrayContaining(['joystick','game-menu-btn','menu-quick-btn','chat-open-btn','chase','secure','minimap']));
   expect(controls.some(name => name === 'quick-chat' || name === 'chat-glance-stack')).toBe(true);
@@ -46,7 +47,7 @@ async function layout(page, sets, {left=0,right=0,top=0,bottom=0} = {}) {
     expect(b.reachable,name).toBe(true);
     expect(b.width,name).toBeGreaterThanOrEqual(44);
     expect(b.height,name).toBe(b.width);
-    if (b !== turn && b !== attack) expect(attack.width / b.width,name).toBeCloseTo(104 / 88,1);
+    if (b !== turn && b !== attack && name !== 'touch-pencil') expect(attack.width / b.width,name).toBeCloseTo(104 / 88,1);
     expect(Math.min(b.x-left,b.y-top,width-right-b.x,height-bottom-b.y)-b.rim,name).toBeGreaterThanOrEqual(7);
     for (const other of others) {
       const distance = other.name === 'joystick' ? gap(b,other) : clearance(b,other);
@@ -442,6 +443,7 @@ test('two sets clear the safe areas and the minimap, also after the inventory', 
       window.dispatchEvent(new Event('resize'));
       for (let i=0;i<4;i++) await new Promise(requestAnimationFrame);
     },insets);
+    await expect(page.locator('.touch-pencil')).toBeVisible();
     const buttons = await layout(page,2,insets);
     await page.keyboard.press('i');
     // The page has the whole width between the bars and the lower edge, and gives the ring back as it was.
@@ -450,6 +452,7 @@ test('two sets clear the safe areas and the minimap, also after the inventory', 
     await expect(cross).toBeInViewport({ratio:1});
     await cross.click();
     await expect(inventory).toHaveCount(0);
+    await expect(page.locator('.touch-pencil')).toBeVisible();
     expect(await layout(page,2,insets)).toEqual(buttons);
   }
 });

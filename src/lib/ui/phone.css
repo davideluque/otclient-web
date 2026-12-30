@@ -18,7 +18,10 @@ html:not(.tv-layout) {
   html.has-touch-set:not(.tv-layout) { --keys-wide:calc(1.732*var(--ring) + 49*var(--key-u) + 73px) }
 }
 /* On its side the pencil stands left of the ring, with or without Set. */
-@media (orientation:landscape) { html:not(.tv-layout):not(.pad-input) { --keys-wide:calc(1.732*var(--ring) + 49*var(--key-u) + 77px) } }
+@media (orientation:landscape) {
+  html:not(.tv-layout):not(.pad-input) { --keys-wide:calc(1.732*var(--ring) + 49*var(--key-u) + 78px); --pencil-room:calc(78px - 48*var(--key-u)) }
+  html.has-touch-set:not(.tv-layout):not(.pad-input) { --pencil-room:5px }
+}
 @media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) { --controller-u:.565px } }
 @media (orientation:portrait) and (max-width:379px) {
   html:not(.tv-layout) { --key-u:.5px }

@@ -104,7 +104,9 @@ test('phone pencil edits the displayed set without sending game actions',async (
     await expect(pencil).toBeVisible();
     await editing(false);
     await expect(page.locator('.chat-glance-stack')).toBeVisible();
-    const before = await layout(page,false);
+    // Walk and hand follow the chat lines a moment after the turn.
+    let before, last;
+    await expect.poll(async () => { last = before; before = await layout(page,false); return JSON.stringify(last) === JSON.stringify(before); },{intervals:[400]}).toBe(true);
     await pencil.tap();
     await editing(true);
     expect(await layout(page,true)).toEqual(before);
@@ -123,7 +125,7 @@ test('phone pencil edits the displayed set without sending game actions',async (
     await page.touchscreen.tap(width/3,height/3);
     await editing(false);
     await key('r1').tap();
-    await expect(page.getByText('Nothing on this hotkey yet')).toBeVisible();
+    if (width === 390) await expect(page.getByText('Nothing on this hotkey yet')).toBeVisible(); // Once in ten seconds.
     await editing(false);
     await pencil.tap({position:{x:22,y:3}});
     await editing(true);

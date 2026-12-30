@@ -64,7 +64,7 @@ html:not(.tv-layout) .touch-hotkeys .pad-tag { box-sizing:border-box; max-width:
   font:700 16px/18px var(--gp-font); border-radius:5px; white-space:nowrap; box-shadow:0 0 0 1px #110c07,0 2px 7px #0005 }
 .editing .touch-guide { display:block }
 @media (orientation:landscape) {
-  .touch-hotkeys > .touch-pencil { left:calc(50% - .866*var(--ring) - 75px); top:calc(50% + 29px) }
+  .touch-hotkeys > .touch-pencil { left:calc(50% - .866*var(--ring) - 76px); top:calc(50% + 29px) }
   .touch-guide { right:calc(50% + .866*var(--ring) + 32px); bottom:calc(50% + 34px) }
 }
 /* Upright the hint takes the place of the last lines. */

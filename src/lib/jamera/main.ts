@@ -53,7 +53,8 @@ import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { createCharacterCard } from '../characterView';
-import { openDiscover } from '../discover/page';
+import { inSpanish, openDiscover, tellFound } from '../discover/page';
+import { watchArrivals } from '../discover/arrivals';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
@@ -487,6 +488,7 @@ const login = mountLoginScreen(root, {
     uncoverWorld();
   },
   onLeaveGame: (reconnecting) => {
+    stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();
@@ -931,6 +933,9 @@ const login = mountLoginScreen(root, {
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
     const discover = teardownCombatModes.discover;
+    stopArrivals?.();
+    stopArrivals = discover ? watchArrivals(discover, () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
+      point => tellFound(point, discover.spanish), inSpanish) : null;
     let levelSeen = 0, outfitSeen = '';
     noticeOutfit = () => {
       const look = world.getCreature(world.playerCreatureId)?.outfit;
@@ -1295,6 +1300,7 @@ let sheetUploadsStarted = false;
 /** Who is in the world: the pictures of where that character stands are remembered under this name (#847). */
 let placeOwner: PlaceOwner | null = null;
 let placeTimer: number | undefined;
+let stopArrivals: (() => void) | null = null;
 /** Often enough for a TV that is switched off without logging out. */
 const PLACE_SAVE_MS = 10_000;
 

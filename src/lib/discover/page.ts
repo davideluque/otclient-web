@@ -1,6 +1,7 @@
 import { openListWindow } from '../listWindow';
 import { padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
 import type { Discover, Point } from './state';
+import { showPopup } from '../ui/popup';
 import './page.css';
 
 const language = 'otclient.discover.language';
@@ -14,6 +15,17 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
   el.className = cls;
   el.textContent = text;
   return el;
+}
+
+/** The language chosen on this device. */
+export function inSpanish(): boolean {
+  try { return localStorage.getItem(language) === 'es'; } catch { return false; }
+}
+
+/** One quiet line; the story waits in the page. */
+export function tellFound(point: Point, spanish: boolean): void {
+  showPopup(spanish ? 'Su historia te espera en Descubrir.' : 'Its story is waiting in Discover.',
+    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + point.title, ms: 6000 });
 }
 
 const LANGUAGES = '';
@@ -83,9 +95,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     return [...does ? [[['cross'], does] as const] : [], ...both() && at !== LANGUAGES ? [[['square'], other] as const] : []];
   }
 
-  let spanish = state.spanish;
-  try { spanish = localStorage.getItem(language) === 'es'; } catch { /* Session only. */ }
-  state.load(spanish);
+  state.load(inSpanish());
   const content = { title: 'Discover', back: close, backLabel: 'Close', write: () => {}, input, hints };
   const dialog = openListWindow(content, buttonName);
   const el = dialog.el, list = el.querySelector<HTMLElement>('.gp-list')!;

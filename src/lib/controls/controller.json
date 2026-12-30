@@ -167,7 +167,7 @@
       "buttons": ["square"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "more-name", "way": "-", "items": "drop-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
         { "date": "2026-12-27", "pr": 1038, "what": "Opens the menu of who is chosen in the Battle list" },
@@ -178,7 +178,7 @@
       "buttons": ["triangle"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "list-tile", "way": "-", "items": "use-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
         { "date": "2026-12-27", "pr": 1038, "what": "Leads from the Battle list to the menu of the tile" },
@@ -199,7 +199,7 @@
       "buttons": ["r1"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" }
       ]
@@ -208,7 +208,7 @@
       "buttons": ["cross", "circle", "square", "triangle", "r1", "r2"], "with": ["l1", "l2", "l1+l2"],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" },
         { "date": "2026-12-27", "pr": 1055, "what": "L1 with R1 and R2 zooms the small map, until you choose something else" },

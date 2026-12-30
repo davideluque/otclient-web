@@ -1,6 +1,8 @@
 // #1085. A new player with the mock's rat two tiles south.
 import {expect, test} from '@playwright/test';
-import {fakeController, press, select, tap} from './controller-flow.mjs';
+import {fakeController, openHotkeys, press, saveHotkeys, select, tap} from './controller-flow.mjs';
+import {differentPixels} from './lib/pictures.mjs';
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {installClock} from './test-clock.mjs';
 
@@ -41,6 +43,75 @@ async function checkLine(line) {
   });
   expect(look).toEqual({covered:[], below:true, inside:true, cut:false, through:true});
 }
+
+for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys in a fight with the ' + input, async ({page},info) => {
+  test.setTimeout(120_000);
+  const tv = input === 'TV', pad = tv || input === 'controller';
+  await page.setViewportSize(tv ? {width:1920,height:1080} : {width:1280,height:720});
+  await page.addInitScript(saveHotkeys,{words:Array(24).fill('')});
+  if (pad && !tv) await page.addInitScript(fakeController);
+  const fight = await play(page,tv);
+  await fight(true);
+  const keys = page.locator(pad ? '.controller-hud ul.on' : '.touch-hotkeys ul.on');
+  if (pad) {
+    await press(page,4);
+    await expect(keys).toBeVisible();
+    await press(page,4,false);
+  }
+  const slot = keys.locator('[data-key=square]');
+  await expect(slot).toHaveAttribute('data-empty','true');
+  await page.clock.fastForward(5000);
+  const hint = page.locator('.gp-popup',{hasText:'Nothing on this hotkey yet. Menu, then Hotkeys.'});
+  const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
+  // Only the world behind the buttons moves.
+  const picture = () => keys.screenshot({style:'body > canvas { visibility:hidden !important }'});
+  const before = await picture();
+  await shot('01-rest');
+  if (input === 'mouse') await slot.hover();
+  const down = () => pad ? press(page,2) : input === 'mouse' ? page.mouse.down() : page.keyboard.down('2');
+  const up = () => pad ? press(page,2,false) : input === 'mouse' ? page.mouse.up() : page.keyboard.up('2');
+  await down();
+  await shot('02-pressed');
+  await up();
+  // On a slow computer a picture can take as long as the hint.
+  await expect(hint).toBeVisible({timeout:1000});
+  await checkLine(hint);
+  await shot('03-hint');
+  await page.clock.fastForward(4500);
+  await expect(hint).toBeHidden();
+  await waitForBounces(page);
+  await shot('04-gone');
+  expect(await differentPixels(page,before,await picture())).toBeLessThan(20);
+  await down();
+  await up();
+  await waitForBounces(page);
+  await expect(page.locator('.pad-editor,.hotkey-slots [data-pressed=true]')).toHaveCount(0);
+  await expect(hint).toBeHidden();
+  await shot('05-again');
+  for (const round of [1,2]) {
+    if (pad) await openHotkeys(page);
+    else {
+      await page.locator('.game-menu-btn').click();
+      await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
+    }
+    const editor = page.locator('.pad-hotkeys');
+    await expect(editor).toBeVisible();
+    await shot('hotkeys-' + round);
+    if (pad) await select(page,'.pad-hotkeys','✕: Empty');
+    else await editor.getByRole('button',{name:'Key 1: Empty'}).click();
+    await expect(page.locator('.pad-editor').getByRole('tab',{name:'Healing'})).toBeVisible();
+    await shot('choice-' + round);
+    if (pad) await tap(page,1);
+    else await page.locator('.pad-editor').getByRole('button',{name:'Back',exact:true}).click();
+    await expect(editor).toBeVisible();
+    await shot('back-' + round);
+    if (pad) await tap(page,9);
+    else await editor.getByRole('button',{name:'Close',exact:true}).click();
+    await expect(editor).toBeHidden();
+    await shot('closed-' + round);
+    expect(await differentPixels(page,before,await picture())).toBeLessThan(20);
+  }
+});
 
 for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,1080,false],['phone sideways',844,390,true],['phone upright',390,844,true]]) {
   test.describe(name, () => {

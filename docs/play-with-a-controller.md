@@ -30,7 +30,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | Create | View | Chat. Hold it for quick phrases |
 | Options | Menu | Game menu |
 
-Set ✕, ○, □, △ and R1 in **Hotkeys**. Hold L1, L2 or both for six more each, including R2.
+Set ✕, ○, □, △ and R1 in **Menu → Hotkeys**. An empty hotkey only shows a hint. Hold L1, L2 or both for six more each, including R2.
 
 ## If something does not work
 
@@ -73,7 +73,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | Create | View | Chat. Mantenlo pulsado para las frases rápidas |
 | Options | Menu | Menú del juego |
 
-Configura ✕, ○, □, △ y R1 en **Hotkeys**. Mantén L1, L2 o ambos para otros seis atajos por grupo, incluido R2.
+Configura ✕, ○, □, △ y R1 en **Menú → Hotkeys**. Un atajo vacío solo muestra una pista. Mantén L1, L2 o ambos para otros seis atajos por grupo, incluido R2.
 
 ## Si algo no funciona
 

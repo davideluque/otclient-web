@@ -1,26 +1,15 @@
 import type { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
+import { choices, readChoices } from './discover';
 import { ClientOp, ServerOp } from './opcodes';
-
-const CHANNEL = 70;
-const CAPABILITY = 'can loot-nearby';
 
 export const lootNearby = {
   opcode: ServerOp.Extended,
-  buildQuery(): OutputPacket {
-    const out = new OutputPacket();
-    out.addU8(ClientOp.Extended);
-    out.addU8(CHANNEL);
-    out.addString('get');
-    return out;
-  },
-  parseReply(packet: InputPacket): boolean {
-    const channel = packet.getU8(), length = packet.getU16();
-    if (channel !== CHANNEL || length !== CAPABILITY.length) {
-      packet.skip(length);
-      return false;
-    }
-    return String.fromCharCode(...packet.getBytes(length)) === CAPABILITY;
+  buildQuery: () => choices('get'),
+  parseReply(packet: InputPacket, also?: (text: string) => void): boolean {
+    const text = readChoices(packet);
+    if (text !== undefined) also?.(text);
+    return text === 'can loot-nearby';
   },
   buildLoot(): OutputPacket {
     const out = new OutputPacket();

@@ -555,7 +555,7 @@ for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], 
         })).toBe(true);
       }
 
-/** Nothing lies over another. The list can still be rolling under a longer help text. */
+      /** Nothing lies over another. The list can still be rolling under a longer help text. */
       async function separate(items) {
         await expect(async () => {
           const boxes = [];

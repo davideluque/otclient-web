@@ -100,6 +100,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
         if (pad) await tap(page, 1); else await click(settings.locator('.gp-close'));
       }
       await expect(page.locator('.settings-pane.open,.action-sheet,.game-menu-pane.open,button:active,[data-pressed=true]')).toHaveCount(0);
+      await keysShown();
     }
     if (pad) await expect(page.locator('.controller-hud')).toBeVisible();
     else await expect(bag).toBeVisible();
@@ -149,6 +150,8 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
       await click(button(page, 'Close inventory'));
     }
     await expect(page.locator('.gp-popup,.game-message-overlay .message,.look-text .message')).toHaveCount(0, { timeout: 15000 });
+    const keysShown = () => expect(page.locator('.touch-hotkeys.typing')).toHaveCount(0); // They follow the focus a moment later.
+    await keysShown();
     const before = await shot('before-page');
     if (pad) await throughSettings(); else await ask(bag, 'bag');
     await expect(active).toHaveText('All but my list');

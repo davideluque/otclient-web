@@ -138,6 +138,25 @@ it('keeps the marks of the warnings only when there is one for each', () => {
   }
 });
 
+it('reads the extras of newer lists, and a mistake there costs only itself', () => {
+  const { state, reply } = session();
+  reply(offer);
+  state.load();
+  const towns = [{ name: 'Mill Hill', x: 10, y: 20, z: 7 }];
+  reply(page({ points: [{ ...mill, teaser: 'No wind', place: 'Old Mill', locked: true, mission: true, tiles: 3 },
+    { ...mystery, teaser: 7, locked: 'yes', mission: 1, tiles: -1 }], towns }));
+  expect(state.status).toBe('ready');
+  expect(state.points.get('m')).toMatchObject({ teaser: 'No wind', place: 'Old Mill', locked: true, mission: true, tiles: 3 });
+  expect(Object.keys(state.points.get('p')!)).not.toEqual(expect.arrayContaining(['teaser']));
+  expect(state.points.get('p')).not.toHaveProperty('tiles');
+  expect(state.points.get('p')).not.toHaveProperty('locked');
+  expect(state.towns).toEqual(towns);
+  // A page without the towns, as a second one is, keeps them.
+  state.load();
+  reply(page({ towns: [{ name: 'Mill Hill' }] }));
+  expect(state.towns).toEqual(towns);
+});
+
 it('restarts on a changed revision or mismatched count at most twice', () => {
   const { state, sent, reply } = opened();
   reply(page({ next: 'b' }), page({ rev: 'b' }), page({ points: [mill] }), page({ points: [mystery] }));

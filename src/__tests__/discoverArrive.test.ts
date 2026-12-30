@@ -53,6 +53,19 @@ it('counts three tiles at the start of a quest', () => {
   expect(sent.at(-1)).toBe('d1 hint thread 3');
 });
 
+it('counts as many tiles as the server says', () => {
+  vi.advanceTimersByTime(3500);
+  state.receive('can discover-v1');
+  vi.advanceTimersByTime(3500);
+  page([{ ...mill, kind: 'npc', tiles: 3 }, { ...quest, tiles: 1 }]);
+  stand(77);
+  expect(sent).toHaveLength(1);
+  stand(53);
+  expect(sent.at(-1)).toBe('d1 hint mill 3');
+  story();
+  expect(state.latest).toBe('mill');
+});
+
 it('says nothing when the server does not count it, and asks again only after coming back', () => {
   state.receive('can discover-v1'); vi.advanceTimersByTime(5000); page();
   stand(50);

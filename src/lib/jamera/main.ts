@@ -985,7 +985,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', icon: CHARACTER, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
-      { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null) },
+      { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null, () => ({ x: world.playerX, y: world.playerY })) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setOpen(!teardownBattle.visible);

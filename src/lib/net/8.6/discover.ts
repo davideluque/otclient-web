@@ -1,4 +1,4 @@
-import type { DiscoverProtocol, Point, Reveal } from '../../discover/state';
+import type { DiscoverProtocol, Point, Reveal, Town } from '../../discover/state';
 import type { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
 import { ClientOp } from './opcodes';
@@ -50,6 +50,16 @@ function checkMarks(v: { warnings?: string[]; marks?: string[] }): void {
   if (!strings(v.marks) || v.marks.length !== v.warnings?.length) delete v.marks;
 }
 
+/** What only newer lists say. A mistake there costs that one thing, not the list. */
+function checkExtras(v: Point): void {
+  if (!optional(v.teaser)) delete v.teaser;
+  if (v.locked !== true) delete v.locked;
+  if (v.mission !== true) delete v.mission;
+  if (!positive(v.tiles)) delete v.tiles;
+}
+
+const town = (v: unknown): v is Town => object(v) && string(v.name) && Number.isFinite(v.x) && Number.isFinite(v.y);
+
 export const discover: DiscoverProtocol = {
   build(request, spanish) {
     const command = 'cursor' in request ? 'list ' + (request.cursor ?? '-') : 'hint ' + request.id + ' ' + request.level;
@@ -68,11 +78,12 @@ export const discover: DiscoverProtocol = {
     }
     if (!object(v)) return;
     if (v.no === 'later') return { page: { no: v.no } };
-    const { rev, next, total, langs, points } = v;
+    const { rev, next, total, langs, points, towns } = v;
     if (string(rev) && (next === null || string(next)) && (total === 0 || positive(total))
       && strings(langs) && Array.isArray(points) && points.every(point)) {
       points.forEach(checkMarks);
-      return { page: { rev, next, total, langs, points } };
+      points.forEach(checkExtras);
+      return { page: { rev, next, total, langs, points, towns: Array.isArray(towns) && towns.every(town) ? towns : undefined } };
     }
   },
 };

@@ -33,11 +33,14 @@ async function play(page, pad = false, tv = pad) {
       const request = input.getString();
       window.requests.push(request);
       const es = request.endsWith(' es');
+      const me = window.jameraWorld;
       const point = {town:'Mill Hill', weight:1, x:31, y:12, z:5, been:false, level:2};
+      // The player stands in Mill Hill.
+      const towns = [{name:'Thimble Wharf', x:me.playerX + 400, y:me.playerY, z:7}, {name:'Mill Hill', x:me.playerX + 20, y:me.playerY, z:3}, {name:'Nowhere', x:me.playerX, y:me.playerY, z:7}];
       const points = [
         {...point, id:'sail', kind:'book', level:3, been:true, title:'The copper sail',
           nudge:es ? 'Busca el molino que gira sin viento.' : 'Find the mill that turns without wind.'},
-        {...point, id:'lamp', x:33, kind:'quest', alone:'no',
+        {...point, id:'lamp', x:33, kind:'quest', mission:true, locked:true, place:'Old Mill', teaser:es ? 'Una luz en el fondo' : 'A light far down', alone:'no',
           nudge:es ? 'Alguien encendió una lámpara en el fondo del pozo seco, y desde entonces no se ha apagado.'
             : 'Somebody lit a lamp at the bottom of the dry well, and it has not gone out since.',
           warnings:es ? ['Lo que vive allí abajo mata a quien baja sin prepararse.', 'Necesitas una cuerda y una pala.',
@@ -45,7 +48,7 @@ async function play(page, pad = false, tv = pad) {
             : ['What lives down there kills the unprepared.', 'You need a rope and a shovel.',
               'The door stays shut below level 40.', 'You can only do this once.', 'Nobody has finished it here yet.'],
           marks:['danger', 'tool', 'level', 'once', 'unplayed']},
-        {...point, id:'echo', x:35, kind:'something', level:1,
+        {...point, id:'echo', x:35, kind:'something', level:1, teaser:7,
           warnings:[es ? 'Aquí ha muerto gente.' : 'People have died here.'], marks:['danger']},
         {...point, id:'kite', x:32, kind:'quest', alone:'maybe', played:true,
           nudge:es ? 'Sigue el hilo rojo hasta el tejado.' : 'Follow the red thread up to the roof.',
@@ -61,7 +64,7 @@ async function play(page, pad = false, tv = pad) {
           nudge:es ? 'Mira debajo del bote.' : 'Look under the boat.'},
       ];
       const answer = request.startsWith('d1 list -')
-        ? 'd1 page ' + JSON.stringify({rev:'a',next:null,total:points.length,langs:['en','es','zz'],points})
+        ? 'd1 page ' + JSON.stringify({rev:'a',next:null,total:points.length,langs:['en','es','zz'],points,towns})
         : request === 'd1 hint echo 2'
           ? 'd1 reveal ' + JSON.stringify({id:'echo',level:2,been:false,nudge:'Read the <tiny> print.',warnings:['People have died here.']})
           : request === 'd1 hint sail 3'
@@ -82,7 +85,7 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
   test.describe(width + 'x' + height, () => {
     test.use({viewport:{width,height}, hasTouch:touch, isMobile:touch});
     test('Discover shares the offer channel with nearby loot', async ({page}) => {
-      const press = locator => touch ? locator.tap() : locator.click();
+      const press = async locator => { await waitForBounces(page); await (touch ? locator.tap() : locator.click()); };
       const menu = page.locator('.game-menu-btn'), pane = page.locator('.game-menu-pane.open');
       const entry = pane.getByRole('button', {name:'Discover', exact:true});
       const dialog = page.locator('.discover[role=dialog]');
@@ -106,20 +109,47 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await press(entry);
       await expect(dialog).toContainText('Loading…');
       await page.evaluate(() => window.reply(window.firstPage));
-      await expect(dialog).toContainText('2 of 8 visited');
-      await expect(dialog.getByText('Mill Hill')).toHaveCount(1);
+      // It opens on the player's own city, with what is still to discover there.
+      const city = dialog.locator('.city button'), half = name => dialog.locator('.gp-tabs button', {hasText:name});
+      await expect(city).toHaveText('Mill Hill');
+      await expect(half('To discover')).toHaveText('To discover 4');
+      await expect(half('To discover')).toHaveAttribute('aria-pressed', 'true');
+      await expect(half('Discovered')).toHaveText('Discovered 1');
+      await expect(dialog.locator('.place')).toHaveCount(4);
       await expect(dialog).toContainText('Person');
       // At a glance: deadly and alone or not. The sentences open with the place.
       const lamp = dialog.locator('.place', {hasText:'Somebody lit a lamp'}), kite = dialog.locator('.place', {hasText:'Follow the red thread'});
-      await expect(lamp.locator('.facts')).toHaveText('QuestDeadly at low levelNeeds company');
+      await expect(lamp.locator('.kind')).toHaveText('Mission · Old Mill');
+      await expect(lamp.locator('strong')).toHaveText('A light far down');
+      await expect(lamp.locator('.facts')).toHaveText('Deadly at low levelHard to get inNeeds company');
       await expect(lamp).toContainText('5 things to know');
       await expect(lamp).not.toContainText('You need a rope');
       // A server without marks: its first warning stays in sight.
-      await expect(kite.locator('.facts')).toHaveText('QuestCould be hard aloneThe stairs can be slippery.');
+      await expect(kite.locator('.facts')).toHaveText('Could be hard aloneThe stairs can be slippery.');
       await expect(kite).not.toContainText('for the cat');
-      await expect(dialog.locator('h3')).toHaveText(['Mill Hill', 'Thimble Wharf']);
+      await expect(kite.locator('.kind')).toHaveText('Quest');
       await expect(dialog).not.toContainText('zz');
       await shot('list');
+
+      // What waits in the other cities, before one travels.
+      await press(city);
+      await expect(dialog.locator('.town strong')).toHaveText(['Mill Hill', 'Thimble Wharf']);
+      await expect(dialog.locator('.town').nth(0)).toContainText('You are here4 to discover1 discovered');
+      await expect(dialog.locator('.town').nth(1)).toContainText('2 to discover1 discovered');
+      await shot('cities');
+      await press(dialog.getByText('Thimble Wharf'));
+      await expect(city).toHaveText('Thimble Wharf');
+      await expect(dialog.locator('.place')).toHaveCount(2);
+      await press(half('Discovered'));
+      await expect(dialog.locator('.place strong')).toHaveText('The seven oars');
+      await press(city);
+      await expect(dialog.locator('.town')).toHaveCount(2);
+      if (touch) await press(city); else await page.keyboard.press('Escape');
+      await expect(city).toHaveText('Thimble Wharf');
+      await press(city);
+      await press(dialog.locator('.town').nth(0).locator('button'));
+      await expect(half('To discover')).toHaveAttribute('aria-pressed', 'true');
+      await press(half('Discovered'));
 
       const before = await page.evaluate(() => window.jameraWorld.playerX);
       await page.keyboard.press('ArrowRight');
@@ -132,6 +162,7 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await shot('story');
       await press(title);
       await expect(story).toBeHidden();
+      await press(half('To discover'));
       await press(dialog.getByText('Somebody lit a lamp'));
       await expect(lamp.locator('li')).toHaveText(['What lives down there kills the unprepared.', 'You need a rope and a shovel.',
         'The door stays shut below level 40.', 'You can only do this once.', 'Nobody has finished it here yet.']);
@@ -146,23 +177,23 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await expect(dialog.locator('tiny')).toHaveCount(0);
       expect(await page.evaluate(() => window.jameraWorld.playerX)).toBe(before);
       await press(dialog.getByText('Español'));
-      await expect(dialog).toContainText('Busca el molino que gira sin viento.');
-      await expect(dialog).toContainText('Libro');
+      await expect(dialog).toContainText('Una luz en el fondo');
+      await expect(dialog).toContainText('Misión');
       await expect(dialog).toContainText('Dame una pista');
       await shot('spanish');
-      await dialog.getByText('Mira debajo del bote.').scrollIntoViewIfNeeded();
+      await dialog.getByText('Escucha las campanas.').scrollIntoViewIfNeeded();
       await expect(dialog.locator('.gp-title')).toBeInViewport({ratio:1});
       await expect(dialog.locator('.gp-close')).toBeInViewport({ratio:1});
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await press(menu);
       await press(entry);
-      await expect(dialog).toContainText('Libro');
+      await expect(dialog).toContainText('Misión');
       await press(dialog.locator('.gp-close'));
       await expect(dialog).toBeHidden();
       await press(menu);
       await press(entry);
-      await expect(dialog).toContainText('Libro');
+      await expect(dialog).toContainText('Misión');
       await press(dialog.locator('.gp-close'));
       await expect(dialog).toBeHidden();
       await page.keyboard.press('Alt+KeyQ');
@@ -175,9 +206,10 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
 
 for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [390,844,'phone-pad']]) {
   test('Discover with a controller at ' + width, async ({page}) => {
+    test.setTimeout(150_000);
     await page.setViewportSize({width, height});
     await play(page, true, name !== 'phone-pad');
-    const [cross, circle, square, options, up, down] = [0, 1, 2, 9, 12, 13];
+    const [cross, circle, square, triangle, l1, r1, options, up, down, left, right] = [0, 1, 2, 3, 4, 5, 9, 12, 13, 14, 15];
     const dialog = page.locator('.discover[role=dialog]'), list = dialog.locator('.gp-list');
     const marked = text => expect(dialog.locator('.marked')).toContainText(text);
     const hints = text => expect(dialog.locator('.gp-hints')).toContainText(text);
@@ -190,9 +222,10 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
     await tap(page, cross);
     await expect(dialog).toContainText('Loading…');
     await page.evaluate(() => window.reply(window.firstPage));
-    await marked('The copper sail');
-    await hints('Read');
-    await hints('Español');
+    await marked('Somebody lit a lamp');
+    await hints('More');
+    await hints('Cities');
+    if (width > 499) await hints('Español');
     await hints('Close');
     await expect(dialog.locator('.gp-close')).toBeHidden();
     expect(await dialog.locator('.gp-hints').evaluate(el => el.scrollWidth <= el.clientWidth && [...el.children].every(part => part.getBoundingClientRect().left >= el.getBoundingClientRect().left))).toBe(true);
@@ -200,29 +233,24 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
     const before = await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY]);
 
     // The story is longer than the window: down reads it to its end before the mark goes on.
+    await tap(page, r1);
+    await marked('The copper sail');
+    await hints('Read');
     await tap(page, cross);
     await expect(dialog.locator('.story')).toBeVisible();
     await hints('Hide');
     await shot('story');
-    const last = dialog.getByText('The very last line.');
-    let steps = 0;
-    while (await dialog.locator('.marked').getByText('The copper sail').count() && steps++ < 30) {
-      await tap(page, down);
-      if (await dialog.locator('.marked').getByText('The copper sail').count() === 0) break;
-    }
-    expect(steps).toBeGreaterThan(2);
-    await marked('Somebody lit a lamp');
-    await hints('More');
-    await tap(page, up);
+    for (let i = 0; i < 25; i++) await tap(page, down);
+    await expect(dialog.getByText('The very last line.')).toBeInViewport();
     await marked('The copper sail');
-    await expect(last).toHaveCount(1);
     await tap(page, cross);
     await expect(dialog.locator('.story')).toHaveCount(0);
-    await marked('The copper sail');
-    await tap(page, down);
+    await tap(page, l1);
+    await marked('Somebody lit a lamp');
     await tap(page, cross);
     await marked('You need a rope and a shovel.');
-    await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
+    await expect(dialog.locator('.marked strong')).toBeInViewport({ratio:1});
+    await expect(dialog.locator('.marked li').last()).toBeInViewport({ratio:1});
     await hints('Hide');
     await shot('warnings');
     await tap(page, cross);
@@ -238,20 +266,41 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
     await marked('Go there to read the story.');
 
     await tap(page, square);
-    await expect(dialog).toContainText('Busca el molino');
+    await expect(dialog).toContainText('Una luz en el fondo');
     await marked('Sigue el hilo rojo');
     await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
-    await hints('English');
+    if (width > 499) await hints('English');
     await shot('spanish');
-    for (let i = 0; i < 9; i++) await tap(page, down);
-    await marked('Mira debajo del bote.');
-    await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
-    // The languages stand above the first place, for a remote without a square button.
-    for (let i = 0; i < 9; i++) await tap(page, up);
+    await tap(page, square);
+    await marked('Follow the red thread');
+
+    // The other cities: △ opens them, ○ goes back, ✕ takes one.
+    await tap(page, triangle);
+    await marked('Mill Hill');
+    await hints('Back');
+    await tap(page, circle);
+    await marked('Somebody lit a lamp');
+    await tap(page, triangle);
+    await tap(page, down);
+    await marked('Thimble Wharf');
+    await shot('cities');
+    await tap(page, cross);
+    await marked('Who writes in green ink?');
+
+    // A remote has only arrows and OK: the halves, the languages and the city stand above the first place.
+    await tap(page, up);
+    await marked('To discover');
+    await tap(page, right);
+    await expect(dialog.locator('.place strong')).toHaveText('The seven oars');
+    await tap(page, left);
+    await tap(page, up);
     await marked('English');
+    await tap(page, up);
+    await marked('Thimble Wharf');
     expect(await list.evaluate(el => el.scrollTop)).toBe(0);
     await tap(page, cross);
-    await expect(dialog).toContainText('Find the mill');
+    await expect(dialog.locator('.town')).toHaveCount(2);
+    await tap(page, circle);
     await tap(page, circle);
     await expect(dialog).toHaveCount(0);
     expect(await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY])).toEqual(before);
@@ -273,7 +322,9 @@ test('Discover keeps the arrow keys after a place was pressed with the mouse', a
   await expect(dialog.getByText('Go there to read the story.')).toBeVisible();
   const before = await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY]);
   await page.keyboard.press('ArrowDown');
-  await expect(dialog.locator('.marked')).toContainText('Who writes in green ink?');
+  await expect(dialog.locator('.marked')).toContainText('Listen for the bells.');
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.locator('.marked')).toContainText('Follow the red thread');
   await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY])).toEqual(before);
   await page.keyboard.press('Escape');

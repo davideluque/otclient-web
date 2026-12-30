@@ -21,7 +21,7 @@ export function watchArrivals(state: Discover, place: () => { x: number; y: numb
     }
     const at = place();
     for (const point of state.points.values()) {
-      const reach = point.kind === 'quest' ? 3 : 1;
+      const reach = point.tiles ?? (point.kind === 'quest' ? 3 : 1);
       if (point.z !== at.z || Math.abs(point.x - at.x) > reach || Math.abs(point.y - at.y) > reach) asked.delete(point.id);
       else if (!point.been && (!asked.has(point.id) || state.postponed === point.id)) {
         asked.add(point.id);

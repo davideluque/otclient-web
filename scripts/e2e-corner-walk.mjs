@@ -64,9 +64,12 @@ for (const input of ['controller','touch']) test.describe(input, () => {
     await thumb([...push(0),[45,1],[90,1]],350);
     expect(steps.filter(step => corners.includes(step))).toEqual([]);
     expect(steps.at(-1)).toBe('east');
-    // A flick is one step.
+    // A flick is one step. The ones before it are walked first.
+    await page.waitForTimeout(1500);
     steps.length = 0;
     await thumb([[45,.6],[45,1],[45,.5],[45,0]],0);
+    await expect.poll(() => steps).toEqual(['north-east']);
+    await page.waitForTimeout(1000);
     expect(steps).toEqual(['north-east']);
   });
 });

@@ -126,6 +126,7 @@ import {
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
+import { chatLevelsSetting } from '../chat/chatDom';
 import { bindFullScreen } from './fullScreen';
 import { keepBrowserOut } from './gameKeys';
 import { showPopup } from '../ui/popup';
@@ -933,6 +934,7 @@ const login = mountLoginScreen(root, {
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
+      chatLevelsSetting,
       battleSideSetting(),
       {
         kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: mouseComputer,

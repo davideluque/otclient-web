@@ -596,6 +596,7 @@ const login = mountLoginScreen(root, {
       onDeathMessage: onDeath,
       onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onLook: lookAnswered,
+      onUseAnswer: cannotUse => teardownInteractions?.useAnswered(cannotUse) ?? false,
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && world.isNpc(c.id)),
       isSelf: name => name === character?.name,

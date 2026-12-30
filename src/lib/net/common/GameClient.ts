@@ -60,6 +60,8 @@ export class GameClient {
   private password = '';
   private lastFailure: ConnectionFailure | null = null;
   private lastAction = 0;
+  private readonly interactionOpcodes: Set<number>;
+  private interactions = 0;
   private silenceTimer: ReturnType<typeof setInterval> | undefined;
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private muted = false;
@@ -73,6 +75,12 @@ export class GameClient {
     this.events = events;
     this.dispatcher = new PacketDispatcher();
     this.protocol = protocol;
+    const op = protocol.clientOpcodes;
+    this.interactionOpcodes = new Set([
+      op.UseItem, op.UseItemWith, op.UseItemOnCreature, op.LookAt, op.LookInTrade, op.Attack,
+      op.AutoWalk, op.MoveNorth, op.MoveEast, op.MoveSouth, op.MoveWest,
+      op.MoveNorthEast, op.MoveSouthEast, op.MoveSouthWest, op.MoveNorthWest,
+    ]);
 
     // Auto-pong the server's keepalive. Canonical Tibia 7.x: the server
     // sends a Ping every few seconds and treats the session as dead if
@@ -135,6 +143,9 @@ export class GameClient {
   get lastActionAt(): number {
     return this.lastAction;
   }
+
+  /** Counts uses, looks, walks and attacks, including two sent in the same millisecond. */
+  get interactionCount(): number { return this.interactions; }
 
   isCurrentAccount(account: string): boolean {
     return this.account === account;
@@ -415,6 +426,7 @@ export class GameClient {
     }
     if (this.muted) return false;
     if (fromPlayer) this.lastAction = Date.now();
+    if (this.interactionOpcodes.has(packet.toUint8Array()[0])) this.interactions++;
     return this.gameConn.send(packet);
   }
 

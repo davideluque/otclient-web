@@ -477,3 +477,59 @@ test('holding R3 gives the D-pad to the battle list, and holding cross attacks a
   await expect.poll(() => sent.filter(([op]) => op === 0xa0).at(-1)?.at(-1)).toBe(1);
   await expect(off).toHaveCount(0);
 });
+
+test.describe('looking after a refused use', () => {
+  test.use({hasTouch:true});
+
+  test('a tap, mouse click and R3 each use once and look once without walking', async ({page}, info) => {
+    const sent = [], refusal = 'You cannot use this object.';
+    const objects = [
+      {direction:1, id:108, verb:'Open', description:'You see a door.\nYou read: Keep closed.'},
+      {direction:2, id:111, verb:'Use', description:'You see a lever.'},
+    ];
+    // Leave the mock's door and lever in place. Neither has a working action here.
+    await page.routeWebSocket(/\/game(\?|$)/, game => {
+      const server = game.connectToServer();
+      game.onMessage(frame => {
+        const op = frame[2];
+        if (op >= 0x64 && op <= 0x6d || op >= 0x82 && op <= 0x84 || op === 0x8c) sent.push([...frame.subarray(2)]);
+        const object = (op === 0x82 || op === 0x8c) && objects.find(o => o.id === frame.readUInt16LE(8));
+        if (!object) return server.send(frame);
+        const text = op === 0x82 ? refusal : object.description;
+        game.send(Buffer.from([4 + text.length, 0, 0xb4, op === 0x82 ? 0x17 : 0x16, text.length, 0, ...Buffer.from(text)]));
+      });
+    });
+    await enter(page,390,844,'fixture world use');
+    sent.length = 0;
+    const expected = [], look = page.locator('.look-text .message');
+    for (const [by,width,height] of [['tap',390,844],['tap',1440,900],['mouse',1440,900],['pad',1440,900]]) {
+      await page.setViewportSize({width,height});
+      await neutral(page);
+      if (by === 'mouse') await page.waitForTimeout(510); // Let the synthesized click window after a tap end.
+      for (const {direction,id,verb,description} of objects) {
+        const dx = Number(direction === 1), dy = Number(direction === 2);
+        if (by === 'pad') {
+          await face(page,direction);
+          await expect(line(page)).toHaveText('R3 · ' + verb);
+          await shortInteract(page);
+        } else {
+          const [x,y] = await page.evaluate(([dx,dy]) => {
+            const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
+            return [px('--player-x') + dx * px('--world-tile'), px('--player-y') + dy * px('--world-tile')];
+          },[dx,dy]);
+          if (by === 'tap') await page.touchscreen.tap(x,y);
+          else await page.mouse.click(x,y);
+        }
+        const target = [100+dx,0,100+dy,0,7,id,0,1];
+        expected.push([0x82,...target,0], [0x8c,...target]);
+        await expect(look).toHaveText(description);
+        await expect(look).toBeVisible();
+        await expect(page.locator('.game-message-overlay')).not.toContainText(refusal);
+        expect(sent).toEqual(expected);
+        if (by === 'tap' && dx) await page.screenshot({path:info.outputPath('tap-' + width + 'x' + height + '.png')});
+      }
+    }
+    await neutral(page);
+    expect(sent).toEqual(expected);
+  });
+});

@@ -125,7 +125,7 @@ test('phone pencil edits the displayed set without sending game actions',async (
     await key('r1').tap();
     await expect(page.getByText('Nothing on this hotkey yet')).toBeVisible();
     await editing(false);
-    await pencil.tap({position:{x:2,y:2}});
+    await pencil.tap({position:{x:22,y:3}});
     await editing(true);
     await pencil.tap();
     await editing(false);

@@ -22,12 +22,16 @@ export interface ListWindowContent {
   /** ✕ on a row where there are no buttons. */
   open?: (row: number) => void;
   onSelect?: (row: number) => void;
+  /** For a window that moves through its own text: first at every press of a pad, a remote or the arrow keys. True when it took it. */
+  input?: (input: PadInput, repeat: boolean) => boolean;
+  /** What its presses do, for the line of buttons. */
+  hints?: () => readonly Hint[];
   /** ○, or the small ✕ of a mouse. */
   back: () => void;
   backLabel: string;
 }
 
-export interface ListWindowHandle { readonly el: HTMLElement; destroy(): void }
+export interface ListWindowHandle { readonly el: HTMLElement; drawHints(): void; destroy(): void }
 
 const STYLE_ID = 'list-window-style';
 
@@ -138,11 +142,12 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   }
   function drawHints(): void {
     const does = buttons.length ? buttons[marked].label : rows.length && content.open ? 'Open' : '';
-    const line: Hint[] = does ? [[['cross'], does]] : [];
+    const line: readonly Hint[] = content.hints ? content.hints() : does ? [[['cross'], does]] : [];
     showHints(hints, buttonName(), [...line, [['circle'], content.backLabel]]);
   }
 
   function handle(input: PadInput, repeat: boolean): boolean {
+    if (content.input?.(input, repeat)) return true;
     const by = input === 'down' || input === 'right' ? 1 : -1;
     switch (input) {
       case 'up': case 'down':
@@ -169,6 +174,16 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   });
   // A keyboard, or OK on a remote. A button that has the focus keeps its own Enter.
   el.addEventListener('keydown', event => {
+    if (event.key === 'Tab') { // It stays in the window: behind it the chat would take the letters.
+      const all = [...el.querySelectorAll<HTMLElement>('button:not([disabled])')].filter(b => b.getClientRects().length);
+      const end = event.shiftKey ? all[0] : all[all.length - 1];
+      if (!all.length || document.activeElement === end || event.shiftKey && document.activeElement === el) {
+        event.preventDefault();
+        (event.shiftKey ? all[all.length - 1] : all[0])?.focus();
+      }
+      event.stopPropagation();
+      return;
+    }
     const input = KEYS[event.key];
     if (!input || event.target instanceof HTMLButtonElement && input === 'activate') return;
     event.preventDefault();
@@ -182,5 +197,5 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   select(selected);
   mark(marked);
   el.focus({ preventScroll: true });
-  return { el, destroy() { for (const stop of stops) stop(); el.remove(); } };
+  return { el, drawHints, destroy() { for (const stop of stops) stop(); el.remove(); } };
 }

@@ -1,14 +1,15 @@
+/* global window, document, queueMicrotask */
 import { expect, test } from '@playwright/test';
 import { fakeController, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { waitForBounces } from './lib/pressBounce.mjs';
 
-async function play(page, tv = false) {
-  if (tv) await page.addInitScript(fakeController);
+async function play(page, pad = false, tv = pad) {
+  if (pad) await page.addInitScript(fakeController);
   const assets = { ...mockAssets, 'manifest.json': JSON.stringify({files:{dat:'Tibia.dat',spr:'Tibia.spr',otb:'items.otb'}}) };
   for (const [file, body] of Object.entries(assets)) await page.route('**/assets/860/' + file, route => route.fulfill({body}));
   await page.goto('/play.html?version=860&server=local&autologin=0&telemetry=0&tv=' + Number(tv));
-  if (tv) { await page.waitForFunction(() => window.padPolls > 2); await tap(page, 9); }
+  if (pad) { await page.waitForFunction(() => window.padPolls > 2); await tap(page, 9); }
   await page.getByLabel('Account name', {exact:true}).fill('mockaccount');
   await page.getByLabel('Password', {exact:true}).fill('mock');
   await page.getByRole('button', {name:'Log in'}).click();
@@ -52,7 +53,8 @@ async function play(page, tv = false) {
           ? 'd1 reveal ' + JSON.stringify({id:'echo',level:2,been:false,nudge:'Read the <tiny> print.'})
           : request === 'd1 hint sail 3'
             ? 'd1 reveal ' + JSON.stringify({id:'sail',level:3,been:true,title:'The copper sail',part:1,parts:1,
-              story:'The miller kept a breeze in a blue bottle. One still morning, a mouse tipped it over.\n\nThe sails have turned ever since.'})
+              story:'The miller kept a breeze in a blue bottle. One still morning, a mouse tipped it over.\n\nThe sails have turned ever since.'
+                + (window.longStory ? '\n\nRound and round they went, over the barley and the brook.'.repeat(40) + '\n\nThe very last line.' : '')})
             : null;
       if (window.requests.length === 1) window.firstPage = answer;
       else if (answer) queueMicrotask(() => window.reply(answer));
@@ -134,38 +136,110 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await press(menu);
       await press(entry);
       await expect(dialog).toContainText('Libro');
-      await press(menu);
+      await press(dialog.locator('.gp-close'));
       await expect(dialog).toBeHidden();
-      await expect(pane).toBeHidden();
       await page.keyboard.press('Alt+KeyQ');
       expect(await page.evaluate(() => window.requests)).toEqual([
         'd1 list -', 'd1 hint sail 3', 'd1 hint echo 2', 'd1 list - es', 'd1 list - es', 'd1 list - es', [0x8f, 2],
       ]);
-      if (!touch) {
-        await press(menu);
-        await press(entry);
-        await expect(dialog).toContainText('Libro');
-        await page.evaluate(fakeController);
-        await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), {gamepad:window.testPad})));
-        await page.waitForFunction(() => window.padPolls > 2);
-        await tap(page, 1); // The first press selects the newly connected controller.
-        await expect(page.locator('html.pad-playing')).toHaveCount(1);
-        await expect(dialog).toBeHidden();
-        await tap(page, 9);
-        await expect(pane).toBeVisible();
-        await expect(entry).toHaveCount(0);
-      }
     });
   });
 }
 
-test('Discover stays out of the TV menu even after an offer', async ({page}) => {
-  await page.setViewportSize({width:1280, height:720});
-  await play(page, true);
+for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [390,844,'phone-pad']]) {
+  test('Discover with a controller at ' + width, async ({page}) => {
+    await page.setViewportSize({width, height});
+    await play(page, true, name !== 'phone-pad');
+    const [cross, circle, square, options, up, down] = [0, 1, 2, 9, 12, 13];
+    const dialog = page.locator('.discover[role=dialog]'), list = dialog.locator('.gp-list');
+    const marked = text => expect(dialog.locator('.marked')).toContainText(text);
+    const hints = text => expect(dialog.locator('.gp-hints')).toContainText(text);
+    const shot = what => page.screenshot({path:'test-results/final/' + name + '-' + what + '.png'});
+    const entry = page.locator('.game-menu-pane.open').getByRole('button', {name:'Discover', exact:true});
+    await page.evaluate(() => { window.longStory = true; window.reply('can discover-v1'); });
+    await tap(page, options);
+    await expect(entry).toBeVisible();
+    for (let i = 0; i < 20 && !await entry.evaluate(el => el.matches(':focus,.pad-focus,.selected,[aria-selected=true]')); i++) await tap(page, down);
+    await tap(page, cross);
+    await expect(dialog).toContainText('Loading…');
+    await page.evaluate(() => window.reply(window.firstPage));
+    await marked('The copper sail');
+    await hints('Read');
+    await hints('Español');
+    await hints('Close');
+    await expect(dialog.locator('.gp-close')).toBeHidden();
+    expect(await dialog.locator('.gp-hints').evaluate(el => el.scrollWidth <= el.clientWidth && [...el.children].every(part => part.getBoundingClientRect().left >= el.getBoundingClientRect().left))).toBe(true);
+    await shot('list');
+    const before = await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY]);
+
+    // The story is longer than the window: down reads it to its end before the mark goes on.
+    await tap(page, cross);
+    await expect(dialog.locator('.story')).toBeVisible();
+    await hints('Hide');
+    await shot('story');
+    const last = dialog.getByText('The very last line.');
+    let steps = 0;
+    while (await dialog.locator('.marked').getByText('The copper sail').count() && steps++ < 30) {
+      await tap(page, down);
+      if (await dialog.locator('.marked').getByText('The copper sail').count() === 0) break;
+    }
+    expect(steps).toBeGreaterThan(2);
+    await marked('Something is here');
+    await tap(page, up);
+    await marked('The copper sail');
+    await expect(last).toHaveCount(1);
+    await tap(page, cross);
+    await expect(dialog.locator('.story')).toHaveCount(0);
+    await marked('The copper sail');
+    await tap(page, down);
+    await hints('Hint');
+    await tap(page, cross);
+    await marked('Read the <tiny> print.');
+    await shot('hint');
+    await tap(page, down);
+    await marked('Follow the red thread');
+    await tap(page, cross);
+    await marked('Go there to read the story.');
+
+    await tap(page, square);
+    await expect(dialog).toContainText('Busca el molino');
+    await marked('Sigue el hilo rojo');
+    await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
+    await hints('English');
+    await shot('spanish');
+    for (let i = 0; i < 9; i++) await tap(page, down);
+    await marked('Mira debajo del bote.');
+    await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
+    // The languages stand above the first place, for a remote without a square button.
+    for (let i = 0; i < 9; i++) await tap(page, up);
+    await marked('English');
+    expect(await list.evaluate(el => el.scrollTop)).toBe(0);
+    await tap(page, cross);
+    await expect(dialog).toContainText('Find the mill');
+    await tap(page, circle);
+    await expect(dialog).toHaveCount(0);
+    expect(await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY])).toEqual(before);
+    expect(await page.evaluate(() => window.requests)).toEqual([
+      'd1 list -', 'd1 hint sail 3', 'd1 hint echo 2', 'd1 list - es', 'd1 list -',
+    ]);
+  });
+}
+
+test('Discover keeps the arrow keys after a place was pressed with the mouse', async ({page}) => {
+  await page.setViewportSize({width:1440, height:900});
+  await play(page);
   await page.evaluate(() => window.reply('can discover-v1'));
-  await tap(page, 9);
-  const menu = page.locator('.game-menu-pane.open');
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('button', {name:'Discover'})).toHaveCount(0);
-  expect(await page.evaluate(() => window.requests)).toEqual([]);
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane.open').getByRole('button', {name:'Discover', exact:true}).click();
+  await page.evaluate(() => window.reply(window.firstPage));
+  const dialog = page.locator('.discover[role=dialog]');
+  await dialog.getByText('Listen for the bells.').click();
+  await expect(dialog.getByText('Go there to read the story.')).toBeVisible();
+  const before = await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY]);
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.locator('.marked')).toContainText('Who writes in green ink?');
+  await page.keyboard.press('ArrowRight');
+  expect(await page.evaluate(() => [window.jameraWorld.playerX, window.jameraWorld.playerY])).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

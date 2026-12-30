@@ -3,11 +3,13 @@ import type { OutputPacket } from '../net/common/OutputPacket';
 export interface Point {
   id: string; town: string; kind: string; level: 1 | 2 | 3; been: boolean;
   nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
+  /** Only where the main text is not English. */
+  lang?: string;
 }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
 export type Reveal =
-  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[] }
-  | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number }
+  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; lang?: string }
+  | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
   | { id: string; no: 'go-there' | 'unknown' | 'later' };
 type Request = { cursor: string | null } | { id: string; level: 2 | 3 };
 export interface DiscoverProtocol {
@@ -34,6 +36,7 @@ export class Discover {
   private restarts = 0;
   private parts = new Map<number, string>();
   private count?: number;
+  private lang?: string;
 
   constructor(wire: DiscoverProtocol, send: (packet: OutputPacket) => void) {
     this.wire = wire;
@@ -95,9 +98,15 @@ export class Discover {
       if (!('page' in reply)) return;
       const page = reply.page;
       if ('no' in page) return this.later();
-      for (const point of page.points) this.points.set(point.id, point);
+      // An answer to an earlier request, in the other language: the right one is still on its way.
+      if (!this.spanish && page.points.some(point => point.lang)) return;
+      const known = this.points.size;
+      for (const point of page.points) {
+        const old = this.points.get(point.id);
+        if (!old || point.level >= old.level) this.points.set(point.id, point);
+      }
       if ((this.revision !== undefined && page.rev !== this.revision)
-        || (page.next === null && this.points.size !== page.total)) {
+        || (page.next === null ? this.points.size !== page.total : this.points.size === known)) {
         if (this.restarts++ < 2) return this.start();
         this.points.clear();
         this.revision = undefined;
@@ -113,15 +122,16 @@ export class Discover {
       const r = reply.reveal;
       if (r.id !== request.id && !(r.id === '' && 'no' in r && r.no === 'unknown')) return;
       if ('no' in r) return r.no === 'later' ? this.later() : this.update(r.no);
-      if (r.level !== request.level) return;
+      if (r.level !== request.level || !this.spanish && r.lang) return;
       const point = this.points.get(r.id)!;
       if (r.level === 2) {
         if (r.been && !point.been) return this.start();
         if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings });
         this.active = undefined;
       } else {
-        if (this.count !== undefined && this.count !== r.parts) return;
+        if (this.count !== undefined && (this.count !== r.parts || this.lang !== r.lang)) return;
         this.count = r.parts;
+        this.lang = r.lang;
         this.parts.set(r.part, r.story);
         if (this.parts.size !== r.parts) return;
         this.story = Array.from({ length: r.parts }, (_, i) => this.parts.get(i + 1)).join('');
@@ -136,6 +146,7 @@ export class Discover {
   }
 
   destroy() {
+    this.receive = () => {};
     this.offered = this.spanish = false;
     this.active = this.story = this.revision = undefined;
     this.request = undefined;

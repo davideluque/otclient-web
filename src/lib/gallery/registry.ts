@@ -118,7 +118,7 @@ export const ENTRIES: GalleryEntry[] = [
       const words = ['exura', 'exori', 'utani hur', 'exura vita', 'action:map', ...Array<string>(18).fill(''), 'utevo lux'];
       let until = 0, fighting = false, touch = true;
       const buttons = createTouchHotkeys({
-        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; },
+        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; }, choose: index => log('change button ' + index),
         repeats: () => false, attack: () => { fighting = true; log('attack the next monster'); }, fighting: () => fighting, touch: () => touch,
         cooldown: binding => binding === 'exori' ? until : 0, state: { mana: 100, manaCost: binding => binding === 'exura vita' ? 160 : 20 },
       });

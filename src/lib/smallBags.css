@@ -41,7 +41,8 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 @media (orientation:landscape) {
   /* Left: from the joystick to the character. Right: from there to the hotkeys. */
   .container-pane.small { --cols:4; --start:calc(var(--player-x) + .5*var(--world-tile) + 5px);
-    --room:min(var(--bag-end) - var(--game-inset-left) - 148px,100vw - var(--beside-keys) - var(--start));
+    /* The pencil goes away while a bag is open and leaves its room. */
+    --room:min(var(--bag-end) - var(--game-inset-left) - 148px,100vw - var(--beside-keys) + var(--pencil-room,0px) - var(--start));
     --cell:min(48px,(var(--room) - 12px - var(--gaps))/var(--cols)); --low:calc(var(--game-inset-bottom) + var(--bags-bottom)); --high:calc(100vh - var(--low) - 84px) }
   .container-pane.small .window { right:calc(100vw - var(--bag-end)) }
   .container-pane.small .window + .window { right:auto; left:var(--start); bottom:calc(var(--low) + 60px); max-height:calc(100vh - var(--low) - 120px) }

@@ -54,6 +54,16 @@ describe('the chat', () => {
     expect(player.querySelector('.npc-word')).toBeNull();
   });
 
+  it('tells private words from public ones, and mine from theirs', () => {
+    const kind = (message: Parameters<typeof line>[0]) => buildMessageRow(line(message)).className;
+    expect(kind({ messageType: 'privateFrom' })).toBe('msg private');
+    expect(kind({ messageType: 'privateTo', own: true })).toBe('msg mine');
+    expect(kind({ messageType: 'say', own: true, position: undefined })).toBe('msg mine');
+    expect(kind({ messageType: 'say', own: true, position: { x: 1, y: 1, z: 7 } })).toBe('msg');
+    expect(kind({ messageType: 'say' })).toBe('msg');
+    expect(kind({ fromNpc: true, messageType: 'privateFrom' })).toBe('msg npc');
+  });
+
   it('marks system messages, without a name', () => {
     const row = buildMessageRow(line({ senderName: 'Server', system: true, text: 'You see a street lamp.' }));
     expect(row.classList.contains('system')).toBe(true);

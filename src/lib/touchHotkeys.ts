@@ -2,11 +2,15 @@ import './touchHotkeys.css';
 import { slotButtons } from './gamepad/buttonNames';
 import { LAYER_COUNT } from './gamepad/bindings';
 import { hotkeyName } from './gamepad/hotkeyArt';
-import { createHotkeySlots, showEmptyHotkeyHint, type HudState } from './gamepad/hotkeySlots';
+import { createHotkeySlots, part, showEmptyHotkeyHint, type HudState } from './gamepad/hotkeySlots';
 import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
 import { pointerKey, watchRelease } from './pressHold';
-import { isBigScreen } from './screenLayout';
+import { paneOpen } from './openPanes';
+import { longEnough } from './ui/holdPress';
+import { topSurface } from './ui/openWindows';
+import { isBigScreen, isFinger } from './screenLayout';
+import { padUsed } from './ui/gamePanel';
 import { createIcon } from './ui/icon';
 import { pressTap } from './ui/pressBounce';
 
@@ -20,6 +24,8 @@ export interface TouchHotkeysOptions {
   words: readonly string[];
   /** A hotkey was pressed. `held`: the finger is still on it, and the game repeats this one. */
   press(binding: string, held: boolean): void;
+  /** A button was tapped while editing. */
+  choose(index: number): void;
   repeats(index: number): boolean;
   /** The red button selects the next monster, like the space bar. */
   attack(): void;
@@ -55,11 +61,58 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   // Everybody starts with looting nearby and the zoom on the second set. For those alone there is no button to turn with: looting has its own, the wheel zooms, and a finger opens the large map.
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
-  function release(): void {
+  const root = document.documentElement;
+  /** Outside the ring like Set, and round like it. */
+  const pencil = part(el, 'touch-pencil', 'button');
+  pencil.setAttribute('type', 'button');
+  pencil.setAttribute('aria-label', 'Edit hotkeys');
+  pencil.append(
+    createIcon([{ d: 'M3 21l1.2-5.8L15 4.4l4.6 4.6L8.8 19.8zM16.2 3.2l1.3-1.3q1-1 2 0l2.6 2.6q1 1 0 2l-1.3 1.3zM4.6 19.4l.7-3.1 2.4 2.4z', evenOdd: true }]),
+    createIcon([{ d: 'M4 12.5l5 5L20 6.5', line: 3.1 }]));
+  part(el, 'touch-guide').textContent = 'Tap a hotkey to change it';
+  // Below the controls, above the map canvas. The tap belongs here through its click.
+  const shield = part(parent, 'touch-edit-world');
+  let editing = false, start: PointerEvent | undefined;
+  function edit(on: boolean): void {
+    start = undefined;
+    editing = on;
+    pencil.setAttribute('aria-pressed', String(on));
+    el.classList.toggle('editing', on);
+    root.classList.toggle('editing-hotkeys', on);
+    attack.setAttribute('aria-disabled', String(on));
+    shield.hidden = !on;
     held.clear();
+  }
+  shield.addEventListener('click', () => edit(false));
+  const cancel = () => { start = undefined; };
+  // Only the first finger can begin a tap. Any other finger arriving cancels it.
+  window.addEventListener('pointerdown', cancel, true);
+  pencil.addEventListener('pointermove', cancel);
+  pencil.addEventListener('mousedown', e => e.preventDefault());
+  pencil.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.isPrimary || e.pointerType !== 'touch' || held.size || pencil.hidden) return;
+    const { left, right, top, bottom } = pencil.getBoundingClientRect();
+    if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) start = e;
+  });
+  const portrait = () => window.innerHeight > window.innerWidth;
+  let upright = portrait();
+  function turnedPhone(): void {
+    if (editing || start) edit(false);
+  }
+  window.addEventListener('orientationchange', turnedPhone);
+  function release(): void {
+    edit(false);
     update();
   }
   const stopReleases = watchRelease((pointer, event) => {
+    if (start?.pointerId === pointer) {
+      if (event?.type === 'pointerup' && !longEnough(start, event)
+        && start.clientX === event.clientX && start.clientY === event.clientY) edit(!editing);
+      cancel();
+      return;
+    }
     const press = held.get(pointer);
     if (!press) return;
     held.delete(pointer);
@@ -76,7 +129,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       const binding = index === undefined ? '' : words[index];
       if (!finger && !binding) return;
       // A heal cannot wait for the finger to lift.
-      const immediate = binding && !binding.startsWith('action:');
+      const immediate = !editing && binding && !binding.startsWith('action:');
       held.set(pointerKey(event), { item, index, binding, tap: finger && !immediate ? tap : undefined });
       if (immediate) options.press(binding, false);
       update();
@@ -93,7 +146,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       const index = layer * SLOTS + slot;
       button(item, () => {
         const binding = words[index];
-        if (!binding) showEmptyHotkeyHint(); else if (binding.startsWith('action:')) options.press(binding, false);
+        if (editing) options.choose(index); else if (!binding) showEmptyHotkeyHint(); else if (binding.startsWith('action:')) options.press(binding, false);
       }, index);
     });
   });
@@ -130,10 +183,20 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   attack.className = 'touch-attack';
   attack.setAttribute('aria-label', 'Attack the next monster');
   attack.append(createIcon(SWORDS));
-  button(attack, () => { options.attack(); update(); });
+  button(attack, () => { if (!editing) options.attack(); update(); });
+  edit(false);
   parent.appendChild(el);
 
   function update(): void {
+    attack.hidden = !options.touch();
+    const hide = attack.hidden || !isFinger() || padUsed() || paneOpen()
+      || root.matches('.tv-layout,.pad-input,.pad-playing,.phone-chat,.sorting,.chat-full');
+    if (pencil.hidden !== hide) pencil.hidden = hide;
+    if (editing || start) {
+      const view = topSurface();
+      if (hide || upright !== portrait() || view && !view.matches('.pad-editor')) edit(false);
+    }
+    upright = portrait();
     const now = performance.now();
     const all = filled();
     if (!all.includes(set)) set = 0;
@@ -151,12 +214,11 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     for (const [pointer, { index, binding }] of held) {
       if (index === undefined) continue;
       if (words[index] !== binding || Math.floor(index / SLOTS) !== set) { held.delete(pointer); continue; }
-      if (!binding) continue;
+      if (editing || !binding) continue;
       pressed.add(slotButtons[index % SLOTS]);
       if (!binding.startsWith('action:') && options.repeats(index) && options.cooldown(binding) <= now) options.press(binding, true);
     }
     slots.update(set, options.cooldown, now, state);
-    attack.hidden = !options.touch();
     el.classList.toggle('for-finger', !attack.hidden);
     attack.dataset.fighting = String(options.fighting());
   }
@@ -179,6 +241,10 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       pressTap(slots.sets[Math.floor(index / SLOTS)].slots[index % SLOTS].el);
     },
     destroy(): void {
+      window.removeEventListener('orientationchange', turnedPhone);
+      window.removeEventListener('pointerdown', cancel, true);
+      shield.remove();
+      root.classList.remove('editing-hotkeys');
       stopReleases();
       if (parent === document.body) document.documentElement.classList.remove('has-touch-set');
       el.remove();

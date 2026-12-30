@@ -2,7 +2,7 @@ import type { OutputPacket } from '../net/common/OutputPacket';
 
 export interface Point {
   id: string; town: string; kind: string; level: 1 | 2 | 3; been: boolean;
-  nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
+  nudge?: string; title?: string; warnings?: string[]; /** What each warning is about. */ marks?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
 }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
 export type Reveal =

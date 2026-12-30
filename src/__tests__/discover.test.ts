@@ -126,6 +126,18 @@ it('ignores malformed JSON, invalid point fields, page types and unrelated or in
   expect(state.story).toBe('Una vez');
 });
 
+it('keeps the marks of the warnings only when there is one for each', () => {
+  const warnings = ['Mind the step.', 'Bring a lamp.'], marks = ['danger', 'tool'];
+  for (const [given, kept] of [[marks, marks], [['danger'], undefined], [['danger', 7], undefined], ['danger', undefined], [null, undefined]]) {
+    const { state, reply } = opened();
+    reply(page({ points: [{ ...mill, warnings, marks: given }, { ...mystery, marks }] }));
+    expect(state.status).toBe('ready');
+    expect(state.points.get('m')).toMatchObject({ warnings });
+    expect(state.points.get('m')!.marks).toEqual(kept);
+    expect(state.points.get('p')!.marks).toBeUndefined();
+  }
+});
+
 it('restarts on a changed revision or mismatched count at most twice', () => {
   const { state, sent, reply } = opened();
   reply(page({ next: 'b' }), page({ rev: 'b' }), page({ points: [mill] }), page({ points: [mystery] }));

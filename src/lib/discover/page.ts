@@ -1,12 +1,21 @@
 import { openListWindow } from '../listWindow';
 import { padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
 import type { Discover, Point } from './state';
+import { picture } from './pictures';
 import './page.css';
 
 const language = 'otclient.discover.language';
-const kinds = new Map([
-  ['book', ['Book', 'Libro']], ['letter', ['Letter', 'Carta']], ['sign', ['Sign', 'Letrero']],
-  ['place', ['Place', 'Lugar']], ['locked', ['Locked', 'Cerrado']], ['npc', ['Person', 'Persona']], ['quest', ['Quest', 'Misión']],
+type Picture = Parameters<typeof picture>[0];
+const something = ['Something', 'Algo', 'something'] as const;
+const kinds = new Map<string, readonly [string, string, Picture]>([
+  ['book', ['Book', 'Libro', 'book']], ['letter', ['Letter', 'Carta', 'letter']], ['sign', ['Sign', 'Letrero', 'sign']],
+  ['place', ['Place', 'Lugar', 'place']], ['locked', ['Locked', 'Cerrado', 'locked']], ['npc', ['Person', 'Persona', 'person']],
+  ['quest', ['Quest', 'Misión', 'quest']],
+]);
+/** What a warning is about, in the server's word, and its picture. */
+const warningPictures = new Map<string, Picture | undefined>([
+  ['danger', 'deadly'], ['key', 'tool'], ['tool', 'tool'], ['pick', 'tool'], ['level', 'level'], ['quest', 'first'],
+  ['group', 'company'], ['unknown', undefined], ['once', 'once'], ['unplayed', 'unplayed'],
 ]);
 
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', cls = '') {
@@ -14,6 +23,11 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
   el.className = cls;
   el.textContent = text;
   return el;
+}
+
+/** Its words always stand beside it. */
+function show(parent: HTMLElement, name?: Picture) {
+  if (name) parent.prepend(picture(name));
 }
 
 const LANGUAGES = '';
@@ -74,7 +88,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     const other = state.spanish ? 'English' : 'Español', point = at === undefined ? undefined : state.points.get(at);
     const does = state.status === 'retry' && (whole || state.active === at) ? t('Try again', 'Reintentar')
       : whole ? '' : at === LANGUAGES ? other : !point ? '' : point.level === 1 ? t('Hint', 'Pista')
-        : !point.been ? '' : state.active === at ? t('Hide', 'Ocultar') : t('Read', 'Leer');
+        : state.active === at ? t('Hide', 'Ocultar') : point.been ? t('Read', 'Leer') : t('More', 'Más');
     return [...does ? [[['cross'], does] as const] : [], ...both() && at !== LANGUAGES ? [[['square'], other] as const] : []];
   }
 
@@ -111,9 +125,9 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       const text = {
         loading: t('Loading…', 'Cargando…'), 'go-there': t('Go there to read the story.', 'Ve allí para leer la historia.'),
         later: t('Try again in a moment.', 'Inténtalo de nuevo en un momento.'),
-        retry: '', unknown: t('Place not found.', 'Lugar no encontrado.'),
+        retry: t('No answer came.', 'No llegó respuesta.'), unknown: t('Place not found.', 'Lugar no encontrado.'),
       }[status];
-      if (text) add(parent, 'div', text, 'notice');
+      add(parent, 'div', text, 'notice');
       if (status === 'later' || status === 'retry') {
         const retry = add(parent, 'button', t('Try again', 'Reintentar'), 'gp-button');
         retry.disabled = status === 'later';
@@ -122,7 +136,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     }
     if (whole) {
       list.scrollTop = 0;
-      message(list);
+      message(add(list, 'div', '', 'whole'));
       return dialog.drawHints();
     }
     const top = add(list, 'div', '', 'summary');
@@ -133,7 +147,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       towns.get(point.town)!.push(point);
       if (point.been) visited++;
     }
-    add(top, 'span', visited + t(' of ', ' de ') + state.points.size + t(' visited', ' visitados'));
+    add(top, 'span', towns.size ? visited + t(' of ', ' de ') + state.points.size + t(' visited', ' visitados') : '');
     if (both()) {
       stops.push({ id: LANGUAGES, el: top });
       const pair = add(top, 'div');
@@ -145,26 +159,37 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         button.onclick = () => speak(next);
       }
     }
+    if (!towns.size) add(list, 'div', t('Nothing to discover here yet.', 'Aún no hay nada que descubrir aquí.'), 'whole notice');
+    let open: HTMLElement | undefined;
     for (const [town, points] of towns) {
       add(list, 'h3', town);
       for (const p of points) {
-        const row = add(list, 'div', '', 'place'), selected = p.id === active;
+        const row = add(list, 'div', '', p.been ? 'place been' : 'place'), selected = p.id === active;
         stops.push({ id: p.id, el: row });
-        const main = add(row, 'button', '', 'hook');
+        const main = add(row, 'button', '', p.level === 1 ? 'hook mystery' : 'hook');
         main.disabled = state.busy;
         main.onclick = () => { at = p.id; state.hint(p.id, 3); };
-        if (p.been) {
-          main.setAttribute('aria-expanded', String(selected));
-          add(main, 'strong', p.title);
-        }
-        add(main, 'span', p.level === 1 ? t('Something is here', 'Hay algo aquí') : p.nudge);
-        const kind = kinds.get(p.kind)?.[Number(es)] ?? t('Something', 'Algo');
-        add(main, 'small', [kind, p.been && t('Visited', 'Visitado'), p.played && t('played here', 'ya jugada aquí')].filter(Boolean).join(' · '));
-        for (const warning of p.warnings ?? []) add(main, 'small', warning);
-        if (p.alone) add(main, 'small', {
-          yes: t('You can go alone.', 'Puedes ir a solas.'), maybe: t('You may be able to go alone.', 'Quizá puedas ir a solas.'),
-          no: t('You need company.', 'Necesitas compañía.'),
-        }[p.alone]);
+        main.setAttribute('aria-expanded', String(selected));
+        const kind = p.level > 1 && kinds.get(p.kind) || something;
+        show(main, kind[2]);
+        if (p.been) add(main, 'strong', p.title);
+        add(main, 'span', p.level === 1 ? t('Something is here', 'Hay algo aquí') : p.nudge, 'nudge');
+        const facts = add(main, 'span', '', 'facts');
+        const warnings = p.warnings ?? [], marks = p.marks?.length === warnings.length ? p.marks : [];
+        if (p.level > 1) add(facts, 'span', t(kind[0], kind[1]));
+        if (p.been) show(add(facts, 'span', t('Visited', 'Visitado'), 'seen'), 'visited');
+        // Danger always comes first. A server that doesn't name its warnings shows the first one as it is.
+        if (marks[0] === 'danger') show(add(facts, 'span', t('Deadly', 'Mortal'), 'gp-danger'), 'deadly');
+        if (p.alone) show(add(facts, 'span', {
+          yes: t('Can go alone', 'Se puede a solas'), maybe: t('Maybe alone', 'Quizá a solas'), no: t('Needs company', 'Requiere compañía'),
+        }[p.alone]), ({ yes: 'alone', maybe: 'maybe-alone', no: 'company' } as const)[p.alone]);
+        const plain = !!warnings.length && !warningPictures.has(marks[0]);
+        if (plain && !selected) add(facts, 'span', warnings[0], 'line');
+        const count = warnings.length + Number(!!p.played);
+        const opens = [p.been && t('Read the story', 'Leer la historia'),
+          count > Number(plain || p.level === 1) && (count === 1 ? t('1 thing to know', '1 cosa que saber') : count + t(' things to know', ' cosas que saber')),
+        ].filter(Boolean).join(' · ');
+        if (opens) add(main, 'span', opens, 'opens');
         if (p.level === 1) {
           const hint = add(row, 'button', t('Give me a hint', 'Dame una pista'), 'gp-button');
           hint.disabled = state.busy;
@@ -172,11 +197,17 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         }
         if (selected) {
           if (story !== undefined) add(row, 'div', story, 'story');
-          message(row);
-          row.scrollIntoView({ block: row.offsetHeight > list.clientHeight ? 'start' : 'nearest' });
+          if (p.been) message(row);
+          const know = add(row, 'ul', '', marks.length ? 'marks' : '');
+          warnings.forEach((warning, i) => show(add(know, 'li', warning), warningPictures.get(marks[i])));
+          if (p.played) add(know, 'li', t('Somebody has finished this here.', 'Alguien ya lo ha terminado aquí.'));
+          if (!p.been) message(row);
+          open = row;
         }
       }
     }
+    // Only now: with rows still missing below, the browser puts the old place back afterwards.
+    open?.scrollIntoView({ block: open.offsetHeight > list.clientHeight ? 'start' : 'nearest' });
     mark();
     if (before && (padInput() || el.matches('.aimed'))) stops.find(stop => stop.id === at)?.el.scrollIntoView({ block: 'nearest' });
   }

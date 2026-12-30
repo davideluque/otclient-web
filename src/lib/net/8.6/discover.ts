@@ -61,6 +61,9 @@ export const discover: DiscoverProtocol = {
     if (v.no === 'later') return { page: { no: v.no } };
     const { rev, next, total, langs, points } = v;
     if (string(rev) && (next === null || string(next)) && (total === 0 || positive(total))
-      && strings(langs) && Array.isArray(points) && points.every(point)) return { page: { rev, next, total, langs, points } };
+      && strings(langs) && Array.isArray(points) && points.every(point)) {
+      for (const p of points) if (!strings(p.marks) || p.marks.length !== p.warnings?.length) delete p.marks;
+      return { page: { rev, next, total, langs, points } };
+    }
   },
 };

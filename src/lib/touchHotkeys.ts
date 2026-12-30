@@ -8,6 +8,7 @@ import type { Button } from './gamepad/mapping';
 import { pointerKey, watchRelease } from './pressHold';
 import { isBigScreen } from './screenLayout';
 import { createIcon } from './ui/icon';
+import { pressTap } from './ui/pressBounce';
 
 const SLOTS = slotButtons.length;
 const SWORDS = [
@@ -176,6 +177,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
       if (binding) options.press(binding, false); else options.choose(index);
       update();
+      pressTap(slots.sets[Math.floor(index / SLOTS)].slots[index % SLOTS].el);
     },
     destroy(): void {
       stopReleases();

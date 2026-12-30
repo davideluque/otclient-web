@@ -89,7 +89,6 @@
 @keyframes pad-fresh { 0% { opacity:0 } 25% { opacity:1 } 100% { opacity:0 } }
 .hotkey-slots li[data-pressed=true] .pad-glow { opacity:1; animation:none; background:rgba(255,255,255,.28);
   box-shadow:0 0 0 calc(3.5*var(--gp-u)) var(--gp-selected),0 0 calc(18*var(--gp-u)) calc(5*var(--gp-u)) rgba(240,214,138,.5) }
-.hotkey-slots li[data-pressed=true] .pad-art { transform:scale(.92) }
 
 /* This button loots now, whatever hotkey it holds (#766). */
 .pad-does { display:none; position:absolute; top:0; left:0; width:100%; height:100%; border-radius:50%; background:#3a2c1e; color:var(--gp-gold); box-sizing:border-box;

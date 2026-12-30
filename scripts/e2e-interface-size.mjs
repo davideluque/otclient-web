@@ -1,3 +1,4 @@
+import {waitForBounces} from './lib/pressBounce.mjs';
 import { lettersRead } from './letters-read.mjs';
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
@@ -70,6 +71,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await takeMouse(page);
     expect(await places(page,onLogin)).toEqual(login);
     await cog(page).click();
+    await waitForBounces(page);
     await shot('cog');
     expect(await places(page,onLogin)).toEqual(login);
     await choice(page,'Done').click();

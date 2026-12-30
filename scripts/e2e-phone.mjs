@@ -1,3 +1,4 @@
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {expect,test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import { saveHotkeys } from './controller-flow.mjs';
@@ -146,6 +147,7 @@ test('one tap or click switches a combat mode without pressing the tile or takin
   for (const [width,height,on] of [[844,390,true],[390,844,false]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(upright => document.documentElement.classList.contains('phone-upright') === upright,height > width);
+    await waitForBounces(page);
     const left = await chase.boundingBox(), right = await secure.boundingBox();
     expect([left.width,left.height,right.width,right.height]).toEqual([44,44,44,44]);
     expect(left.y).toBe(right.y);

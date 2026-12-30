@@ -1,3 +1,4 @@
+import { waitForBounces } from './lib/pressBounce.mjs';
 import { expect, test } from '@playwright/test';
 import { fakeController, holdForTile, press, select, tap } from './controller-flow.mjs';
 import { differentPixels, hideMetricValues } from './lib/pictures.mjs';
@@ -324,6 +325,9 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
     await page.addInitScript(() => localStorage.setItem('otclient.pad.holdMs','1000'));
     await enter(page, 0, width, height, carriedAssets);
     await page.evaluate(() => document.fonts.ready);
+    // Keep pixel art on its own layer for both pictures. At 844 the 38 px icon paints
+    // across 57 pixels and changing layers can sample a different column every third pixel.
+    await page.addStyleTag({content:'.controller-hud .pad-art img[src^="data:"] {will-change:transform}'});
     if (width < 900) await tap(page,B);
     const screen = page.locator('.inventory-screen'), aim = page.locator('.use-with-aim');
     const hints = screen.locator('.gp-hints'), amount = screen.locator('output');
@@ -340,7 +344,8 @@ for (const [width, height] of [[1920,1080], [960,540], [844,390], [667,375]]) {
     const rest = async (name, style) => {
       await expect(page.locator('.inventory-screen,.action-sheet,.use-with-aim,.hold-ring,.container-pane .window')).toHaveCount(0);
       await expect(page.locator('.controller-hud [data-pressed=true]')).toHaveCount(0);
-      await page.waitForTimeout(500); // The world prompt returns after 300 ms of standing still.
+      await expect(page.locator('.controller-r3')).toBeVisible();
+      await waitForBounces(page);
       return shot(name, true, style);
     };
     const choosePlace = async name => {

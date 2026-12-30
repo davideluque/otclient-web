@@ -202,6 +202,10 @@ describe('createBattleList', () => {
       onPhone('2', 'none');
       keepInView(entries, row);
       expect(entries.scrollTop).toBe(44);
+      // The same row grows around its centre while pressed. It must still snap to 44.
+      row.getBoundingClientRect = () => box(43 - entries.scrollTop, 46);
+      keepInView(entries, row);
+      expect(entries.scrollTop).toBe(44);
 
       const finger = [{identifier: 1}];
       row.dispatchEvent(Object.assign(new Event('touchstart', {bubbles: true}), {changedTouches: finger, touches: finger}));

@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
@@ -79,9 +80,19 @@ for (const [width,height,rows] of [[390,844,3],[390,664,2],[844,390,2],[667,375,
     if (cdp) await touch('touchStart',{x,y});
     else { await page.mouse.move(x,y); await page.mouse.down(); }
     await picture(name + '-pressed');
-    expect(await box(el)).toEqual(rect);
+    await box(el); // Even the enlarged button must fit while held.
+    // Compare its exact layout under the finger without the bounce, before release can hide it.
+    const held = await el.evaluate(button => {
+      const effect = button.getAnimations().find(a => a.id === 'press-bounce')?.effect;
+      if (effect) effect.target = null;
+      const {x,y,width,height} = button.getBoundingClientRect();
+      if (effect) effect.target = button;
+      return {x,y,width,height};
+    });
+    expect(held).toEqual(rect);
     if (cdp) await touch('touchEnd');
     else await page.mouse.up();
+    await waitForBounces(page);
   }
   async function opened(name) {
     await expect(list).toHaveClass(/whole/);

@@ -145,8 +145,10 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 .sender-level { opacity:.75; white-space:nowrap; user-select:none; -webkit-user-select:none }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
-/* What an NPC says and the words it reacts to, in the two blues of OTClient (console.lua). */
-.msg.npc, .msg.npc .sender, .chat-glance-msg.npc, .chat-glance-msg.npc .sender { color:#5ff7f7 }
+/* The blues of OTClient (console.lua): what an NPC or a player says to me alone, my own words to them, and the words an NPC reacts to. */
+.msg.npc, .msg.npc .sender, .chat-glance-msg.npc, .chat-glance-msg.npc .sender,
+.msg.private, .msg.private .sender, .chat-glance-msg.private, .chat-glance-msg.private .sender { color:#5ff7f7 }
+.msg.mine, .msg.mine .sender, .chat-glance-msg.mine, .chat-glance-msg.mine .sender { color:#9f9dfd }
 .npc-word { color:#1f9ffe; font-weight:700 }
 .msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
 

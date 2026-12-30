@@ -1,6 +1,5 @@
 .discover .gp-card { height:var(--card-room); font-size:max(18px,20*var(--gp-u)); line-height:1.4 }
 @media (max-width:899px), (max-height:499px) { .discover .gp-card { font-size:18px; max-height:min(720px,var(--card-room)) } }
-.discover .gp-head .game-menu-btn { position:static; margin-right:14px; min-width:44px }
 .discover .gp-close { min-width:44px }
 .discover button { min-height:44px }
 .discover .gp-card .text { flex:auto; max-height:none; white-space:normal; padding:0 .4em 1em }
@@ -21,3 +20,6 @@
 .discover .story { margin-top:1em; white-space:pre-wrap; font-family:var(--gp-title-font); line-height:1.55 }
 .discover .notice { margin-top:1em; color:var(--gp-soft) }
 .discover .gp-button { margin:.8em 0 0 }
+.discover .place, .discover .summary { scroll-margin:1.4em 0 }
+/* The mark of a pad, a remote and the arrow keys stands beside the text, so the text doesn't move. */
+.pad-input .discover .marked, .discover.aimed .marked { box-shadow:-.4em 0 0 #6d532266,.4em 0 0 #6d532266,calc(-.4em - 3px) 0 0 var(--gp-selected); background:#6d532266 }

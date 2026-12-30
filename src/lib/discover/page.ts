@@ -1,5 +1,5 @@
 import { openListWindow } from '../listWindow';
-import { padInput, padUsed } from '../ui/gamePanel';
+import { padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
 import type { Discover, Point } from './state';
 import './page.css';
 
@@ -16,39 +16,95 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
   return el;
 }
 
-export function openDiscover(state: Discover) {
-  if (!state.offered || padInput() || padUsed()) return;
+const LANGUAGES = '';
+
+export function openDiscover(state: Discover, buttonName: () => PanelButtonName | null = () => null) {
+  if (!state.offered) return;
+  /** What a pad, a remote or the arrow keys go through: the languages, then every place. */
+  let stops: { id: string; el: HTMLElement }[] = [], at: string | undefined, whole = false;
+  const both = () => state.langs.includes('en') && state.langs.includes('es');
+  const t = (en: string, translated: string) => state.spanish ? translated : en;
+
+  function speak(spanish: boolean) {
+    if (state.busy) return;
+    try { localStorage.setItem(language, spanish ? 'es' : 'en'); } catch { /* Session only. */ }
+    state.load(spanish);
+  }
+  function press() {
+    const point = at === undefined ? undefined : state.points.get(at);
+    if (state.status === 'retry' && (whole || state.active === at)) state.retry();
+    else if (whole) return;
+    else if (at === LANGUAGES) speak(!state.spanish);
+    else if (point) state.hint(point.id, point.level === 1 ? 2 : 3);
+  }
+  function mark() {
+    if (!stops.some(stop => stop.id === at)) at = (stops.find(stop => stop.id !== LANGUAGES) ?? stops[0])?.id;
+    for (const stop of stops) stop.el.classList.toggle('marked', stop.id === at);
+    dialog.drawHints();
+  }
+  function step(by: 1 | -1) {
+    const from = stops.findIndex(stop => stop.id === at);
+    if (from < 0) return;
+    // A story longer than the window is read to its end first.
+    const window = list.getBoundingClientRect(), row = stops[from].el.getBoundingClientRect();
+    const beyond = by > 0 ? row.bottom - window.bottom : window.top - row.top;
+    if (beyond > 4) { list.scrollTop += by * Math.min(beyond + 20, list.clientHeight * .7); return; }
+    const next = stops[from + by];
+    if (!next) { if (by < 0) list.scrollTop = 0; return; }
+    at = next.id;
+    mark();
+    const town = next.el.previousElementSibling;
+    if (at === LANGUAGES) list.scrollTop = 0;
+    else {
+      if (town?.tagName === 'H3') town.scrollIntoView({ block: 'nearest' });
+      next.el.scrollIntoView({ block: next.el.offsetHeight < list.clientHeight ? 'nearest' : by > 0 ? 'start' : 'end' });
+    }
+  }
+  function input(input: PadInput, repeat: boolean): boolean {
+    dialog.el.classList.add('aimed');
+    switch (input) {
+      case 'up': case 'down': step(input === 'down' ? 1 : -1); return true;
+      case 'left': case 'right': if (at === LANGUAGES && !whole && state.spanish === (input === 'left')) speak(!state.spanish); return true;
+      case 'square': if (!repeat && both()) speak(!state.spanish); return true;
+      case 'activate': if (!repeat) press(); return true;
+      default: return false;
+    }
+  }
+  function hints(): readonly Hint[] {
+    const other = state.spanish ? 'English' : 'Español', point = at === undefined ? undefined : state.points.get(at);
+    const does = state.status === 'retry' && (whole || state.active === at) ? t('Try again', 'Reintentar')
+      : whole ? '' : at === LANGUAGES ? other : !point ? '' : point.level === 1 ? t('Hint', 'Pista')
+        : !point.been ? '' : state.active === at ? t('Hide', 'Ocultar') : t('Read', 'Leer');
+    return [...does ? [[['cross'], does] as const] : [], ...both() && at !== LANGUAGES ? [[['square'], other] as const] : []];
+  }
+
   let spanish = state.spanish;
   try { spanish = localStorage.getItem(language) === 'es'; } catch { /* Session only. */ }
   state.load(spanish);
-  const menu = document.querySelector<HTMLButtonElement>('.game-menu-btn')!;
-  const home = menu.parentElement!;
-  const dialog = openListWindow({
-    title: 'Discover', back: close, backLabel: 'Close',
-    write: () => { if (padInput() || padUsed()) close(); },
-  });
+  const content = { title: 'Discover', back: close, backLabel: 'Close', write: () => {}, input, hints };
+  const dialog = openListWindow(content, buttonName);
   const el = dialog.el, list = el.querySelector<HTMLElement>('.gp-list')!;
   el.classList.add('discover');
-  // On a phone the card covers the menu button. Keep it reachable beside the title.
-  el.querySelector('.gp-head')!.prepend(menu);
-  menu.addEventListener('click', close, true);
-  function close(event?: Event) {
-    event?.stopImmediatePropagation();
-    menu.removeEventListener('click', close, true);
-    home.prepend(menu);
+  function close() {
     state.changed = undefined;
     dialog.destroy();
   }
 
   function draw() {
-    if (!state.offered || padInput() || padUsed()) return close();
-    const es = state.spanish, t = (en: string, translated: string) => es ? translated : en;
+    if (!state.offered) return close();
+    const es = state.spanish;
+    // The pressed button goes away with the old list. Without this the next arrow key would walk.
+    const focused = list.contains(document.activeElement), before = whole;
+    whole = state.active === undefined && state.status !== 'ready';
+    stops = [];
     el.lang = es ? 'es' : 'en';
     const title = t('Discover', 'Descubrir');
     el.querySelector('.gp-title')!.textContent = title;
     el.setAttribute('aria-label', title);
-    el.querySelector('.gp-close')!.setAttribute('aria-label', t('Close', 'Cerrar'));
+    content.backLabel = t('Close', 'Cerrar');
+    el.querySelector('.gp-close')!.setAttribute('aria-label', content.backLabel);
     list.textContent = '';
+    if (focused) el.focus({ preventScroll: true });
     const { status, active, story } = state;
     function message(parent: HTMLElement) {
       if (status === 'ready') return;
@@ -64,9 +120,10 @@ export function openDiscover(state: Discover) {
         retry.onclick = () => state.retry();
       }
     }
-    if (active === undefined && status !== 'ready') {
+    if (whole) {
       list.scrollTop = 0;
-      return message(list);
+      message(list);
+      return dialog.drawHints();
     }
     const top = add(list, 'div', '', 'summary');
     const towns = new Map<string, Point[]>();
@@ -77,26 +134,25 @@ export function openDiscover(state: Discover) {
       if (point.been) visited++;
     }
     add(top, 'span', visited + t(' of ', ' de ') + state.points.size + t(' visited', ' visitados'));
-    if (state.langs.includes('en') && state.langs.includes('es')) {
+    if (both()) {
+      stops.push({ id: LANGUAGES, el: top });
       const pair = add(top, 'div');
       for (const name of ['English', 'Español']) {
         const button = add(pair, 'button', name);
         const next = name === 'Español';
         button.setAttribute('aria-pressed', String(es === next));
         button.disabled = state.busy;
-        button.onclick = () => {
-          try { localStorage.setItem(language, next ? 'es' : 'en'); } catch { /* Session only. */ }
-          state.load(next);
-        };
+        button.onclick = () => speak(next);
       }
     }
     for (const [town, points] of towns) {
       add(list, 'h3', town);
       for (const p of points) {
         const row = add(list, 'div', '', 'place'), selected = p.id === active;
+        stops.push({ id: p.id, el: row });
         const main = add(row, 'button', '', 'hook');
         main.disabled = state.busy;
-        main.onclick = () => state.hint(p.id, 3);
+        main.onclick = () => { at = p.id; state.hint(p.id, 3); };
         if (p.been) {
           main.setAttribute('aria-expanded', String(selected));
           add(main, 'strong', p.title);
@@ -112,7 +168,7 @@ export function openDiscover(state: Discover) {
         if (p.level === 1) {
           const hint = add(row, 'button', t('Give me a hint', 'Dame una pista'), 'gp-button');
           hint.disabled = state.busy;
-          hint.onclick = () => state.hint(p.id, 2);
+          hint.onclick = () => { at = p.id; state.hint(p.id, 2); };
         }
         if (selected) {
           if (story !== undefined) add(row, 'div', story, 'story');
@@ -121,6 +177,8 @@ export function openDiscover(state: Discover) {
         }
       }
     }
+    mark();
+    if (before && (padInput() || el.matches('.aimed'))) stops.find(stop => stop.id === at)?.el.scrollIntoView({ block: 'nearest' });
   }
   state.changed = draw;
   draw();

@@ -4,6 +4,8 @@ import type { Channel, ChatManager } from './ChatManager';
 export interface ChatDrafts {
   get(channel: Channel | undefined): string;
   set(channel: Channel | undefined, text: string): void;
+  /** Takes the half-written text of one tab to another one. */
+  carry(from: Channel | undefined, to: Channel): void;
   /** Remembers a sent message. What was half-written while an earlier one was sent again is the draft once more. */
   sent(channel: Channel | undefined, text: string): void;
   /** Are there messages sent before in this tab? */
@@ -42,6 +44,13 @@ export function createDrafts(): ChatDrafts {
       if (!channel) return;
       const tab = make(channel);
       tab.lines[tab.at] = text;
+    },
+    carry(from, to) {
+      const tab = find(from);
+      if (!tab) return;
+      this.set(to, tab.lines[tab.at]);
+      tab.at = tab.lines.length - 1;
+      tab.lines[tab.at] = '';
     },
     sent(channel, text) {
       if (!channel) return;

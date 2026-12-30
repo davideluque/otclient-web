@@ -66,7 +66,7 @@ async function play(page, pad = false, tv = pad) {
           ? 'd1 reveal ' + JSON.stringify({id:'echo',level:2,been:false,nudge:'Read the <tiny> print.',warnings:['People have died here.']})
           : request === 'd1 hint sail 3'
             ? 'd1 reveal ' + JSON.stringify({id:'sail',level:3,been:true,title:'The copper sail',part:1,parts:1,
-              story:'The miller kept a breeze in a blue bottle. One still morning, a mouse tipped it over.\n\nThe sails have turned ever since.'
+              story:'The miller kept a breeze in a {blue bottle}. One still morning, a mouse tipped it over.\n\nThe sails have turned ever since.'
                 + (window.longStory ? '\n\nRound and round they went, over the barley and the brook.'.repeat(40) + '\n\nThe very last line.' : '')})
             : null;
       if (window.requests.length === 1) window.firstPage = answer;
@@ -127,6 +127,8 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await press(title);
       const story = dialog.getByText(/The miller kept/);
       await expect(story).toBeInViewport();
+      await expect(story).toContainText('in a blue bottle. One');
+      await expect(story.locator('.npc-word')).toHaveText('blue bottle');
       await shot('story');
       await press(title);
       await expect(story).toBeHidden();

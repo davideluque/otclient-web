@@ -1,3 +1,4 @@
+/* global URL, window, localStorage, sessionStorage, document, getComputedStyle, getSelection, Event */
 import { expect, test } from '@playwright/test';
 import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
@@ -400,3 +401,72 @@ test.describe('on a phone', () => {
     expect(errors).toEqual([]);
   });
 });
+
+for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
+  const phone = width < 900;
+  test.describe('small chat at ' + width + 'x' + height, () => {
+    test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+    test('close a small chat tab with a hold or right click', async ({ page }, info) => {
+      const errors = watchErrors(page);
+      await login76(page, '&tv=0');
+      await enter76(page);
+      await expect(page.locator('.login-backdrop')).toHaveCount(0);
+      if (phone && width > height) await page.locator('.chat-open-btn').tap();
+      const chat = page.locator('.quick-chat.open'), tabs = chat.locator('.quick-chat-tabs');
+      await expect(chat).toHaveClass(phone ? (width > height ? /landscape/ : /portrait/) : /strip/);
+      const tab = name => tabs.getByRole('button', { name, exact: true });
+      const game = tab('Game-Chat'), active = tabs.locator('.active'), sheet = page.locator('.action-sheet');
+      const press = button => phone ? button.tap() : button.click();
+      const cdp = phone ? await page.context().newCDPSession(page) : null;
+      const touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+      async function middle(button) {
+        await button.evaluate(el => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
+        const box = await button.boundingBox();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      }
+      async function menu(button) {
+        if (!phone) return button.click({ button: 'right' });
+        await touch('touchStart', await middle(button));
+        await page.waitForTimeout(650);
+        await touch('touchEnd');
+      }
+
+      await press(game);
+      await expect(active).toHaveText('Game-Chat');
+      await expect(sheet).toHaveCount(0);
+      if (phone) {
+        const point = await middle(game), before = await tabs.evaluate(el => el.scrollLeft);
+        await touch('touchStart', point);
+        for (let i = 1; i <= 5; i++) await touch('touchMove', { x: point.x + i * 12, y: point.y });
+        await page.waitForTimeout(650);
+        await touch('touchEnd');
+        expect(await tabs.evaluate(el => el.scrollLeft)).toBeLessThan(before);
+      } else {
+        const point = await middle(game);
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.move(point.x + 30, point.y);
+        await page.mouse.up({ button: 'right' });
+      }
+      await expect(sheet).toHaveCount(0);
+      await expect(active).toHaveText('Game-Chat');
+      for (const name of ['Default', 'Server Log']) {
+        await menu(tab(name));
+        await expect(sheet).toHaveCount(0);
+        await expect(active).toHaveText('Game-Chat');
+      }
+
+      await menu(game);
+      await expect(sheet.locator('.gp-list button')).toHaveText(['Close channel']);
+      await expect(sheet.locator('.gp-title')).toHaveText('Game-Chat');
+      await expect(active).toHaveText('Game-Chat');
+      expect(await page.evaluate(() => getSelection().toString())).toBe('');
+      await page.screenshot({ path: info.outputPath('close-chat-tab-' + width + 'x' + height + '.png') });
+      await press(sheet.getByRole('button', { name: 'Close channel', exact: true }));
+      await expect(sheet).toHaveCount(0);
+      await expect(game).toHaveCount(0);
+      await expect(active).toHaveText('Default');
+      expect(errors).toEqual([]);
+    });
+  });
+}

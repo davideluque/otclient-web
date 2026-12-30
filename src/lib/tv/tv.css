@@ -130,3 +130,14 @@ html.computer:not(.pad-input) .settings-pane, html.computer:not(.pad-input) .act
 html.computer:not(.pad-input) .action-sheet-backdrop:not(.at-mouse) .action-sheet {top:var(--panel-middle);max-height:var(--panel-room)}
 html.computer:not(.pad-input) .at-mouse .action-sheet.gp-panel {max-height:calc(var(--world-bottom) - 8px)}
 html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup {bottom:calc(var(--strip-space) + 88*var(--gp-u))}
+
+/* The controller's small chat shares the left side with the computer's bags and combat buttons. */
+html.computer.fill-world {--chat-room: min(33vh,300*var(--px))}
+html.computer.fill-world .quick-chat.landscape, html.computer.fill-world .chat-glance-stack {
+  max-width:40vw;max-height:var(--chat-room)}
+html.computer.fill-world .container-pane, html.computer.fill-world.battle-left:not(.skills-open) .battle-list {
+  --above-strip:calc(100vh - var(--chat-room) - 20*var(--gp-u))}
+html.computer.fill-world body > .combat-buttons {left:calc(var(--glance-left) + 52*var(--px))}
+/* One row of bags where a second one would extend into the chat. */
+html.computer.fill-world .container-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 56*var(--gp-u));grid-template-rows:repeat(auto-fill,var(--half))}
+html.computer.fill-world.battle-left .container-pane {left:calc(203*var(--gp-u));max-width:calc(var(--player-x) - .5*var(--world-tile) - 211*var(--gp-u))}

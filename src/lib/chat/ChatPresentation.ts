@@ -179,6 +179,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     onFinishWriting: () => { if (hasChatStrip() && folded()) setMode('glance'); },
     onExpand: openFull,
     onChannels: opts.channelActions ? openChannels : undefined,
+    onCloseChannel: opts.channelActions?.close,
   });
 
   const fullView = createFullChatView(chatManager, protocol, sendPacket, opts.parent ?? document.body, {

@@ -1,4 +1,4 @@
-import { usedItem } from '../common/itemUseText';
+import { cannotUse, usedItem } from '../common/itemUseText';
 import { restartSeconds } from './restart';
 import { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
@@ -320,6 +320,7 @@ export function buildYellPacket(text: string): OutputPacket {
 export function parseTextMessage(packet: InputPacket): TextMessageEvent {
   const messageClass = textMessageKind(packet.getU8());
   const text = packet.getString();
+  if (cannotUse(messageClass, text)) return { messageClass, text, cannotUse: true };
   const itemUse = usedItem(messageClass, text);
   if (itemUse) return { messageClass, text, itemUse };
   const restart = messageClass === 'warning' ? restartSeconds(text) : undefined;

@@ -224,6 +224,63 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   });
 });
 
+function holdTab(name: string) {
+  const tab = [...document.querySelectorAll('.quick-chat-tabs button')].find(el => el.textContent === name)!;
+  const finger = { pointerType: 'touch', pointerId: 1, isPrimary: true, bubbles: true };
+  tab.dispatchEvent(new PointerEvent('pointerdown', finger));
+  vi.advanceTimersByTime(499);
+  expect(document.querySelector('.action-sheet')).toBeNull();
+  vi.advanceTimersByTime(50);
+  const action = document.querySelector<HTMLButtonElement>('.action-sheet .gp-list button');
+  const native = new MouseEvent('contextmenu', { cancelable: true, bubbles: true });
+  tab.dispatchEvent(native);
+  expect(native.defaultPrevented).toBe(true);
+  tab.dispatchEvent(new PointerEvent('pointerup', finger));
+  tab.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+  expect(document.querySelector('.action-sheet .gp-list button')).toBe(action);
+  return action;
+}
+
+describe('holding a small chat tab', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('leaves a server channel once, without first switching to it', () => {
+    vi.useFakeTimers();
+    const { client, sent } = makeClient(), binding = bindChat(client);
+    binding.manager.addChannel(5, 'Trade');
+    binding.presentation.openQuick();
+    sent.length = 0;
+    const close = holdTab('Trade');
+    expect(close?.textContent).toBe('Close channel');
+    expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    expect(sent).toEqual([]);
+    close!.click();
+    expect(sent.map(packet => [...packet])).toEqual([[0x99, 5, 0]]);
+    expect(binding.manager.getChannel(5)).toBeUndefined();
+    binding.destroy();
+  });
+
+  it('keeps both permanent tabs and closes a private talk locally', () => {
+    vi.useFakeTimers();
+    const { client, sent } = makeClient(), binding = bindChat(client);
+    const id = binding.manager.openPrivateChannel('Other player', true);
+    binding.presentation.openQuick();
+    sent.length = 0;
+    for (const name of ['Default', 'Server Log']) {
+      expect(holdTab(name)).toBeNull();
+      expect(binding.manager.activeChannelId).toBe(id);
+    }
+    const close = holdTab('Other player');
+    expect(close?.textContent).toBe('Close channel');
+    close!.click();
+    expect(binding.manager.getChannel(id)).toBeUndefined();
+    expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    expect(binding.presentation.mode).toBe('quick');
+    expect(sent).toEqual([]);
+    binding.destroy();
+  });
+});
+
 describe('a talk with an NPC on the 8.60 server (#1093)', () => {
   const CLOSE_TALK = 0x9e;
   function enter(drafts = createDrafts()) {
@@ -243,6 +300,27 @@ describe('a talk with an NPC on the 8.60 server (#1093)', () => {
       },
     };
   }
+
+  it('ends the talk on the server when holding a small chat tab and choosing Close channel', () => {
+    vi.useFakeTimers();
+    const t = enter();
+    try {
+      t.write('hi');
+      t.answers('Hello!');
+      t.binding.presentation.openQuick();
+      t.sent.length = 0;
+      const close = holdTab('NPCs');
+      expect(close?.textContent).toBe('Close channel');
+      close!.click();
+      expect(t.sent).toEqual([[CLOSE_TALK]]);
+      expect(t.manager.talk.partners).toEqual([]);
+      expect(t.manager.npcTabClosed).toBe(true);
+      expect(t.manager.getChannel(NPC_CHANNEL_ID)).toBeUndefined();
+    } finally {
+      t.binding.destroy();
+      vi.useRealTimers();
+    }
+  });
 
   it('ends what the server still holds open, before the first greeting of every game entry', () => {
     // A refresh, a lost connection, a closed browser tab and another device: each one enters the game again.

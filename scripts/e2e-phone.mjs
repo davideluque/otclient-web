@@ -1,3 +1,4 @@
+/* global Buffer, window, document, localStorage, Event, requestAnimationFrame, innerHeight, innerWidth, getComputedStyle, visualViewport */
 import {waitForBounces} from './lib/pressBounce.mjs';
 import {expect,test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
@@ -319,6 +320,7 @@ test('upright the chat has its place below the game: write, hide it with one tap
   await expect(field).toHaveValue('half a sentence');
   await button.tap();
   await expect(chat).toBeHidden();
+  await waitForBounces(page);
   expect(await button.boundingBox()).toEqual(place);
   // Hidden it counts what is new, and the last lines stay below the world.
   await page.evaluate(() => window.jameraChat.manager.handleMessage({senderName:'Eldrin',messageType:'say',text:'Where are you?',timestamp:Date.now()}));

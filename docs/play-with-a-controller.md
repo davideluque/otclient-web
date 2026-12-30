@@ -18,7 +18,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 
 | PlayStation | Xbox | What it does |
 |---|---|---|
-| Left stick or D-pad | the same | Walk |
+| Left stick or D-pad | the same | Walk. Hold it into a corner to walk diagonally |
 | R2 | RT | Attack the next monster |
 | L3 | LS | Next target. Hold to stop attacking |
 | ✕ | A | Take the loot after a fight, select in a menu |
@@ -61,7 +61,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 
 | PlayStation | Xbox | Qué hace |
 |---|---|---|
-| Stick izquierdo o cruceta | igual | Caminar |
+| Stick izquierdo o cruceta | igual | Caminar. Mantenlo hacia una esquina para caminar en diagonal |
 | R2 | RT | Atacar al siguiente monstruo |
 | L3 | LS | Siguiente objetivo. Mantén pulsado para dejar de atacar |
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |

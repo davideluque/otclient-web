@@ -403,7 +403,7 @@ Two directions together walk diagonally. While it chooses items or names the lef
 
 ### Left stick (the same with L1 or L2 held)
 
-Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.
+Held into a corner it walks diagonally, for whom moves the thumb there and stays, not for whom rolls it from up to right. A click of L3 changes nothing, and a diagonal of the right stick goes first.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -411,6 +411,7 @@ Always walks in four directions, except while L3 is pressed or the right stick w
 | Otherwise | Walk | Goes on while held |
 
 - 2026-12-23, #712: The left stick walks, the right stick looks
+- 2026-12-30, #1277: Walks diagonally too
 
 ### Right stick (the same with L1 held)
 

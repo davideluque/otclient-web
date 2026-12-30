@@ -3,7 +3,7 @@ import { oncePerPress, parseHotkey } from '../hotkey';
 import { namedAction, type NamedAction } from './actions';
 import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
 import { Direction } from '../player';
-import { directionFromKnob } from '../joystick';
+import { directionFromKnob, followKnob, KNOB_REST, type KnobWalk } from '../joystick';
 import type { WalkDirection } from '../net/common/types';
 
 export const slots = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const;
@@ -57,10 +57,10 @@ export interface Mapping {
   direction: Direction | null;
   /** The walk to send: `walk`, unless this frame opens a menu. */
   held: WalkDirection | null;
-  /** The walk held by L2 + right stick, the D-pad or the left stick, in that order. The left stick has no diagonals. */
+  /** The walk held by L2 + right stick, the D-pad or the left stick, in that order. */
   walk?: WalkDirection | null;
-  /** The left stick's own direction, latched so it turns only on a clear push. */
-  stickWalk?: Direction | null;
+  /** The left stick's own walk, latched so it turns only on a clear push. */
+  stickWalk?: KnobWalk;
   /** The D-pad's own walk, with the time two directions have been held together. */
   dpadWalk?: DpadWalk;
   /** What the right stick does from this push until it is let go; null at rest. */
@@ -92,17 +92,10 @@ export function idle(): Mapping {
 const cardinals = ['up', 'right', 'down', 'left'] as const;
 
 /**
- * Left-stick walking: north, east, south or west, never a diagonal. The walk
- * keeps its direction until the stick clearly points another way (about 56°
- * off), so a thumb that drifts neither slips nor flickers near a corner. A
- * light push that walks keeps walking until the stick is nearly back.
+ * How far out the left stick begins to walk, and where the walk ends: a light push that walks keeps walking until the
+ * stick is nearly back. Which way: followKnob.
  */
 export const STICK_WALK_REST = .35, STICK_WALK_RELEASE = .25;
-export function walkFromStick(stick: readonly [number, number], prev: Direction | null): Direction | null {
-  // A quick flick to the other side of the old direction is a turn, however slanted.
-  const along = prev === null ? 0 : [-stick[1], stick[0], stick[1], -stick[0]][prev];
-  return directionFromKnob(...stick, 1, along > 0 ? prev : null, prev === null ? STICK_WALK_REST : STICK_WALK_RELEASE);
-}
 
 /**
  * Diagonal walking: two neighbouring D-pad directions held together. The
@@ -243,17 +236,18 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const prevWalk = prev.walk ?? null;
   const left = directionFromKnob(...pad.left, 1, prev.direction);
   // Clicking L3 must not start a walk or change its direction.
-  const prevStickWalk = prev.stickWalk ?? null;
-  const rawStickWalk = walkFromStick(pad.left, prevStickWalk);
-  const stickWalk = pressed.has('l3') && rawStickWalk !== null ? prevStickWalk : rawStickWalk;
+  const prevStickWalk = prev.stickWalk ?? KNOB_REST;
+  const rawStickWalk = followKnob(...pad.left, 1, prevStickWalk, now, STICK_WALK_REST, STICK_WALK_RELEASE);
+  const stickPushed = rawStickWalk !== KNOB_REST;
+  const stickWalk = pressed.has('l3') && stickPushed ? { ...prevStickWalk, wish: null } : rawStickWalk;
   const dpadWalk = walkFromDpad(pressed, prev.dpadWalk, now);
   const direction = dpad < 0 ? left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
-  const blockDirection = (direction !== null || mode === 'game' && rawStickWalk !== null) && (transition || prev.blockDirection);
+  const blockDirection = (direction !== null || mode === 'game' && stickPushed) && (transition || prev.blockDirection);
   const lootDpad = mode === 'game' && dpad >= 0 && (!!loot?.dpad || !!prev.lootDpad);
   const rightStick = followRightStick(prev.rightStick ?? null, pad, mode === 'game', transition, now);
   const walk: WalkDirection | null = rightStick?.diagonal ?? (mode === 'game' && !blockDirection
-    ? dpad >= 0 && !lootDpad ? dpadWalk.walk : stickWalk : null);
+    ? dpad >= 0 && !lootDpad ? dpadWalk.walk : stickWalk.walk ?? stickWalk.flick ?? null : null);
   // While walking the right stick turns nothing until it is let go: it looks.
   const turns = stickTurns(gestures);
   const right = rightStick?.aimAt ?? CENTRE;

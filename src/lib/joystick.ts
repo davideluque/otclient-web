@@ -72,21 +72,38 @@ export function directionFromKnob(
 }
 
 /**
- * A diagonal step is slow, so it is never a slip of the thumb: only this far (degrees) off straight and this far out
- * a push means the diagonal. It lasts until this close to straight.
+ * How far off straight (degrees) a push means the diagonal: from standing, and out of a straight walk, where a tired
+ * thumb drifts. It lasts until SLANTED_KEEP. A push from standing that is neither this nor within UNCLEAR of straight
+ * waits, or a diagonal would begin with a straight step.
  */
-const SLANTED = 34, SLANTED_KEEP = 26, FAR_OUT = .75;
-/** A thumb rolling from up to right passes the diagonal in less than this: that is a turn (as CORNER_HOLD of the D-pad). */
-export const DIAGONAL_HOLD_MS = 150;
+const SLANTED = 25, SLANTED_TURN = 28, SLANTED_KEEP = 15, UNCLEAR = 18;
+/** The thumb rests there this long. Rolling from up to right it passes the diagonal in less: that is a turn (as CORNER_HOLD of the D-pad). */
+export const SLANTED_MS = 90;
 
-/** The straight direction or the diagonal that a displacement means, with `current` walking already. */
-export function walkFromKnob(dx: Pixel, dy: Pixel, radius: Pixel, current: WalkDirection | null): WalkDirection | null {
-  const straight = directionFromKnob(dx, dy, radius, current !== null && current < 4 ? current as Direction : null);
-  if (straight === null) return null;
+/** What a push means so far. */
+export interface KnobWalk {
+  walk: WalkDirection | null;
+  /** What it walks once SLANTED_MS have passed since `since`. */
+  wish: WalkDirection | null;
+  since: number;
+  /** A push that was let go before it was clear: one step this way. */
+  flick?: WalkDirection;
+}
+export const KNOB_REST: KnobWalk = { walk: null, wish: null, since: 0 };
+
+/** The straight way or the diagonal that a displacement means. Below `rest` of the radius no walk begins, below `release` it ends. */
+export function followKnob(dx: Pixel, dy: Pixel, radius: Pixel, { walk, wish, since }: KnobWalk, now: number, rest = DEAD_ZONE_FRACTION, release = rest): KnobWalk {
+  if (Math.hypot(dx, dy) < radius * (walk === null && wish === null ? rest : release)) {
+    return walk === null && wish !== null ? { ...KNOB_REST, flick: wish } : KNOB_REST;
+  }
   const ax = Math.abs(dx), ay = Math.abs(dy), off = Math.atan2(Math.min(ax, ay), Math.max(ax, ay)) * 180 / Math.PI;
   const diagonal: WalkDirection = dy < 0 ? dx > 0 ? 4 : 7 : dx > 0 ? 5 : 6;
-  if (diagonal === current) return off >= SLANTED_KEEP ? diagonal : straight;
-  return off >= SLANTED && Math.hypot(dx, dy) >= radius * FAR_OUT ? diagonal : straight;
+  if (walk === diagonal && off >= SLANTED_KEEP) return { walk, wish: null, since };
+  const straight = directionFromKnob(dx, dy, radius, walk !== null && walk < 4 ? walk as Direction : null, 0);
+  const next = off >= (walk === null ? SLANTED : SLANTED_TURN) ? diagonal : walk === null && off >= UNCLEAR ? straight : null;
+  if (next === null) return { walk: straight, wish: null, since };
+  const from = wish === null || walk !== null && wish !== next ? now : since;
+  return now - from >= SLANTED_MS ? { walk: next, wish: null, since } : { walk, wish: next, since: from };
 }
 
 /**
@@ -139,15 +156,13 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
   let activePointerId: number | null = null;
   let baseRect: DOMRect | null = null;
   let currentDir: WalkDirection | null = null;
-  let slanted: WalkDirection | null = null, slantTimer: ReturnType<typeof setTimeout> | undefined;
+  let push = KNOB_REST, clear: ReturnType<typeof setTimeout> | undefined;
 
   function setKnob(dx: Pixel, dy: Pixel) {
     knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
 
   function emit(dir: WalkDirection | null) {
-    clearTimeout(slantTimer);
-    slanted = null;
     if (dir === currentDir) return;
     currentDir = dir;
     opts.onChange(dir);
@@ -155,6 +170,8 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
 
   function reset() {
     setKnob(0, 0);
+    clearTimeout(clear);
+    push = KNOB_REST;
     emit(null);
   }
 
@@ -208,13 +225,16 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     const d = knobDelta(e);
     if (!d) return;
     setKnob(d.dx, d.dy);
-    const dir = walkFromKnob(d.dx, d.dy, d.r, currentDir);
-    if (dir === null || dir < 4 || dir === currentDir) { emit(dir); return; }
-    // Until the diagonal has lasted long enough the walk goes on as it was.
-    if (dir === slanted) return;
-    clearTimeout(slantTimer);
-    slanted = dir;
-    slantTimer = setTimeout(() => emit(dir), DIAGONAL_HOLD_MS);
+    follow(d);
+  }
+
+  function follow(d: { dx: Pixel; dy: Pixel; r: Pixel }) {
+    clearTimeout(clear);
+    push = followKnob(d.dx, d.dy, d.r, push, performance.now());
+    if (push.flick !== undefined) emit(push.flick);
+    emit(push.walk);
+    // A thumb that rests sends no more events.
+    if (push.wish !== null) clear = setTimeout(() => follow(d), push.since + SLANTED_MS + 1 - performance.now());
   }
 
   function onDown(e: PointerEvent) {
@@ -238,6 +258,7 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
 
   function endActive(e: PointerEvent) {
     if (e.pointerId !== activePointerId) return;
+    if (e.type === 'pointerup') follow({ dx: 0, dy: 0, r: 1 });
     cancelActive();
   }
 

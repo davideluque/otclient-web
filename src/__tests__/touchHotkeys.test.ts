@@ -11,6 +11,8 @@ import { GameWorld } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import type { GameClient } from '../lib/net/common/GameClient';
+import { paneSlot } from '../lib/openPanes';
+import * as screenLayout from '../lib/screenLayout';
 import { savePlayStyle } from '../lib/playStyle';
 
 const friend: HotkeyOwner = { id: 'server/Friend', level: () => 40, people: () => ({ party: [], nearby: [], vip: [] }) };
@@ -284,4 +286,134 @@ it('presses the second set with 7 to 12 whatever set is on, and turns only when 
   touch.key(7);
   expect(options.choose).toHaveBeenLastCalledWith(8); // Nothing there yet: the game asks what it should do.
   touch.destroy();
+});
+
+function phoneButtons() {
+  const coarse = vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
+  const { touch, options } = buttons(filled([0, 'exura'], [1, 'item:self:107'], [2, 'action:next'], [6, 'exori']), { repeats: () => true });
+  const pencil = touch.el.querySelector<HTMLElement>('.touch-pencil')!;
+  const editing = () => pencil.getAttribute('aria-pressed') === 'true';
+  const attack = touch.el.querySelector<HTMLElement>('.touch-attack')!;
+  const stick = document.body.appendChild(document.createElement('div'));
+  stick.className = 'joystick';
+  const finger = (el: HTMLElement, type: string, pointerId = 1, clientX = 0) =>
+    el.dispatchEvent(new PointerEvent('pointer' + type, { bubbles: true, pointerType: 'touch', pointerId, isPrimary: pointerId === 1, clientX }));
+  const tap = (el: HTMLElement, id = 1) => { finger(el, 'down', id); finger(el, 'up', id); };
+  return { touch, options, pencil, editing, attack, stick, finger, tap, close() { touch.destroy(); coarse.mockRestore(); } };
+}
+
+it('the pencil makes every slot a choice on release, even a repeating spell, and leaves Set working', () => {
+  const { touch, options, pencil, editing, attack, finger, tap, close } = phoneButtons();
+  try {
+    expect(pencil).toBeTruthy();
+    tap(pencil);
+    expect(editing()).toBe(true);
+    tap(attack);
+    attack.click();
+    expect(options.attack).not.toHaveBeenCalled();
+    for (const [i, slot] of shown(touch.el).entries()) {
+      finger(slot, 'down');
+      touch.update();
+      expect(options.choose).toHaveBeenCalledTimes(i);
+      finger(slot, 'up');
+      expect(options.choose).toHaveBeenLastCalledWith(i);
+    }
+    tap(touch.el.querySelector<HTMLElement>('.touch-set')!);
+    tap(shown(touch.el)[0]);
+    expect(options.choose).toHaveBeenLastCalledWith(6);
+    expect(options.press).not.toHaveBeenCalled();
+    tap(pencil);
+    expect(editing()).toBe(false);
+    tap(shown(touch.el)[0]);
+    expect(options.press).toHaveBeenCalledWith('exori', false);
+    tap(attack);
+    expect(options.attack).toHaveBeenCalledOnce();
+  } finally { close(); }
+});
+
+it('only a stationary touch alone from start to finish on the pencil counts', () => {
+  const { touch, pencil, editing, attack, stick, finger, tap, close } = phoneButtons();
+  try {
+    expect(pencil).toBeTruthy();
+    press(pencil);
+    expect(editing()).toBe(false);
+    finger(pencil, 'down', 1, -1);
+    finger(pencil, 'up');
+    expect(editing()).toBe(false);
+    finger(pencil, 'down');
+    finger(pencil, 'up', 1, 1);
+    expect(editing()).toBe(false);
+    finger(pencil, 'down');
+    finger(pencil, 'cancel');
+    finger(pencil, 'down');
+    finger(pencil, 'move', 1, 4);
+    finger(pencil, 'up');
+    expect(editing()).toBe(false);
+    for (const control of [shown(touch.el)[0], attack, stick]) {
+      finger(control, 'down');
+      tap(pencil, 2);
+      expect(editing()).toBe(false);
+      finger(pencil, 'up');
+      expect(editing()).toBe(false);
+      finger(pencil, 'down');
+      tap(control, 2);
+      finger(pencil, 'up');
+      expect(editing()).toBe(false);
+    }
+    tap(pencil);
+    expect(editing()).toBe(true);
+    touch.release();
+    expect(editing()).toBe(false);
+    tap(pencil);
+    touch.firstSet();
+    expect(editing()).toBe(false);
+    tap(pencil);
+    window.dispatchEvent(new Event('orientationchange'));
+    expect(editing()).toBe(false);
+    tap(pencil);
+    const world = document.querySelector<HTMLElement>('.touch-edit-world')!;
+    expect(world.hidden).toBe(false);
+    world.click();
+    expect(editing()).toBe(false);
+    expect(world.hidden).toBe(true);
+  } finally { close(); }
+});
+
+it('only offers the pencil with touch on the phone layout, without a controller', () => {
+  const { touch, pencil, options, close } = phoneButtons();
+  const root = document.documentElement;
+  try {
+    expect(pencil).toBeTruthy();
+    expect(pencil.hidden).toBe(false);
+    for (const mode of ['tv-layout', 'pad-input', 'pad-playing']) {
+      root.classList.add(mode);
+      touch.update();
+      root.classList.remove(mode);
+      expect(pencil.hidden).toBe(true);
+    }
+    options.touch = () => false;
+    touch.update();
+    expect(pencil.hidden).toBe(true);
+    options.touch = () => true;
+    vi.mocked(screenLayout.isFinger).mockReturnValue(false);
+    touch.update();
+    expect(pencil.hidden).toBe(true);
+  } finally { close(); }
+});
+
+it('a new pane ends editing and discards an unfinished choice without triggering the action', () => {
+  const { touch, options, pencil, editing, tap, finger, close } = phoneButtons();
+  const pane = paneSlot(vi.fn());
+  try {
+    tap(pencil);
+    const action = shown(touch.el)[2];
+    finger(action, 'down');
+    pane.set(true);
+    touch.update();
+    expect(editing()).toBe(false);
+    finger(action, 'up');
+    expect(options.choose).not.toHaveBeenCalled();
+    expect(options.press).not.toHaveBeenCalled();
+  } finally { pane.set(false); close(); }
+  expect(document.querySelector('.touch-edit-world')).toBeNull();
 });

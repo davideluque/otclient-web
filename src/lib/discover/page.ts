@@ -198,9 +198,9 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
         if (p.level > 1) add(facts, 'span', t(kind[0], kind[1]));
         if (p.been) show(add(facts, 'span', t('Visited', 'Visitado'), 'seen'), 'visited');
         // Danger always comes first. A server that doesn't name its warnings shows the first one as it is.
-        if (marks[0] === 'danger') show(add(facts, 'span', t('Deadly', 'Mortal'), 'gp-danger'), 'deadly');
+        if (marks[0] === 'danger') show(add(facts, 'span', t('Deadly at low level', 'Mortal con nivel bajo'), 'gp-danger'), 'deadly');
         if (p.alone) show(add(facts, 'span', {
-          yes: t('Can go alone', 'Se puede a solas'), maybe: t('Maybe alone', 'Quizá a solas'), no: t('Needs company', 'Requiere compañía'),
+          yes: t('No group needed', 'No hace falta grupo'), maybe: t('Could be hard alone', 'Quizá difícil a solas'), no: t('Needs company', 'Requiere compañía'),
         }[p.alone]), ({ yes: 'alone', maybe: 'maybe-alone', no: 'company' } as const)[p.alone]);
         const plain = !!warnings.length && !warningPictures.has(marks[0]);
         if (plain && !selected) add(facts, 'span', warnings[0], 'line');

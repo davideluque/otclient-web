@@ -176,7 +176,7 @@ test.describe('touch', () => {
       await expect(dialog(page).locator('.story')).toHaveText(text);
       await expect(dialog(page).locator('.gp-close')).toBeInViewport({ratio:1});
       await page.setViewportSize({width,height});
-      await (width < height ? dialog(page).locator('.gp-close') : menu(page)).tap();
+      await dialog(page).locator('.gp-close').tap();
       await expect(dialog(page)).toHaveCount(0);
       await waitForBounces(page);
       expect.soft(await menu(page).boundingBox()).toEqual(home);
@@ -290,7 +290,7 @@ test('Discover releases the menu and old story across reconnect, death and logou
   await fresh(5);
   await reply(page, list());
   await page.keyboard.press('Tab');
-  await expect(menu(page)).toBeFocused();
+  await expect(dialog(page).locator('.gp-close')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toHaveCount(0);
   await expect(pane(page)).toHaveCount(0);

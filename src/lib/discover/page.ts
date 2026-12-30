@@ -110,8 +110,9 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     el.setAttribute('aria-label', title);
     content.backLabel = t('Close', 'Cerrar');
     el.querySelector('.gp-close')!.setAttribute('aria-label', content.backLabel);
-    list.textContent = '';
+    // Before the list is emptied: taking the focus measures the page, and an empty list forgets where it stood.
     if (focused) el.focus({ preventScroll: true });
+    list.textContent = '';
     const { status, active, story } = state;
     function message(parent: HTMLElement) {
       if (status === 'ready') return;

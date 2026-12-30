@@ -157,7 +157,7 @@ export class Discover {
       if (r.level !== request.level || !this.spanish && r.lang) return;
       const point = this.points.get(r.id)!;
       if (r.level === 2) {
-        if (r.been && !point.been) return this.start();
+        if (r.been && !point.been) { this.latest = r.id; return this.start(); } // Found meanwhile: the page goes on there.
         if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings, marks: r.marks });
         this.active = undefined;
       } else {

@@ -14,6 +14,8 @@ const list = (points = [arch], next = null, total = points.length) =>
 const story = (fields = {}) => 'd1 reveal ' + JSON.stringify({id:arch.id, level:3, been:true,
   title:arch.title, story:'The stone sang.', part:1, parts:1, ...fields});
 const reply = (page, ...texts) => page.evaluate(texts => texts.forEach(window.reply), texts);
+/** The page opens on what is still to discover; the places here are visited ones. */
+const found = (page, press = 'click') => dialog(page).getByRole('button', {name:/^Discovered/})[press]();
 const sent = page => page.evaluate(() => window.sent);
 
 async function play(page) {
@@ -72,6 +74,7 @@ test('Discover keeps focus through place and language changes during combat', as
   const order = await buttons.allTextContents();
   await entry(page, 'Discover').click();
   await reply(page, list());
+  await found(page);
   const hook = dialog(page).locator('.hook');
   const inside = () => dialog(page).evaluate(el => el.contains(document.activeElement));
   await hook.press('Enter');
@@ -158,6 +161,7 @@ test.describe('touch', () => {
       await open(page, true);
       const places = Array.from({length:6}, (_,i) => ({...arch,id:i ? 'stone'+i : arch.id,town:word,nudge:word}));
       await reply(page, list(places));
+      await found(page, 'tap');
       await waitForBounces(page);
       await scroll();
       await dialog(page).locator('.hook').first().tap();
@@ -209,8 +213,10 @@ test('a newly visited mystery stays in view among 300 places', async ({page}) =>
     },texts.at(-1));
   };
   const listMs = await redraw(pages());
-  await expect(content.locator('.place')).toHaveCount(300);
-  const hook = content.locator('.hook').nth(230);
+  await expect(content.locator('.place')).toHaveCount(1);
+  await found(page);
+  await expect(content.locator('.place')).toHaveCount(299);
+  const hook = content.locator('.hook').nth(229); // The one to discover is not among them.
   await waitForBounces(page);
   await hook.evaluate(el => el.scrollIntoView({block:'center'}));
   await hook.click();
@@ -224,6 +230,7 @@ test('a newly visited mystery stays in view among 300 places', async ({page}) =>
   await waitForBounces(page);
   await expect(hook).toBeInViewport();
 
+  await dialog(page).getByRole('button', {name:/^To discover/}).click();
   await content.getByText('Give me a hint').click();
   await reply(page, 'd1 reveal ' + JSON.stringify({id:'229', level:2, been:true, nudge:arch.nudge}));
   expect((await sent(page)).at(-1)).toBe('d1 list -');
@@ -261,11 +268,13 @@ test('Discover releases the menu and old story across reconnect, death and logou
   await socket.close();
   await fresh(2);
   await reply(page, list());
+  await found(page);
   await dialog(page).locator('.hook').click();
   await reply(page, story({parts:2,story:'Old beginning'}));
   await socket.close();
   await fresh(3);
   await reply(page, list());
+  await found(page);
   await dialog(page).locator('.hook').click();
   await reply(page, story({parts:2,part:2,story:'ending.'}));
   await expect(dialog(page).locator('.story')).toHaveCount(0);

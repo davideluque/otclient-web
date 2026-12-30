@@ -93,7 +93,7 @@ export interface MountOptions {
    * over the re-shown login screen. `reconnecting`: the login screen is
    * bringing the player back and says so itself.
    */
-  onLeaveGame?: (reconnecting: boolean) => void;
+  onLeaveGame?: (reconnecting: boolean, explained: boolean) => void;
   /** The last game is over for good: left, given up or refused. It is not called while a lost connection is tried again. */
   onSessionOver?: () => void;
   /** Whether the session that just ended was interrupted, not left on purpose (logout, death). */
@@ -364,9 +364,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** To the characters with the login that is in the form. What the page says about the game stays. */
   function logInAgain(): void {
     if (!ui.accountInput.value || !ui.passwordInput.value || client.getState() !== 'disconnected') return;
-    const notice = ui.errorEl.textContent ?? '';
+    const notice = ui.errorEl.textContent ?? '', told = ui.errorEl.classList.contains('told');
     ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
-    ui.errorEl.textContent ||= notice;
+    if (ui.errorEl.textContent) return;
+    ui.errorEl.textContent = notice;
+    ui.errorEl.classList.toggle('told', told);
   }
   /** From the characters to an empty form. */
   function leaveCharacters(): void {
@@ -636,16 +638,22 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
-      const reconnecting = Boolean(opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
+      // The server ended this game on purpose, for example for a training statue: its words, and no way back by itself.
+      const ended = client.failure?.refusal === 'final' ? client.failure.text : null;
+      const reconnecting = Boolean(ended === null && opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
       setOverGame(reconnecting);
       if (!reconnecting) openScene();
-      opts.onLeaveGame?.(reconnecting);
+      opts.onLeaveGame?.(reconnecting, ended !== null);
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
         hadGame = true;
         reconnector.lost(client.failure?.refusal);
       } else {
         forgetSelection();
+        if (ended !== null) {
+          showError(ui, ended);
+          ui.errorEl.classList.add('told');
+        }
         // Back to the characters, once the client is done with this session.
         void Promise.resolve().then(() => { if (!cancelled) logInAgain(); });
       }
@@ -995,6 +1003,7 @@ function showError(ui: UiHandles, message: string): void {
 
 function clearError(ui: UiHandles): void {
   ui.errorEl.textContent = '';
+  ui.errorEl.classList.remove('told');
 }
 
 /** A name with a quieter line below it. */

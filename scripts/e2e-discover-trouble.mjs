@@ -146,6 +146,9 @@ test.describe('touch', () => {
       for (let i=1;i<=8;i++) await finger('touchMove',{x,y:y-b.height*i/16});
       await finger('touchEnd');
       await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(top);
+      // It rolls on for a moment, and a tap would only stop it.
+      let last = -1;
+      await expect.poll(async () => last === (last = await content.evaluate(el => el.scrollTop)), {intervals:[150]}).toBe(true);
       return {x,y};
     }
     for (const [width,height] of [[320,568],[568,320],[390,844],[844,390]]) {

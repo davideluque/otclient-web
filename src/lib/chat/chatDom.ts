@@ -19,6 +19,14 @@ export const chatLevelsSetting: Explained<SettingsToggle> = {
   },
 };
 
+/** Who can read it, as Tibia says it by colour: what others say to the player alone, and what the player says to one of them. */
+function colour(msg: ChatMessage): string {
+  if (msg.fromNpc) return ' npc';
+  if (msg.messageType === 'privateFrom') return ' private';
+  // What was said to the NPCs alone has no place in the world.
+  return msg.messageType === 'privateTo' || msg.own && msg.messageType === 'say' && !msg.position ? ' mine' : '';
+}
+
 /** Build a message row with textContent only — sender/text are untrusted. */
 export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElement {
   if (msg.system && className === 'msg') {
@@ -37,7 +45,7 @@ export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElemen
     return row;
   }
   const div = document.createElement('div');
-  div.className = className + (msg.system ? ' system' : msg.fromNpc ? ' npc' : '');
+  div.className = className + (msg.system ? ' system' : colour(msg));
   const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const text = makeSpan('text', msg.text);
   if (msg.fromNpc) text.replaceChildren(...npcTextNodes(msg.text));

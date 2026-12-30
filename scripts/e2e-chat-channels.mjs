@@ -555,17 +555,20 @@ for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], 
         })).toBe(true);
       }
 
+/** Nothing lies over another. The list can still be rolling under a longer help text. */
       async function separate(items) {
-        const boxes = [];
-        for (const item of await items.all()) {
-          const box = await item.boundingBox();
-          expect(box).toBeTruthy();
-          expect(box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1).toBe(true);
-          // Borders may touch.
-          for (const other of boxes) expect(box.x > other.x + other.width - 2 || other.x > box.x + box.width - 2 ||
-            box.y > other.y + other.height - 2 || other.y > box.y + box.height - 2).toBe(true);
-          boxes.push(box);
-        }
+        await expect(async () => {
+          const boxes = [];
+          for (const item of await items.all()) {
+            const box = await item.boundingBox();
+            expect(box).toBeTruthy();
+            expect(box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1).toBe(true);
+            // Borders may touch.
+            for (const other of boxes) expect(box.x > other.x + other.width - 2 || other.x > box.x + box.width - 2 ||
+              box.y > other.y + other.height - 2 || other.y > box.y + box.height - 2).toBe(true);
+            boxes.push(box);
+          }
+        }).toPass({ timeout: 5000 });
       }
 
       if (phone && await quick.isVisible()) await chat.tap();

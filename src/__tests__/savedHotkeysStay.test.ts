@@ -59,7 +59,7 @@ it('keeps playing with empty hotkeys on a computer and a TV', () => {
     expect(hint()).toBeUndefined();
     hold(BUTTONS.cross, true);
     expect(hint()).toBe('Nothing on this hotkey yet. Menu, then Hotkeys.');
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(5000);
     hold(BUTTONS.cross, false);
     hold(L2, true);
     hold(BUTTONS.square, true);

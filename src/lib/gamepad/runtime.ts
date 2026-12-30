@@ -36,7 +36,7 @@ import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../u
 import { loadLootButton, saveLootButton } from './bindings';
 import { characterHotkeys } from './characterHotkeys';
 import { createControllerHUD } from './hud';
-import type { HudState } from './hotkeySlots';
+import { showEmptyHotkeyHint, type HudState } from './hotkeySlots';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
@@ -721,6 +721,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
       if (typeof action === 'object') {
         if ('cast' in action) castFacing(action.cast, turnSent?.direction ?? pendingFace?.direction);
+        else if ('empty' in action) { if (!(swallowed && action.empty === 'circle')) showEmptyHotkeyHint(); }
         else if ('turn' in action) { turn(action.turn); turnSent = { direction: action.turn, until: now + TURN_KNOWN_MS }; }
         else if ('lootMove' in action) { if (!recentRemote(arrowKeys[action.lootMove])) { if (pick) pick.move(action.lootMove, now, action.repeat); else looting?.move(action.lootMove, now); } }
         else if ('pick' in action) pick?.press(action.pick, now);

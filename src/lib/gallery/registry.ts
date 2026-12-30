@@ -112,12 +112,12 @@ export const ENTRIES: GalleryEntry[] = [
 
   {
     name: 'Touch hotkeys',
-    description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one opens the Hotkeys page in the game.',
+    description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one shows a hint.',
     mount({ knobs, log }) {
       const words = ['exura', 'exori', 'utani hur', 'exura vita', 'action:map', ...Array<string>(18).fill(''), 'utevo lux'];
       let until = 0, fighting = false, touch = true;
       const buttons = createTouchHotkeys({
-        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; }, choose: index => log('empty button ' + index),
+        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; },
         repeats: () => false, attack: () => { fighting = true; log('attack the next monster'); }, fighting: () => fighting, touch: () => touch,
         cooldown: binding => binding === 'exori' ? until : 0, state: { mana: 100, manaCost: binding => binding === 'exura vita' ? 160 : 20 },
       });

@@ -37,7 +37,8 @@ test.describe('with a finger', () => {
     await enterGame(page,false);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, at) => cdp.send('Input.dispatchTouchEvent',{type, touchPoints: at ? [at] : []});
-    const buttons = await page.locator('body > button, body > .combat-buttons button, .touch-hotkeys > button, .touch-hotkeys ul.on li').filter({visible:true}).all();
+    // The pencil goes away once the chat is open, which it is upright a moment after the start.
+    const buttons = await page.locator('body > button, body > .combat-buttons button, .touch-hotkeys > button:not(.touch-pencil), .touch-hotkeys ul.on li').filter({visible:true}).all();
     expect(buttons.length).toBeGreaterThanOrEqual(10);
     for (const button of buttons) {
       const box = await button.boundingBox(), at = {x: box.x + box.width/2, y: box.y + box.height/2};

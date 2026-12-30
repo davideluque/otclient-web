@@ -158,6 +158,8 @@ export function carriedItemMenu(
   } });
   if (armTrade) list.push({ label: 'Trade with…', onSelect: () => use(armTrade) });
   if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => use(now => { send(actions.buildRotateItem(now.position, id, now.stackPos)); }) });
+  const loot = opts.lootAction?.(id);
+  if (loot) list.push(loot);
   // The "You see …" answer stands in the middle of the game.
   const look = () => { const now = place.now?.() ?? from; send(actions.buildLookAt(now.position, id, now.stackPos)); };
   list.push({ label: 'Look', onSelect: look, deed: 'look' });

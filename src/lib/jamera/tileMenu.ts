@@ -10,6 +10,7 @@ import type { CombatBindingHandle } from './combatBinding';
 import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, type TileActions } from './interactions';
 
 export interface TileMenuHost {
+  lootAction?(id: number): ActionSheetAction | undefined;
   world: GameWorld;
   interactions: InteractionsHandle;
   combat: Pick<CombatBindingHandle, 'targetId' | 'attackTarget' | 'followTarget' | 'attackNeeds' | 'fight'>;
@@ -31,6 +32,9 @@ const capital = (name: string): string => name.charAt(0).toUpperCase() + name.sl
 
 /** What the controller does in its own way: it goes on with bodies that are open already, and has its own aim. */
 export interface TileMenuWays {
+  lookFirst?: boolean;
+  /** Other nearby tiles the controller can reach from this menu. */
+  extra?: ActionSheetAction[];
   /** False when nothing could be opened. */
   open(body: OpenableThing): boolean;
   /** Asks where a thing goes; absent while nothing can ask. */
@@ -134,8 +138,14 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   if (tile.canUseWith) entries.push(entry(host, 'Use with…', () => !!useWith && interactions.armTileUseWith(position, useWith)));
   if (tile.canRotate) entries.push(entry(host, 'Rotate', () => !!rotate && interactions.rotateTile(position, rotate)));
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));
-  if (tile.canLook) entries.push({ deed: 'look', ...entry(host, 'Look', () =>
-    tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)) });
+  const loot = item && tile.creatureId === null && host.lootAction?.(item.thingId);
+  if (loot) entries.push(...(ways.extra ?? []), loot);
+  if (tile.canLook) {
+    const inspect: ActionSheetAction = { deed: 'look', ...entry(host, 'Look', () =>
+      tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)) };
+    if (ways.lookFirst && !loot) entries.unshift(inspect); else entries.push(inspect);
+  }
+  if (!loot && ways.extra) entries.push(...ways.extra);
   return entries;
 }
 
@@ -149,10 +159,9 @@ export function openTileMenu(host: TileMenuHost, position: WirePosition, press: 
   const actions = tileEntries(host, position, tile, {
     open: body => interactions.openThing(body, () => {}),
     move: interactions.armMove,
+    lookFirst: press.by === 'mouse',
   });
   if (!actions.length) return null;
-  // Looking stays one click away for the mouse.
-  if (press.by === 'mouse' && tile.canLook) actions.unshift(...actions.splice(-1));
   const thing = tile.useTarget?.thingId ?? interactions.floorItem(position)?.thingId ?? tile.lookTarget?.thingId;
   const name = tile.creatureId !== null ? world.getCreature(tile.creatureId)?.name : thing === undefined ? null : itemName(thing);
   return showActionSheet({

@@ -1,3 +1,4 @@
+import { createLootList, type LootList } from '../loot/lootList';
 import { Discover } from '../discover/state';
 import { setCarriedAmounts } from '../items/hotkeyItems';
 import { debugConsole } from '../debugConsole';
@@ -13,6 +14,7 @@ import { showPopup } from '../ui/popup';
  */
 export interface CombatModesBindingHandle {
   readonly discover?: Discover;
+  readonly lootList?: LootList;
   readonly canLootNearby: boolean;
   lootNearby(): void;
   update(next: Partial<CombatModesState>): void;
@@ -71,11 +73,13 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   const modes = createCombatModes(load());
   send(modes.state, false);
 
-  const { lootNearby: loot, discover: wire, carriedItems } = client.getProtocol();
+  const { lootNearby: loot, discover: wire, carriedItems, lootList: lists } = client.getProtocol();
   const discover = wire && new Discover(wire, packet => client.send(packet));
+  const lootList = lists && createLootList(lists, packet => client.send(packet), showPopup);
   let canLootNearby = false;
   function receive(text: string): void {
     discover?.receive(text);
+    lootList?.receive(text);
     const carried = carriedItems?.parse(text);
     if (carried === 'offer') client.send(carriedItems!.buildRequest(), false);
     else if (carried) setCarriedAmounts(carried.amounts);
@@ -102,7 +106,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   }
 
   return {
-    modes, discover,
+    modes, discover, lootList,
     get canLootNearby() { return canLootNearby; },
     lootNearby() {
       if (loot && canLootNearby) client.send(loot.buildLoot());

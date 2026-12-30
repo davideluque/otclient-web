@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { GameWorld } from '../lib/GameWorld';
 import { showCombatButtons } from '../lib/combatButtons';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
+import { openLootPage } from '../lib/loot/page';
 import { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlags';
@@ -134,4 +135,44 @@ it('asks for what is carried once the server offers it, and takes only whole lis
   expect(t.sent().slice(2)).toEqual([[0x32, 70, 5, 0, ...[...'items'].map(c => c.charCodeAt(0))]]);
   expect(t.send.mock.lastCall![1]).toBe(false);
   expect(resolveProtocolProfile('760').createGameProtocol().carriedItems).toBeUndefined();
+});
+
+it('receives the saved loot list before its offer and starts fresh at each login', () => {
+  const t = game(), first = t.enter().lootList!;
+  t.reply('part loot 7 except never 12 only');
+  expect(first.offered).toBe(false);
+  t.reply('can loot-list', capability);
+  expect(first.offered).toBe(true);
+  expect(first.state.never).toEqual([12]);
+  first.toggle(12);
+  const packet = new InputPacket(t.send.mock.lastCall![0].toArrayBuffer());
+  expect([packet.getU8(), packet.getU8(), packet.getString()]).toEqual([0x32, 70, 'put loot 7 except never only']);
+  t.reply('saved loot 8');
+  const next = t.enter().lootList!;
+  expect(next.offered).toBe(false);
+  t.reply('can loot-list');
+  expect(next.state).toEqual({ choice: 'all', never: [], only: [] });
+});
+
+it('gates the page on the offer and redraws an open page on a conflict', () => {
+  const t = game(), list = t.enter().lootList!, closed = vi.fn();
+  const open = () => openLootPage(list, id => 'Item ' + id, () => document.createElement('canvas'), () => null, closed);
+  t.reply('part loot 3 except never 12 only');
+  expect(open()).toBeNull();
+  t.reply('can loot-list');
+  open();
+  const page = document.querySelector<HTMLElement>('.loot-page')!;
+  const press = (input: string) => page.dispatchEvent(new CustomEvent('pad-input', { detail: { input, repeat: false } }));
+  expect(page.querySelector('.gp-label')?.textContent).toBe('Item 12');
+  press('down');
+  press('activate');
+  expect(page.querySelector('.gp-empty')?.textContent).toContain('Never loot this');
+  t.reply('part loot 4 only never only 8');
+  expect(page.querySelector('[aria-pressed=true]')?.textContent).toBe('Only my list');
+  expect(page.querySelector('.gp-label')?.textContent).toBe('Item 8');
+  press('right');
+  expect(page.querySelector('.gp-empty')?.textContent).toContain('takes everything');
+  press('back');
+  expect(closed).toHaveBeenCalledOnce();
+  expect(page.isConnected).toBe(false);
 });

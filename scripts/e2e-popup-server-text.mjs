@@ -83,7 +83,9 @@ for (const [width,height] of [[390,844],[360,640],[844,390],[1440,900]]) test.de
           await check(line,step + '-grown');
         }
         await popup('');
-        expect(await line.boundingBox()).toEqual(original.get(kind));
+        const now = await line.boundingBox(), was = original.get(kind);
+        // The browser may round the width of a text by less than a pixel.
+        for (const side of ['x','y','width','height']) expect(Math.abs(now[side]-was[side]),side).toBeLessThan(1);
         if (selector !== 'answer') await line.evaluate(el => el.click());
       }
     }

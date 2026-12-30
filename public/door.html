@@ -7,6 +7,8 @@
       password question, and on phones that show no such question to a game opened from the home screen. It stands in front
       of the password, so it loads nothing but the icon and says nothing private.
     -->
+    <!-- Nothing but the icon, and questions to this site. The form itself may send nothing: only the script asks, in a header. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <title>Ardora</title>
@@ -32,13 +34,14 @@
   </head>
   <body>
     <img src="/icon-180.png" alt="" />
-    <form>
+    <!-- The fields have no names: if the script does not run, a browser would put them in the address, and nginx in its log. -->
+    <form method="post">
       <h1>Ardora</h1>
       <p>For now the game is only open to friends. Write the name and the password you got with the link. You make your own account after this.</p>
       <label for="name">Name</label>
-      <input id="name" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+      <input id="name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
       <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <input id="password" type="password" autocomplete="current-password" required />
       <p role="alert"></p>
       <button>Open the game</button>
     </form>
@@ -46,18 +49,9 @@
       (function () {
         var form = document.querySelector('form'), says = document.querySelector('[role=alert]'), button = document.querySelector('button');
         var home = '/play.html';
-        // An iPhone can keep back the cookie of this site when the game starts from its icon, but not on the next page.
-        var installed = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-        try {
-          if (installed && !sessionStorage.getItem('otclient.door')) {
-            sessionStorage.setItem('otclient.door', '1');
-            location.replace(home);
-            return;
-          }
-        } catch (e) { /* Then the form. */ }
         function ask(credentials) {
           // The letters of the password can be any: nginx compares bytes of UTF-8.
-          var bytes = unescape(encodeURIComponent(form.username.value.trim() + ':' + form.password.value));
+          var bytes = unescape(encodeURIComponent(document.getElementById('name').value.trim() + ':' + document.getElementById('password').value));
           return fetch(home, { headers: { Authorization: 'Basic ' + btoa(bytes) }, credentials: credentials, cache: 'no-store' });
         }
         form.addEventListener('submit', function (event) {
@@ -75,6 +69,14 @@
             button.disabled = false;
           });
         });
+        // An iPhone can keep back the cookie of this site when the game starts from its icon, but not on the next page.
+        var installed = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+        try {
+          if (installed && !sessionStorage.getItem('otclient.door')) {
+            sessionStorage.setItem('otclient.door', '1');
+            location.replace(home);
+          }
+        } catch (e) { /* The form is there. */ }
       })();
     </script>
   </body>

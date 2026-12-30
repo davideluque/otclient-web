@@ -2,13 +2,24 @@ import type { OutputPacket } from '../net/common/OutputPacket';
 
 export interface Point {
   id: string; town: string; kind: string; x: number; y: number; z: number; level: 1 | 2 | 3; been: boolean;
+  /** A name that hints, for before the visit; the real one comes after it. */
+  teaser?: string;
+  /** Where in or near the town. */
+  place?: string;
+  /** It may be hard to get in. */
+  locked?: true;
+  /** One step of a longer quest. */
+  mission?: true;
+  /** So near one must come, where that is not 1. */
+  tiles?: number;
   nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
   /** What each warning is about. */
   marks?: string[];
   /** Only where the main text is not English. */
   lang?: string;
 }
-type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
+export interface Town { name: string; x: number; y: number }
+type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[]; towns?: Town[] } | { no: 'later' };
 export type Reveal =
   | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; marks?: string[]; lang?: string }
   | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
@@ -25,6 +36,10 @@ export class Discover {
   spanish = false;
   langs: string[] = [];
   points = new Map<string, Point>();
+  /** The middle of each town, where the server says it. */
+  towns: Town[] = [];
+  /** The place found last, until its story was offered. */
+  latest?: string;
   status: 'ready' | 'loading' | 'later' | 'retry' | 'go-there' | 'unknown' = 'ready';
   active?: string;
   story?: string;
@@ -126,6 +141,7 @@ export class Discover {
         return this.update('retry');
       }
       this.revision = page.rev;
+      if (page.towns) this.towns = page.towns;
       if (page.next !== null) return this.ask({ cursor: page.next });
       this.langs = page.langs;
       if (!page.langs.includes('es')) this.spanish = false;
@@ -153,6 +169,7 @@ export class Discover {
         if (!point.been) {
           const visited = { ...point, been: true, level: 3 as const, title: r.title };
           this.points.set(r.id, visited);
+          this.latest = r.id;
           this.found?.(visited);
         }
         this.story = Array.from({ length: r.parts }, (_, i) => this.parts.get(i + 1)).join('');
@@ -169,7 +186,8 @@ export class Discover {
   destroy() {
     this.receive = () => {};
     this.offered = this.spanish = false;
-    this.active = this.story = this.revision = undefined;
+    this.active = this.story = this.revision = this.latest = undefined;
+    this.towns = [];
     this.request = undefined;
     this.restarts = 0;
     this.langs = [];

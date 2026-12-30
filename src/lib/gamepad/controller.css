@@ -226,7 +226,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .npc-talk .npc-talk-log { min-height:min(var(--log-height,0px),5.2em); max-height:5.2em }
 .npc-talk-log p { margin:.1em 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 .npc-talk-log .own, .npc-talk-log .own b { color:var(--gp-soft); font-weight:500 }
-.npc-talk-log .npc > b:first-child { color:var(--gp-gold) }
+.npc-talk-log .npc { color:#5ff7f7 }
 .npc-talk .npc-talk-answers { display:flex; flex:none; flex-wrap:wrap; align-content:flex-start; min-height:min(var(--answers-height,0px),calc(100*var(--gp-u))); max-height:calc(100*var(--gp-u)); margin-right:calc(-10*var(--gp-u)) }
 .npc-talk-answers button { max-width:100%; min-height:calc(42*var(--gp-u)); margin:0 calc(10*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 

@@ -1,3 +1,4 @@
+import { npcTextNodes, plainNpcText } from '../chat/npcKeywords';
 import { openListWindow } from '../listWindow';
 import { padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
 import type { Discover, Point } from './state';
@@ -22,7 +23,7 @@ const warningPictures = new Map<string, Picture | undefined>([
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', cls = '') {
   const el = parent.appendChild(document.createElement(tag));
   el.className = cls;
-  el.textContent = text;
+  el.append(...npcTextNodes(text)); // The words an NPC reacts to stand out, as in the chat.
   return el;
 }
 
@@ -34,7 +35,7 @@ export function inSpanish(): boolean {
 /** One quiet line; the story waits in the page. */
 export function tellFound(point: Point, spanish: boolean): void {
   showPopup(spanish ? 'Su historia te espera en Descubrir.' : 'Its story is waiting in Discover.',
-    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + point.title, ms: 6000,
+    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + plainNpcText(point.title ?? ''), ms: 6000,
       picture: picture((kinds.get(point.kind) ?? something)[2]) });
 }
 

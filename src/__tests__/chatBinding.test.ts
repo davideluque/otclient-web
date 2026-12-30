@@ -369,12 +369,37 @@ describe('a talk with an NPC on the 8.60 server (#1093)', () => {
     t.binding.destroy();
   });
 
-  it('never takes the tab away from a line that is half written', () => {
+  it('takes along what was written since the greeting', () => {
+    const drafts = createDrafts(), t = enter(drafts), normal = t.manager.activeChannel;
+    t.write('hi');
+    drafts.set(normal, 'tra');
+    t.answers('Hello!');
+    expect(t.manager.activeChannelId).toBe(NPC_CHANNEL_ID);
+    expect(drafts.get(t.manager.activeChannel)).toBe('tra');
+    expect(drafts.get(normal)).toBe('');
+    t.binding.destroy();
+  });
+
+  it('never takes the tab away from a line that is half written later in the talk', () => {
     const drafts = createDrafts(), t = enter(drafts);
     t.write('hi');
-    drafts.set(t.manager.activeChannel, 'wait for');
     t.answers('Hello!');
+    t.manager.setActiveChannel(DEFAULT_CHANNEL_ID);
+    drafts.set(t.manager.activeChannel, 'wait for');
+    t.answers('Do you want to trade?');
     expect(t.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    expect(drafts.get(t.manager.activeChannel)).toBe('wait for');
+    t.binding.destroy();
+  });
+
+  it('leaves a message to a friend where it is written', () => {
+    const drafts = createDrafts(), t = enter(drafts);
+    t.write('hi');
+    t.manager.setActiveChannel(t.manager.openPrivateChannel('Ann'));
+    drafts.set(t.manager.activeChannel, 'psst');
+    t.answers('Hello!');
+    expect(t.manager.activeChannel?.privateWith).toBe('Ann');
+    expect(drafts.get(t.manager.activeChannel)).toBe('psst');
     t.binding.destroy();
   });
 

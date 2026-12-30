@@ -145,8 +145,10 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 .sender-level { opacity:.75; white-space:nowrap; user-select:none; -webkit-user-select:none }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
-.npc-word { color:var(--gp-gold); font-weight:700 }
-.msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; text-decoration:underline; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
+/* What an NPC says and the words it reacts to, in the two blues of OTClient (console.lua). */
+.msg.npc, .msg.npc .sender, .chat-glance-msg.npc, .chat-glance-msg.npc .sender { color:#5ff7f7 }
+.npc-word { color:#1f9ffe; font-weight:700 }
+.msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
 
 /* Frame rate and ping, a row each. The box keeps its width and the numbers end at its edge: nothing moves while they change (#1226). */
 .game-metrics.simple { position:fixed; width:5.35em; top:calc(8*var(--px) + var(--game-inset-top,env(safe-area-inset-top,0px))); left:50%; transform:translateX(-50%); z-index:28; pointer-events:none;

@@ -48,7 +48,12 @@ export function createSignupForm(url: string, rules: SignupRules, made: (made: {
     choice.type = 'button';
     choice.className = 'gp-button';
     choice.textContent = value === 'male' ? 'Male' : 'Female';
-    choice.addEventListener('click', () => { sex = value; drawSex(); });
+    choice.addEventListener('click', () => {
+      if (sex === value) return;
+      sex = value;
+      drawSex();
+      sexes.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     return { value, choice };
   });
   function drawSex(): void { for (const { value, choice } of choices) choice.setAttribute('aria-pressed', String(value === sex)); }

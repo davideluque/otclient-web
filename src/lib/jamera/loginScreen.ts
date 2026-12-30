@@ -10,6 +10,8 @@ import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createPro
 import { onPageBack, redrawOnReturn, redrawPicture } from '../pageBack';
 import { GAME_NAME } from '../gameName';
 import { isBigScreen } from '../screenLayout';
+import { takesKeys } from '../typing';
+import { checkNewVersion } from './newVersion';
 import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
@@ -29,6 +31,8 @@ import './loginScreen.css';
  * is in the world.
  */
 export interface MountOptions {
+  /** Only the web build checks for a newer page. */
+  buildStamp?: string;
   /** The living town behind the login, where its private files are (loginSceneFile.ts). */
   sceneUrl?: string;
   /** Draws an outfit once the private game files are there. */
@@ -286,6 +290,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     return signingUp ? 'signup' : 'form';
   };
   let shown: LoginView | null = null;
+  let edited = false;
+  ui.container.addEventListener('input', () => { edited = true; });
+  const atLogin = () => shown === 'form' && reconnector.phase === 'idle' && !edited
+    && ui.container.isConnected && !document.hidden && !takesKeys(document.activeElement);
+  function checkVersion(): void {
+    if (opts.buildStamp) void checkNewVersion(opts.buildStamp, atLogin);
+  }
+  const stopVersion = onPageBack(checkVersion);
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
     const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'signup' || shown === 'form' && setAside !== null;
@@ -318,6 +330,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.form.hidden = next !== 'form';
     ui.toSignup.hidden = next !== 'form' || !signup;
     const last = lastPlayed();
+    ui.toSignup.className = last ? 'login-row' : 'gp-button';
     ui.backTo.hidden = !last;
     ui.backTo.textContent = last ? 'Back to ' + last : '';
     if (signup) signup.el.hidden = next !== 'signup';
@@ -332,6 +345,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.container.classList.toggle('making-account', next === 'signup');
     drawHints();
     if (changed && ui.reconnectPanel.hidden && !quiet) select();
+    if (changed && next === 'form') checkVersion();
   }
   function select(): void {
     for (const el of ui.container.querySelectorAll('[data-pad-start]')) el.removeAttribute('data-pad-start');
@@ -502,6 +516,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     placeCorner();
     if (hidden || quiet) {
       if (already) {
+        if (shown === 'form') checkVersion();
         // A new login rebuilds the list. Only this panel can uncover the old one.
         if (shown === 'characters') for (const canvas of ui.characterListEl.querySelectorAll('canvas')) redrawPicture(canvas);
         select();
@@ -796,6 +811,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       window.removeEventListener('offline', offline);
       stopPad();
       stopPortrait();
+      stopVersion();
       signup?.destroy();
       settings?.destroy();
       ui.stopFade();

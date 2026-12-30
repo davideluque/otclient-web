@@ -2,6 +2,7 @@ import { isSyntheticBack } from '../syntheticBack';
 import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
 import { hasChatStrip, stripField } from '../ui/chatStrip';
+import { dealtWith, inATab, TAB_KEEPS } from './gameKeys';
 import { classicControls } from '../ui/mouseRules';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
@@ -78,7 +79,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     const action = shortcutFor(e.code,e.ctrlKey || e.metaKey,e.repeat && !casting,e.isComposing || editing,e.shiftKey,e.altKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
-    if (action === null || help || e.defaultPrevented || ((action === 'chat' || action === 'stay') && !left && el?.closest('button,a'))) return;
+    if (action === null || help || dealtWith(e) || ((action === 'chat' || action === 'stay') && !left && el?.closest('button,a'))) return;
     if (action === 'stay' && !hasChatStrip()) return;
     // Nobody attacks from the menu or the list of friends, or opens something beside them.
     if ((action === 'target' || action === 'inventory' || action === 'map') && document.querySelector('.game-menu-pane.open,.vip-list.open')) return;
@@ -121,7 +122,10 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       done.className = 'gp-button';
       done.textContent = 'Close';
       done.onclick = close;
-      help.append(heading,keys,done);
+      const browser = document.createElement('p');
+      browser.style.cssText = 'margin:calc(10*var(--gp-u)) 0 calc(14*var(--gp-u));opacity:.8';
+      browser.textContent = TAB_KEEPS;
+      help.append(heading,keys,...inATab() ? [browser] : [],done);
       document.body.appendChild(help);
       help.addEventListener('keydown', event => {
         // Let the focused button activate normally while keeping game input here.

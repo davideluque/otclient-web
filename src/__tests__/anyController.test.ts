@@ -188,7 +188,7 @@ describe('Full screen', () => {
     const { host, lock, screen } = setup();
     screen.toggle(); await settle();
     expect(screen.on).toBe(true);
-    expect(lock).toHaveBeenCalledWith(['Escape']);
+    expect(lock).toHaveBeenCalledWith(['Escape', 'KeyW', 'KeyT', 'KeyN', 'Tab', 'PageUp', 'PageDown']);
     screen.toggle(); await settle();
     expect(screen.on).toBe(false);
     expect(host.ended).not.toHaveBeenCalled();

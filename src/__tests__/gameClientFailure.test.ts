@@ -72,7 +72,7 @@ describe('why the connection ended', () => {
     socket.frame(PING);
     socket.frame(0x14, ...text('You are already logged in.'));
     socket.onclose?.({ code: 1006, reason: '' });
-    expect(client.failure).toEqual({ text: 'You are already logged in.' });
+    expect(client.failure).toEqual({ text: 'You are already logged in.', refusal: 'final' });
   });
 
   it('classifies a refusal through the protocol and defaults to final', async () => {

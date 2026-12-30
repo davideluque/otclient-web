@@ -1,5 +1,5 @@
 import { createMapWalk } from './mapWalk';
-import { openMapScreen, type MapScreen } from './mapScreen';
+import { loadMarkerEditor, openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { askFirst, type Question } from '../askFirst';
@@ -14,7 +14,7 @@ import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosti
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
-import { beforeLogin } from '../homeScreen/homeScreen';
+import { beforeLogin, keepPictures } from '../homeScreen/homeScreen';
 import type { GameClient } from '../net/common/GameClient';
 import type { CharacterInfo, WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
@@ -61,7 +61,7 @@ import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
-import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
+import { bindTouchHotkeys, loadHotkeyPages, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { LOOK_AT_SELF, loadVocation, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
@@ -432,7 +432,10 @@ const fullScreen = bindFullScreen({
 let noticeOutfit = (): void => {};
 /** Set while a lost connection is on its way back and the game stays in view for it. */
 let letGo: (() => void) | null = null;
+const buildStamp = tvMode || import.meta.env.MODE === 'tv' ? '' : import.meta.env.BUILD_STAMP;
+let firstGame = true;
 const login = mountLoginScreen(root, {
+  buildStamp,
   // The page asks for it while this module still runs, before there is a pipeline.
   paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, look, atlas, painted))); },
   // Only the converted sets have one, and only where they are private.
@@ -490,7 +493,7 @@ const login = mountLoginScreen(root, {
     clearGame();
     uncoverWorld();
   },
-  onLeaveGame: (reconnecting) => {
+  onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
@@ -499,7 +502,7 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+    if (!explained && !logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
     }
@@ -507,7 +510,7 @@ const login = mountLoginScreen(root, {
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
     if (tvMode) document.querySelector('.tv-render-error')?.remove();
-    const unexplained = !reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession;
+    const unexplained = !reconnecting && !explained && !(logoutIntent?.pending ?? false) && !diedThisSession;
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
@@ -524,6 +527,15 @@ const login = mountLoginScreen(root, {
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   },
   onEnterGame: (client, character) => {
+    if (firstGame) {
+      firstGame = false;
+      void keepPictures();
+      // Get both panels before a new build replaces their files on the server.
+      if (buildStamp) window.setTimeout(() => {
+        void loadHotkeyPages().catch(() => {});
+        void loadMarkerEditor().catch(() => {});
+      }, 3000);
+    }
     dismissDiagnostics();
     const goesOn = letGo !== null, battleOpen = goesOn && teardownBattle?.visible === true;
     const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;

@@ -2,7 +2,8 @@
 // #972: a friend makes an account and the first character on the login page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountLoginScreen } from '../lib/jamera/loginScreen';
-import { onPageHost } from '../lib/jamera/proxyUrl';
+import { defaultProxyUrl, onPageHost } from '../lib/jamera/proxyUrl';
+import { rememberPlayed } from '../lib/jamera/loginMemory';
 import { GameClient } from '../lib/net/common/GameClient';
 
 const RULES = { open: true, password_min: 10, password_max: 29 };
@@ -41,6 +42,20 @@ function fill(values: Record<string, string> = {}) {
 async function send() { form().dispatchEvent(new Event('submit', { cancelable: true })); await settle(); }
 
 describe('making an account', () => {
+  it('offers a full button until a character is known on this server', async () => {
+    const { host, pathname } = new URL(defaultProxyUrl());
+    const played = { name: 'Trinity', world: 'World' };
+    try {
+      rememberPlayed({ ...played, server: 'other.example/' });
+      await open();
+      expect(offer().className).toBe('gp-button');
+      mounted!.unmount();
+      rememberPlayed({ ...played, server: host + pathname });
+      await open();
+      expect(offer().className).toBe('login-row');
+    } finally { localStorage.removeItem('otclient.characters'); }
+  });
+
   it.each([['switched off', [200, { open: false }]], ['no service', [404, {}]], ['a page instead of an answer', [200, 'page']]] as [string, [number, unknown]][])(
     'offers nothing: %s', async (_, rules) => {
       await open(rules);

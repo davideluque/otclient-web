@@ -185,6 +185,27 @@ test('a final login refusal stops at the form with the server text', async ({pag
   expect(gate.logins).toBe(2);
 });
 
+for (const [device, size] of Object.entries({ computer: { width: 1280, height: 800 }, 'phone upright': { width: 393, height: 852 }, 'phone on its side': { width: 852, height: 393 }, tv: { width: 1920, height: 1080 } })) {
+  test(`a game that the server ends goes to the characters with its words, on ${device} (#1268)`, async ({page}, info) => {
+    await page.setViewportSize(size);
+    if (device === 'tv') await page.addInitScript(fakeController);
+    const gate = await gateLogins(page);
+    await enter(page, '1', device === 'tv');
+    if (device === 'tv') { await page.waitForFunction(() => window.padPolls > 2); await tap(page, 10); }
+    await drop(page, 'fixture training statue');
+    await expect(page.getByText('You are training now. Come back after more than 10 minutes to get your skills.')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: /Trinity/ })).toBeEnabled();
+    await expect(lost(page)).toBeHidden();
+    await page.waitForTimeout(2500);
+    expect(gate.logins).toBe(2); // The list only: the character stays out until the player says so.
+    await expect(page.locator('.jamera-login')).toBeVisible();
+    await expect(page.getByText('Copy diagnostics')).toBeHidden();
+    await page.screenshot({ path: info.outputPath('statue.png') });
+    if (device === 'tv') await tap(page, 0); else await page.getByRole('button', { name: /Trinity/ }).click();
+    await inGame(page);
+  });
+}
+
 test('a controller alone waits, tries now, returns to login and stays logged out after logout', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);

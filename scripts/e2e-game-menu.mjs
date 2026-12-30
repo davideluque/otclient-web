@@ -17,6 +17,14 @@ async function enterGame(page, tv) {
 }
 const character = ['Look at yourself','Outfit','Skills',/^Full attack/,/^Balanced/,/^Full defense/];
 const withPad = ['Inventory','Map','Character','Letters','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+const withoutPad = ['Inventory','Map','Character','Letters','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out'];
+
+async function checkVersion(menu, entries) {
+  const line = menu.locator('.game-menu-version');
+  await expect(menu.locator('.game-menu-list > :visible')).toHaveText([...entries,'Development version']);
+  await expect(line).toBeInViewport({ratio:1});
+  expect(await line.evaluate(el => el.tabIndex)).toBe(-1);
+}
 
 /** What is wider than its place, or lies over something else, in the Character view. */
 const cut = menu => menu.evaluate(pane => {
@@ -43,7 +51,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,9);
     await expect(menu).toBeVisible();
     await expect(menu.locator('button:visible')).toHaveText(withPad);
-    await expect(menu).not.toContainText('01234567'); // The build is in Settings → Advanced (#908).
+    await expect(menu).not.toContainText('01234567'); // The TV diagnostics stamp is separate.
+    await checkVersion(menu,withPad);
     await expect(focused).toHaveText('Inventory');
     await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
     await expect(page.locator('.tv-button-guide')).toBeHidden();
@@ -61,6 +70,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(menu).toBeHidden();
     await tap(page,9);
     for (const name of withPad.slice(1)) { await tapStick(page,13); await expect(focused).toHaveText(name); }
+    await tapStick(page,13);
+    await expect(focused).toHaveText('Log out');
     await tap(page,1);
     // Options and then Cross opens the inventory: it is selected when the menu opens (#1004).
     await tap(page,9); await tap(page,0);
@@ -73,6 +84,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await select(page,'.game-menu-pane.open','Character');
     await expect(menu.locator('button:visible')).toHaveText(character);
     await expect(menu.locator('.gp-title')).toHaveText('Character');
+    await expect(menu.locator('.game-menu-version')).toHaveCount(0);
     await expect(focused).toHaveText('Look at yourself');
     await expect(menu.locator('.character-card')).toContainText('Trinity');
     expect(await cut(menu)).toEqual([]);
@@ -110,8 +122,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await enterGame(page,false);
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
-    await expect(menu.locator('button:visible')).toHaveText(
-      [...width === 1280 ? [] : ['Backpack'],'Inventory','Map','Character','Letters','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out']);
+    await expect(menu.locator('button:visible')).toHaveText(width === 1280 ? withoutPad : ['Backpack',...withoutPad]);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate((pane, low) => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < low).length, width === 1280 ? 34 : 44)).toBe(0); // A finger needs more than a mouse.
@@ -135,4 +146,27 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(page.locator('.pad-hotkeys.no-pad .pad-spot')).toHaveCount(6);
   });
 }
+
+for (const [width,height] of [[390,844],[320,568],[480,320],[1440,900]]) test.describe(width+'x'+height, () => {
+  const touch = width < 900, press = touch ? 'tap' : 'click';
+  test.use({viewport:{width,height}, hasTouch:touch, isMobile:touch});
+  test('the version follows every reachable menu entry with a ' + (touch ? 'finger' : 'mouse'), async ({page},info) => {
+    await enterGame(page,false);
+    await page.locator('.game-menu-btn')[press]();
+    const menu = page.locator('.game-menu-pane.open'), entries = touch ? ['Backpack',...withoutPad] : withoutPad;
+    await expect(menu.locator('button:visible')).toHaveText(entries);
+    for (const name of entries) {
+      const button = menu.getByRole('button',{name,exact:true});
+      await button[press]({trial:true});
+      expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(touch ? 44 : 34);
+    }
+    await menu.locator('.game-menu-version').scrollIntoViewIfNeeded();
+    await checkVersion(menu,entries);
+    await expect(menu.locator('.gp-list')).not.toHaveClass(/more-below/);
+    await page.screenshot({path:info.outputPath('version-'+width+'x'+height+'.png')});
+    await menu.getByRole('button',{name:'Settings'})[press]();
+    await page.getByRole('tab',{name:'Advanced'})[press]();
+    await expect(page.locator('.settings-fact:visible')).toHaveText('Development version');
+  });
+});
 

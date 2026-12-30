@@ -1,22 +1,13 @@
-// @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { buildFact, buildLine } from '../lib/buildStamp';
 
-afterEach(() => { document.head.replaceChildren(); });
-
-it('says when the build was made, in the time of the player, and the short commit (#908)', () => {
-  const at = new Date('2026-12-25T12:34:56.789Z');
-  const clock = String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0');
-  const line = buildLine('0123456789ab · 2026-12-25T12:34:56.789Z');
-  expect(line).toContain('December 2026');
-  expect(line).toContain(clock);
-  expect(line.endsWith(' · 01234567')).toBe(true);
+it('shows the package day and the first seven digits of the commit, or just the day without Git', () => {
+  expect(buildLine('20261230-d4591b5fd347')).toBe('Version 30 December 2026 · d4591b5');
+  expect(buildLine('20260102')).toBe('Version 2 January 2026');
 });
 
-it('is a line of Advanced, only in a build with a stamp', () => {
-  expect(buildFact()).toEqual([]);
-  const meta = document.head.appendChild(document.createElement('meta'));
-  meta.name = 'tv-build';
-  meta.content = '0123456789ab · 2026-12-25T12:34:56.789Z';
-  expect(buildFact()).toMatchObject([{ section: 'Advanced' }]);
+it('shows the same development version in the menu and Advanced', () => {
+  expect(buildLine()).toBe('Development version');
+  expect(buildFact.section).toBe('Advanced');
+  expect(buildFact.text()).toBe(buildLine());
 });

@@ -10,6 +10,7 @@ import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { publicFileProblems } from './check-public-files.ts';
+import { packageVersion } from './build-version.ts';
 
 /** What must never reach the package, one line each. Empty when it is fine. */
 export function packageProblems(folder: string): string[] {
@@ -27,7 +28,8 @@ export function packageProblems(folder: string): string[] {
 function makePackage(root: string): void {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   if (git('status', '--porcelain')) console.warn('Changes without a commit are not in the package.');
-  const version = git('show', '-s', '--format=%cd-%h', '--date=format:%Y%m%d', '--abbrev=12', 'HEAD');
+  const version = packageVersion(root);
+  if (!version) throw Error('Cannot read the package version from Git.');
   const out = join(root, 'dist-server');
   // Inside this folder, so the build finds node_modules above it and writes no
   // path of this computer into its maps.
@@ -46,7 +48,7 @@ function makePackage(root: string): void {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VITE_|OT2_|WS2_)/.test(name))),
       NODE_ENV: 'production',
       VITE_CLIENT_VERSION: '860-canary',
-      GIT_DIR: resolve(root, git('rev-parse', '--git-dir')), // the TV build writes the commit into its page
+      GIT_DIR: resolve(root, git('rev-parse', '--git-dir')), // Both pages carry the package version.
       PROXY_OUT: join(content, 'proxy/server.cjs'),
     };
     for (const script of ['build', 'tv:build', 'build:proxy']) {

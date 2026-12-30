@@ -909,7 +909,7 @@ const login = mountLoginScreen(root, {
       },
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {
-      buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, ...buildFact()],
+      buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, buildFact],
     });
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
     // a lag trace; otherwise the saved Show FPS and ping choice applies. A TV

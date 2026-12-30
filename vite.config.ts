@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { gameNameHtml } from './scripts/game-name-html.mjs';
 import { assets860Serving } from './scripts/assets-860-serving.mjs';
+import { buildStamp } from './scripts/build-version.ts';
 
 /**
  * Multi-page setup: `index.html` is the offline-OTBM demo; `play.html`
@@ -9,7 +10,8 @@ import { assets860Serving } from './scripts/assets-860-serving.mjs';
  * Vite only bundles `index.html`, so the production build would 404 on
  * the game page even though it works under `npm run dev`.
  */
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  define: { 'import.meta.env.BUILD_STAMP': buildStamp(command, import.meta.dirname) },
   plugins: [gameNameHtml(), assets860Serving()],
   build: {
     rollupOptions: {
@@ -21,4 +23,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

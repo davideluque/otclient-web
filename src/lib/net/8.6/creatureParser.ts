@@ -66,6 +66,7 @@ const shields: readonly PartyShield[] = [
   { shield: 'Leader', sharedExp: 'Ineligible' },
   { shield: 'Member', sharedExp: 'Inactive' },
   { shield: 'Leader', sharedExp: 'Inactive' },
+  { shield: 'Another party' }, // Newer than 8.60; Canary sends it all the same.
 ];
 export const skullAt = (code: number): CreatureMarkers['skull'] => skulls[code];
 /**

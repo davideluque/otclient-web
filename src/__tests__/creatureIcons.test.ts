@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import { drawCreatures } from '../lib/render/creatures';
-import { createNameplate } from '../lib/render/nameplate';
+import { createNameplate, UNDER_BAR } from '../lib/render/nameplate';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -18,14 +18,21 @@ import { PicturePages } from '../lib/render/picturePages';
 const labels = (c: Container) => c.children.map(child => child.label);
 
 describe('nameplate skull and shield icons', () => {
-  it('draws a skull left of the bar and a shield right of it, and removes them on update', () => {
+  it('draws the shield from the middle of the bar and the skull right of it, both under the bar, and removes them on update', () => {
     const plate = createNameplate('Rat', 100, { skull: 'Red', shield: 'Member' });
     expect(labels(plate.container)).toContain('skull-icon');
     expect(labels(plate.container)).toContain('shield-icon');
     const skull = plate.container.children.find(c => c.label === 'skull-icon')!;
     const shield = plate.container.children.find(c => c.label === 'shield-icon')!;
-    expect(skull.x).toBeLessThan(0);
-    expect(shield.x).toBeGreaterThan(0);
+    // The original: 12 of the bar's 31 pixels from one to the other, one pixel below the bar.
+    expect(shield.x).toBe(0);
+    expect(skull.x).toBeCloseTo(12 * 27 / 31);
+    expect(shield.x + shield.width).toBeLessThan(skull.x);
+    expect([skull.y, shield.y].every(y => y > 4 && y < 5)).toBe(true);
+    // Each keeps its place without the other.
+    expect(createNameplate('Rat', 100, { skull: 'Red' }).container.children.find(c => c.label === 'skull-icon')!.x).toBe(skull.x);
+    // A controller's button under the same bar stays clear of them.
+    expect(UNDER_BAR.right).toBeLessThan(shield.x);
 
     plate.update('Rat', 100, { skull: 'Red' });
     expect(labels(plate.container)).toContain('skull-icon');

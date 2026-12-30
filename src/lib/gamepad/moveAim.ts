@@ -5,7 +5,7 @@ import type { FloorItem, InteractionsHandle } from '../jamera/interactions';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { showHints, type PadInputDetail } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
-import { createAimRing } from './useWithAim';
+import { createAimRing, visibleAimTile, type Reach } from './useWithAim';
 
 const steps: Record<string, readonly [number, number]> = {
   up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0],
@@ -13,11 +13,11 @@ const steps: Record<string, readonly [number, number]> = {
 };
 
 /**
- * "Move" from the tile menu (#807): the D-pad picks one of the tiles around
- * the thing, ✕ moves it there, □ puts it in the backpack and ○ leaves it.
+ * "Move" from the tile menu (#807): the D-pad picks a visible tile,
+ * ✕ moves it there, □ puts it in the backpack and ○ leaves it.
  */
 export function openMoveAim(root: Container, world: GameWorld, interactions: InteractionsHandle, item: FloorItem, options: {
-  itemName: string | null; onClose(): void;
+  itemName: string | null; reach(): Reach; onClose(): void;
 }) {
   const el = document.createElement('section');
   el.className = 'gp-panel use-with-aim';
@@ -36,22 +36,27 @@ export function openMoveAim(root: Container, world: GameWorld, interactions: Int
   const ring = createAimRing('Move target');
   root.addChild(ring);
   const from = item.position;
-  let dx = 0, dy = 0;
+  let tile = from;
   let closed = false;
-  const chosen = () => dx !== 0 || dy !== 0;
+  const chosen = () => tile.x !== from.x || tile.y !== from.y;
 
-  function draw(): void {
-    ring.position.set((from.x + dx) * TILE_SIZE, (from.y + dy) * TILE_SIZE);
-    // The line stands at the bottom, unless the ring is there.
-    el.classList.toggle('above', from.y + dy - world.playerY >= 2);
+  function drawHints(): void {
     showHints(hints, buttonName, [...(chosen() ? [[['cross'], 'Move here'] as const] : []), [['square'], 'To backpack'], [['circle'], 'Cancel']]);
+  }
+  function draw(): void {
+    tile = visibleAimTile(world, options.reach(), tile);
+    // The line stands at the bottom, unless the ring is there.
+    el.classList.toggle('above', tile.y - world.playerY >= 2);
+    if (hints.hasChildNodes() && ring.x === tile.x * TILE_SIZE && ring.y === tile.y * TILE_SIZE) return;
+    ring.position.set(tile.x * TILE_SIZE, tile.y * TILE_SIZE);
+    drawHints();
     world.onChange?.();
   }
   function act(input: string, repeat: boolean): boolean {
+    if (closed) return false;
     const step = steps[input];
     if (step) {
-      dx = Math.max(-1, Math.min(1, dx + step[0]));
-      dy = Math.max(-1, Math.min(1, dy + step[1]));
+      tile = { x: tile.x + step[0], y: tile.y + step[1], z: from.z };
       draw();
       return true;
     }
@@ -59,7 +64,8 @@ export function openMoveAim(root: Container, world: GameWorld, interactions: Int
     const place = input === 'activate' || input === 'Enter', pack = input === 'square';
     if (!place && !pack) return false;
     if (repeat || place && !chosen()) return true;
-    interactions.moveFloorItem(item, pack ? inventorySlotPosition(PLAYER_BACKPACK_SLOT) : { x: from.x + dx, y: from.y + dy, z: from.z });
+    // As with a mouse drag, the server decides how far this item can be thrown.
+    if (!interactions.moveFloorItem(item, pack ? inventorySlotPosition(PLAYER_BACKPACK_SLOT) : tile)) interactions.tooLate();
     close();
     return true;
   }
@@ -79,13 +85,17 @@ export function openMoveAim(root: Container, world: GameWorld, interactions: Int
     el.remove();
     options.onClose();
   }
-  const stopNames = onFamilyChange(draw);
+  const stopNames = onFamilyChange(drawHints);
   document.body.appendChild(el);
   draw();
   list.focus({ preventScroll: true });
   return {
     el, close,
     /** Once per frame: somebody took the thing, or the player walked off. */
-    update() { if (!closed && interactions.floorItem(from)?.item !== item.item) close(); },
+    update() {
+      if (closed) return;
+      if (interactions.floorItem(from)?.item !== item.item) close();
+      else draw();
+    },
   };
 }

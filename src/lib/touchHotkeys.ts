@@ -2,7 +2,7 @@ import './touchHotkeys.css';
 import { slotButtons } from './gamepad/buttonNames';
 import { LAYER_COUNT } from './gamepad/bindings';
 import { hotkeyName } from './gamepad/hotkeyArt';
-import { createHotkeySlots, type HudState } from './gamepad/hotkeySlots';
+import { createHotkeySlots, showEmptyHotkeyHint, type HudState } from './gamepad/hotkeySlots';
 import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
 import { pointerKey, watchRelease } from './pressHold';
@@ -20,8 +20,6 @@ export interface TouchHotkeysOptions {
   words: readonly string[];
   /** A hotkey was pressed. `held`: the finger is still on it, and the game repeats this one. */
   press(binding: string, held: boolean): void;
-  /** A button without a hotkey was pressed. */
-  choose(index: number): void;
   repeats(index: number): boolean;
   /** The red button selects the next monster, like the space bar. */
   attack(): void;
@@ -95,7 +93,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       const index = layer * SLOTS + slot;
       button(item, () => {
         const binding = words[index];
-        if (!binding) options.choose(index); else if (binding.startsWith('action:')) options.press(binding, false);
+        if (!binding) showEmptyHotkeyHint(); else if (binding.startsWith('action:')) options.press(binding, false);
       }, index);
     });
   });
@@ -175,7 +173,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */
     key(number: number): void {
       const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
-      if (binding) options.press(binding, false); else options.choose(index);
+      if (!binding) return showEmptyHotkeyHint();
+      options.press(binding, false);
       update();
       pressTap(slots.sets[Math.floor(index / SLOTS)].slots[index % SLOTS].el);
     },

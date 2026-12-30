@@ -1,7 +1,23 @@
+import { defaults, deviceSetting, saveDeviceSetting } from '../deviceSettings';
 import type { ChatMessage } from '../net/common/types';
+import type { Explained, SettingsToggle } from '../settingsPane';
 import '../ui/gamePanel.css';
 import './serverLog.css';
 import { npcTextNodes } from './npcKeywords';
+
+export const chatLevelsSetting: Explained<SettingsToggle> = {
+  kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: defaults.chatLevels, label: 'Levels in chat',
+  hint: 'Show each player’s level after their name when the server sends it.',
+  get: () => deviceSetting('chatLevels'),
+  set(on) {
+    saveDeviceSetting('chatLevels', on);
+    // The small chat can stay open under Settings. Longer lines can push the newest one out of view.
+    const log = document.querySelector<HTMLElement>('.quick-chat.open .quick-chat-messages');
+    const atEnd = log !== null && log.scrollHeight <= log.scrollTop + log.clientHeight + 1;
+    for (const level of document.querySelectorAll<HTMLElement>('.sender-level')) level.hidden = !on;
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  },
+};
 
 /** Build a message row with textContent only — sender/text are untrusted. */
 export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElement {
@@ -25,7 +41,18 @@ export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElemen
   const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const text = makeSpan('text', msg.text);
   if (msg.fromNpc) text.replaceChildren(...npcTextNodes(msg.text));
-  div.append(makeSpan('timestamp', time), ...msg.system ? [] : [makeSpan('sender', `${msg.senderName}: `)], text);
+  div.append(makeSpan('timestamp', time));
+  if (!msg.system) {
+    const sender = makeSpan('sender', msg.senderName);
+    if (msg.senderName && msg.level) {
+      const level = makeSpan('sender-level', ` [${msg.level}]`);
+      level.hidden = !chatLevelsSetting.get();
+      sender.append(level);
+    }
+    sender.append(': ');
+    div.append(sender);
+  }
+  div.append(text);
   return div;
 }
 

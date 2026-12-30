@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { walkthrough } from './controller-walkthrough.mjs';
 import { boxesInHold, fakeController, holdForTile, openMenu, press, select, tap } from './controller-flow.mjs';
-import { mockAssets } from './mock-assets.mjs';
+import { dragAssets, mockAssets } from './mock-assets.mjs';
+import { installClock } from './test-clock.mjs';
+import { differentPixels, hideMetricValues } from './lib/pictures.mjs';
 
-async function enter(page,width,height,fixture,checkpoint) {
+async function enter(page,width,height,fixture,checkpoint,tv = width >= 900) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
-  for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
-  await page.goto('/play.html?' + (width < 900 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  for (const [name,body] of Object.entries(fixture === 'fixture loose' ? dragAssets : mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
+  await page.goto('/play.html?' + (tv ? 'tv=1' : 'tv=0&gamepad=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -21,6 +23,10 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');
+  if (fixture === 'fixture loose') {
+    await page.waitForFunction(() => window.jameraWorld?.getTile(102,100,7)?.items.some(i => i.id === 113));
+    return neutral(page);
+  }
   const item = fixture === 'fixture world read' ? 115 : fixture === 'fixture world food' ? 117 : fixture === 'fixture world dog' ? 109 : 108;
   await page.waitForFunction(id => window.jameraWorld?.getTile(...(id === 117 ? [100,101,7] : [101,100,7]))?.items.some(i => i.id === id), item);
   await neutral(page);
@@ -209,6 +215,163 @@ test('controller eats berries one press at a time and ignores the empty bush', a
   await expect(page.locator('.controller-world-action')).toHaveText('Nothing to do here');
   expect(await page.evaluate(() => window.jameraWorld.getTile(100,101,7).items.map(i => i.id))).toContain(116);
 });
+
+for (const [width,height,tv] of [[1280,720,false],[1920,1080,true]]) {
+  walkthrough('pick up and move with R3 at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}, info) => {
+    test.setTimeout(180_000);
+    await installClock(page, {time:new Date('2030-01-01T00:00:00Z')});
+    // This asset set has no item names. The red item is loose and the pile carries a count.
+    const moves = [], at = [102,0,100,0,7], pack = [255,255,3,0,0], south = [102,0,103,0,7];
+    let send, refusal;
+    await page.routeWebSocket(/\/game(\?|$)/, game => {
+      const server = game.connectToServer();
+      send = bytes => game.send(Buffer.from([bytes.length,0,...bytes]));
+      game.onMessage(frame => {
+        if (frame[2] === 0x96 && frame.toString('latin1').endsWith('fixture loose')) {
+          // Leave one player in the Battle list until the loose item is picked up.
+          send([0x6c,100,0,102,0,7,1, 0x6c,100,0,104,0,7,2, 0x6a,...at,113,0]);
+        } else if (frame[2] === 0x78) {
+          moves.push([...frame.subarray(3)]);
+          if (refusal) return send([0xb4,0x17,refusal.length,0,...Buffer.from(refusal)]);
+          if (moves.length === 1) send([0x6c,...at,1, 0x6c,100,0,99,0,7,1]);
+          if (moves.length === 2) send([0x6c,...at,1, 0x6a,...south,114,0,37]);
+        } else server.send(frame);
+      });
+    });
+    const shot = name => page.screenshot({path:info.outputPath('pickup', name + '.png'), style:hideMetricValues});
+    checkpoint('Walk into reach');
+    await enter(page,width,height,'fixture loose',checkpoint,tv);
+    await tap(page,4);
+    await shot('01-rest');
+    await tap(page,15);
+    await shot('02-walk');
+    await expect(page.locator('.controller-r3 .action')).toHaveText(['R3 · Pick up','Hold: Battle list']);
+    await expect.poll(() => pictures(page)).toEqual(['R3 at 102,100']);
+    const prompt = await page.locator('.controller-r3').boundingBox();
+    const keys = await page.locator('.controller-hud ul.on').boundingBox();
+    expect(prompt.x + prompt.width).toBeLessThan(keys.x);
+    expect(await line(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));
+    const button = async (index, pressed) => {
+      await page.evaluate(([i,down]) => Object.assign(window.testPad.buttons[i], {pressed:down,value:Number(down)}), [index,pressed]);
+      await page.clock.runFor(48);
+    };
+    const click = async index => { await button(index,true); await button(index,false); };
+    const itemAt = y => page.evaluate(y => window.jameraWorld.getTile(102,y,7).items.slice(1).map(i => [i.id,i.count]), y);
+    const ring = () => page.evaluate(() => {
+      const r = window.jameraPixi.stage.children[0].getChildByLabel('Move target');
+      return r ? [r.x / 32,r.y / 32] : null;
+    });
+    checkpoint('Pick up without opening Battle');
+    await shot('03-prompt');
+    await button(11,true);
+    await shot('04-pressed');
+    await button(11,false);
+    await expect.poll(() => itemAt(100)).toEqual([]);
+    expect(moves).toEqual([[...at,113,0,1,...pack,1]]);
+    await page.clock.fastForward(700);
+    await page.clock.runFor(48);
+    expect(await pictures(page)).toEqual([]);
+    await expect(page.locator('.battle-pick,.action-sheet,.hold-ring')).toHaveCount(0);
+    await shot('05-gone');
+
+    const menu = page.locator('.action-sheet'), aim = page.locator('.use-with-aim');
+    async function hold(name) {
+      await button(11,true);
+      await page.clock.fastForward(240);
+      await expect(page.locator('.controller-r3 .hold-ring')).toHaveCount(1);
+      await shot(name + '-holding');
+      await page.clock.fastForward(300);
+      await button(11,false);
+      await expect(menu.getByRole('button',{name:'Pick up',exact:true})).toBeFocused();
+      await shot(name + '-open');
+    }
+    checkpoint('Move the whole pile three tiles with a held direction');
+    send([0x6a,...at,114,0,37]);
+    await expect.poll(() => itemAt(100)).toEqual([[114,37]]);
+    await page.clock.runFor(48);
+    await expect(page.locator('.controller-r3 .action')).toHaveText(['R3 · Pick up','Hold: more']);
+    await shot('06-gold');
+    await hold('07');
+    await click(13);
+    await expect(menu.getByRole('button',{name:'Move',exact:true})).toBeFocused();
+    await shot('08-move');
+    await click(0);
+    await expect(aim).toContainText('Move item where?');
+    expect(await ring()).toEqual([102,100]);
+    await shot('09-aim');
+    await button(13,true);
+    for (let i = 1; i <= 3; i++) {
+      if (i > 1) {
+        await page.clock.fastForward(i === 2 ? 390 : 165);
+        await page.clock.runFor(32); // Draw the step before the next repeat.
+      }
+      expect(await ring()).toEqual([102,100+i]);
+      expect(await aim.evaluate(el => {
+        const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
+        const target = window.jameraPixi.stage.children[0].getChildByLabel('Move target');
+        const size = px('--world-tile'), y = px('--player-y') + (target.y / 32 - window.jameraWorld.playerY) * size;
+        const box = el.getBoundingClientRect();
+        return box.bottom <= y - size/2 || box.top >= y + size/2;
+      })).toBe(true);
+      // The bars stay readable.
+      const bars = await page.locator('.hud').boundingBox(), box = await aim.boundingBox();
+      if (await aim.evaluate(el => el.classList.contains('above'))) expect(box.y).toBeGreaterThanOrEqual(bars.y + bars.height - 1);
+      await shot('1' + i + '-down');
+    }
+    await button(13,false);
+    await click(0);
+    await expect.poll(() => itemAt(103)).toEqual([[114,37]]);
+    expect(await itemAt(100)).toEqual([]);
+    expect(moves[1]).toEqual([...at,114,0,1,...south,37]);
+    expect(await ring()).toBeNull();
+    await expect(aim).toHaveCount(0);
+    await page.clock.runFor(48);
+    await shot('14-moved');
+
+    checkpoint('Open and cancel twice');
+    send([0x6a,...at,113,0]);
+    await expect.poll(() => itemAt(100)).toHaveLength(1);
+    await page.clock.fastForward(400);
+    await page.clock.runFor(48);
+    await expect(line(page)).toHaveText('R3 · Pick up');
+    const before = await shot('15-before');
+    for (const round of ['16','17']) {
+      await hold(round);
+      await click(1);
+      await page.clock.fastForward(400);
+      await page.clock.runFor(48);
+      await expect(page.locator('.action-sheet,.hold-ring,.use-with-aim')).toHaveCount(0);
+      expect(await pictures(page)).toEqual(['R3 at 102,100']);
+      expect(await differentPixels(page,before,await shot(round + '-closed'))).toBeLessThan(200);
+      await expect(page.locator('.controller-hud [data-pressed=true]')).toHaveCount(0);
+      expect(moves).toHaveLength(2);
+    }
+
+    checkpoint('Show each server refusal once and leave the item in place');
+    for (const [name,text] of [['18-full','You cannot put more objects in this container.'], ['19-heavy','This object is too heavy.']]) {
+      refusal = text;
+      await click(11);
+      await page.clock.fastForward(700);
+      await expect(page.locator('.game-message-overlay .message')).toHaveText([text]);
+      await expect(page.locator('.controller-world-action')).toBeHidden();
+      await shot(name);
+    }
+    refusal = 'You cannot throw there.';
+    await hold('20');
+    await click(13);
+    await click(0);
+    await click(15);
+    await click(15);
+    await click(15);
+    await shot('21-too-far');
+    await click(0);
+    await expect(page.locator('.game-message-overlay .message')).toHaveText([refusal]);
+    await shot('22-refused');
+    expect(await itemAt(100)).toHaveLength(1);
+    expect(moves.slice(2)).toEqual([[...at,113,0,1,...pack,1], [...at,113,0,1,...pack,1], [...at,113,0,1,105,0,100,0,7,1]]);
+  });
+}
 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');

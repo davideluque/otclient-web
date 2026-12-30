@@ -1,5 +1,5 @@
 {
-  "rule": "R2 attacks one monster per pull. R3 uses what is nearby, even in a fight.",
+  "rule": "R2 attacks one monster per pull. R3 uses what is nearby or picks up a loose item, even in a fight.",
   "holding": "In play, a button with two jobs acts on release or when the hold completes. Releasing during the ring cancels except for Use, which still counts as a tap.",
   "pads": {
     "noTouchpad": "Without a touchpad, use L1 + Create for inventory, L2 + Create for presets and Options → Map for the large map.",
@@ -15,7 +15,7 @@
     { "id": "fight", "name": "A fight: you have a target, something attacks you, or a monster stands right beside you", "why": "Loot prompts yield to combat hotkeys." },
     { "id": "kill", "name": "Your kill lies beside you", "why": "It comes after a fight, so it never takes a hotkey away in one." },
     { "id": "monster", "name": "Another monster than your target within three tiles", "why": "Only Attack considers monsters." },
-    { "id": "thing", "name": "A known use nearby", "why": "Face a fixed object to prefer it over a ladder beside you." },
+    { "id": "thing", "name": "A known use or loose item nearby", "why": "Face a fixed object to prefer it over a ladder beside you." },
     { "id": "far", "name": "A monster further away", "why": "Attack also reaches monsters further away." },
     { "id": "somebody", "name": "Anybody the Battle list shows: a monster, a player or an NPC", "why": "The list needs somebody to choose." },
     { "id": "nothing", "name": "Walking or standing still", "why": "What the button always does." }
@@ -26,7 +26,7 @@
     "close-pane": { "name": "Close it again", "runs": "pane" },
     "climb": { "name": "Climb", "runs": "use" },
     "attack": { "name": "Attack the next monster", "runs": "next" },
-    "use": { "name": "Use, open, read, eat or talk", "runs": "use" },
+    "use": { "name": "Use, open, read, eat, talk or pick up", "runs": "use" },
     "show-tile": { "name": "Nothing to use", "runs": "use" },
     "tile-menu": { "name": "Everything you can do on that tile", "runs": "battle" },
     "battle-list": { "name": "Battle list: choose somebody with the D-pad", "runs": "battle" },
@@ -119,14 +119,15 @@
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "climb", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "use", "far": "-", "somebody": "-", "nothing": "show-tile" },
       "hold": { "panel": "panel", "pane": "-", "list": "end-list", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "battle-list", "nothing": "tile-menu" },
       "gesture": "r3",
-      "why": "Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Finally greet a more distant NPC within hearing. Never guess or attack.",
+      "why": "Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Then greet a more distant NPC within hearing. Only when none of these applies, pick up the top item ahead, underfoot or around you, in that order. Never guess or attack.",
       "history": [
         { "date": "2026-12-23", "pr": 713, "what": "One rule for climbing, reading, eating and talking" },
         { "date": "2026-12-26", "pr": 990, "what": "Attacks the nearest monster first, then each other one in turn" },
         { "date": "2026-12-26", "pr": 1026, "what": "Climbs first at a ladder, also in a fight" },
         { "date": "2026-12-26", "pr": 1013, "what": "The same in every set" },
         { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody" },
-        { "date": "2026-12-27", "pr": 1063, "what": "Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag" }
+        { "date": "2026-12-27", "pr": 1063, "what": "Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag" },
+        { "date": "2026-12-30", "pr": 1279, "what": "Pick up with one press when nothing else needs it. Hold the D-pad in Move to aim across the visible map" }
       ]
     },
     {
@@ -167,7 +168,7 @@
       "buttons": ["square"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "more-name", "way": "-", "items": "drop-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
         { "date": "2026-12-27", "pr": 1038, "what": "Opens the menu of who is chosen in the Battle list" },
@@ -178,7 +179,7 @@
       "buttons": ["triangle"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "list-tile", "way": "-", "items": "use-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
         { "date": "2026-12-27", "pr": 1038, "what": "Leads from the Battle list to the menu of the tile" },
@@ -199,7 +200,7 @@
       "buttons": ["r1"], "with": [""],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" }
       ]
@@ -208,7 +209,7 @@
       "buttons": ["cross", "circle", "square", "triangle", "r1", "r2"], "with": ["l1", "l2", "l1+l2"],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
-      "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one only shows a hint.",
       "history": [
         { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" },
         { "date": "2026-12-27", "pr": 1055, "what": "L1 with R1 and R2 zooms the small map, until you choose something else" },
@@ -240,9 +241,10 @@
       "buttons": ["leftStick"], "with": ["", "l1", "l2", "l1+l2"],
       "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "walk" },
       "hold": "goes on",
-      "why": "Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.",
+      "why": "Held into a corner it walks diagonally, for whom moves the thumb there and stays, not for whom rolls it from up to right. A click of L3 changes nothing, and a diagonal of the right stick goes first.",
       "history": [
-        { "date": "2026-12-23", "pr": 712, "what": "The left stick walks, the right stick looks" }
+        { "date": "2026-12-23", "pr": 712, "what": "The left stick walks, the right stick looks" },
+        { "date": "2026-12-30", "pr": 1277, "what": "Walks diagonally too" }
       ]
     },
     {

@@ -97,8 +97,8 @@ export class GameClient {
     });
     // A reason sent during play comes right before the server closes the socket.
     this.dispatcher.on(this.protocol.serverOpcodes.GameLoginRefusal, (packet) => {
-      const text = packet.getString(), refusal = this.protocol.login.classifyRefusal?.(text);
-      this.lastFailure = refusal === 'blocked' ? { text, refusal } : { text };
+      const text = packet.getString();
+      this.lastFailure = { text, refusal: this.protocol.login.classifyRefusal?.(text) ?? 'final' };
     });
   }
 

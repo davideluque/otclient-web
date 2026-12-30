@@ -1,5 +1,5 @@
 import { createMapWalk } from './mapWalk';
-import { openMapScreen, type MapScreen } from './mapScreen';
+import { loadMarkerEditor, openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { askFirst, type Question } from '../askFirst';
@@ -14,7 +14,7 @@ import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosti
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
-import { beforeLogin } from '../homeScreen/homeScreen';
+import { beforeLogin, keepPictures } from '../homeScreen/homeScreen';
 import type { GameClient } from '../net/common/GameClient';
 import type { CharacterInfo, WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
@@ -61,7 +61,7 @@ import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
-import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
+import { bindTouchHotkeys, loadHotkeyPages, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { LOOK_AT_SELF, loadVocation, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
@@ -119,12 +119,14 @@ import { isStackableItem } from '../net/common/itemFlags';
 import { inventorySlotPosition, isWornBackpackPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import { battleSideSetting } from '../battleSide';
+import { wasOpen } from '../openWindows';
 import { hudSkillSettings } from '../hudSkills';
 import {
   hasSizes, interfaceSizeSetting, isBigScreen, LAYOUT_EVENT, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
+import { chatLevelsSetting } from '../chat/chatDom';
 import { bindFullScreen } from './fullScreen';
 import { keepBrowserOut } from './gameKeys';
 import { showPopup } from '../ui/popup';
@@ -432,7 +434,10 @@ const fullScreen = bindFullScreen({
 let noticeOutfit = (): void => {};
 /** Set while a lost connection is on its way back and the game stays in view for it. */
 let letGo: (() => void) | null = null;
+const buildStamp = tvMode || import.meta.env.MODE === 'tv' ? '' : import.meta.env.BUILD_STAMP;
+let firstGame = true;
 const login = mountLoginScreen(root, {
+  buildStamp,
   // The page asks for it while this module still runs, before there is a pipeline.
   paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(canvas, atlas => drawPortrait(canvas, look, atlas, painted))); },
   // Only the converted sets have one, and only where they are private.
@@ -490,7 +495,7 @@ const login = mountLoginScreen(root, {
     clearGame();
     uncoverWorld();
   },
-  onLeaveGame: (reconnecting) => {
+  onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
@@ -499,7 +504,7 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+    if (!explained && !logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
     }
@@ -507,7 +512,7 @@ const login = mountLoginScreen(root, {
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
     if (tvMode) document.querySelector('.tv-render-error')?.remove();
-    const unexplained = !reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession;
+    const unexplained = !reconnecting && !explained && !(logoutIntent?.pending ?? false) && !diedThisSession;
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
@@ -524,8 +529,17 @@ const login = mountLoginScreen(root, {
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   },
   onEnterGame: (client, character) => {
+    if (firstGame) {
+      firstGame = false;
+      void keepPictures();
+      // Get both panels before a new build replaces their files on the server.
+      if (buildStamp) window.setTimeout(() => {
+        void loadHotkeyPages().catch(() => {});
+        void loadMarkerEditor().catch(() => {});
+      }, 3000);
+    }
     dismissDiagnostics();
-    const goesOn = letGo !== null, battleOpen = goesOn && teardownBattle?.visible === true;
+    const goesOn = letGo !== null;
     const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;
     if (goesOn) {
       coverWorld();
@@ -668,6 +682,7 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       onPhone: phoneInventory,
+      onComputer: () => mouseComputer() && !padUsed() && !controller?.inventoryOpen,
       smallWindows: () => teardownInventory?.smallWindows() ?? null,
       isQuiver: id => quiver?.isQuiver(id) === true,
       onLost: itemGone,
@@ -723,7 +738,7 @@ const login = mountLoginScreen(root, {
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
-    teardownBattle.setVisible(battleOpen); // opt-in from the menu
+    teardownBattle.setVisible(wasOpen('battle'));
     teardownVip?.destroy();
     teardownVip = bindVip(client);
     outfits?.destroy();
@@ -919,6 +934,7 @@ const login = mountLoginScreen(root, {
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
+      chatLevelsSetting,
       battleSideSetting(),
       {
         kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: mouseComputer,
@@ -958,8 +974,8 @@ const login = mountLoginScreen(root, {
       { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
-        teardownBattle?.setVisible(!teardownBattle.visible);
-        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
+        teardownBattle?.setOpen(!teardownBattle.visible);
+        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setOpen(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFromMenu() },
@@ -1610,6 +1626,11 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
       return carriedThings({ list, kept }, teardownInventory.items);
     },
+    openBags: () => {
+      if (!teardownContainers) return 0;
+      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.onFloor);
+      return bags.length + Number(!!kept && !bags.includes(kept));
+    },
     use: item => {
       const interactions = teardownInteractions;
       if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
@@ -1754,7 +1775,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   selfPrewalk.answers = [];
 
   let joystickDir: WalkDirection | null = null;
-  const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });
+  // A push that began and ended between two looks at the input, as `takeTaps` of the keyboard.
+  let joystickSeen = true, joystickTaps: WalkDirection[] = [];
+  const joystick = createJoystick({ onChange: (dir) => {
+    if (dir === null && !joystickSeen && joystickDir !== null) joystickTaps.push(joystickDir);
+    joystickDir = dir;
+    joystickSeen = false;
+  } });
   const joystickQuery = window.matchMedia('(pointer: coarse)');
   const applyJoystickVisibility = (): void => {
     document.documentElement.classList.toggle('own-joystick', !tvMode && ownJoystick());
@@ -1812,6 +1839,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
+      joystickSeen = true;
       if (dir !== null) { mapWalk?.stop(); teardownCombat?.stopFollowing(); }
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
@@ -1819,15 +1847,18 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     takeTaps: () => {
       const taps = keyboard.takeTaps();
-      const padTaps = controller?.takeTaps() ?? [];
+      const padTaps = controller?.takeTaps() ?? [], stickTaps = joystickTaps;
+      joystickTaps = [];
       if (settingsPane?.el.classList.contains('open')) return [];
-      const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
+      const walked = (dir: WalkDirection, from: 'key' | 'stick' | 'pad') => {
         mapWalk?.stop();
         teardownCombat?.stopFollowing();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };
       for (const dir of taps) walked(dir, 'key');
+      for (const dir of stickTaps) walked(dir, 'stick');
+      taps.push(...stickTaps);
       if (controller?.blocksMovement) return taps;
       for (const dir of padTaps) walked(dir, 'pad');
       return [...taps, ...padTaps];

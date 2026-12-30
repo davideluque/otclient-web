@@ -3,7 +3,7 @@
 Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.
 For playing, [All buttons on one page](BUTTONS.md) is easier to read.
 
-**R2 attacks one monster per pull. R3 uses what is nearby, even in a fight.**
+**R2 attacks one monster per pull. R3 uses what is nearby or picks up a loose item, even in a fight.**
 
 In play, a button with two jobs acts on release or when the hold completes. Releasing during the ring cancels except for Use, which still counts as a tap.
 
@@ -231,7 +231,7 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 | 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | Loot prompts yield to combat hotkeys. |
 | 8 | Your kill lies beside you | It comes after a fight, so it never takes a hotkey away in one. |
 | 9 | Another monster than your target within three tiles | Only Attack considers monsters. |
-| 10 | A known use nearby | Face a fixed object to prefer it over a ladder beside you. |
+| 10 | A known use or loose item nearby | Face a fixed object to prefer it over a ladder beside you. |
 | 11 | A monster further away | Attack also reaches monsters further away. |
 | 12 | Anybody the Battle list shows: a monster, a player or an NPC | The list needs somebody to choose. |
 | 13 | Walking or standing still | What the button always does. |
@@ -240,14 +240,14 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 
 ### R3 (the same with L1 or L2 held)
 
-Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Finally greet a more distant NPC within hearing. Never guess or attack.
+Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Then greet a more distant NPC within hearing. Only when none of these applies, pick up the top item ahead, underfoot or around you, in that order. Never guess or attack.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
 | The Battle list has the D-pad, after holding R3 |  | Close the list, or give the D-pad back |
 | A way up or down underfoot, including a rope spot with a rope | Climb |  |
-| A known use nearby | Use, open, read, eat or talk |  |
+| A known use or loose item nearby | Use, open, read, eat, talk or pick up |  |
 | Anybody the Battle list shows: a monster, a player or an NPC |  | Battle list: choose somebody with the D-pad |
 | Otherwise | Nothing to use | Everything you can do on that tile |
 
@@ -257,6 +257,7 @@ Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down a
 - 2026-12-26, #1013: The same in every set
 - 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
 - 2026-12-27, #1063: Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag
+- 2026-12-30, #1279: Pick up with one press when nothing else needs it. Hold the D-pad in Move to aim across the visible map
 
 ### L3 (the same with L1 or L2 held)
 
@@ -310,7 +311,7 @@ Circle goes back wherever there is something to go back from.
 
 ### □
 
-While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -325,7 +326,7 @@ While an item in a body is selected it goes to the floor under you, the whole pi
 
 ### △
 
-While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -351,7 +352,7 @@ One pull takes the next monster. The spell in slot 6 stays saved for the keyboar
 
 ### R1
 
-Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -362,7 +363,7 @@ Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the
 
 ### Hold L1, or L2, or L1 and L2, then ✕ ○ □ △ R1 R2
 
-Who holds L1 or L2 wants a hotkey: looting never takes these. With "Repeat while held" on, a spell goes on while the button is down. An empty one does nothing.
+Who holds L1 or L2 wants a hotkey: looting never takes these. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -403,7 +404,7 @@ Two directions together walk diagonally. While it chooses items or names the lef
 
 ### Left stick (the same with L1 or L2 held)
 
-Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.
+Held into a corner it walks diagonally, for whom moves the thumb there and stays, not for whom rolls it from up to right. A click of L3 changes nothing, and a diagonal of the right stick goes first.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -411,6 +412,7 @@ Always walks in four directions, except while L3 is pressed or the right stick w
 | Otherwise | Walk | Goes on while held |
 
 - 2026-12-23, #712: The left stick walks, the right stick looks
+- 2026-12-30, #1277: Walks diagonally too
 
 ### Right stick (the same with L1 held)
 
@@ -511,7 +513,7 @@ These are the keys of the game itself. In the chat strip on a computer, letters 
 | Arrows or W A S D | Walk | W A S D leave the right hand for the mouse. That is why no shortcut is on these letters. On the numpad 8, 6, 2 and 4 walk too, as in the original game. | 2026-05-14, #77: Walk<br>2026-12-11, #654: The numpad too |
 | Q E Z C | Walk diagonally (numpad 7 9 1 3 too) | As in the original game: the four letters at the corners of W A S D, and the corners of the numpad. Each lies on the side it walks to. The numbers of the numpad are no hotkeys. | 2026-12-11, #654: The numpad walks diagonally<br>2026-12-27, #1086: Q E Z C too. Q was the next set of hotkeys before |
 | Shift + W A S D | Turn in place (Ctrl or Cmd + arrow too) | An attack that goes forward needs the right direction. Ctrl with an arrow is as in the original game; on a Mac the system takes that, so there it is Cmd. The letters turn with Shift, because Ctrl + W closes the tab. Who walks with a letter held and then presses Shift walks on, to use the second set. | 2026-11-28, #429: Ctrl + arrow<br>2026-12-27, #1086: Shift + W A S D, and Cmd + arrow |
-| 1–6 | Your hotkeys (F1–F6 work while writing too) | The numbers lie beside W A S D, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. A key without a hotkey opens the page where one chooses it. | 2026-11-28, #430: F1 to F3 cast the hotkeys<br>2026-12-27, #1045: F1 to F6, and 1 to 6 as well, in the order of the round buttons: healing, attack, light |
+| 1–6 | Your hotkeys (F1–F6 work while writing too) | The numbers lie beside W A S D, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. An empty hotkey only shows a hint. Set it in Menu → Hotkeys. | 2026-11-28, #430: F1 to F3 cast the hotkeys<br>2026-12-27, #1045: F1 to F6, and 1 to 6 as well, in the order of the round buttons: healing, attack, light |
 | Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
 | R | Next set of hotkeys | Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on. Whoever uses a controller in between is back on the first set. | 2026-12-27, #1045: The next set, on Q<br>2026-12-27, #1086: On R, because Q walks diagonally |
 | Space | Attack the next monster | The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody. | 2026-12-27, #1098: The next monster |

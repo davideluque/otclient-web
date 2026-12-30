@@ -19,6 +19,7 @@ import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
 import { createKeyboard } from '../lib/keyboard';
 import { takesKeys } from '../lib/typing';
 import { closeLastPane, paneSlot } from '../lib/openPanes';
+import { rememberWindow, wasOpen } from '../lib/openWindows';
 
 const PACK = 100, BAG = 101, FOOD = 102, HAT = 103, PILE = 104, POTION = 105, BODY = 106, ROPE = 107;
 const MOVE = 0x78, USE = 0x82, WITH = 0x83, CLOSE = 0x87, UP = 0x88;
@@ -61,7 +62,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function start() {
+function start(active = true, controller = false) {
   const protocol = resolveProtocolProfile('760').createGameProtocol();
   const dispatcher = new PacketDispatcher(), sent: number[][] = [];
   const client = {
@@ -76,7 +77,7 @@ function start() {
   document.elementFromPoint = () => canvas;
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
   const app = { canvas, screen: { width: 800, height: 600 } } as unknown as Application;
-  const onPhone = { active: true, controller: false };
+  const onPhone = { active, controller };
   let pad: ReturnType<typeof mountController> | undefined;
   function creature(id: number) {
     const creature = { id, ...position } as never;
@@ -96,9 +97,11 @@ function start() {
   };
   const inventory = bindInventory(client, document.body, {
     ...kinds, move: (item, send) => containers.move(item, send), use: (item, run) => containers.use(item, run),
+    nextContainerId: worn => containers.manager.nextFreeId(false, worn),
   });
   const containers = bindContainers(client, document.body, {
     ...kinds, onPhone: () => onPhone.active, worn: () => inventory.items, isBody: id => id === BODY, playerPosition: () => position,
+    onComputer: () => !onPhone.active && !onPhone.controller,
     smallWindows: () => inventory.smallWindows(),
   });
   const { manager } = containers;
@@ -140,8 +143,115 @@ function start() {
     for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type,
       { pointerType: 'touch', pointerId: 1, clientX: 400, clientY: 300, bubbles: true }));
   }
-  return { inventory, containers, interactions, manager, sent, show, open, floor, openController, says, target, world, onPhone, creature };
+  return { client, inventory, containers, interactions, manager, sent, show, open, floor, openController, says, target, world, onPhone, creature };
 }
+
+describe('windows left open on a computer', () => {
+  afterEach(() => {
+    rememberWindow('inventory', false);
+    rememberWindow('backpack', false);
+  });
+
+  it('restores Inventory after a game, until the player closes it', () => {
+    const first = start(false);
+    first.inventory.toggle();
+    stop();
+    const next = start(false);
+    expect(el('.inventory-pane').style.display).toBe('grid');
+    el('[aria-label="Close inventory"]').click();
+    expect(wasOpen('inventory')).toBe(false);
+    next.inventory.toggle();
+    expect(closeLastPane()).toBe(true);
+    stop();
+    start(false);
+    expect(el('.inventory-pane').style.display).toBe('none');
+  });
+
+  it.each(['phone', 'controller'])('never brings up the %s page or uses the bag, even on redraw', mode => {
+    rememberWindow('inventory', true);
+    rememberWindow('backpack', true);
+    const t = start(mode === 'phone', mode === 'controller');
+    t.containers.closeLeftovers();
+    t.inventory.redraw();
+    vi.advanceTimersByTime(1000);
+    expect(document.querySelector('.inventory-page,.inventory-screen,.inventory-pane.open')).toBeNull();
+    expect(t.sent.some(packet => packet[0] === USE)).toBe(false);
+    t.onPhone.controller = false;
+    t.onPhone.active = true;
+    t.inventory.redraw();
+    expect(page()).toBeNull();
+    t.inventory.toggle();
+    t.inventory.toggle();
+    expect(wasOpen('inventory')).toBe(true);
+    expect(wasOpen('backpack')).toBe(true);
+  });
+
+  it('keeps a temporary inventory out of the next game when the layout changes', () => {
+    const t = start();
+    t.inventory.show();
+    t.onPhone.active = false;
+    t.inventory.redraw();
+    expect(el('.inventory-pane').style.display).toBe('grid');
+    expect(wasOpen('inventory')).toBe(false);
+  });
+
+  it('uses the backpack once after the old windows close, even if the slot arrives late', () => {
+    const first = start(false);
+    first.inventory.toggle();
+    el('.inventory-pane [data-place="3"]').click();
+    first.open(0, PACK, [BAG]);
+    first.open(1, BAG, [], true);
+    expect(wasOpen('backpack')).toBe(true);
+    stop();
+
+    const t = start(false), send = vi.spyOn(t.client, 'send');
+    t.says(0x79, 3);
+    t.containers.closeLeftovers();
+    vi.advanceTimersByTime(1000);
+    expect(t.sent).toEqual(Array.from({ length: 16 }, (_, id) => [CLOSE, id]));
+    t.says(0x78, 3, PACK, 0);
+    expect(send.mock.calls.at(-1)?.[1]).toBe(false);
+    t.says(0x6f, 0); // A late answer to the cleanup.
+    t.open(0, PACK, [BAG]);
+    t.says(0x78, 3, PACK, 0);
+    el('.container-pane [aria-label="Close"]').click();
+    expect(wasOpen('backpack')).toBe(false);
+    t.says(0x6f, 0);
+    t.says(0x78, 3, PACK, 0);
+    expect(t.sent.slice(16)).toEqual([[USE, 255, 255, 3, 0, 0, PACK, 0, 3, 0], [CLOSE, 0]]);
+    stop();
+    const last = start(false);
+    last.containers.closeLeftovers();
+    vi.advanceTimersByTime(1000);
+    expect(last.sent.some(packet => packet[0] === USE)).toBe(false);
+  });
+
+  it('leaves a backpack the server sent alone and remembers its close button', () => {
+    rememberWindow('backpack', true);
+    const t = start(false);
+    t.containers.closeLeftovers();
+    t.open(12, PACK, []);
+    vi.advanceTimersByTime(1000);
+    expect(t.sent).not.toContainEqual([CLOSE, 12]);
+    expect(t.sent.some(packet => packet[0] === USE)).toBe(false);
+    el('.container-pane [aria-label="Close"]').click();
+    expect(wasOpen('backpack')).toBe(false);
+  });
+
+  it.each(['waiting', 'open', 'closed', 'untouched'])('leaves a faster player alone when the bag is %s', state => {
+    rememberWindow('backpack', true);
+    const t = start(false);
+    t.containers.closeLeftovers();
+    if (state !== 'untouched') {
+      t.manager.nextFreeId(false, true);
+      if (state !== 'waiting') t.open(0, PACK, []);
+      if (state === 'closed') t.containers.close(0);
+    }
+    expect(t.sent.some(packet => packet[0] === USE)).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(t.sent.filter(packet => packet[0] === USE)).toHaveLength(state === 'untouched' ? 1 : 0);
+  });
+});
 
 it('moves a running message into the upright page and back without restarting it', async () => {
   const t = start(), overlay = createGameMessageOverlay();

@@ -13,6 +13,7 @@ import { nextFightingStyle, toggleCombatMode } from '../combatButtons';
 
 /** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
 const UPDATE_MS = 100;
+export const loadHotkeyPages = () => import('../gamepad/pages');
 
 export interface TouchHotkeysHost {
   combat(): CombatBindingHandle | null;
@@ -29,7 +30,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   const { words, repeat, presets } = characterHotkeys;
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
   let closeDialog: ((el: Element) => void) | null = null;
-  const pages = () => import('../gamepad/pages').then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
+  const pages = () => loadHotkeyPages().then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
   async function edit(index?: number, itemChoices?: string[]): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
@@ -70,7 +71,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     host.combat()?.cast(text ?? binding);
   }
   const buttons = createTouchHotkeys({
-    words, press, choose: index => void edit(index), repeats: index => repeat[index],
+    words, press, repeats: index => repeat[index],
     attack: () => host.combat()?.attackNextMonster(),
     fighting: () => !!host.combat()?.targetId,
     touch: showsJoystick,

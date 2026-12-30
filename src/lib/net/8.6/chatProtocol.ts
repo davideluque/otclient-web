@@ -136,7 +136,7 @@ function speakWire(kind: SpeakKind): number {
 export function parseCreatureSpeak(packet: InputPacket): ChatMessage {
   packet.getU32(); // statement id
   const senderName = packet.getString();
-  packet.getU16(); // speaker level; not shown yet
+  const level = packet.getU16();
   const wireClass = packet.getU8();
 
   let position: ChatMessage['position'];
@@ -167,6 +167,7 @@ export function parseCreatureSpeak(packet: InputPacket): ChatMessage {
   const text = packet.getString();
   return {
     senderName,
+    ...(level > 0 ? { level } : null),
     messageType: speakKind(wireClass),
     text,
     position,

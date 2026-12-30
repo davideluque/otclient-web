@@ -13,6 +13,8 @@ export interface HotkeyItemsHost {
   /** Things that this server uses in its own way, such as coins: no hotkey for them. */
   special(id: number, count: number): boolean;
   carried(): readonly CarriedThing[];
+  /** How many bags `carried` looks into. */
+  openBags(): number;
   use(item: HotkeyItem): void;
   notice(text: string): void;
   putOnHotkey(choices: string[]): void;
@@ -24,6 +26,8 @@ const waiting = new Set<() => void>();
 /** The files of the game are there: from now on items have names and pictures. */
 export function setHotkeyItems(next: HotkeyItemsHost | null): void {
   host = next;
+  if (!host) amounts = null;
+  openBags = 0;
   reported.clear();
   visible.clear();
   if (!host) { waiting.clear(); return; }
@@ -33,9 +37,17 @@ export function setHotkeyItems(next: HotkeyItemsHost | null): void {
   for (const ready of now) ready();
 }
 
-// A closed bag says nothing about how many remain. Only the server can tell us it was the last one.
+/** From a server that tells what the character carries: exact, a moment after each change. */
+let amounts: ReadonlyMap<number, number> | null = null;
+export function setCarriedAmounts(next: ReadonlyMap<number, number> | null): void {
+  amounts = next;
+  refreshCounts();
+}
+
+// Other servers: a closed bag says nothing about how many remain, only the text of a use does.
 const reported = new Map<string, number>();
 const visible = new Map<string, number>();
+let openBags = 0;
 const key = (id: number, subType: number) => id + ':' + subType;
 const nameOf = (id: number) => host?.kinds.nameOf(id)?.toLowerCase();
 
@@ -44,6 +56,7 @@ export function hotkeyItemCount({ id, subType }: HotkeyItem): number | undefined
   // The text cannot tell two fluids in the same kind of vial apart.
   const name = nameOf(id);
   if (!name || host?.holdsFluid(id)) return count;
+  if (amounts) return amounts.get(id) ?? 0;
   // The server counts closed bags too; an open one can have got more since.
   const told = reported.get(name) ?? reported.get(name + 's');
   return told === undefined ? count : Math.max(told, count ?? 0);
@@ -81,6 +94,8 @@ export function somethingNewCarried(): void {
 /** Recount on a bag or equipment change, never on a frame. */
 export function refreshHotkeyItems(): void {
   if (!host) return;
+  const before = new Map(visible), bags = openBags;
+  openBags = host.openBags();
   visible.clear();
   for (const { item } of host.carried()) {
     const id = item.id, kind = key(id, host.holdsFluid(id) ? item.count ?? 0 : 0);
@@ -88,6 +103,11 @@ export function refreshHotkeyItems(): void {
     const name = nameOf(id);
     if (name && reported.get(name) === 0) reported.delete(name);
     if (name && reported.get(name + 's') === 0) reported.delete(name + 's');
+  }
+  // Dropped, sold, traded or used from the bag: the number of the last use is no longer true. A closed window takes nothing away.
+  if (openBags >= bags && performance.now() - usedAt >= FLASK_MS) for (const [kind, count] of before) {
+    const name = nameOf(parseInt(kind));
+    if (name && (visible.get(kind) ?? 0) < count) { reported.delete(name); reported.delete(name + 's'); }
   }
   refreshCounts();
 }

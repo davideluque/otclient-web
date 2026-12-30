@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CORNER_HOLD, DIAGONAL_CLAIM, DIAGONAL_DEAD, DIAGONAL_KEEP, DIAGONAL_PUSH, diagonalFromStick, diagonalOf, idle, mapFrame, walkFromStick,
+  CORNER_HOLD, DIAGONAL_CLAIM, DIAGONAL_DEAD, DIAGONAL_KEEP, DIAGONAL_PUSH, diagonalFromStick, diagonalOf, idle, mapFrame,
   type Button, type Mapping, type Mode,
 } from '../lib/gamepad/mapping';
 import { defaultGestures } from '../lib/gamepad/gestures';
@@ -42,45 +42,46 @@ describe('diagonalOf', () => {
   });
 });
 
-describe('walkFromStick: the left stick walks in four directions', () => {
+describe('the left stick walks in eight directions', () => {
+  /** The walks while the stick goes from place to place, one frame of 16 ms at each. */
+  function walks(...places: Stick[]) {
+    const clock = { now: 0 }, frame = pad(undefined, clock), seen: (WalkDirection | null)[] = [];
+    for (const left of places) {
+      clock.now += 16;
+      const { held } = frame([], [0, 0], left);
+      if (held !== (seen.at(-1) ?? null)) seen.push(held);
+    }
+    return seen;
+  }
+  const stay = (stick: Stick, frames = 10) => Array<Stick>(frames).fill(stick);
+
   it.each(four)('walks %i with the stick at %j', (walk, stick) => {
-    expect(walkFromStick(stick, null)).toBe(walk);
+    expect(walks(...stay(stick))).toEqual([walk]);
   });
 
-  it('never walks diagonally, wherever the stick is and whatever it did before', () => {
-    for (const before of [null, N, E, S, W]) {
-      for (const size of [.36, .6, 1]) {
-        for (let degrees = 0; degrees < 360; degrees++) {
-          expect([N, E, S, W]).toContain(walkFromStick(polar(degrees, size), before));
-        }
-      }
-    }
+  it.each([[NE, 45], [SE, 135], [SW, 225], [NW, 315]])('walks %i in the corner at %i degrees, without a straight step first', (walk, degrees) => {
+    expect(walks(polar(degrees, .2), polar(degrees, .5), polar(degrees, .8), ...stay(polar(degrees)))).toEqual([walk]);
   });
 
   it('rests inside the dead zone, so a worn stick off centre neither walks nor keeps walking', () => {
-    expect(walkFromStick([.2, -.2], null)).toBeNull();
-    expect(walkFromStick([.2, 0], N)).toBeNull();
+    expect(walks(...stay([.2, -.2]))).toEqual([]);
+    expect(walks([0, -1], ...stay([.2, 0]))).toEqual([N, null]);
   });
 
   it('a light push does not flicker between walking and standing', () => {
-    let walk: Direction | null = null;
-    const seen: (Direction | null)[] = [];
-    for (const size of [.3, .36, .33, .36, .3, .34]) { walk = walkFromStick([0, -size], walk); seen.push(walk); }
-    expect(seen).toEqual([null, N, N, N, N, N]);
+    expect(walks(...[.3, .36, .33, .36, .3, .34].map((size): Stick => [0, -size]))).toEqual([N]);
   });
 
-  it('stays steady with a thumb that wobbles across the corner', () => {
-    let walk: Direction | null = N;
-    for (let i = 0; i < 40; i++) {
-      walk = walkFromStick(polar(i % 2 ? 53 : 35, .8), walk);
-      expect(walk).toBe(N);
-    }
+  it('a quick flick past the middle turns', () => {
+    expect(walks([0, -1], [.9, .3])).toEqual([N, E]);
+    expect(walks([1, 0], [-.2, -.7])).toEqual([E, N]);
   });
 
-  it('a quick flick past the middle turns, even toward a corner', () => {
-    expect(walkFromStick([.8, .6], N)).toBe(E);
-    expect(walkFromStick([.6, .8], N)).toBe(S);
-    expect(walkFromStick([-.6, -.7], E)).toBe(N);
+  it('a click of the stick starts no walk, also not afterwards', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    for (let i = 0; i < 10; i++) { clock.now += 16; expect(frame(['l3'], [0, 0], polar(45, .5)).held).toBeNull(); }
+    clock.now += 16;
+    expect(frame([]).held).toBeNull();
   });
 
   it('a stick pushed in a menu and eased back does not walk when the menu closes', () => {
@@ -94,14 +95,8 @@ describe('walkFromStick: the left stick walks in four directions', () => {
   });
 
   it('rolling a full circle turns exactly once per side, in order', () => {
-    const seen: (Direction | null)[] = [];
-    let walk: Direction | null = N;
-    for (let degrees = 0; degrees <= 360; degrees += 3) {
-      const next = walkFromStick(polar(degrees), walk);
-      if (next !== walk) seen.push(next);
-      walk = next;
-    }
-    expect(seen).toEqual([E, S, W, N]);
+    const circle = Array.from({ length: 31 }, (_, i) => polar(i * 12));
+    expect(walks(...circle)).toEqual([N, E, S, W, N]);
   });
 });
 

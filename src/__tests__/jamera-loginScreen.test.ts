@@ -557,6 +557,28 @@ describe('reconnect screen', () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
+  it('goes to the characters with the words of a server that ended the game, and stays there (#1268)', async () => {
+    failure = { text: 'You are training now.', refusal: 'final' };
+    state('disconnected');
+    await Promise.resolve();
+    expect(login).toHaveBeenCalledTimes(1);
+    expect([panel().hidden, overGame()]).toEqual([true, false]);
+    state('character_list');
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onCharacterList?.([CHAR], 0, '');
+    vi.advanceTimersByTime(300_000);
+    expect(GameClient.prototype.selectCharacter).toHaveBeenCalledTimes(1); // The first time only, by the player.
+    const said = root.querySelector('[data-role="error"]')!;
+    expect([said.textContent, said.classList.contains('told')]).toEqual(['You are training now.', true]);
+    root.querySelector<HTMLButtonElement>('[data-role="characters"] button')!.click();
+    await Promise.resolve();
+    state('in_game');
+    failure = { text: 'The game is just going down.', refusal: 'later' };
+    state('disconnected');
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(overGame()).toBe(true);
+  });
+
   it('stops at the form with the server text for a final refusal', () => {
     state('disconnected');
     vi.advanceTimersByTime(0);

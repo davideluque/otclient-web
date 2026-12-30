@@ -143,6 +143,7 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
+.sender-level { opacity:.75; white-space:nowrap; user-select:none; -webkit-user-select:none }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
 .npc-word { color:var(--gp-gold); font-weight:700 }
 .msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; text-decoration:underline; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }

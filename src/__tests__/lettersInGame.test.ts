@@ -282,7 +282,7 @@ it('skips a potion on a starting hotkey, then stops for good when the player ass
   const { hotkeys } = afterLetters();
   setHotkeyItems({
     kinds: { isContainer: () => false, needsTarget: () => true, useVerb: () => null, wornIn: () => null, nameOf: () => 'health potion' },
-    carried: () => [], special: () => false, holdsFluid: () => false, picture: () => null, use: vi.fn(), notice: vi.fn(), putOnHotkey: vi.fn(),
+    carried: () => [], openBags: () => 0, special: () => false, holdsFluid: () => false, picture: () => null, use: vi.fn(), notice: vi.fn(), putOnHotkey: vi.fn(),
   });
   hotkeys.push('item:self:90');
   letters.bags({ id: 1 }, [bag(1, 90)]);

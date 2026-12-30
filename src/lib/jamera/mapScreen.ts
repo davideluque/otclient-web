@@ -9,6 +9,8 @@ import type { MapMemory } from './minimapBinding';
 import { drawMarker } from '../map/markerIcons';
 import { markerNear, type MapMarker, type MarkerStore } from '../map/markers';
 
+export const loadMarkerEditor = () => import('../map/markerEditor');
+
 const SIDE = 256;
 /** Rows written at once: SIDE x STRIP stays below the 128 x 129 pixels from which Chromium 79 uses the graphics card. */
 const STRIP = 64;
@@ -263,9 +265,8 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     z = marker.z;
     const kept = (saved: boolean) => { if (!saved) say('This device has no room to keep your markers.'); redraw(); };
     const closed = () => { editor = null; setButtonsDisabled(false); if (open) { el.focus({ preventScroll: true }); redraw(); } };
-    // Loaded when it is first wanted: it brings the panels of the controller along.
     const loading = editor = { close: closed };
-    void import('../map/markerEditor').then(({ openMarkerEditor }) => {
+    void loadMarkerEditor().then(({ openMarkerEditor }) => {
       if (editor !== loading) return; // The map was closed meanwhile.
       editor = openMarkerEditor({
         marker, known: !!known,

@@ -1,6 +1,6 @@
 import { bindVisualViewport, readVisualViewport } from './chat/viewportChat';
 import { VIEWPORT_EVENT } from './jamera/viewport';
-import { hasChatStrip } from './ui/chatStrip';
+import { hasChatStrip, mouseComputer } from './ui/chatStrip';
 import { readPlayArea } from './safeArea';
 
 type Place = [left: number, top: number];
@@ -76,7 +76,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
     if (activePointer === null && panel.dataset.inHand) return;
     if (!hasRoom()) { putBack(); return; }
     if (activePointer === null && document.documentElement.classList.contains('computer')) {
-      wanted = hasChatStrip() ? keptPlaces()[name] ?? null : null;
+      wanted = mouseComputer() ? keptPlaces()[name] ?? null : null;
       pin(wanted !== null);
     }
     if (!wanted) return;
@@ -100,7 +100,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: str
 
   const keep = (): void => {
     if (activePointer !== null) delete panel.dataset.inHand;
-    if (moved && wanted && hasChatStrip()) keepPlaces({ ...keptPlaces(), [name]: wanted });
+    if (moved && wanted && mouseComputer()) keepPlaces({ ...keptPlaces(), [name]: wanted });
     moved = false;
   };
 

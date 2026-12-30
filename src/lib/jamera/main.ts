@@ -126,7 +126,7 @@ import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
 import { BAG, CHARACTER } from '../gameMenu';
-import { hasChatStrip } from '../ui/chatStrip';
+import { canFillWorld, hasChatStrip, mouseComputer } from '../ui/chatStrip';
 import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
@@ -289,6 +289,7 @@ function loadController(firstPad?: number) {
 }
 // Who chose the look with a controller gets it without touching one.
 onPlayStyle(() => {
+  if (deviceSetting('fillWorld')) window.dispatchEvent(new Event(LAYOUT_EVENT));
   if (fixedPad() && padFlag !== '0') loadController();
   settingsPane?.refresh();
   login.refresh();
@@ -771,6 +772,16 @@ const login = mountLoginScreen(root, {
         set: on => teardownCombatModes?.update({secure:on}),
       },
       interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized),
+      {
+        kind: 'choice', section: 'Display', group: 'Size', label: 'World', defaultValue: 0, visible: canFillWorld,
+        hint: 'Put the chat over the world. Very wide screens keep wood at the sides to show eight rows.',
+        options: [{ value: 0, label: 'Standard' }, { value: 1, label: 'Fill the screen' }],
+        get: () => Number(deviceSetting('fillWorld')),
+        set: value => {
+          saveDeviceSetting('fillWorld', value === 1);
+          window.dispatchEvent(new Event(LAYOUT_EVENT));
+        },
+      },
       ...hudSkillSettings(() => teardownStats?.drawFacts()),
       ...soundSettings.entries,
       {
@@ -902,7 +913,7 @@ const login = mountLoginScreen(root, {
       },
       battleSideSetting(),
       {
-        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: hasChatStrip,
+        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: mouseComputer,
         hint: 'Each window opens at its first place again.',
         getValue: () => movedWindows() ? movedWindows() + ' moved' : 'None moved',
         run: putWindowsBack,

@@ -28,6 +28,7 @@ function delayServer(latencyMs) {
 }
 
 const SCREENS = [
+  { name: 'Fill the screen 1280×720', width: 1280, height: 720, query: '', fill: true },
   { name: 'TV 1280×720', width: 1280, height: 720, query: '&tv=1' },
   { name: 'desktop 1280×720', width: 1280, height: 720, query: '' },
 ];
@@ -37,6 +38,7 @@ const KEYS = ['ArrowLeft', 'Numpad7', 'ArrowUp', 'Numpad9', 'ArrowRight', 'Numpa
 async function enter(page, screen, latency) {
   await page.setViewportSize({ width: screen.width, height: screen.height });
   if (screen.query) await page.addInitScript(fakeController);
+  if (screen.fill) await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld','true'));
   await page.addInitScript(delayServer, latency);
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, (route) => route.fulfill({ body }));
@@ -107,6 +109,7 @@ for (const screen of SCREENS) {
     test(`${screen.name}, ${latency} ms: no unsent or unpainted tile on screen while walking`, async ({ page }) => {
       test.setTimeout(120_000);
       await enter(page, screen, latency);
+      if (screen.fill) await expect(page.locator('html')).toHaveClass(/fill-world/);
       await watchEdges(page);
 
       for (const key of KEYS) {

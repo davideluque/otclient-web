@@ -5,7 +5,7 @@ import type { RenderPos } from '../render/motion/types';
 import { setWorldTextCovered, setWorldTextUnit, setWorldTextZoom } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
-import { chatStrip, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
+import { chatStrip, fillsWorld, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
 import { KEYBOARD_PX, PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
 
 /**
@@ -151,7 +151,11 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     const u = strip ? unit.getBoundingClientRect().width / 100 || 1 : 1;
     const computer = strip && shareComputerScreen(visible, u, strip);
     document.documentElement.classList.toggle('low-world', !!computer && computer.worldBottom < 555 * u);
-    const w = computer ? Math.min(width, LANDSCAPE_PLAY_TILES_X * computer.tile) : width;
+    // Use the controller's cover zoom, but leave wood on either side before losing the eighth row.
+    const fill = fillsWorld();
+    document.documentElement.classList.toggle('fill-world', fill);
+    const limit = computer?.tile ?? (fill ? visible / 8 : Infinity);
+    const w = Math.min(width, LANDSCAPE_PLAY_TILES_X * limit);
     const left = offset + (width - w) / 2;
     const free = readPlayArea(w, computer?.worldBottom ?? visible);
     // Zoomed in, the visible part says nothing about a keyboard.
@@ -166,7 +170,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     // The canvas ends where the world does; the player stands in the middle of the play area.
     const h = phone?.worldBottom ?? computer?.worldBottom ?? visible;
     const style = document.documentElement.style;
-    if (phone || computer) style.setProperty('--world-bottom', (top + h) + 'px');
+    if (phone || computer || fill) style.setProperty('--world-bottom', (top + h) + 'px');
     else style.removeProperty('--world-bottom');
     const area = phone ? { ...free, y: 2 * phone.playerY - h, height: 2 * (h - phone.playerY) } : free;
     if (area.width < 1 || area.height < 1) return;
@@ -233,6 +237,9 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   window.addEventListener('orientationchange', schedule);
   window.addEventListener(PHONE_CHAT_EVENT, apply);
   window.addEventListener(STRIP_EVENT, apply);
+  // Switching between two overlays does not change the strip.
+  const layout = () => { if (fillsWorld() !== document.documentElement.classList.contains('fill-world')) apply(); };
+  document.addEventListener('pad-input-changed', layout);
   // visualViewport tracks the actually-visible area (excludes the URL
   // bar) on mobile; its resize catches URL-bar reveal/hide and pinch.
   window.visualViewport?.addEventListener('resize', schedule);
@@ -283,7 +290,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   return () => {
     playAreas.delete(app);
-    document.documentElement.classList.remove('low-world');
+    document.documentElement.classList.remove('low-world', 'fill-world');
     for (const name of ['--player-x', '--player-y', '--world-tile', '--play-bottom', '--world-bottom']) document.documentElement.style.removeProperty(name);
     if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
     for (const t of settleTimers) clearTimeout(t);
@@ -295,6 +302,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     window.removeEventListener('orientationchange', schedule);
     window.removeEventListener(PHONE_CHAT_EVENT, apply);
     window.removeEventListener(STRIP_EVENT, apply);
+    document.removeEventListener('pad-input-changed', layout);
     window.visualViewport?.removeEventListener('resize', schedule);
     window.visualViewport?.removeEventListener('scroll', schedule);
   };

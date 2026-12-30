@@ -1,3 +1,6 @@
+import { deviceSetting } from '../deviceSettings';
+import { ownJoystick } from '../playStyle';
+
 /** Heights in units of the interface. The edge, tabs and field take 8 + 36 + 40 (chatStrip.css). */
 const FRAME = 84;
 const LINE = 22;
@@ -5,7 +8,10 @@ const START = FRAME + 3 * LINE;
 const MIN_ROWS = 7.5;
 const KEY = 'otclient.chat.strip';
 
-export const hasChatStrip = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
+export const mouseComputer = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
+export const canFillWorld = (): boolean => mouseComputer() && !ownJoystick();
+export const fillsWorld = (): boolean => canFillWorld() && deviceSetting('fillWorld');
+export const hasChatStrip = (): boolean => mouseComputer() && !fillsWorld();
 export const stripField = (target: EventTarget | null): target is HTMLInputElement =>
   target instanceof HTMLInputElement && target.matches('.quick-chat.strip.open .quick-chat-input-row input') && hasChatStrip();
 

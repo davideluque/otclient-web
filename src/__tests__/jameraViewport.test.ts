@@ -12,6 +12,8 @@ import {
   getPlayArea,
   bindViewportCover,
 } from '../lib/jamera/viewport';
+import { saveDeviceSetting } from '../lib/deviceSettings';
+import { canFillWorld, hasChatStrip, showStrip } from '../lib/ui/chatStrip';
 import { screenToWorldTile } from '../lib/jamera/screenSpace';
 import type { GameWorld } from '../lib/GameWorld';
 import { TILE_SIZE } from '../constants';
@@ -56,6 +58,59 @@ describe('bindViewportCover', () => {
       canvas, screen, scale, resize,
     };
   }
+
+  it.each([
+    [1280, 720, 1280, 1280 / 15],
+    [1440, 900, 1440, 96],
+    [1920, 1080, 1920, 128],
+    [3440, 1440, 2700, 180],
+  ])('fills %i by %i with 15 columns and at least eight rows', (width, height, worldWidth, tile) => {
+    const { app, screen, scale, canvas } = makeApp();
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width, height, offsetLeft: 0, offsetTop: 0 }));
+    document.documentElement.classList.add('tv-layout', 'computer');
+    saveDeviceSetting('fillWorld', true);
+    showStrip(hasChatStrip() ? {} : null);
+    const unbind = bindViewportCover(app);
+    try {
+      expect(screen).toEqual({ width: worldWidth, height });
+      expect(canvas.style.left).toBe((width - worldWidth) / 2 + 'px');
+      expect(scale.x * TILE_SIZE).toBe(tile);
+      expect(getPlayArea(app)).toEqual({ x: 0, y: 0, width: worldWidth, height });
+    } finally {
+      unbind();
+      showStrip(null);
+      saveDeviceSetting('fillWorld', false);
+      document.documentElement.classList.remove('tv-layout', 'computer');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('ignores a saved choice on phone, TV and controller, then restores it for the mouse', () => {
+    const { app, screen } = makeApp();
+    const root = document.documentElement;
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width: 3440, height: 1440, offsetLeft: 0, offsetTop: 0 }));
+    saveDeviceSetting('fillWorld', true);
+    const unbind = bindViewportCover(app);
+    try {
+      expect(canFillWorld()).toBe(false);
+      expect(screen.width).toBe(3440);
+      root.classList.add('tv-layout');
+      expect(canFillWorld()).toBe(false);
+      root.classList.add('computer');
+      for (const pad of [false, true, false]) {
+        root.classList.toggle('pad-input', pad);
+        document.dispatchEvent(new Event('pad-input-changed'));
+        expect(canFillWorld()).toBe(!pad);
+        expect(hasChatStrip()).toBe(false);
+        expect(screen.width).toBe(pad ? 3440 : 2700);
+      }
+    } finally {
+      unbind();
+      saveDeviceSetting('fillWorld', false);
+      root.classList.remove('tv-layout', 'computer', 'pad-input');
+      vi.unstubAllGlobals();
+    }
+  });
 
   it('draws with the pixels of the screen it is on, also after a move to another one', () => {
     const { app, resize } = makeApp();

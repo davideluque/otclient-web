@@ -1,4 +1,7 @@
-import type { ChatManager } from './ChatManager';
+import { canCloseChannel, type Channel, type ChatManager } from './ChatManager';
+import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
+import { onPress, type Press } from '../ui/holdPress';
+import { onMousePress } from '../ui/mousePress';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { createAudienceLine } from './audience';
 import { submitChatInput, tellNpc, tooFarToTell, type SendPacketFn } from './ChatUI';
@@ -37,6 +40,7 @@ export interface QuickChatViewOptions {
   onFinishWriting: () => void;
   /** Opens the channel list; without it there is no Channels button. */
   onChannels?: () => void;
+  onCloseChannel?: (id: number) => void;
   /** Landscape keyboard-open strip — first few configured spells. */
   getEmergencySpells?: () => EmergencySpellAction[];
   parent?: HTMLElement;
@@ -95,6 +99,7 @@ function ensureStyles(): void {
     .quick-chat-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--gp-divider); flex-shrink: 0; }
     .quick-chat-tabs { display: flex; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
     .quick-chat-tabs::-webkit-scrollbar { display: none; }
+    .quick-chat-tabs button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     html:not(.tv-layout) .quick-chat.landscape .quick-chat-tabs {
       -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--left-fade, 0px), #000 calc(100% - var(--right-fade, 0px)), transparent);
     }
@@ -302,6 +307,20 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     fadeTabs();
     drawArrows();
   };
+  const stopMouse: (() => void)[] = [];
+  let menu: { channel: Channel; sheet: ActionSheetHandle } | undefined;
+  // The computer strip remains reachable below the menu.
+  el.addEventListener('pointerdown', () => menu?.sheet.close());
+  const tabMenu = (channel: Channel, press: Press): void => {
+    const close = opts.onCloseChannel;
+    if (!close || !canCloseChannel(channel.id) || opts.chatManager.presentationMode !== 'quick') return;
+    const sheet = showActionSheet({
+      parent, title: channel.name, [press.by]: press,
+      actions: [{ label: 'Close channel', onSelect: () => close(channel.id) }],
+      onClose: () => { menu = undefined; },
+    });
+    menu = { channel, sheet };
+  };
   let drawnTabs = '';
   const renderTabs = (opening = false): void => {
     reads.draw();
@@ -312,6 +331,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       return; // A line in a fight changes no tab: a finger that moves them keeps its place.
     }
     drawnTabs = key;
+    if (menu && !channelList.includes(menu.channel)) menu.sheet.close();
+    for (const stop of stopMouse.splice(0)) stop();
     const from = tabsEl.scrollLeft;
     tabsEl.replaceChildren(...channelList.map(channel => {
       const btn = document.createElement('button');
@@ -320,7 +341,10 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       if (channel.unread) btn.dataset.unread = channel.unread > 99 ? '99+' : String(channel.unread);
       if (channel.id === activeChannelId) btn.classList.add('active');
       btn.addEventListener('mousedown', keepKeyboard);
-      btn.addEventListener('click', () => {
+      stopMouse.push(onMousePress(btn, (press, event) => {
+        if (press === 'right') tabMenu(channel, { by: 'mouse', x: event.clientX, y: event.clientY });
+      }).destroy);
+      onPress(btn, () => {
         // On a phone the open one closes the chat.
         if (!isBigScreen() && channel.id === opts.chatManager.activeChannelId) { closeBtn.click(); return; }
         saveScroll();
@@ -328,7 +352,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
         draft.show();
         renderTabs();
         renderMessages(true);
-      });
+      }, press => tabMenu(channel, press));
       return btn;
     }));
     tabsEl.scrollLeft = from;
@@ -443,6 +467,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
   const applyLayout = (): void => {
+    if (opts.chatManager.presentationMode !== 'quick') menu?.sheet.close();
     const strip = hasChatStrip(), landscape = !isUprightPhone() && !strip;
     const folded = strip && opts.chatManager.presentationMode === 'glance';
     el.classList.toggle('strip', strip);
@@ -522,6 +547,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     saveScroll,
     destroy: () => {
+      menu?.sheet.close();
+      for (const stop of stopMouse) stop();
       unsubViewport();
       reads.destroy();
       size?.disconnect();

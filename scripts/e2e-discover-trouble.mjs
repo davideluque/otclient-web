@@ -306,7 +306,7 @@ test('Discover releases the menu and old story across reconnect, death and logou
   await characters.first().click();
   await fresh(6);
   await reply(page, list([]));
-  await expect(dialog(page)).toContainText('0 of 0 visited');
+  await expect(dialog(page)).toContainText('Nothing to discover here yet.');
   // Simulate the client-visible part of a takeover, removal without reappearance.
   await page.evaluate(() => window.inject(out => {
     const w = window.jameraWorld;

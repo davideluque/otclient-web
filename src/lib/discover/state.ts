@@ -3,12 +3,14 @@ import type { OutputPacket } from '../net/common/OutputPacket';
 export interface Point {
   id: string; town: string; kind: string; x: number; y: number; z: number; level: 1 | 2 | 3; been: boolean;
   nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
+  /** What each warning is about. */
+  marks?: string[];
   /** Only where the main text is not English. */
   lang?: string;
 }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
 export type Reveal =
-  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; lang?: string }
+  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; marks?: string[]; lang?: string }
   | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
   | { id: string; no: 'go-there' | 'unknown' | 'later' };
 type Request = { cursor: string | null } | { id: string; level: 2 | 3 };
@@ -140,7 +142,7 @@ export class Discover {
       const point = this.points.get(r.id)!;
       if (r.level === 2) {
         if (r.been && !point.been) return this.start();
-        if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings });
+        if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings, marks: r.marks });
         this.active = undefined;
       } else {
         if (this.count !== undefined && (this.count !== r.parts || this.lang !== r.lang)) return;

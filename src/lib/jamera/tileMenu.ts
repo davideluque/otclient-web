@@ -35,6 +35,8 @@ export interface TileMenuWays {
   open(body: OpenableThing): boolean;
   /** Asks where a thing goes; absent while nothing can ask. */
   move?(item: FloorItem): void;
+  /** On the controller a loose item without a use comes before creature actions. */
+  pickupFirst?: boolean;
   /** Comes right after the uses of the tile. */
   talk?: ActionSheetAction | null;
 }
@@ -115,8 +117,9 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   // The body that lies on a way up or down comes after that way.
   const body = tile.body && containers.find(thing => thing.stackPos === tile.body!.stackPos);
   if (body) entries.push(entry(host, 'Open', () => ways.open(body)));
-  if (ways.talk) entries.push(ways.talk);
-  if (tile.creatureId !== null) entries.push(...creatureEntries(host, tile.creatureId));
+  const people = tile.creatureId !== null ? creatureEntries(host, tile.creatureId) : [];
+  if (ways.talk) people.unshift(ways.talk);
+  if (!ways.pickupFirst) entries.push(...people);
   const item = tile.canPickUp ? interactions.floorItem(position) : null;
   if (item) {
     const { move } = ways;
@@ -127,6 +130,7 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
       return true;
     }));
   }
+  if (ways.pickupFirst) entries.push(...people);
   if (tile.canUseWith) entries.push(entry(host, 'Use with…', () => !!useWith && interactions.armTileUseWith(position, useWith)));
   if (tile.canRotate) entries.push(entry(host, 'Rotate', () => !!rotate && interactions.rotateTile(position, rotate)));
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));

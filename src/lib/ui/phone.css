@@ -35,7 +35,8 @@ html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-1; margin:0 6p
 /* Whole rows without a strip above them: as many as fit, the rest scrolls and is counted below them. */
 /* In a party its two buttons stand above the rows. */
 /* It lies under the chat and the hotkeys: should it ever get too high, a tap there is still theirs. */
-html:not(.tv-layout) .battle-list { z-index:24; --gp-fade:10px; padding-top:0; padding-bottom:0; max-height:none }
+/* Only .entries clips the scrolling rows. Leave room for the buttons at the edges to bounce. */
+html:not(.tv-layout) .battle-list { overflow:visible; z-index:24; --gp-fade:10px; padding-top:0; padding-bottom:0; max-height:none }
 /* What stands above the rows, as the buttons of a party do, takes the room of some of them (battleList.ts). */
 html:not(.tv-layout) .battle-list:not(.whole) .entries { --whole-rows:1; max-height:calc((var(--rows) - var(--rows-lost,0))*var(--button)) }
 /* No room for even one row below both buttons: a creature is worth more than the switch, which is there again with the chat hidden or the phone turned. */

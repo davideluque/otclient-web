@@ -1,3 +1,4 @@
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {expect, test} from '@playwright/test';
 import {fakeController, press, saveHotkeys} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
@@ -13,6 +14,7 @@ const clearance = (a,b) => Math.hypot(Math.max(b.left-a.x,0,a.x-b.right),Math.ma
 const middle = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
 async function layout(page, sets, {left=0,right=0,top=0,bottom=0} = {}) {
+  await waitForBounces(page);
   await expect(page.locator('.touch-hotkeys ul.on')).toHaveCSS('transform','none');
   const {buttons,others,width,height} = await page.evaluate(() => {
     const buttons = {}, others = [];

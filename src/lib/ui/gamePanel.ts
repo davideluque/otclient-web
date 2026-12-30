@@ -141,7 +141,8 @@ export function wholeRows(list: HTMLElement, top: number, rowHeight: number): nu
 /** Keeps the selected row in the middle of a long list, clear of the fades. */
 export function keepInView(list: HTMLElement, row: HTMLElement): void {
   const from = list.getBoundingClientRect(), at = row.getBoundingClientRect();
-  list.scrollTop = wholeRows(list, list.scrollTop + at.top + at.height / 2 - from.top - from.height / 2, at.height);
+  // A press scales the row around its centre. Only the resting height is a scroll step.
+  list.scrollTop = wholeRows(list, list.scrollTop + at.top + at.height / 2 - from.top - from.height / 2, row.offsetHeight);
   updateFade(list);
 }
 

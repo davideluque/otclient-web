@@ -23,7 +23,7 @@ function look(el: HTMLElement, base: Keyframe, step: 0 | 1 | 2): Keyframe {
 
 /** One movement takes the place of another: that the first was called off is no error to report. */
 function move(el: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions): Animation {
-  const animation = el.animate(frames, how);
+  const animation = el.animate(frames, { ...how, id: 'press-bounce' });
   (animation.finished as Promise<Animation> | undefined)?.catch(() => {});
   return animation;
 }

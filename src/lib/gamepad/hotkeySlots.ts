@@ -70,6 +70,11 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
   });
   let drawnLayer = -1, drawn: readonly string[] = [];
 
+  function setPressed(el: HTMLElement, pressed: boolean) {
+    if (pressed !== (el.dataset.pressed === 'true')) (pressed ? pressDown : pressUp)(el);
+    flag(el, 'pressed', pressed);
+  }
+
   function drawSlot(slot: Slot, layer: number, index: number, words: string) {
     const command = namedAction(words);
     const hotkey = command ? undefined : parseHotkey(words);
@@ -131,15 +136,15 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
     /** Called every frame; touches the page only where something changed. */
     update(layer: number, cooldown: (words: string) => number, now: number, state?: HudState): void {
       const watched = layer === drawnLayer;
+      // Only the visible set gets updates, so the old one would miss the release.
+      if (!watched && drawnLayer >= 0) for (const slot of sets[drawnLayer].slots) setPressed(slot.el, false);
       drawnLayer = layer;
       sets[layer].slots.forEach((slot, i) => {
         cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
         const noMana = !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana;
         flag(slot.el, 'unusable', noMana || !!slot.words && state?.usable?.(slot.words) === false);
         flag(slot.el, 'taken', !!state?.taken?.has(slotButtons[i]));
-        const pressed = !!state && !!slot.words && state.pressed.has(slotButtons[i]);
-        if (pressed !== (slot.el.dataset.pressed === 'true')) (pressed ? pressDown : pressUp)(slot.el);
-        flag(slot.el, 'pressed', pressed);
+        setPressed(slot.el, !!state && !!slot.words && state.pressed.has(slotButtons[i]));
       });
     },
   };

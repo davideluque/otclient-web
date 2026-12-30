@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test';
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, tap} from './controller-flow.mjs';
+import {fakeController, press, tap} from './controller-flow.mjs';
 
 /** Every button answers a press with the same small bounce (#1240): it grows, stays grown while held, and settles back. */
 async function enterGame(page, tv) {
@@ -19,13 +20,15 @@ const moving = locator => locator.evaluate(el => el.getAnimations().length);
 
 /** Held it stays a little larger, let go it is as before. */
 async function answers(locator, down, up) {
+  const transform = await locator.evaluate(el => getComputedStyle(el).transform);
   await down();
   await expect.poll(() => size(locator)).toBeGreaterThan(1.005);
-  await locator.page().waitForTimeout(300);
+  await locator.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   expect(await size(locator)).toBeGreaterThan(1.005);
   await up();
   await expect.poll(() => moving(locator)).toBe(0);
   expect(await size(locator)).toBe(1);
+  expect(await locator.evaluate(el => getComputedStyle(el).transform)).toBe(transform);
 }
 
 test.describe('with a finger', () => {
@@ -45,6 +48,10 @@ test.describe('with a finger', () => {
     const rim = {x: box.x + 1.5, y: box.y + box.height/2};
     for (let i = 0; i < 6; i++) { await touch('touchStart',rim); await touch('touchEnd'); await page.waitForTimeout(40); }
     expect(await page.evaluate(() => window.presses)).toBe(6);
+    await waitForBounces(page);
+    expect(await moving(attack)).toBe(0);
+    expect(await attack.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    expect(await attack.boundingBox()).toEqual(box);
   });
 });
 
@@ -71,6 +78,16 @@ test('a controller button grows its hotkey while it is down', async ({page}) => 
   await enterGame(page,true);
   const cross = page.locator('.controller-hud ul.on li[data-key=cross]');
   await expect(cross).toBeVisible();
-  const press = down => page.evaluate(on => { window.testPad.buttons[0].pressed = on; },down);
-  await answers(cross, () => press(true), () => press(false));
+  await answers(cross, () => press(page,0), () => press(page,0,false));
+
+  // Lift Cross while L1 shows another set. The first set must settle even while hidden.
+  const first = page.locator('.controller-hud ul[data-set="0"] li[data-key=cross]');
+  await press(page,0);
+  await expect.poll(() => size(first)).toBeGreaterThan(1.005);
+  await press(page,4);
+  await expect(page.locator('.controller-hud')).toHaveAttribute('data-layer','1');
+  await press(page,0,false);
+  await expect.poll(() => moving(first)).toBe(0);
+  expect(await first.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+  await press(page,4,false);
 });

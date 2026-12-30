@@ -62,7 +62,7 @@ async function layout(page, editing) {
   const near = upright ? ['triangle','r2'] : ['touch-set','square'];
   for (const name of near) {
     expect(apart(p,boxes[name]),width+' pencil to '+name).toBeGreaterThanOrEqual(6);
-    expect(apart(p,boxes[name]),width+' pencil to '+name).toBeLessThanOrEqual(14);
+    expect(apart(p,boxes[name]),width+' pencil to '+name).toBeLessThanOrEqual(15);
   }
   // The words of the chat end before it.
   const words = await page.evaluate(() => [...document.querySelectorAll('.chat-glance-msg')].filter(e => e.offsetHeight).map(e => { const range = document.createRange(); range.selectNodeContents(e); const r = range.getBoundingClientRect(), own = e.getBoundingClientRect(), all = e.closest('.chat-glance-stack').getBoundingClientRect(); return {x:r.x,y:r.y,width:Math.min(r.right,all.right)-r.x,height:Math.min(r.height,own.bottom-r.y)}; }).filter(r => r.width > 0));

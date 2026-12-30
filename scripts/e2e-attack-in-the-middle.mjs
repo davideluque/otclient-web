@@ -443,7 +443,6 @@ test('two sets clear the safe areas and the minimap, also after the inventory', 
       window.dispatchEvent(new Event('resize'));
       for (let i=0;i<4;i++) await new Promise(requestAnimationFrame);
     },insets);
-    await expect(page.locator('.touch-pencil')).toBeVisible();
     const buttons = await layout(page,2,insets);
     await page.keyboard.press('i');
     // The page has the whole width between the bars and the lower edge, and gives the ring back as it was.
@@ -452,7 +451,10 @@ test('two sets clear the safe areas and the minimap, also after the inventory', 
     await expect(cross).toBeInViewport({ratio:1});
     await cross.click();
     await expect(inventory).toHaveCount(0);
-    await expect(page.locator('.touch-pencil')).toBeVisible();
-    expect(await layout(page,2,insets)).toEqual(buttons);
+    const after = await layout(page,2,insets);
+    // After a key or a mouse the pencil waits for the next finger.
+    delete buttons['touch-pencil'];
+    delete after['touch-pencil'];
+    expect(after).toEqual(buttons);
   }
 });

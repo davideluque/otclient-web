@@ -52,7 +52,7 @@ while taken; do sleep 0.1; done
 sudo bash "$INSTALLER" install "$PACKAGE" "$SUM"
 
 step 'Without the password nothing opens'
-for path in / /play.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup; do
+for path in / /play.html /version.txt /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup; do
   is "$path" "$(code "https://$SITE$path")" 401
 done
 is '/playtest, which only takes results' "$(code "https://$SITE/playtest")" 403
@@ -67,6 +67,8 @@ site "${in[@]}" -c "$WORK/cookies" "https://$SITE/" -o "$WORK/page"
 grep -q '<title>Ardora</title>' "$WORK/page" || fail 'the short address does not open the game'
 grep -q 'jamera-root' "$WORK/page" || fail 'the short address opens another page'
 is 'the cookie alone' "$(code -b "$WORK/cookies" "https://$SITE/assets/860/manifest.json")" 200
+is 'the web build stamp' "$(site -b "$WORK/cookies" -D "$WORK/headers" "https://$SITE/version.txt")" "$(cat /srv/otclient/current/VERSION.txt)"
+grep -qi '^Cache-Control: no-cache' "$WORK/headers" || fail 'the build stamp can go stale'
 # Opens a WebSocket as the page does, asks, and prints the answer.
 cat >"$WORK/ping.mjs" <<'JS'
 import { createRequire } from 'node:module';

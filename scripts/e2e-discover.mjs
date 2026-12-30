@@ -111,11 +111,11 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await expect(dialog).toContainText('Person');
       // At a glance: deadly and alone or not. The sentences open with the place.
       const lamp = dialog.locator('.place', {hasText:'Somebody lit a lamp'}), kite = dialog.locator('.place', {hasText:'Follow the red thread'});
-      await expect(lamp.locator('.facts')).toHaveText('QuestDeadlyNeeds company');
+      await expect(lamp.locator('.facts')).toHaveText('QuestDeadly at low levelNeeds company');
       await expect(lamp).toContainText('5 things to know');
       await expect(lamp).not.toContainText('You need a rope');
       // A server without marks: its first warning stays in sight.
-      await expect(kite.locator('.facts')).toHaveText('QuestMaybe aloneThe stairs can be slippery.');
+      await expect(kite.locator('.facts')).toHaveText('QuestCould be hard aloneThe stairs can be slippery.');
       await expect(kite).not.toContainText('for the cat');
       await expect(dialog.locator('h3')).toHaveText(['Mill Hill', 'Thimble Wharf']);
       await expect(dialog).not.toContainText('zz');

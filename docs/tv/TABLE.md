@@ -363,7 +363,7 @@ Always a hotkey, at once. With "Repeat while held" on, a spell goes on while the
 
 ### Hold L1, or L2, or L1 and L2, then ✕ ○ □ △ R1 R2
 
-Who holds L1 or L2 wants a hotkey: looting never takes these. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
+Who holds L1 or L2 wants a hotkey: looting never takes these. Where offered, choose what L1 + ✕ takes in Settings → Gameplay → What to loot. With "Repeat while held" on, a spell goes on while the button is down. An empty one only shows a hint.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -517,7 +517,7 @@ These are the keys of the game itself. In the chat strip on a computer, letters 
 | Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. It is always the second set, whichever is on the screen, and only with the numbers, not with F1 to F6. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
 | R | Next set of hotkeys | Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on. Whoever uses a controller in between is back on the first set. | 2026-12-27, #1045: The next set, on Q<br>2026-12-27, #1086: On R, because Q walks diagonally |
 | Space | Attack the next monster | The largest key, under the thumb of the hand that walks: changing the target is the most urgent thing after a hotkey. A button that one went to with Tab is pressed instead, and in the menu and the list of friends it attacks nobody. | 2026-12-27, #1098: The next monster |
-| Alt + Q | Loot nearby (Option + Q on Mac) | Q alone walks. With Alt it takes everything from the bodies on your tile and the eight around it, where the server allows it. | 2026-12-28, #1139: Loot nearby |
+| Alt + Q | Loot nearby (Option + Q on Mac) | Q alone walks. With Alt it loots bodies on your tile and the eight around it. Where offered, right-click the loot bag or open Settings → Gameplay → What to loot. | 2026-12-28, #1139: Loot nearby |
 | I | Open and close your inventory | The first letter, as in many other games. It lies away from the keys that walk, because nobody needs it in a hurry. It does nothing in the menu and the list of friends. | 2026-12-27, #1066: The inventory |
 | M | Open the large map | The first letter, as in many other games. In the map the same key sets a marker, but only when it is pressed again: held, it is still the press that opened the map. Esc closes the map. It does nothing in the menu and the list of friends. | 2026-12-27, #1066: The large map |
 | Enter | Write in chat, then send and play | With an empty field you just return to play. With the focus on a button it presses that button. Only the menu button leaves it to the chat once the menu is closed, unless one went there with Tab. | 2026-11-28, #430: Opens the chat |

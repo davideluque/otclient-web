@@ -918,3 +918,16 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)?.[0]).toBe('move');
   });
 });
+
+it('puts the list action and Look last in More for the selected item in an open body', () => {
+  const toggle = vi.fn();
+  const t = setup({ lootAction: id => ({ label: 'Always loot this', onSelect: () => toggle(id) }) });
+  t.show(5, [{ id: GOLD, count: 3 }], 'dead rat');
+  point(t.screen.el, '5', 0);
+  t.press('triangle');
+  const labels = [...document.querySelectorAll('.action-sheet .gp-list button')].map(button => button.textContent);
+  expect(labels.slice(-2)).toEqual(['Always loot this', 'Look']);
+  choose('Always loot this');
+  expect(toggle).toHaveBeenCalledExactlyOnceWith(GOLD);
+  t.screen.close();
+});

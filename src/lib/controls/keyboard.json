@@ -46,7 +46,7 @@
     {
       "name": "Alt + Q", "does": "Loot nearby (Option + Q on Mac)",
       "keys": ["alt+KeyQ"],
-      "why": "Q alone walks. With Alt it takes everything from the bodies on your tile and the eight around it, where the server allows it.",
+      "why": "Q alone walks. With Alt it loots bodies on your tile and the eight around it. Where offered, right-click the loot bag or open Settings → Gameplay → What to loot.",
       "history": [{ "date": "2026-12-28", "pr": 1139, "what": "Loot nearby" }]
     },
     {

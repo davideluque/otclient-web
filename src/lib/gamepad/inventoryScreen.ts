@@ -366,11 +366,14 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const found = itemAt(cursor);
     const container = typeof cursor.place === 'number' ? containers.get(cursor.place) : undefined;
     const actions: ActionSheetAction[] = [];
+    const last: ActionSheetAction[] = [];
     if (found) {
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (!closed && cursor === spot && stillThere(spot, found)) run(); };
       if (host.offer) actions.push({ label: 'Offer to ' + host.offer.name, onSelect: still(() => give(ref)) });
-      actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
+      const look = { label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) };
+      const loot = host.lootAction?.(item.id);
+      if (!loot) actions.push(look);
       const itself = onItself(item);
       if (itself?.label) actions.push({ label: itself.label, onSelect: still(() => changeIt(ref)) });
       if (!itself && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, found)) });
@@ -396,11 +399,13 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
           if (value !== count) actions.push({ label, onSelect: still(() => { amountOf = item; amount = value; drawInfo(); }) });
         }
       }
+      if (loot) last.push({ label: loot.label, onSelect: still(loot.onSelect) }, look);
     }
     if (container && hasUp(container.id)) actions.push({ label: 'Back to ' + outerName(container.id), onSelect: goUp });
     if (container) actions.push({ label: 'Close ' + placeName(container.id), onSelect: () => {
       if (containers.get(container.id) === container) closeWindow(container.id);
     } });
+    actions.push(...last);
     if (!actions.length) return;
     sheet = showActionSheet({ title: found ? describe(found.item) : placeName(cursor.place), actions, onClose: () => { sheet = null; if (!closed) body.focus(); } });
     sheet.el.querySelector('button')?.focus();

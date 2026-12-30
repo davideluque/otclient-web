@@ -51,7 +51,8 @@ After an unexpected connection loss the game goes back to the same character by 
 | ✕, ○, □, △, R1 | Use the hotkey shown. A dimmed spell is cooling down. |
 | ✕ beside your kill | Loot it: ✕ opens your kills around you, ✕ again takes the selected item, the D-pad moves, ○ closes. The buttons say **Loot**, **Take** and **Close** while this works. See **Loot a corpse**. Choose another button in Hotkeys. |
 | L1, L2, or both | Hold for six hotkeys each, including R2. |
-| L1 + ✕ | **Loot nearby** takes everything from bodies on your tile and the eight around it if the server allows it. Change the button in **Hotkeys → Actions**. |
+| L1 + ✕ | **Loot nearby** takes items from bodies on your tile and the eight around it if the server allows it. Change the button in **Hotkeys → Actions**. |
+| Settings → Gameplay → What to loot | Where offered, choose **Everything**, **All but my list** or **Only my list** with left, right or ✕. Add items through △ **More** in your inventory or the tile options. Move down to a row and press ✕ to remove it. ○ goes back. |
 | Right stick | Standing still, without L2: face north, east, south or west, one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Hotkeys. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. A stick that slips while you click R3 turns nothing until it is let go. |
 | R2 or L3 | Attack the next monster once per press. Hold L3 to stop. R2 fires at a quarter pull and resets below a tenth. |
 | R3 | Use ignores monsters. First climb underfoot (rope spots need a rope), then try a fixed object, sign, NPC or climb ahead, other climbs, then other fixed objects or NPCs nearby, then signs. Bodies, loose containers and food come next, ahead, underfoot, then beside you. Prefer the smallest turn, right on ties. The line names what you’ll use. |

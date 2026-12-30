@@ -68,8 +68,8 @@ const SHIELD_BITMAP = [
 // An invitation: half white.
 const INVITED_BITMAP = SHIELD_BITMAP.map((row, y) => [...row].map((cell, x) => cell === 'X' && x < y + 1 ? 'w' : cell).join(''));
 // Shared experience: a tick, or a cross while it does not work.
-const TICK = [[2, 5], [3, 6], [4, 7], [5, 6], [6, 5], [7, 4], [8, 3], [2, 4], [3, 5], [4, 6], [5, 5], [6, 4], [7, 3], [8, 2]];
-const CROSS = [2, 3, 4, 5, 6, 7, 8].flatMap(x => [[x, x], [x, 10 - x]]);
+const TICK = [[2, 5], [3, 6], [4, 7], [5, 6], [6, 5], [7, 4], [8, 3], [2, 4], [3, 5], [4, 6], [5, 5], [6, 4], [7, 3], [8, 2], [2, 3], [3, 4], [4, 5], [5, 4], [6, 3], [7, 2]];
+const CROSS = [2, 3, 4, 5, 6, 7, 8].flatMap(y => [[y, y], [y + (y < 5 ? 1 : -1), y], [10 - y, y], [10 - y + (y < 5 ? -1 : 1), y]]);
 const withSign = (cells: number[][]) => SHIELD_BITMAP.map((row, y) => [...row].map((cell, x) => cells.some(([cx, cy]) => cx === x && cy === y) ? '*' : cell).join(''));
 const SHARED_BITMAPS = { Active: withSign(TICK), Inactive: withSign(CROSS), Ineligible: withSign(CROSS) };
 
@@ -87,12 +87,15 @@ const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
   Invited: 0x5a7bff,
   Member: 0x5a7bff,
   Leader: 0xffd800,
+  'Another party': 0xa0a0a0,
 };
+/** With shared experience the whole shield changes, as in the original: light while it works, dark while it does not. */
+const SHARED_COLORS = { Member: [0xb4c8ff, 0x46548c], Leader: [0xffe650, 0xa86414] };
 // Green while experience is shared; red when on but not working.
 const SHARED_EXP_COLORS: Record<NonNullable<CreatureMarkers['sharedExp']>, number> = {
-  Active: 0x10a010,
-  Inactive: 0xe01010,
-  Ineligible: 0xe01010,
+  Active: 0x008c00,
+  Inactive: 0xff2020,
+  Ineligible: 0xff2020,
 };
 /** The real client blinks the shield of a member who keeps sharing off. */
 const SHIELD_BLINK_MS = 500;
@@ -171,8 +174,8 @@ export function createNameplate(
       shieldIcon = null;
       if (shield) {
         const icon = drawIcon('shield-icon',
-          sharedExp ? SHARED_BITMAPS[sharedExp] : shield === 'Member' || shield === 'Leader' ? SHIELD_BITMAP : INVITED_BITMAP,
-          SHIELD_COLORS[shield], SHIELD_X, sharedExp && SHARED_EXP_COLORS[sharedExp]);
+          sharedExp ? SHARED_BITMAPS[sharedExp] : shield === 'Invited' || shield === 'Inviting you' ? INVITED_BITMAP : SHIELD_BITMAP,
+          sharedExp && (shield === 'Member' || shield === 'Leader') ? SHARED_COLORS[shield][sharedExp === 'Active' ? 0 : 1] : SHIELD_COLORS[shield], SHIELD_X, sharedExp && SHARED_EXP_COLORS[sharedExp]);
         container.addChild(icon);
         shieldIcon = icon;
         if (sharedExp === 'Ineligible') blinkTimer = setInterval(() => { icon.visible = !icon.visible; }, SHIELD_BLINK_MS);

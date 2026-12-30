@@ -285,11 +285,10 @@ test('Discover releases the menu and old story across reconnect, death and logou
   await fresh(4);
   await reply(page, list());
   await page.evaluate(() => window.inject(out => out.addU8(0x28)));
-  const proceed = page.locator('.death-dialog .continue');
+  const proceed = page.locator('.death-dialog .ok');
   await expect(proceed).toBeFocused();
-  await proceed.click();
+  await proceed.click(); // Straight back into the game with the same character.
   await expect(dialog(page)).toHaveCount(0);
-  await characters.first().click();
   await fresh(5);
   await reply(page, list());
   await page.keyboard.press('Tab');

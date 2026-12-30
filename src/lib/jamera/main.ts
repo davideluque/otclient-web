@@ -126,6 +126,7 @@ import {
 import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
+import { keepBrowserOut } from './gameKeys';
 import { showPopup } from '../ui/popup';
 import { BAG, CHARACTER } from '../gameMenu';
 import { canFillWorld, hasChatStrip, mouseComputer } from '../ui/chatStrip';
@@ -419,6 +420,8 @@ const proxyProbe = createProxyProbe({
   onServerPing: (ms) => reportMetric('serverTurn', ms),
 });
 
+// An app on a TV has no such keys, and nobody there could answer the question.
+if (!tvMode) keepBrowserOut(() => teardownChat !== null);
 const fullScreen = bindFullScreen({
   refused: text => showPopup(text, { ms: 8000 }),
   ended: text => teardownChat?.showGameMessage('consoleOrange', text), // The login page has the button in view.

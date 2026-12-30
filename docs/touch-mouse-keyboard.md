@@ -74,4 +74,4 @@ A thing you drag is moved only if it is still the same thing when its turn comes
 
 To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The text next to the field says who will read what you write. Depending on the server, only nearby NPCs or everyone around you can read the **NPCs** tab. `bye`, walking away or closing the tab ends the talk.
 
-On the keyboard, **F10** shows all keys.
+On the keyboard, **F10** shows all keys. Which keys of the browser the game can hold, and how to get the rest: [browser-keys.md](browser-keys.md).

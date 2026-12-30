@@ -1,6 +1,6 @@
 .home-screen .gp-title { white-space:normal }
 .home-screen p, .home-screen ol { font-size:calc(19*var(--gp-u)); font-weight:500 }
-.home-screen h3, .home-screen .gp-button { margin-top:calc(10*var(--gp-u)) }
+.home-screen p, .home-screen h3, .home-screen .gp-button, .home-screen ol, .home-screen .login-row { margin-top:var(--between) }
 .home-screen h3 { font:inherit }
 .home-screen li { display:flex; align-items:center; padding:calc(10*var(--gp-u)) 0; border-bottom:1px solid var(--gp-divider) }
 .home-screen svg, .home-screen img { flex:none; width:2em; height:2em; margin-right:calc(12*var(--gp-u)) }
@@ -9,6 +9,8 @@
 .home-screen [data-role=safari]:not([hidden]) ~ ol { font-size:calc(17*var(--gp-u)) }
 .home-screen .login-row { justify-content:center; padding:0; border-bottom-color:transparent; color:var(--gp-text); font-size:calc(17*var(--gp-u)); font-weight:500 }
 @media (max-width:359px), (max-height:599px) {
+  .home-screen > h1 { font-size:calc(34*var(--px)); margin-bottom:calc(8*var(--gp-u)) }
+  .home-screen .login-panel { --between:calc(10*var(--gp-u)); padding:calc(12*var(--gp-u)) }
   .home-screen li { padding:calc(6*var(--gp-u)) 0 }
   .home-screen p { font-size:calc(17*var(--gp-u)) }
   .home-screen .login-row { min-height:calc(44*var(--gp-u)) }

@@ -21,6 +21,16 @@ function skipped(): boolean {
   try { return localStorage.getItem(SKIP_KEY) === '1'; } catch { return false; }
 }
 
+function standalone(): boolean {
+  return matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+export async function keepPictures(): Promise<void> {
+  try {
+    if (standalone()) await navigator.storage?.persist?.();
+  } catch { /* The browser decides how long it keeps the pictures. */ }
+}
+
 async function copyAddress(button: HTMLButtonElement, address: HTMLInputElement): Promise<void> {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -41,8 +51,7 @@ export function beforeLogin(root: HTMLElement, start: (root: HTMLElement) => voi
   const page = import.meta.env.MODE === 'tv' || new URLSearchParams(location.search).has('tv') ? 'none' : homeScreenPage({
     userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints,
     width: screen.width, height: screen.height, skipped: skipped(),
-    standalone: matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches
-      || (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    standalone: standalone() || matchMedia('(display-mode: fullscreen)').matches,
   });
   let offer = window.gameInstallPrompt;
   delete window.gameInstallPrompt;
@@ -84,9 +93,8 @@ export function beforeLogin(root: HTMLElement, start: (root: HTMLElement) => voi
   if (page === 'android') {
     part('share').hidden = true;
     part('menu').hidden = false;
-    part('add-label').textContent = 'Add to Home screen';
-    part('alternative').hidden = false;
-    part('below').hidden = true;
+    part('iphone-add').hidden = true;
+    part('android-add').hidden = false;
     if (offer) showOffer(offer);
     window.addEventListener('beforeinstallprompt', showOffer);
     window.addEventListener('appinstalled', installed);

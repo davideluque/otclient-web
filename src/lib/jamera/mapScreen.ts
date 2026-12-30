@@ -17,6 +17,17 @@ const GROUND_FLOOR = 7, LOWEST_FLOOR = 15;
 /** Pixels a tile on a 720 high page. */
 const ZOOMS = [2, 3, 4, 6, 8, 12, 18];
 const FIRST_ZOOM = 3;
+const tileSize = (size: number, unit: number) => Math.max(1, Math.round(size * unit));
+export function pinchZoom(start: number, span: number, distance: number, unit: number) {
+  const steps = ZOOMS.map(size => tileSize(size, unit));
+  const tile = Math.max(steps[0], Math.min(steps[steps.length - 1], span ? start * distance / span : start));
+  const zoom = steps.reduce((best, size, i) => Math.abs(size - tile) < Math.abs(steps[best] - tile) ? i : best, 0);
+  return { tile, zoom };
+}
+/** Midpoint offsets from the middle of the canvas. Move takes pixels at the new scale. */
+export function pinchShift(from: number, to: number, before: number, after: number): number {
+  return from * after / before - to;
+}
 /** How fast a full push of the stick moves the picture, in pixels a second on a 720 high page. */
 const STICK_SPEED = 620;
 /** Until a held stick moves the map at full speed. */
@@ -105,7 +116,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
   const pictures = new Map<number, { canvas: HTMLCanvasElement; revision: number }>();
   const pagePixel = () => Math.max(1, window.innerHeight) / 720;
-  const scale = () => Math.max(1, Math.round(ZOOMS[zoom] * pagePixel()));
+  const scale = () => pinch?.tile ?? tileSize(ZOOMS[zoom], pagePixel());
 
   function picture(key: number): HTMLCanvasElement | null {
     const chunk = memory.chunk(key);
@@ -135,6 +146,13 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
 
   function draw(): void {
     frame = 0;
+    // Ease to the closest step around the last midpoint only once both fingers are up.
+    if (pinch && !drag) {
+      const target = tileSize(ZOOMS[zoom], pagePixel());
+      const left = Math.max(0, 1 - (performance.now() - pinch.released) / 140);
+      if (!following && pinch.tile !== target) resizePinch(pinch, target + (pinch.start - target) * left * left, pinch.x, pinch.y);
+      if (following || pinch.tile === target) pinch = null;
+    }
     const width = view.clientWidth, height = view.clientHeight, me = host.player();
     if (following) { center = { x: me.x + .5, y: me.y + .5 }; z = me.z; }
     const before = aimed;
@@ -203,7 +221,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     center = { x: limit(center.x + dx / scale()), y: limit(center.y + dy / scale()) };
     redraw();
   }
-  function changeZoom(by: 1 | -1): void { zoom = Math.min(ZOOMS.length - 1, Math.max(0, zoom + by)); redraw(); }
+  function changeZoom(by: 1 | -1): void { pinch = null; zoom = Math.min(ZOOMS.length - 1, Math.max(0, zoom + by)); redraw(); }
   function changeFloor(by: 1 | -1): void {
     if (following) { move(0, 0); z = host.player().z; }
     z = Math.min(LOWEST_FLOOR, Math.max(0, z + by));
@@ -239,6 +257,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     looking++; // An earlier walk can finish while the editor is open.
     clearTimeout(longTouch);
     drag = null;
+    pinch = null;
     setButtonsDisabled(true);
     center = { x: marker.x + .5, y: marker.y + .5 };
     z = marker.z;
@@ -323,15 +342,30 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     event.stopPropagation();
   });
 
-  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  type Drag = { id: number; x: number; y: number; moved: boolean; touch: boolean };
+  type Pinch = { other: Drag | null; x: number; y: number; span: number; start: number; tile: number; released: number };
+  let drag: Drag | null = null, pinch: Pinch | null = null;
+  function midpoint(a: Drag, b: Drag) {
+    const box = canvas.getBoundingClientRect();
+    return { x: (a.x + b.x - box.width) / 2 - box.left, y: (a.y + b.y - box.height) / 2 - box.top,
+      span: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
+  function resizePinch(p: Pinch, tile: number, x: number, y: number): void {
+    const before = p.tile;
+    p.tile = tile;
+    move(pinchShift(p.x, x, before, tile), pinchShift(p.y, y, before, tile));
+    p.x = x; p.y = y;
+  }
   let longTouch: ReturnType<typeof setTimeout> | undefined;
   /** The place under the pointer, on the picture that was last drawn. */
   const placeAt = (event: MouseEvent) => {
     const box = view.getBoundingClientRect();
     return [(event.clientX - box.left - view.clientLeft - shown.left) / shown.tile, (event.clientY - box.top - view.clientTop - shown.top) / shown.tile, shown.z] as const;
   };
+  for (const type of ['touchstart', 'touchend']) canvas.addEventListener(type, event => { if (event.cancelable) event.preventDefault(); }, { passive: false });
   view.addEventListener('contextmenu', event => {
     event.preventDefault();
+    if (pinch || event.pointerType === 'touch') return;
     clearTimeout(longTouch);
     drag = null;
     if (!(event.target as Element).closest('button')) mark(...placeAt(event));
@@ -339,32 +373,56 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   view.addEventListener('pointerdown', event => {
     if (editor) { event.preventDefault(); return; }
     if (event.button !== 0 || (event.target as Element).closest('button')) return;
-    // A second finger is no tap on a place.
     clearTimeout(longTouch);
-    if (drag) { drag.moved = true; return; }
-    if (event.pointerType === 'touch') longTouch = setTimeout(() => { if (!drag || drag.moved) return; drag = null; mark(...placeAt(event)); }, LONG_TOUCH_MS);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    const point = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, touch: event.pointerType === 'touch' };
     view.setPointerCapture?.(event.pointerId);
+    if (drag) {
+      drag.moved = point.moved = true;
+      if (drag.touch && point.touch && !pinch?.other) {
+        pinch = { other: point, ...midpoint(drag, point), start: scale(), tile: scale(), released: 0 };
+      }
+      return;
+    }
+    if (event.pointerType === 'touch') longTouch = setTimeout(() => { if (!drag || drag.moved) return; drag = null; mark(...placeAt(event)); }, LONG_TOUCH_MS);
+    drag = point;
     el.classList.remove('keys');
   });
   view.addEventListener('pointermove', event => {
+    if (drag && pinch?.other) {
+      const point = event.pointerId === drag.id ? drag : pinch.other;
+      if (event.pointerId !== point.id) return;
+      point.x = event.clientX; point.y = event.clientY;
+      const { x, y, span } = midpoint(drag, pinch.other);
+      const next = pinchZoom(pinch.start, pinch.span, span, pagePixel());
+      zoom = next.zoom;
+      resizePinch(pinch, next.tile, x, y);
+      return;
+    }
     if (event.pointerId !== drag?.id) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLACK) return;
     clearTimeout(longTouch);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
+    drag.x = event.clientX; drag.y = event.clientY; drag.moved = true;
+    if (pinch) { pinch.x += dx; pinch.y += dy; }
     move(-dx, -dy);
   });
-  view.addEventListener('pointerup', event => {
+  function release(event: PointerEvent): void {
+    if (pinch?.other && (event.pointerId === drag?.id || event.pointerId === pinch.other.id)) {
+      if (event.pointerId === drag?.id) drag = pinch.other;
+      pinch.other = null;
+      return;
+    }
     if (event.pointerId !== drag?.id) return;
     clearTimeout(longTouch);
     const clicked = !drag.moved;
     drag = null;
-    if (!clicked) return;
+    if (pinch) { pinch.start = pinch.tile; pinch.released = performance.now(); redraw(); }
+    if (!clicked || event.type === 'pointercancel') return;
     // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
     void walkTo(...placeAt(event));
-  });
-  view.addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
+  }
+  view.addEventListener('pointerup', release);
+  view.addEventListener('pointercancel', release);
   // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
   let turned = 0;
   view.addEventListener('wheel', event => {

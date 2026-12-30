@@ -10,7 +10,7 @@ import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
 import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
 import { carriedItemMenu } from '../lib/jamera/carriedItemMenu';
-import { drawHotkeyItem, hotkeyItemCount, hotkeyItemHeals, itemHotkeys, noteHotkeyUse, refreshHotkeyItems, setHotkeyItems, somethingNewCarried, useHotkeyItem, type HotkeyItemsHost } from '../lib/items/hotkeyItems';
+import { drawHotkeyItem, hotkeyItemCount, hotkeyItemHeals, itemHotkeys, noteHotkeyUse, refreshHotkeyItems, setCarriedAmounts, setHotkeyItems, somethingNewCarried, useHotkeyItem, type HotkeyItemsHost } from '../lib/items/hotkeyItems';
 import { pressHotkeyItem } from '../lib/jamera/pressHotkeyItem';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
@@ -24,17 +24,25 @@ const protocol = resolveProtocolProfile('860').createGameProtocol();
 const names: Record<number, string> = { 1: 'bag', 2: 'health potion', 3: 'sudden death rune', 4: 'ham', 5: 'rope', 6: 'gold coin', 7: 'vial', 8: 'plate armor', 9: 'ultimate healing rune', 12: 'steel axe', 13: 'machete' };
 const carried = (...items: [id: number, count?: number][]) => items.map(([id, count]) => ({ item: { id, count }, from: { position: { x: 0xffff, y: 64, z: 0 }, thingId: id, stackPos: 0 } }));
 const use = vi.fn(), notice = vi.fn(), putOnHotkey = vi.fn();
-let bag = carried();
+let bag = carried(), windows = 1;
 const host: HotkeyItemsHost = {
   kinds: {
     isContainer: id => id === 1, needsTarget: id => [2, 3, 5, 7, 9, 12, 13, 99].includes(id), useVerb: id => id === 4 ? 'Eat' : null,
     wornIn: id => id === 8 ? 4 : id === 12 || id === 13 ? 6 : null, nameOf: id => names[id] ?? null,
   },
-  picture: () => document.createElement('canvas'), holdsFluid: id => id === 7, special: id => id === 6, carried: () => bag, use, notice, putOnHotkey,
+  picture: () => document.createElement('canvas'), holdsFluid: id => id === 7, special: id => id === 6, carried: () => bag, openBags: () => windows, use, notice, putOnHotkey,
 };
+
+/** The number on a button with the potion. */
+function drawn(): () => string | undefined {
+  const art = document.body.appendChild(document.createElement('div'));
+  drawHotkeyItem(art, potion);
+  return () => art.querySelector<HTMLElement>('.pad-item')!.dataset.left;
+}
 
 beforeEach(() => {
   bag = carried();
+  windows = 1;
   vi.clearAllMocks();
   setHotkeyItems(host);
 });
@@ -205,6 +213,50 @@ it('keeps the picture, stops only on a known zero and uses again after restockin
   refreshHotkeyItems();
   useHotkeyItem(potion);
   expect(use).toHaveBeenCalledOnce();
+});
+
+it('shows exactly what the server says is carried, also zero and also before the files are there (#1262)', () => {
+  setHotkeyItems(null);
+  setCarriedAmounts(new Map([[2, 6]]));
+  setHotkeyItems(host);
+  const shown = drawn();
+  expect(shown()).toBe('6');
+  bag = carried([2]);
+  refreshHotkeyItems();
+  status('Using one of 6 health potions...'); // Perhaps it failed: the next list tells.
+  expect(shown()).toBe('6');
+  setCarriedAmounts(new Map([[4, 1]]));
+  expect(shown()).toBe('0');
+  useHotkeyItem(potion);
+  expect(use).not.toHaveBeenCalled();
+  setCarriedAmounts(null); // It cannot say now: what lies in the open bags is all that is known.
+  expect([hotkeyItemCount(potion), hotkeyItemCount(parseHotkey('item:with:3').item!)]).toEqual([5, undefined]);
+  setHotkeyItems(null);
+  setHotkeyItems(host);
+  expect(hotkeyItemCount(parseHotkey('item:with:3').item!)).toBeUndefined();
+});
+
+it('forgets the number of the last use when potions leave an open bag another way (#1262)', () => {
+  vi.useFakeTimers({ toFake: ['performance'] });
+  bag = carried([2], [2]);
+  refreshHotkeyItems();
+  status('Using one of 7 health potions...');
+  const shown = drawn();
+  bag = carried([2]); // The one just used.
+  refreshHotkeyItems();
+  expect(shown()).toBe('6');
+  vi.advanceTimersByTime(1000);
+  windows = 0;
+  bag = carried(); // Only the window closed.
+  refreshHotkeyItems();
+  expect(shown()).toBe('6');
+  windows = 1;
+  bag = carried([2]);
+  refreshHotkeyItems();
+  expect(shown()).toBe('6');
+  bag = carried(); // Sold.
+  refreshHotkeyItems();
+  expect(shown()).toBeUndefined();
 });
 
 it('counts closed bags with the number of the server, and tries again after something new came into one', () => {

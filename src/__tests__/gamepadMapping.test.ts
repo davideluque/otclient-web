@@ -282,7 +282,7 @@ describe('a panel where cross has a second job (#832)', () => {
     const holds = () => true;
     for (const [mode,buttons,now] of [['game',['cross'],10],['ui',['cross'],20],['ui',['cross'],700],['ui',[],720]] as const) {
       state = mapFrame(state,pad([...buttons]),mode,[],now,undefined,undefined,null,500,holds);
-      expect(state.actions).toEqual([]);
+      expect(state.actions).toEqual(mode === 'game' ? [{empty:'cross'}] : []);
     }
   });
 });
@@ -296,6 +296,17 @@ describe('the loot button (#766)', () => {
     return frame;
   }
   const none: LootPad = {button:'cross',press:'none',dpad:false}, take: LootPad = {button:'cross',press:'take',dpad:true};
+  it('only hints for a fresh empty hotkey, leaving walking and looting alone', () => {
+    let state = idle();
+    const frame = (buttons: Button[], loot: LootPad) =>
+      (state = mapFrame(state,{pressed:new Set(buttons),left:[0,0],right:[0,0]},'game',[''],0,[true],undefined,loot));
+    frame([],none);
+    expect(frame(['up','cross'],none)).toMatchObject({ actions: [{empty:'cross'}], held: Direction.North, repeatingSlots: 0 });
+    expect(frame(['up','cross'],none).actions).toEqual([]);
+    frame([],take);
+    expect(frame(['cross'],take).actions).toEqual(['loot-take']);
+    expect(frame(['circle'],take).actions).toEqual(['loot-close']);
+  });
   it('acts on the way down, once, and only without L1 and L2', () => {
     const frame = play({...none,press:'loot'});
     expect([frame(['cross'],10).actions,frame(['cross'],900).actions,frame([],910).actions]).toEqual([['loot'],[],[]]);

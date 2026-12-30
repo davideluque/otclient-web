@@ -24,6 +24,7 @@ describe('parseCreatureSpeak', () => {
 
     const msg = parseCreatureSpeak(new InputPacket(out.toArrayBuffer()));
     expect(msg.senderName).toBe('Player1');
+    expect(msg).not.toHaveProperty('level');
     expect(msg.messageType).toBe('say');
     expect(msg.text).toBe('Hello!');
     expect(msg.position).toEqual({ x: 32000, y: 32000, z: 7 });

@@ -32,6 +32,7 @@ import { reportMetric } from '../jamera/metrics';
 import { createChangelogPane } from '../changelogPane';
 import { CHANGELOG } from '../changelog';
 import { ChatManager } from '../chat/ChatManager';
+import { chatLevelsSetting } from '../chat/chatDom';
 import { createChatUI } from '../chat/ChatUI';
 import { createFullChatView } from '../chat/FullChatView';
 import { resolveProtocolProfile } from '../net/createProtocol';
@@ -112,12 +113,12 @@ export const ENTRIES: GalleryEntry[] = [
 
   {
     name: 'Touch hotkeys',
-    description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one opens the Hotkeys page in the game.',
+    description: 'The round hotkeys for a finger and the mouse, with the attack button. An empty one shows a hint.',
     mount({ knobs, log }) {
       const words = ['exura', 'exori', 'utani hur', 'exura vita', 'action:map', ...Array<string>(18).fill(''), 'utevo lux'];
       let until = 0, fighting = false, touch = true;
       const buttons = createTouchHotkeys({
-        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; }, choose: index => log('empty button ' + index),
+        words, press: binding => { log('pressed: ' + binding); until = performance.now() + 4000; },
         repeats: () => false, attack: () => { fighting = true; log('attack the next monster'); }, fighting: () => fighting, touch: () => touch,
         cooldown: binding => binding === 'exori' ? until : 0, state: { mana: 100, manaCost: binding => binding === 'exura vita' ? 160 : 20 },
       });
@@ -407,6 +408,7 @@ export const ENTRIES: GalleryEntry[] = [
           get: () => brightness,
           set: (pct) => { brightness = pct; log(`brightness: ${pct}%`); },
         },
+        chatLevelsSetting,
       ]);
       knobs.button('Open', () => pane.open());
       knobs.button('Close', () => pane.close());
@@ -509,7 +511,7 @@ export const ENTRIES: GalleryEntry[] = [
       knobs.button('Reopen chat', () => { ui.el.style.display = 'flex'; });
       let n = 0;
       knobs.button('Incoming say', () => manager.handleMessage({
-        senderName: 'Trinity', messageType: 'say',
+        senderName: 'Trinity', level: 23, messageType: 'say',
         text: `hello from the gallery #${++n}`, timestamp: Date.now(),
       }));
       knobs.button('Incoming Game Chat msg', () => manager.handleMessage({
@@ -549,7 +551,7 @@ export const ENTRIES: GalleryEntry[] = [
       knobs.button('Open', () => view.open());
       knobs.button('Close', () => view.close());
       knobs.button('Incoming say', () => manager.handleMessage({
-        senderName: 'Trinity', messageType: 'say',
+        senderName: 'Trinity', level: 23, messageType: 'say',
         text: `full view message #${++n}`, timestamp: Date.now(),
       }));
       return () => view.destroy();

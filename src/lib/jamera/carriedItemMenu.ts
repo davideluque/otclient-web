@@ -70,9 +70,9 @@ export function takeIntoBackpack(client: GameClient, { position, thingId, stackP
   return sendOf(client)(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count));
 }
 
-function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0]) => boolean {
+function sendOf(client: GameClient, fromPlayer = true): (packet: Parameters<GameClient['send']>[0]) => boolean {
   return packet => {
-    try { return client.send(packet) !== false; } catch (e) {
+    try { return client.send(packet, fromPlayer) !== false; } catch (e) {
       debugConsole?.warn('[jamera] carried item send failed:', e instanceof Error ? e.message : e);
       return false;
     }
@@ -80,9 +80,9 @@ function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0])
 }
 
 /** Null from `windowId`: there is nothing to ask the server for. */
-export function openCarried(client: GameClient, from: ThingRef, windowId: () => number | null): boolean {
+export function openCarried(client: GameClient, from: ThingRef, windowId: () => number | null, fromPlayer = true): boolean {
   const id = windowId();
-  return id !== null && sendOf(client)(client.getProtocol().actions.buildUseItem(from.position, from.thingId, from.stackPos, id));
+  return id !== null && sendOf(client, fromPlayer)(client.getProtocol().actions.buildUseItem(from.position, from.thingId, from.stackPos, id));
 }
 
 /**

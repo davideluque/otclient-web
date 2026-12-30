@@ -254,8 +254,11 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   await button(/: Light$/).tap();
   await expect.poll(() => page.evaluate(() => window.__said)).toContain('utevo lux');
   await page.getByRole('button',{name:/^Set 4 of 4/}).tap();
-  // An empty one asks what it should do.
-  await button('Button 2: Empty').tap();
+  await page.locator('.game-menu-btn').tap();
+  await page.getByRole('button',{name:'Hotkeys',exact:true}).tap();
+  const editor = page.locator('.pad-hotkeys');
+  await editor.getByRole('button',{name:'Button 2: Empty'}).tap();
+  await editor.getByRole('button',{name:'Choose…',exact:true}).tap();
   await expect(page.getByRole('heading',{name:'Button 2',exact:true})).toBeVisible();
   // The six groups in two even rows, and Back beside the title, so that the spells get the room.
   await page.setViewportSize({width:360,height:640});

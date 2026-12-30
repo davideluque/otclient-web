@@ -38,7 +38,9 @@ export const dealtWith = (event: Event): boolean => event.defaultPrevented && !h
 
 /** Said below the keys of the game. */
 export const TAB_KEEPS = 'Ctrl or Cmd + W closes the browser tab. In full screen, Chrome and Edge leave it to the game.';
-export const inATab = (): boolean => !document.fullscreenElement && !window.matchMedia?.('(display-mode: standalone),(display-mode: fullscreen)').matches;
+/** On a TV or phone nobody presses these. */
+export const inATab = (): boolean => document.documentElement.classList.contains('computer') && !document.fullscreenElement
+  && !window.matchMedia?.('(display-mode: standalone),(display-mode: fullscreen)').matches;
 
 const writesIn = (target: EventTarget | null): boolean => target instanceof HTMLElement
   && (target.isContentEditable || target.matches('input,textarea,select'));

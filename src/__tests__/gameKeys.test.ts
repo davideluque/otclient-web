@@ -62,7 +62,8 @@ describe('in the game', () => {
     expect(hotkey).toHaveBeenCalledTimes(1);
   });
   it('says below the keys what a tab keeps, and nothing of it in full screen', () => {
-    ends = [bindDesktopShortcuts(vi.fn(), vi.fn())];
+    ends = [bindDesktopShortcuts(vi.fn(), vi.fn()), () => document.documentElement.classList.remove('computer')];
+    document.documentElement.classList.add('computer');
     const help = () => document.querySelector('.keyboard-controls')?.textContent ?? '';
     press('F10');
     expect(help()).toContain('closes the browser tab');

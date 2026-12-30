@@ -2,6 +2,7 @@
 // at Small, Medium and Large. A new part that has a size of its own fails here.
 import { lettersRead } from './letters-read.mjs';
 import {expect, test} from '@playwright/test';
+import {waitForBounces} from './lib/pressBounce.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
@@ -67,6 +68,7 @@ async function compare(page, what, shot) {
   for (const size of SIZES) {
     await choose(page,size);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await waitForBounces(page);
     all[size] = await measure(page);
     await shot?.(what + '-' + size);
   }

@@ -109,7 +109,7 @@ test('the music volume in Settings is the volume of the audio element',async({pa
   }
   expect(await page.evaluate(() => window.sources)).toBe(0);
   // #906: what plays is told whatever is selected.
-  const playing = page.locator('.settings-fact');
+  const playing = page.locator('.settings-fact').filter({hasNotText:'ersion'});
   for (const [width,height] of [[1280,720],[1920,1080],[390,844]]) {
     await page.setViewportSize({width,height});
     await page.getByRole('switch',{name:'Play music',exact:true}).focus();

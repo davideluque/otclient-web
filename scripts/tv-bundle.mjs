@@ -1,6 +1,6 @@
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { packageVersion } from './build-version.ts';
 import { parse } from 'acorn';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { JSDOM } from 'jsdom';
@@ -62,8 +62,8 @@ if (!checkOnly) {
     }
     await write(name, code);
   }
-  const revision = execFileSync('git',['rev-parse','--short=9','HEAD'],{encoding:'utf8'}).trim();
-  const stamp = '<meta name="tv-build" content="' + revision + ' · ' + new Date().toISOString() + '">';
+  const revision = packageVersion(process.cwd()).split('-')[1]?.slice(0, 9);
+  const stamp = '<meta name="tv-build" content="' + (revision ? revision + ' · ' : '') + new Date().toISOString() + '">';
   await write('diagnostics.html',(await read('diagnostics.html')).replace('<title>',stamp + '<title>'));
   await write('play.html',(await read('play.html')).replace('<head>', '<head><script src="/compat.js"></script>' + stamp));
 }

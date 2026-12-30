@@ -5,6 +5,7 @@
  * Self-contained component (joystick.ts pattern).
  */
 import './characterView.css';
+import { buildLine } from './buildStamp';
 import { createIcon, type IconShape } from './ui/icon';
 import { paneSlot } from './openPanes';
 import { onPadChange, padInput, padUsed, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
@@ -87,6 +88,9 @@ function ensureStyles(): void {
     /* On its own line: beside the title it would cut that off. */
     .game-menu-pane .gp-head [data-pad-back] { margin-right: calc(10*var(--px)); }
     .game-menu-list { display: flex; flex-direction: column; margin-top: calc(6*var(--px)); }
+    .game-menu-version { flex: none; margin-top: auto; padding-top: 1.5em; text-align: center;
+      color: var(--gp-soft); font-size: max(var(--readable), 16*var(--gp-u)); font-weight: 500; line-height: 1.5; }
+    @media (max-width: 345px) { .game-menu-version { font-size: 14px; } }
     .game-menu-list button {
       flex: 0 0 auto; box-sizing: border-box; min-height: calc(44*var(--px)); padding: 0 calc(12*var(--px)); overflow: hidden;
       background: none; border: 2px solid transparent; border-radius: 3px; text-align: left; white-space: nowrap; text-overflow: ellipsis;
@@ -164,6 +168,9 @@ export function createGameMenu(
   head.appendChild(title);
   const list = document.createElement('div');
   list.className = 'game-menu-list gp-list';
+  const version = document.createElement('div');
+  version.className = 'game-menu-version';
+  version.textContent = buildLine();
   const hints = document.createElement('div');
   hints.className = 'gp-hints';
   pane.append(head, list, hints);
@@ -294,6 +301,7 @@ export function createGameMenu(
       return b;
     });
     if (entry?.top) list.replaceChildren(...parts(entry.top())); else list.replaceChildren(...buttons);
+    if (!entry) list.append(version);
     arrange();
     list.scrollTop = 0;
     updateFade(list);

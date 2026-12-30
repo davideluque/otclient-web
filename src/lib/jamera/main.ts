@@ -487,7 +487,7 @@ const login = mountLoginScreen(root, {
     clearGame();
     uncoverWorld();
   },
-  onLeaveGame: (reconnecting) => {
+  onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
@@ -496,7 +496,7 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+    if (!explained && !logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
     }
@@ -504,7 +504,7 @@ const login = mountLoginScreen(root, {
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
     if (tvMode) document.querySelector('.tv-render-error')?.remove();
-    const unexplained = !reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession;
+    const unexplained = !reconnecting && !explained && !(logoutIntent?.pending ?? false) && !diedThisSession;
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;

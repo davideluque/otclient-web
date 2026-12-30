@@ -3,7 +3,7 @@
 Made from `controller.json` and `keyboard.json` in `src/lib/controls/`. Change those files, not this page, and run `npx vitest run controlsTable -u`.
 For playing, [All buttons on one page](BUTTONS.md) is easier to read.
 
-**R2 attacks one monster per pull. R3 uses what is nearby, even in a fight.**
+**R2 attacks one monster per pull. R3 uses what is nearby or picks up a loose item, even in a fight.**
 
 In play, a button with two jobs acts on release or when the hold completes. Releasing during the ring cancels except for Use, which still counts as a tap.
 
@@ -231,7 +231,7 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 | 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | Loot prompts yield to combat hotkeys. |
 | 8 | Your kill lies beside you | It comes after a fight, so it never takes a hotkey away in one. |
 | 9 | Another monster than your target within three tiles | Only Attack considers monsters. |
-| 10 | A known use nearby | Face a fixed object to prefer it over a ladder beside you. |
+| 10 | A known use or loose item nearby | Face a fixed object to prefer it over a ladder beside you. |
 | 11 | A monster further away | Attack also reaches monsters further away. |
 | 12 | Anybody the Battle list shows: a monster, a player or an NPC | The list needs somebody to choose. |
 | 13 | Walking or standing still | What the button always does. |
@@ -240,14 +240,14 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 
 ### R3 (the same with L1 or L2 held)
 
-Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Finally greet a more distant NPC within hearing. Never guess or attack.
+Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down ahead, other ways up and down, then other fixed objects, signs or NPCs around you. Bodies, loose containers and food come next, ahead, underfoot, then around you. Prefer the smallest turn, right on ties. Then greet a more distant NPC within hearing. Only when none of these applies, pick up the top item ahead, underfoot or around you, in that order. Never guess or attack.
 
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
 | The Battle list has the D-pad, after holding R3 |  | Close the list, or give the D-pad back |
 | A way up or down underfoot, including a rope spot with a rope | Climb |  |
-| A known use nearby | Use, open, read, eat or talk |  |
+| A known use or loose item nearby | Use, open, read, eat, talk or pick up |  |
 | Anybody the Battle list shows: a monster, a player or an NPC |  | Battle list: choose somebody with the D-pad |
 | Otherwise | Nothing to use | Everything you can do on that tile |
 
@@ -257,6 +257,7 @@ Climb underfoot first. Then try fixed objects, signs, NPCs or ways up and down a
 - 2026-12-26, #1013: The same in every set
 - 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
 - 2026-12-27, #1063: Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag
+- 2026-12-30, #1279: Pick up with one press when nothing else needs it. Hold the D-pad in Move to aim across the visible map
 
 ### L3 (the same with L1 or L2 held)
 
@@ -403,7 +404,7 @@ Two directions together walk diagonally. While it chooses items or names the lef
 
 ### Left stick (the same with L1 or L2 held)
 
-Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.
+Held into a corner it walks diagonally, for whom moves the thumb there and stays, not for whom rolls it from up to right. A click of L3 changes nothing, and a diagonal of the right stick goes first.
 
 | Situation | Press | Hold |
 |---|---|---|
@@ -411,6 +412,7 @@ Always walks in four directions, except while L3 is pressed or the right stick w
 | Otherwise | Walk | Goes on while held |
 
 - 2026-12-23, #712: The left stick walks, the right stick looks
+- 2026-12-30, #1277: Walks diagonally too
 
 ### Right stick (the same with L1 held)
 

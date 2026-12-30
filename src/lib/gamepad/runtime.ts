@@ -190,7 +190,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (!aimAt) return;
     moving?.close();
     moving = openMoveAim(aimAt.root, aimAt.world, aimAt.interactions, item,
-      { itemName: inventoryHost?.nameOf(item.thingId) ?? null, onClose: () => { moving = null; } });
+      { itemName: inventoryHost?.nameOf(item.thingId) ?? null, reach: aimAt.reach, onClose: () => { moving = null; } });
   }
   /** The large map belongs to the page, which also opens it with a mouse. */
   function showMap() {

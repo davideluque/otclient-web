@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openMapScreen, type MapScreen } from '../lib/jamera/mapScreen';
+import { openMapScreen, pinchShift, pinchZoom, type MapScreen } from '../lib/jamera/mapScreen';
 import type { MapMemory } from '../lib/jamera/minimapBinding';
 import { openMarkers } from '../lib/map/markers';
 
@@ -239,4 +239,45 @@ it('writes the pieces of the map in a small canvas in main memory, never on the 
   for (const { pixels, memory } of written) { expect(pixels).toBeLessThan(128 * 129); expect(memory).toBe(true); }
   expect(written.slice(0, 4).map(({ top }) => top)).toEqual([0, 64, 128, 192]);
   expect(copied.slice(0, 4)).toEqual([0, 64, 128, 192]);
+});
+
+it('scales with finger distance and picks the nearest rendered button step', () => {
+  expect(pinchZoom(6, 40, 70, 1)).toEqual({ tile: 10.5, zoom: 5 });
+  expect(pinchZoom(6, 40, 65, 1)).toEqual({ tile: 9.75, zoom: 4 });
+  expect(pinchZoom(3, 10, 12, 390 / 720)).toEqual({ tile: 3.6, zoom: 4 });
+  expect(pinchZoom(7, 10, 50, 844 / 720)).toEqual({ tile: 21, zoom: 6 });
+  expect(pinchZoom(3, 80, 0, 390 / 720)).toEqual({ tile: 1, zoom: 0 });
+  expect(pinchZoom(6, 0, 0, 1)).toEqual({ tile: 6, zoom: 3 });
+});
+
+it('keeps the same tile under the moving midpoint, including the last adjustment to a step', () => {
+  // The midpoint starts 30 pixels left of centre, then moves 12 pixels right.
+  const shift = pinchShift(-30, -18, 6, 10.5);
+  expect(shift / 10.5 + -18 / 10.5).toBeCloseTo(-30 / 6);
+  expect(pinchShift(14, 21, 6, 6)).toBe(-7);
+  expect(shift / 10.5 + pinchShift(-18, -18, 10.5, 12) / 12 + -18 / 12).toBeCloseTo(-30 / 6);
+});
+
+it('waits for the last finger and eases around the midpoint even after a cancellation', () => {
+  vi.stubGlobal('innerHeight', 720);
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let paint = () => {};
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => { paint = run; return 1; });
+  const view = map.el.querySelector<HTMLElement>('.map-view')!;
+  view.setPointerCapture = () => {};
+  const finger = (type: string, pointerId: number, clientX: number) => view.dispatchEvent(
+    new PointerEvent(type, { pointerType: 'touch', pointerId, clientX }),
+  );
+  // The midpoint is 240 pixels right of centre, over 140.5. Scale from 6 to 10.5, then settle at 12.
+  finger('pointerdown', 1, 200); finger('pointerdown', 2, 280);
+  finger('pointermove', 1, 170); finger('pointermove', 2, 310);
+  finger('pointercancel', 1, 170);
+  now = 300; paint();
+  finger('pointerup', 2, 310);
+  expect(walkTo).not.toHaveBeenCalled();
+  expect(middle().x).toBe(117);
+  now += 70; paint();
+  expect(middle().x).toBe(119);
+  now += 70; paint();
+  expect(middle().x).toBe(120);
 });

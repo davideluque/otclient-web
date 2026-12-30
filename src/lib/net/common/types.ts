@@ -1,3 +1,4 @@
+import type { DiscoverProtocol } from '../../discover/state';
 import type { NpcHearing } from '../../npcEarshot';
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
@@ -1067,11 +1068,12 @@ export interface QuestProtocol {
 }
 
 export interface GameProtocol {
+  readonly discover?: DiscoverProtocol;
   /** Can ask about nearby loot. Only a positive reply enables it for this login. */
   readonly lootNearby?: {
     readonly opcode: number;
     buildQuery(): OutputPacket;
-    parseReply(packet: InputPacket): boolean;
+    parseReply(packet: InputPacket, also?: (text: string) => void): boolean;
     buildLoot(): OutputPacket;
   };
   /** Question windows; absent on servers that never ask one. */

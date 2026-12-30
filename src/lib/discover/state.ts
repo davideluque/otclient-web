@@ -1,0 +1,159 @@
+import type { OutputPacket } from '../net/common/OutputPacket';
+
+export interface Point {
+  id: string; town: string; kind: string; level: 1 | 2 | 3; been: boolean;
+  nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
+  /** Only where the main text is not English. */
+  lang?: string;
+}
+type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
+export type Reveal =
+  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; lang?: string }
+  | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
+  | { id: string; no: 'go-there' | 'unknown' | 'later' };
+type Request = { cursor: string | null } | { id: string; level: 2 | 3 };
+export interface DiscoverProtocol {
+  parse(text: string): 'offer' | { page: Page } | { reveal: Reveal } | undefined;
+  build(request: Request, spanish: boolean): OutputPacket;
+}
+
+/** One character on one connection. Only the current request can consume a reply. */
+export class Discover {
+  offered = false;
+  spanish = false;
+  langs: string[] = [];
+  points = new Map<string, Point>();
+  status: 'ready' | 'loading' | 'later' | 'retry' | 'go-there' | 'unknown' = 'ready';
+  active?: string;
+  story?: string;
+  changed?: () => void;
+
+  private wire: DiscoverProtocol;
+  private send: (packet: OutputPacket) => void;
+  private request?: Request;
+  private timer?: ReturnType<typeof setTimeout>;
+  private revision?: string;
+  private restarts = 0;
+  private parts = new Map<number, string>();
+  private count?: number;
+  private lang?: string;
+
+  constructor(wire: DiscoverProtocol, send: (packet: OutputPacket) => void) {
+    this.wire = wire;
+    this.send = send;
+  }
+
+  private update(status: Discover['status']) {
+    clearTimeout(this.timer);
+    this.parts.clear();
+    this.count = undefined;
+    this.status = status;
+    this.changed?.();
+  }
+
+  private ask(request: Request) {
+    this.request = request;
+    this.update('loading');
+    this.timer = setTimeout(() => this.update('retry'), 8000);
+    this.send(this.wire.build(request, this.spanish));
+  }
+
+  retry() {
+    if (this.status === 'retry' && this.request) this.ask(this.request);
+  }
+
+  get busy() { return !this.offered || this.status === 'loading' || this.status === 'later'; }
+
+  load(spanish = this.spanish) {
+    if (this.busy) return;
+    this.spanish = spanish;
+    this.restarts = 0;
+    this.start();
+  }
+
+  private start() {
+    this.points.clear();
+    this.active = this.story = this.revision = undefined;
+    this.ask({ cursor: null });
+  }
+
+  hint(id: string, level: 2 | 3) {
+    const point = this.points.get(id);
+    if (!point || this.busy) return;
+    this.story = undefined;
+    if (this.active === id && level === 3) {
+      this.active = undefined;
+      return this.update('ready');
+    }
+    this.active = id;
+    if (level === 3 && !point.been) return this.update('go-there');
+    this.ask({ id, level });
+  }
+
+  receive = (text: string) => {
+    const reply = this.wire.parse(text), request = this.request;
+    if (reply === 'offer') { this.offered = true; return; }
+    if (!reply || !request || this.status !== 'loading') return;
+    if ('cursor' in request) {
+      if (!('page' in reply)) return;
+      const page = reply.page;
+      if ('no' in page) return this.later();
+      // An answer to an earlier request, in the other language: the right one is still on its way.
+      if (!this.spanish && page.points.some(point => point.lang)) return;
+      const known = this.points.size;
+      for (const point of page.points) {
+        const old = this.points.get(point.id);
+        if (!old || point.level >= old.level) this.points.set(point.id, point);
+      }
+      if ((this.revision !== undefined && page.rev !== this.revision)
+        || (page.next === null ? this.points.size !== page.total : this.points.size === known)) {
+        if (this.restarts++ < 2) return this.start();
+        this.points.clear();
+        this.revision = undefined;
+        this.request = { cursor: null };
+        return this.update('retry');
+      }
+      this.revision = page.rev;
+      if (page.next !== null) return this.ask({ cursor: page.next });
+      this.langs = page.langs;
+      if (!page.langs.includes('es')) this.spanish = false;
+    } else {
+      if (!('reveal' in reply)) return;
+      const r = reply.reveal;
+      if (r.id !== request.id && !(r.id === '' && 'no' in r && r.no === 'unknown')) return;
+      if ('no' in r) return r.no === 'later' ? this.later() : this.update(r.no);
+      if (r.level !== request.level || !this.spanish && r.lang) return;
+      const point = this.points.get(r.id)!;
+      if (r.level === 2) {
+        if (r.been && !point.been) return this.start();
+        if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings });
+        this.active = undefined;
+      } else {
+        if (this.count !== undefined && (this.count !== r.parts || this.lang !== r.lang)) return;
+        this.count = r.parts;
+        this.lang = r.lang;
+        this.parts.set(r.part, r.story);
+        if (this.parts.size !== r.parts) return;
+        this.story = Array.from({ length: r.parts }, (_, i) => this.parts.get(i + 1)).join('');
+      }
+    }
+    this.update('ready');
+  };
+
+  private later() {
+    this.update('later');
+    this.timer = setTimeout(() => this.update('retry'), 10000);
+  }
+
+  destroy() {
+    this.receive = () => {};
+    this.offered = this.spanish = false;
+    this.active = this.story = this.revision = undefined;
+    this.request = undefined;
+    this.restarts = 0;
+    this.langs = [];
+    this.points.clear();
+    this.update('ready');
+    this.changed = undefined;
+  }
+}

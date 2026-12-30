@@ -10,7 +10,7 @@ import type { CombatBindingHandle } from '../jamera/combatBinding';
 import type { PartyHost } from '../partyActions';
 import { buttonName } from './buttonNames';
 import { creatureMenu, tileEntries, type TileMenuHost } from '../jamera/tileMenu';
-import { chooseInteractionTile, choiceKey, facingTile, type InteractionAim, type TileChoice } from './worldAim';
+import { chooseInteractionTile, choiceItem, choiceKey, facingTile, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
 import { createWorldButton } from './worldButton';
 import { UNDER_BAR } from '../render/nameplate';
@@ -120,6 +120,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const thing = tile.use === 'open' ? containerAt(position, tile.useTarget?.stackPos) : null;
     return !!thing && !!resume?.(thing) || interactions.useTile(position,(id,itemId) => containerOpened?.(id,itemId,thing));
   }
+  function pickUp(item: FloorItem | null | undefined): boolean {
+    if (item && interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))) return true;
+    interactions.tooLate();
+    return false;
+  }
   /** Carry out one tile decision; true when something was sent or opened. */
   function act(choice: TileChoice, talk?: Talk): boolean {
     const {position} = choice;
@@ -132,6 +137,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       }
       case 'use': return useOrResume(position, choice.tile);
       case 'look': return interactions.lookAtTile(position);
+      case 'pickup': return pickUp(choice.tile.pickupTarget);
       default: return false;
     }
   }
@@ -148,7 +154,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** What the press is about: the creature's or the thing's name, when known. */
   function subject(target: InteractionAim): string {
     if (target.method === 'talk') return npcName(target);
-    const thing = target.method === 'look' ? target.tile.lookTarget : target.tile.useTarget;
+    const thing = choiceItem(target);
     return (thing && itemName(thing.thingId)) ?? '';
   }
   /** A stationary press must still match the prompt. After a step use the new confirmed position. */
@@ -197,6 +203,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const entries = tileEntries({world, interactions, combat, isMonster, party}, position, tile, {
       open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
       move: mover ?? undefined,
+      pickupFirst: !tile.use,
       talk: talkEntry,
     });
     // This tile already has Pick up. Turning cannot reach the diagonals or uncover something underfoot.
@@ -206,9 +213,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       const item = interactions.floorItem(at);
       if (!item) continue;
       const where = (dy < 0 ? 'north' : dy > 0 ? 'south' : '') + (dx < 0 ? 'west' : dx > 0 ? 'east' : '');
-      entries.push({ label: 'Pick up ' + (where || 'underfoot'), onSelect: () => {
-        if (!interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))) interactions.tooLate();
-      } });
+      entries.push({ label: 'Pick up ' + (where || 'underfoot'), onSelect: () => pickUp(item) });
     }
     // The other tile's own tap action, so a door in front never hides the ladder underfoot.
     const other = target.other;

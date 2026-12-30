@@ -775,6 +775,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           socket.end();
           break;
         }
+        if (text === 'fixture training statue') {
+          // A game that the server ends on purpose: its words, then nothing more.
+          send(new FrameWriter().u8(0x14).str('You are training now. Come back after more than 10 minutes to get your skills.'));
+          socket.end();
+          break;
+        }
         if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();

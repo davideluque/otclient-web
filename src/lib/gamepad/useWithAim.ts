@@ -55,6 +55,12 @@ function dropPicture({ thumb, amount }: DropAim): Sprite | null {
 /** Tiles from the centre of the player's tile to the edges of the screen. */
 export interface Reach { left: number; right: number; top: number; bottom: number }
 
+/** The nearest tile that is on the screen as a whole. */
+export function visibleAimTile(world: GameWorld, { left, right, top, bottom }: Reach, p: WirePosition): WirePosition {
+  const clamp = (value: number, before: number, after: number) => Math.max(-Math.max(0, Math.floor(before - .5)), Math.min(Math.max(0, Math.floor(after - .5)), value));
+  return { x: world.playerX + clamp(p.x - world.playerX, left, right), y: world.playerY + clamp(p.y - world.playerY, top, bottom), z: world.playerZ };
+}
+
 export function createAimRing(label: string): Graphics {
   const ring = new Graphics();
   ring.label = label;
@@ -92,12 +98,7 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   let creatureId: number | null = null;
   let tile: WirePosition = { x: world.playerX, y: world.playerY, z: world.playerZ };
   const self = world.playerCreatureId;
-  /** The nearest tile that is on the screen as a whole. */
-  function onScreen(p: WirePosition): WirePosition {
-    const { left, right, top, bottom } = options.reach();
-    const clamp = (value: number, before: number, after: number) => Math.max(-Math.max(0, Math.floor(before - .5)), Math.min(Math.max(0, Math.floor(after - .5)), value));
-    return { x: world.playerX + clamp(p.x - world.playerX, left, right), y: world.playerY + clamp(p.y - world.playerY, top, bottom), z: world.playerZ };
-  }
+  const onScreen = (p: WirePosition) => visibleAimTile(world, options.reach(), p);
   const near = (p: WirePosition) => { const seen = onScreen(p); return p.z === seen.z && p.x === seen.x && p.y === seen.y; };
   /** You first, then the creatures around from near to far. */
   const creatures = () => world.getAllCreatures().filter(c => c.id === self || near(c))

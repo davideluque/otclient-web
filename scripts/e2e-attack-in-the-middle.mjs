@@ -1,3 +1,4 @@
+import {differentPixels} from './lib/pictures.mjs';
 import {waitForBounces} from './lib/pressBounce.mjs';
 import {expect, test} from '@playwright/test';
 import {fakeController, press, saveHotkeys} from './controller-flow.mjs';
@@ -371,23 +372,56 @@ for (const [width,height,sets] of sizes) {
     await shot('cleared');
     await editor.getByRole('button',{name:'Close',exact:true}).tap();
     await expect(heal).toHaveAttribute('data-empty','true');
+    await waitForBounces(page);
+    const picture = () => heal.screenshot({style:'body > canvas { visibility:hidden !important }'});
+    const empty = await picture();
     await shot('empty');
     await slide(heal,first.cross);
     await shot('empty-off');
     await expect(editor).toBeHidden();
-    for (const kind of ['hold','tap']) {
-      if (kind === 'hold') {
-        await spell.down();
-        await page.waitForTimeout(650);
-        await expect(editor).toBeHidden();
-        await spell.up();
-      } else await heal.tap();
+    const hint = page.locator('.gp-popup',{hasText:'Nothing on this hotkey yet. Menu, then Hotkeys.'});
+    await expect(hint).toBeHidden();
+    await spell.down();
+    await page.waitForTimeout(650);
+    await shot('empty-held');
+    await expect(editor).toBeHidden();
+    await spell.up();
+    await expect(hint).toBeVisible();
+    const note = await hint.boundingBox();
+    const edge = {left:note.x,top:note.y,right:note.x+note.width,bottom:note.y+note.height};
+    for (const [name,button] of Object.entries(first)) expect(clearance(button,edge),name).toBeGreaterThan(0);
+    const covered = await hint.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.hud,.status-bar,.battle-list,.joystick,.combat-buttons button,.game-menu-btn')].filter(other => {
+        const r = other.getBoundingClientRect();
+        return r.width && r.height && getComputedStyle(other).visibility === 'visible'
+          && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+      }).map(other => other.className);
+    });
+    expect(covered).toEqual([]);
+    await expect(hint).toHaveCSS('pointer-events','none');
+    await shot('empty-hint');
+    await expect(hint).toBeHidden();
+    await shot('hint-gone');
+    await heal.tap();
+    await waitForBounces(page);
+    await expect(hint).toBeHidden();
+    await expect(editor).toBeHidden();
+    expect(await differentPixels(page,empty,await picture())).toBeLessThan(20);
+    await shot('empty-again');
+    for (const round of [1,2]) {
+      await page.locator('.game-menu-btn').tap();
+      await shot('menu-' + round);
+      await page.getByRole('button',{name:'Hotkeys',exact:true}).tap();
+      await shot('hotkeys-' + round);
+      await editor.getByRole('button',{name:'Button 1: Empty'}).tap();
       await expect(editor.getByRole('heading',{name:'Button 1',exact:true})).toBeVisible();
-      await shot('choice-' + kind);
+      await shot('choice-' + round);
       await editor.getByRole('button',{name:'Back',exact:true}).tap();
       await shot('back');
       await editor.getByRole('button',{name:'Close',exact:true}).tap();
       await expect(editor).toBeHidden();
+      expect(await differentPixels(page,empty,await picture())).toBeLessThan(20);
       await shot('closed');
     }
   });

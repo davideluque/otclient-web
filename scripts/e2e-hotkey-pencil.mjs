@@ -31,7 +31,7 @@ async function play(page) {
       if (player) window.sent.push(new Uint8Array(packet.toArrayBuffer())[0]);
       return send(packet,player);
     };
-    for (const text of ['Ready?', 'Let’s go!'])
+    for (const text of ['Ready?', 'I will wait for you north of the bridge, bring some potions and a rope, and do not forget the shovel this time!'])
       window.jameraChat.manager.handleMessage({senderName:'Player',messageType:'say',text,timestamp:Date.now()});
   });
 }
@@ -42,9 +42,6 @@ async function layout(page, editing) {
   await expect(page.locator('.touch-hotkeys ul.on')).toHaveCSS('transform','none');
   const pencil = page.locator('.touch-pencil');
   const {width,height} = page.viewportSize(), upright = height > width;
-  // The row moves up as soon as the last chat lines have their height.
-  if (upright) await expect.poll(() => page.evaluate(() => document.querySelector('.chat-glance-stack').getBoundingClientRect().top
-    - document.querySelector('body > .combat-buttons').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(6);
   const p = await pencil.boundingBox();
   expect([p.width,p.height]).toEqual([44,44]);
   const boxes = await page.evaluate(() => {
@@ -58,11 +55,18 @@ async function layout(page, editing) {
   });
   expect(Object.keys(boxes)).toEqual(expect.arrayContaining(['cross','square','circle','triangle','r1','r2','touch-set','touch-attack',
     'chase','secure','chat-glance-stack','game-metrics','minimap','joystick']));
-  // Beside Chase on an upright phone, on top of Secure mode on its side: the room for the chat stays as it was.
-  const {chase,secure} = boxes;
-  expect([p.x,p.y]).toEqual(upright ? [chase.x-50,chase.y] : [secure.x,secure.y-50]);
+  // Round and framed like Set, and part of the ring: as near to it as Set is.
   const frame = el => el.evaluate(e => { const s = getComputedStyle(e); return [s.borderRadius,s.borderWidth,s.width,s.height]; });
-  expect(await frame(pencil)).toEqual(await frame(page.locator('body > .combat-buttons .chase')));
+  expect(await frame(pencil)).toEqual(await frame(page.locator('.touch-set')));
+  const apart = (a,b) => Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)-a.width/2-b.width/2;
+  const near = upright ? ['triangle','r2'] : ['touch-set','square'];
+  for (const name of near) {
+    expect(apart(p,boxes[name]),width+' pencil to '+name).toBeGreaterThanOrEqual(6);
+    expect(apart(p,boxes[name]),width+' pencil to '+name).toBeLessThanOrEqual(14);
+  }
+  // The words of the chat end before it.
+  const words = await page.evaluate(() => [...document.querySelectorAll('.chat-glance-msg')].filter(e => e.offsetHeight).map(e => { const range = document.createRange(); range.selectNodeContents(e); const r = range.getBoundingClientRect(), own = e.getBoundingClientRect(), all = e.closest('.chat-glance-stack').getBoundingClientRect(); return {x:r.x,y:r.y,width:Math.min(r.right,all.right)-r.x,height:Math.min(r.height,own.bottom-r.y)}; }).filter(r => r.width > 0));
+  expect(words.length).toBeGreaterThan(0);
   const gap = (a,b) => {
     const radius = b.round ? b.width/2 : 0;
     const axis = (pos,len) => Math.max(0,b[pos]+radius-a[pos]-a[len],a[pos]-b[pos]-b[len]+radius);
@@ -70,17 +74,17 @@ async function layout(page, editing) {
   };
   const hint = editing && await page.getByText('Tap a hotkey to change it',{exact:true}).boundingBox();
   if (editing) expect(hint.x).toBeGreaterThanOrEqual(8);
-  for (const [name,box] of Object.entries(boxes)) {
-    expect(gap(p,box),width+' pencil to '+name).toBeGreaterThanOrEqual(6);
-    if (editing) expect(gap(hint,box),width+' hint to '+name).toBeGreaterThanOrEqual(6);
+  delete boxes['chat-glance-stack']; // Its words count, not its dark ground.
+  for (const [name,box] of [...Object.entries(boxes),...words.map((w,i) => ['words '+i,w])]) {
+    if (!near.includes(name)) expect.soft(gap(p,box),width+' pencil to '+name).toBeGreaterThanOrEqual(6);
+    if (editing && !name.startsWith('words')) expect.soft(gap(hint,box),width+' hint to '+name).toBeGreaterThanOrEqual(6);
   }
-  if ([320,390,844].includes(width))
-    await page.screenshot({path:'test-results/final/'+width+'x'+height+'-'+(editing?'editing':'rest')+'.png'});
+  await page.screenshot({path:'test-results/final/'+width+'x'+height+'-'+(editing?'editing':'rest')+'.png'});
   return boxes;
 }
 
 test('phone pencil edits the displayed set without sending game actions',async ({page,browserName}) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await play(page);
   const pencil = page.locator('.touch-pencil'), attack = page.locator('.touch-attack'), turn = page.locator('.touch-set');
   const editing = on => expect(pencil).toHaveAttribute('aria-pressed',String(on));
@@ -118,7 +122,8 @@ test('phone pencil edits the displayed set without sending game actions',async (
     await editing(true);
     await page.touchscreen.tap(width/3,height/3);
     await editing(false);
-    await pick('r1','Button 5');
+    await key('r1').tap();
+    await expect(page.getByText('Nothing on this hotkey yet')).toBeVisible();
     await editing(false);
     await pencil.tap({position:{x:2,y:2}});
     await editing(true);

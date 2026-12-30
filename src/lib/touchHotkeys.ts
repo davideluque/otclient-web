@@ -2,7 +2,7 @@ import './touchHotkeys.css';
 import { slotButtons } from './gamepad/buttonNames';
 import { LAYER_COUNT } from './gamepad/bindings';
 import { hotkeyName } from './gamepad/hotkeyArt';
-import { createHotkeySlots, part, type HudState } from './gamepad/hotkeySlots';
+import { createHotkeySlots, part, showEmptyHotkeyHint, type HudState } from './gamepad/hotkeySlots';
 import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
 import { pointerKey, watchRelease } from './pressHold';
@@ -24,7 +24,7 @@ export interface TouchHotkeysOptions {
   words: readonly string[];
   /** A hotkey was pressed. `held`: the finger is still on it, and the game repeats this one. */
   press(binding: string, held: boolean): void;
-  /** An empty button, or any button while editing, was tapped. */
+  /** A button was tapped while editing. */
   choose(index: number): void;
   repeats(index: number): boolean;
   /** The red button selects the next monster, like the space bar. */
@@ -62,15 +62,14 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !/^action:(minimap-|loot-nearby)/.test(word)));
 
   const root = document.documentElement;
-  /** Stands in the row with Chase and Secure mode. */
-  const tools = document.createElement('div');
-  tools.className = 'touch-edit';
-  const pencil = part(tools, 'touch-pencil', 'button');
+  /** Outside the ring like Set, and round like it. */
+  const pencil = part(el, 'touch-pencil', 'button');
+  pencil.setAttribute('type', 'button');
   pencil.setAttribute('aria-label', 'Edit hotkeys');
   pencil.append(
     createIcon([{ d: 'M3 21l1.2-5.8L15 4.4l4.6 4.6L8.8 19.8zM16.2 3.2l1.3-1.3q1-1 2 0l2.6 2.6q1 1 0 2l-1.3 1.3zM4.6 19.4l.7-3.1 2.4 2.4z', evenOdd: true }]),
     createIcon([{ d: 'M4 12.5l5 5L20 6.5', line: 3.1 }]));
-  part(tools, 'touch-guide').textContent = 'Tap a hotkey to change it';
+  part(el, 'touch-guide').textContent = 'Tap a hotkey to change it';
   // Below the controls, above the map canvas. The tap belongs here through its click.
   const shield = part(parent, 'touch-edit-world');
   let editing = false, start: PointerEvent | undefined;
@@ -79,7 +78,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     editing = on;
     pencil.setAttribute('aria-pressed', String(on));
     el.classList.toggle('editing', on);
-    tools.classList.toggle('editing', on);
+    root.classList.toggle('editing-hotkeys', on);
     attack.setAttribute('aria-disabled', String(on));
     shield.hidden = !on;
     held.clear();
@@ -147,7 +146,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       const index = layer * SLOTS + slot;
       button(item, () => {
         const binding = words[index];
-        if (editing || !binding) options.choose(index); else if (binding.startsWith('action:')) options.press(binding, false);
+        if (editing) options.choose(index); else if (!binding) showEmptyHotkeyHint(); else if (binding.startsWith('action:')) options.press(binding, false);
       }, index);
     });
   });
@@ -225,7 +224,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   }
   update();
   return {
-    el, tools, update, nextSet,
+    el, update, nextSet,
     /** The controller begins with the first set and holds a button for the others: whoever changes to it or back finds the same hotkeys. */
     firstSet(): void {
       set = 0;
@@ -236,7 +235,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */
     key(number: number): void {
       const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
-      if (binding) options.press(binding, false); else options.choose(index);
+      if (!binding) return showEmptyHotkeyHint();
+      options.press(binding, false);
       update();
       pressTap(slots.sets[Math.floor(index / SLOTS)].slots[index % SLOTS].el);
     },
@@ -244,9 +244,9 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       window.removeEventListener('orientationchange', turnedPhone);
       window.removeEventListener('pointerdown', cancel, true);
       shield.remove();
+      root.classList.remove('editing-hotkeys');
       stopReleases();
       if (parent === document.body) document.documentElement.classList.remove('has-touch-set');
-      tools.remove();
       el.remove();
     },
   };

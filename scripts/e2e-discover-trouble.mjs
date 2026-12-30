@@ -146,6 +146,9 @@ test.describe('touch', () => {
       for (let i=1;i<=8;i++) await finger('touchMove',{x,y:y-b.height*i/16});
       await finger('touchEnd');
       await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(top);
+      // It rolls on for a moment, and a tap would only stop it.
+      let last = -1;
+      await expect.poll(async () => last === (last = await content.evaluate(el => el.scrollTop)), {intervals:[150]}).toBe(true);
       return {x,y};
     }
     for (const [width,height] of [[320,568],[568,320],[390,844],[844,390]]) {
@@ -306,7 +309,7 @@ test('Discover releases the menu and old story across reconnect, death and logou
   await characters.first().click();
   await fresh(6);
   await reply(page, list([]));
-  await expect(dialog(page)).toContainText('0 of 0 visited');
+  await expect(dialog(page)).toContainText('Nothing to discover here yet.');
   // Simulate the client-visible part of a takeover, removal without reappearance.
   await page.evaluate(() => window.inject(out => {
     const w = window.jameraWorld;

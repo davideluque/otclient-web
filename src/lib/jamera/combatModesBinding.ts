@@ -1,4 +1,5 @@
 import { Discover } from '../discover/state';
+import { setCarriedAmounts } from '../items/hotkeyItems';
 import { debugConsole } from '../debugConsole';
 import { createCombatModes, type CombatModesHandle, type CombatModesState } from '../combatModes';
 import { telemetry } from './telemetry';
@@ -70,12 +71,18 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
   const modes = createCombatModes(load());
   send(modes.state, false);
 
-  const { lootNearby: loot, discover: wire } = client.getProtocol();
+  const { lootNearby: loot, discover: wire, carriedItems } = client.getProtocol();
   const discover = wire && new Discover(wire, packet => client.send(packet));
   let canLootNearby = false;
+  function receive(text: string): void {
+    discover?.receive(text);
+    const carried = carriedItems?.parse(text);
+    if (carried === 'offer') client.send(carriedItems!.buildRequest(), false);
+    else if (carried) setCarriedAmounts(carried.amounts);
+  }
   if (loot) {
     client.getDispatcher().on(loot.opcode, packet => {
-      if (loot.parseReply(packet, discover?.receive)) canLootNearby = true;
+      if (loot.parseReply(packet, receive)) canLootNearby = true;
     });
     client.send(loot.buildQuery(), false);
   }

@@ -13,6 +13,7 @@ import { nextFightingStyle, toggleCombatMode } from '../combatButtons';
 
 /** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
 const UPDATE_MS = 100;
+export const loadHotkeyPages = () => import('../gamepad/pages');
 
 export interface TouchHotkeysHost {
   combat(): CombatBindingHandle | null;
@@ -29,7 +30,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   const { words, repeat, presets } = characterHotkeys;
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
   let closeDialog: ((el: Element) => void) | null = null;
-  const pages = () => import('../gamepad/pages').then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
+  const pages = () => loadHotkeyPages().then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
   async function edit(index?: number, itemChoices?: string[]): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
@@ -90,7 +91,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
   window.addEventListener('storage', otherTab);
   return {
-    el: buttons.el, tools: buttons.tools, edit, key: buttons.key, release: buttons.release, firstSet: buttons.firstSet,
+    el: buttons.el, edit, key: buttons.key, release: buttons.release, firstSet: buttons.firstSet,
     /** R lies beside E: who pressed it by accident has to see at once that another set is on. */
     nextSet(): void { const set = buttons.nextSet(); if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 }); },
     destroy(): void {

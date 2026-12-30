@@ -464,6 +464,16 @@ function gameSession(socket: net.Socket): void {
         if (speakClass !== 1) break; // only plain say is echoed
         const text = reader.str();
         if (partyFixture(text)) break;
+        if (text === 'fixture chat levels') {
+          const name = 'Alexandriasilvermoonriver';
+          const say = (who: string, level: number, words: string, x = player.x) =>
+            send(new FrameWriter().u8(0xaa).u32(++statementId).str(who).u16(level).u8(1)
+              .pos(x, player.y, player.z).str(words));
+          say('Ann', 23, 'Hi!', player.x - 4);
+          say(name, 1234, 'Meet me at the bridge north of town. Bring a rope and a shovel so we can explore the caves together.');
+          say(name, 1234, 'Ready?');
+          break;
+        }
         if (text === 'fixture body') {
           send(new FrameWriter().u8(0x6a).pos(player.x, player.y, player.z).u8(2).u16(118));
           break;

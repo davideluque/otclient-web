@@ -1,11 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { homeScreenPage } from '../lib/homeScreen/choice';
+import { keepPictures } from '../lib/homeScreen/homeScreen';
 
 const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 const safari = iphone + ' Version/17.4 Mobile/15E148 Safari/604.1';
 const android = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
 const phone = { userAgent: safari, maxTouchPoints: 5, width: 390, height: 844, standalone: false, skipped: false };
+
+describe('keeping the downloaded pictures', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each(['browser', 'ios', 'standalone'])('asks only from the home screen and ignores refusal: %s', async mode => {
+    const persist = vi.fn().mockRejectedValue(Error('denied'));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)' && mode === 'standalone' }));
+    vi.stubGlobal('navigator', { standalone: mode === 'ios', storage: { persist } });
+    await keepPictures();
+    expect(persist).toHaveBeenCalledTimes(mode === 'browser' ? 0 : 1);
+  });
+});
 
 describe('homeScreenPage', () => {
   it.each([

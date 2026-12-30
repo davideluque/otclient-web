@@ -37,20 +37,33 @@ async function play(page, pad = false, tv = pad) {
       const points = [
         {...point, id:'sail', kind:'book', level:3, been:true, title:'The copper sail',
           nudge:es ? 'Busca el molino que gira sin viento.' : 'Find the mill that turns without wind.'},
-        {...point, id:'echo', x:35, kind:'something', level:1},
+        {...point, id:'lamp', x:33, kind:'quest', alone:'no',
+          nudge:es ? 'Alguien encendió una lámpara en el fondo del pozo seco, y desde entonces no se ha apagado.'
+            : 'Somebody lit a lamp at the bottom of the dry well, and it has not gone out since.',
+          warnings:es ? ['Lo que vive allí abajo mata a quien baja sin prepararse.', 'Necesitas una cuerda y una pala.',
+            'Por debajo del nivel 40 no se abre la puerta.', 'Solo puedes hacerlo una vez.', 'Aquí nadie lo ha terminado todavía.']
+            : ['What lives down there kills the unprepared.', 'You need a rope and a shovel.',
+              'The door stays shut below level 40.', 'You can only do this once.', 'Nobody has finished it here yet.'],
+          marks:['danger', 'tool', 'level', 'once', 'unplayed']},
+        {...point, id:'echo', x:35, kind:'something', level:1,
+          warnings:[es ? 'Aquí ha muerto gente.' : 'People have died here.'], marks:['danger']},
         {...point, id:'kite', x:32, kind:'quest', alone:'maybe', played:true,
           nudge:es ? 'Sigue el hilo rojo hasta el tejado.' : 'Follow the red thread up to the roof.',
-          warnings:['The stairs can be slippery.']},
+          warnings:es ? ['Las escaleras pueden resbalar.', 'Lleva algo de comer para el gato.']
+            : ['The stairs can be slippery.', 'Bring something for the cat to eat.']},
+        {...point, id:'bells', x:34, kind:'npc', nudge:es ? 'Escucha las campanas.' : 'Listen for the bells.'},
         {...point, id:'ink', x:48, kind:'letter', town:'Thimble Wharf',
           nudge:es ? '¿Quién escribe con tinta verde?' : 'Who writes in green ink?'},
-        {...point, id:'bells', x:34, kind:'npc', nudge:es ? 'Escucha las campanas.' : 'Listen for the bells.'},
+        {...point, id:'oars', x:46, kind:'quest', town:'Thimble Wharf', level:3, been:true, played:true, alone:'yes', title:'The seven oars',
+          nudge:es ? 'Seis remos cuelgan en la pared. Hay siete ganchos.' : 'Six oars hang on the wall. There are seven hooks.',
+          warnings:[es ? 'Necesitas la llave del cobertizo.' : 'You need the key to the boathouse.'], marks:['key']},
         {...point, id:'shell', x:47, town:'Thimble Wharf', kind:'shell',
           nudge:es ? 'Mira debajo del bote.' : 'Look under the boat.'},
       ];
       const answer = request.startsWith('d1 list -')
         ? 'd1 page ' + JSON.stringify({rev:'a',next:null,total:points.length,langs:['en','es','zz'],points})
         : request === 'd1 hint echo 2'
-          ? 'd1 reveal ' + JSON.stringify({id:'echo',level:2,been:false,nudge:'Read the <tiny> print.'})
+          ? 'd1 reveal ' + JSON.stringify({id:'echo',level:2,been:false,nudge:'Read the <tiny> print.',warnings:['People have died here.']})
           : request === 'd1 hint sail 3'
             ? 'd1 reveal ' + JSON.stringify({id:'sail',level:3,been:true,title:'The copper sail',part:1,parts:1,
               story:'The miller kept a breeze in a blue bottle. One still morning, a mouse tipped it over.\n\nThe sails have turned ever since.'
@@ -93,12 +106,17 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await press(entry);
       await expect(dialog).toContainText('Loading…');
       await page.evaluate(() => window.reply(window.firstPage));
-      await expect(dialog).toContainText('1 of 6 visited');
+      await expect(dialog).toContainText('2 of 8 visited');
       await expect(dialog.getByText('Mill Hill')).toHaveCount(1);
-      await expect(dialog).toContainText('played here');
-      await expect(dialog).toContainText('The stairs can be slippery.');
       await expect(dialog).toContainText('Person');
-      await expect(dialog).toContainText('You may be able to go alone.');
+      // At a glance: deadly and alone or not. The sentences open with the place.
+      const lamp = dialog.locator('.place', {hasText:'Somebody lit a lamp'}), kite = dialog.locator('.place', {hasText:'Follow the red thread'});
+      await expect(lamp.locator('.facts')).toHaveText('QuestDeadly at low levelNeeds company');
+      await expect(lamp).toContainText('5 things to know');
+      await expect(lamp).not.toContainText('You need a rope');
+      // A server without marks: its first warning stays in sight.
+      await expect(kite.locator('.facts')).toHaveText('QuestCould be hard aloneThe stairs can be slippery.');
+      await expect(kite).not.toContainText('for the cat');
       await expect(dialog.locator('h3')).toHaveText(['Mill Hill', 'Thimble Wharf']);
       await expect(dialog).not.toContainText('zz');
       await shot('list');
@@ -112,7 +130,14 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await shot('story');
       await press(title);
       await expect(story).toBeHidden();
+      await press(dialog.getByText('Somebody lit a lamp'));
+      await expect(lamp.locator('li')).toHaveText(['What lives down there kills the unprepared.', 'You need a rope and a shovel.',
+        'The door stays shut below level 40.', 'You can only do this once.', 'Nobody has finished it here yet.']);
+      await shot('warnings');
       await press(dialog.getByText('Follow the red thread up to the roof.'));
+      // The place above closed, and the pressed one is still there from its first line.
+      await expect(dialog.getByText('Follow the red thread up to the roof.')).toBeInViewport({ratio:1});
+      await expect(kite.locator('li')).toHaveText(['The stairs can be slippery.', 'Bring something for the cat to eat.', 'Somebody has finished this here.']);
       await expect(dialog.getByText('Go there to read the story.')).toBeVisible();
       await press(dialog.getByText('Give me a hint'));
       await expect(dialog.getByText('Read the <tiny> print.')).toBeVisible();
@@ -184,7 +209,8 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
       if (await dialog.locator('.marked').getByText('The copper sail').count() === 0) break;
     }
     expect(steps).toBeGreaterThan(2);
-    await marked('Something is here');
+    await marked('Somebody lit a lamp');
+    await hints('More');
     await tap(page, up);
     await marked('The copper sail');
     await expect(last).toHaveCount(1);
@@ -192,6 +218,14 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
     await expect(dialog.locator('.story')).toHaveCount(0);
     await marked('The copper sail');
     await tap(page, down);
+    await tap(page, cross);
+    await marked('You need a rope and a shovel.');
+    await expect(dialog.locator('.marked')).toBeInViewport({ratio:1});
+    await hints('Hide');
+    await shot('warnings');
+    await tap(page, cross);
+    await tap(page, down);
+    await marked('Something is here');
     await hints('Hint');
     await tap(page, cross);
     await marked('Read the <tiny> print.');
@@ -243,3 +277,30 @@ test('Discover keeps the arrow keys after a place was pressed with the mouse', a
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+for (const [width, height, pad] of [[390,844], [844,390], [1440,900], [1280,720,true]]) {
+  test('arriving at a place is a small moment of its own at ' + width, async ({page}) => {
+    await page.setViewportSize({width, height});
+    await play(page, pad);
+    const start = await page.evaluate(() => { const w = window.jameraWorld; return {x:w.playerX, y:w.playerY, z:w.playerZ}; });
+    const well = {id:'well', kind:'place', town:'Mill Hill', weight:1, level:2, been:false, nudge:'Who waters the dry well?', x:start.x+3, y:start.y, z:start.z};
+    const requests = () => page.evaluate(() => window.requests);
+    await page.evaluate(() => window.reply('can discover-v1'));
+    await expect.poll(requests, {timeout:15_000}).toEqual(['d1 list -']);
+    await page.evaluate(point => window.reply('d1 page ' + JSON.stringify({rev:'a', next:null, total:1, langs:['en'], points:[point]})), well);
+    await expect(page.locator('.discover')).toHaveCount(0);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(x => window.jameraWorld.playerX >= x, start.x + 2);
+    await page.keyboard.up('ArrowRight');
+    await expect.poll(requests).toEqual(['d1 list -', 'd1 hint well 3']);
+    const popup = page.locator('.gp-popup');
+    await expect(popup).toHaveCount(0);
+    await page.evaluate(() => window.reply('d1 reveal ' + JSON.stringify({id:'well', level:3, been:true, title:'The dry well', story:'It was the frogs.', part:1, parts:1})));
+    await expect(popup).toContainText('You found: The dry well');
+    await expect(popup).toContainText('Its story is waiting in Discover.');
+    await page.waitForTimeout(1000);
+    await page.screenshot({path:'test-results/final/' + width + '-found.png'});
+    expect(await requests()).toHaveLength(2);
+    await expect(popup).toHaveCount(0, {timeout:9000});
+  });
+}

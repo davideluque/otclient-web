@@ -40,9 +40,13 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
 
+An empty hotkey only shows a hint. To set it, open **Menu → Hotkeys**, pick a button and press **Choose…**.
+
 Choose **Put on a hotkey…** in an item's menu, then pick a button. You can also pick a button in **Hotkeys** and open **Change… → Items** to see what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows how many are left when known and dims when you run out.
 
 **On yourself** leaves your attack and walk alone. **On your target** needs someone you're attacking. With **You choose the target**, tap or click the target, or press ✕ on the hint to cancel.
+
+Chat shows a player's level after their name when the server sends it, as in **Ann [23]: Hi!** Turn off **Settings → Display → Levels in chat** to hide levels on new and earlier lines.
 
 The sign in the chat strip shows what the keys do, even when the strip is folded. With **Hotkeys on**, letters and numbers control the game. With **Chat on**, they write. **F1–F6** use your hotkeys either way. Press **Enter** with an empty field to go back to playing without sending anything.
 
@@ -74,4 +78,4 @@ A thing you drag is moved only if it is still the same thing when its turn comes
 
 To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The text next to the field says who will read what you write. Depending on the server, only nearby NPCs or everyone around you can read the **NPCs** tab. `bye`, walking away or closing the tab ends the talk.
 
-On the keyboard, **F10** shows all keys.
+On the keyboard, **F10** shows all keys. Which keys of the browser the game can hold, and how to get the rest: [browser-keys.md](browser-keys.md).

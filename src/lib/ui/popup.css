@@ -5,6 +5,10 @@
   font-size:calc(19*var(--gp-u)); text-align:center; overflow-wrap:break-word; pointer-events:none; animation:popup-in .2s ease-out }
 .gp-popup p { margin:0; font-weight:500 }
 .gp-popup strong { color:var(--gp-gold) }
+/* A small picture stands at the left of both lines. */
+.gp-popup.with-picture { text-align:left; padding-left:calc(24px + 2.4em) !important }
+.with-picture canvas { position:absolute; left:12px; top:50%; width:2.4em; height:2.4em; margin-top:-1.2em }
+.with-picture strong { display:block }
 @keyframes popup-in { from { opacity:0 } }
 /* A small login page has no such corner. */
 @media (max-width:959px), (max-height:539px) {

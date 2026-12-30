@@ -1,5 +1,6 @@
 import { createHud, type HudHandle } from '../hud';
 import { hudFacts, loadHudSkills } from '../hudSkills';
+import { rememberWindow, wasOpen } from '../openWindows';
 import { createSkillPane, SKILL_NAMES, type SkillName, type SkillPaneHandle } from '../skillPane';
 import { createGameMenu, type GameMenuHandle, type GameMenuItem } from '../gameMenu';
 import type { PanelButtonName } from '../ui/gamePanel';
@@ -9,9 +10,8 @@ import type { PlayerSkills, PlayerStats } from '../net/common/types';
 
 /**
  * Feeds the HUD and skill pane from live player-state packets: 0xA0
- * stats land in the HUD bars, 0xA1 skills in the pane. The pane starts
- * hidden behind a game-menu entry — exactly the surface the gallery
- * prototyped. Registered after registerWireSkips so these override the
+ * stats land in the HUD bars, 0xA1 skills in the pane.
+ * Registered after registerWireSkips so these override the
  * discard consumers.
  */
 export interface StatsBindingHandle {
@@ -61,7 +61,7 @@ export function bindStats(
   let level: number | null = null;
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
-  let paneOpen = false;
+  let paneOpen = wasOpen('skills');
   let magicLevel = 0;
   const skillLevels = new Map<SkillName, number>();
   let ammunition: number | null = null;
@@ -70,15 +70,14 @@ export function bindStats(
     ...hudFacts(loadHudSkills(), { magicLevel, capacity: capacity ?? 0, skills: skillLevels }),
   ]);
 
-  // The pane's own ✕ and the menu entry flip the SAME flag, so the next
-  // menu tap re-opens instead of toggling into a hidden state.
+  const setOpen = (open: boolean) => {
+    paneOpen = open;
+    rememberWindow('skills', open);
+    pane?.setVisible(open);
+  };
+  const close = () => setOpen(false);
   const makePane = (): SkillPaneHandle => {
-    const created = createSkillPane(parent, {
-      onClose: () => {
-        paneOpen = false;
-        created.setVisible(false);
-      },
-    });
+    const created = createSkillPane(parent, { onClose: close });
     created.setVisible(paneOpen);
     return created;
   };
@@ -115,9 +114,8 @@ export function bindStats(
     label: 'Skills',
     on: () => paneOpen,
     onSelect: () => {
-      paneOpen = !paneOpen;
-      pane?.setVisible(paneOpen);
-      skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
+      setOpen(!paneOpen);
+      skillsToggled(paneOpen ? close : null);
     },
   }, ...behind] };
   // What is opened most comes first: Inventory, Map, then Character.

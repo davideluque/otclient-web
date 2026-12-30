@@ -78,7 +78,7 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
 
 /** On a computer the chat and its last lines start at the same height from the bottom. */
 export function showCombatButtons(binding: CombatModesBindingHandle, world: GameWorld,
-  containersOn: InteractionsHandle['containersOn'], isBody: (id: number) => boolean | null, pencil?: HTMLElement) {
+  containersOn: InteractionsHandle['containersOn'], isBody: (id: number) => boolean | null) {
   const pair = createCombatButtons(binding);
   const take = pair.button('loot-nearby', binding.lootNearby);
   take.title = 'Loot nearby';
@@ -100,7 +100,6 @@ export function showCombatButtons(binding: CombatModesBindingHandle, world: Game
     take.hidden = true;
   }
   updateLoot();
-  if (pencil) pair.el.prepend(pencil);
   document.body.appendChild(pair.el);
   const chat = [...document.querySelectorAll<HTMLElement>('.chat-glance-stack,.quick-chat')];
   const place = () => pair.el.style.setProperty('--chat-height', Math.max(0, ...chat.map(el => el.offsetHeight)) + 'px');

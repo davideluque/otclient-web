@@ -1,14 +1,16 @@
 import type { OutputPacket } from '../net/common/OutputPacket';
 
 export interface Point {
-  id: string; town: string; kind: string; level: 1 | 2 | 3; been: boolean;
+  id: string; town: string; kind: string; x: number; y: number; z: number; level: 1 | 2 | 3; been: boolean;
   nudge?: string; title?: string; warnings?: string[]; alone?: 'yes' | 'maybe' | 'no'; played?: true;
+  /** What each warning is about. */
+  marks?: string[];
   /** Only where the main text is not English. */
   lang?: string;
 }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[] } | { no: 'later' };
 export type Reveal =
-  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; lang?: string }
+  | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; marks?: string[]; lang?: string }
   | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
   | { id: string; no: 'go-there' | 'unknown' | 'later' };
 type Request = { cursor: string | null } | { id: string; level: 2 | 3 };
@@ -27,6 +29,10 @@ export class Discover {
   active?: string;
   story?: string;
   changed?: () => void;
+  /** The character stands at a place for the first time. */
+  found?: (point: Point) => void;
+  /** The visit the server could not look at yet. */
+  postponed?: string;
 
   private wire: DiscoverProtocol;
   private send: (packet: OutputPacket) => void;
@@ -90,6 +96,12 @@ export class Discover {
     this.ask({ id, level });
   }
 
+  /** The character has come to a place. Only the server knows whether it counts. */
+  visit(id: string) {
+    this.postponed = undefined;
+    if (!this.busy) this.ask({ id, level: 3 });
+  }
+
   receive = (text: string) => {
     const reply = this.wire.parse(text), request = this.request;
     if (reply === 'offer') { this.offered = true; return; }
@@ -121,12 +133,16 @@ export class Discover {
       if (!('reveal' in reply)) return;
       const r = reply.reveal;
       if (r.id !== request.id && !(r.id === '' && 'no' in r && r.no === 'unknown')) return;
-      if ('no' in r) return r.no === 'later' ? this.later() : this.update(r.no);
+      if ('no' in r) {
+        if (r.no !== 'later') return this.update(r.no);
+        this.postponed = request.id;
+        return this.later();
+      }
       if (r.level !== request.level || !this.spanish && r.lang) return;
       const point = this.points.get(r.id)!;
       if (r.level === 2) {
         if (r.been && !point.been) return this.start();
-        if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings });
+        if (point.level < 3) this.points.set(r.id, { ...point, level: 2, nudge: r.nudge, warnings: r.warnings, marks: r.marks });
         this.active = undefined;
       } else {
         if (this.count !== undefined && (this.count !== r.parts || this.lang !== r.lang)) return;
@@ -134,6 +150,11 @@ export class Discover {
         this.lang = r.lang;
         this.parts.set(r.part, r.story);
         if (this.parts.size !== r.parts) return;
+        if (!point.been) {
+          const visited = { ...point, been: true, level: 3 as const, title: r.title };
+          this.points.set(r.id, visited);
+          this.found?.(visited);
+        }
         this.story = Array.from({ length: r.parts }, (_, i) => this.parts.get(i + 1)).join('');
       }
     }
@@ -154,6 +175,6 @@ export class Discover {
     this.langs = [];
     this.points.clear();
     this.update('ready');
-    this.changed = undefined;
+    this.changed = this.found = undefined;
   }
 }

@@ -10,6 +10,8 @@ import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createPro
 import { onPageBack, redrawOnReturn, redrawPicture } from '../pageBack';
 import { GAME_NAME } from '../gameName';
 import { isBigScreen } from '../screenLayout';
+import { takesKeys } from '../typing';
+import { checkNewVersion } from './newVersion';
 import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
@@ -29,6 +31,8 @@ import './loginScreen.css';
  * is in the world.
  */
 export interface MountOptions {
+  /** Only the web build checks for a newer page. */
+  buildStamp?: string;
   /** The living town behind the login, where its private files are (loginSceneFile.ts). */
   sceneUrl?: string;
   /** Draws an outfit once the private game files are there. */
@@ -89,7 +93,7 @@ export interface MountOptions {
    * over the re-shown login screen. `reconnecting`: the login screen is
    * bringing the player back and says so itself.
    */
-  onLeaveGame?: (reconnecting: boolean) => void;
+  onLeaveGame?: (reconnecting: boolean, explained: boolean) => void;
   /** The last game is over for good: left, given up or refused. It is not called while a lost connection is tried again. */
   onSessionOver?: () => void;
   /** Whether the session that just ended was interrupted, not left on purpose (logout, death). */
@@ -286,6 +290,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     return signingUp ? 'signup' : 'form';
   };
   let shown: LoginView | null = null;
+  let edited = false;
+  ui.container.addEventListener('input', () => { edited = true; });
+  const atLogin = () => shown === 'form' && reconnector.phase === 'idle' && !edited
+    && ui.container.isConnected && !document.hidden && !takesKeys(document.activeElement);
+  function checkVersion(): void {
+    if (opts.buildStamp) void checkNewVersion(opts.buildStamp, atLogin);
+  }
+  const stopVersion = onPageBack(checkVersion);
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
     const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'signup' || shown === 'form' && setAside !== null;
@@ -318,6 +330,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.form.hidden = next !== 'form';
     ui.toSignup.hidden = next !== 'form' || !signup;
     const last = lastPlayed();
+    ui.toSignup.className = last ? 'login-row' : 'gp-button';
     ui.backTo.hidden = !last;
     ui.backTo.textContent = last ? 'Back to ' + last : '';
     if (signup) signup.el.hidden = next !== 'signup';
@@ -332,6 +345,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.container.classList.toggle('making-account', next === 'signup');
     drawHints();
     if (changed && ui.reconnectPanel.hidden && !quiet) select();
+    if (changed && next === 'form') checkVersion();
   }
   function select(): void {
     for (const el of ui.container.querySelectorAll('[data-pad-start]')) el.removeAttribute('data-pad-start');
@@ -350,9 +364,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** To the characters with the login that is in the form. What the page says about the game stays. */
   function logInAgain(): void {
     if (!ui.accountInput.value || !ui.passwordInput.value || client.getState() !== 'disconnected') return;
-    const notice = ui.errorEl.textContent ?? '';
+    const notice = ui.errorEl.textContent ?? '', told = ui.errorEl.classList.contains('told');
     ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
-    ui.errorEl.textContent ||= notice;
+    if (ui.errorEl.textContent) return;
+    ui.errorEl.textContent = notice;
+    ui.errorEl.classList.toggle('told', told);
   }
   /** From the characters to an empty form. */
   function leaveCharacters(): void {
@@ -500,6 +516,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     placeCorner();
     if (hidden || quiet) {
       if (already) {
+        if (shown === 'form') checkVersion();
         // A new login rebuilds the list. Only this panel can uncover the old one.
         if (shown === 'characters') for (const canvas of ui.characterListEl.querySelectorAll('canvas')) redrawPicture(canvas);
         select();
@@ -621,16 +638,22 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
-      const reconnecting = Boolean(opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
+      // The server ended this game on purpose, for example for a training statue: its words, and no way back by itself.
+      const ended = client.failure?.refusal === 'final' ? client.failure.text : null;
+      const reconnecting = Boolean(ended === null && opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
       setOverGame(reconnecting);
       if (!reconnecting) openScene();
-      opts.onLeaveGame?.(reconnecting);
+      opts.onLeaveGame?.(reconnecting, ended !== null);
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
         hadGame = true;
         reconnector.lost(client.failure?.refusal);
       } else {
         forgetSelection();
+        if (ended !== null) {
+          showError(ui, ended);
+          ui.errorEl.classList.add('told');
+        }
         // Back to the characters, once the client is done with this session.
         void Promise.resolve().then(() => { if (!cancelled) logInAgain(); });
       }
@@ -788,6 +811,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       window.removeEventListener('offline', offline);
       stopPad();
       stopPortrait();
+      stopVersion();
       signup?.destroy();
       settings?.destroy();
       ui.stopFade();
@@ -979,6 +1003,7 @@ function showError(ui: UiHandles, message: string): void {
 
 function clearError(ui: UiHandles): void {
   ui.errorEl.textContent = '';
+  ui.errorEl.classList.remove('told');
 }
 
 /** A name with a quieter line below it. */

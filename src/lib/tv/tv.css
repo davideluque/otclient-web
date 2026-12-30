@@ -102,7 +102,9 @@ html.computer:not(.pad-input).low-world:not(.no-minimap) .battle-list {--map-hei
 html.computer:not(.pad-input) .skill-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 60*var(--gp-u))}
 /* Where a window stands at first: beside the character and never over the bars, also at 1440 x 900. In a small window it may cover something else.
    Bags stand two in a column at the left edge, below the bars and above the buttons, and scroll by themselves. No column reaches the character. */
-html.computer:not(.pad-input) .container-pane {--half:max(104*var(--px),calc((var(--above-strip) - var(--under-bars) - 56*var(--gp-u) - 8*var(--px)) / 2));--cell:clamp(34*var(--px),calc((var(--half) - 68*var(--px)) / 5),46*var(--px));
+html.computer:not(.pad-input) .container-pane, html.computer:not(.pad-input) .container-pane:not(:empty) ~ .skill-pane {
+  --half:max(104*var(--px),calc((var(--above-strip) - var(--under-bars) - 56*var(--gp-u) - 8*var(--px)) / 2))}
+html.computer:not(.pad-input) .container-pane {--cell:clamp(34*var(--px),calc((var(--half) - 68*var(--px)) / 5),46*var(--px));
   top:var(--under-bars);max-width:calc(var(--player-x) - .5*var(--world-tile) - 24*var(--px));max-height:none;overflow-x:auto;
   display:grid;grid-auto-flow:column;grid-template-rows:auto auto;gap:calc(8*var(--px));align-items:start;align-content:start;pointer-events:none}
 html.computer:not(.pad-input) .container-pane > * + * {margin-top:0}
@@ -112,7 +114,7 @@ html.computer:not(.pad-input) .trade-pane {left:calc(20*var(--gp-u));transform:n
 html.computer:not(.pad-input) .vip-list.gp-shade {justify-content:flex-start;align-items:flex-start;padding-left:calc(20*var(--gp-u))}
 html.computer:not(.pad-input) .text-window.gp-shade {--card-room:calc(var(--above-strip) - var(--below-character));--below-character:max(var(--below-status),min(calc(var(--player-y) + .5*var(--world-tile) + 12*var(--gp-u)),calc(var(--above-strip) - 260*var(--gp-u))));align-items:flex-start;padding-top:var(--below-character)}
 html.computer:not(.pad-input) .text-window textarea.content {min-height:0;height:clamp(80*var(--gp-u),calc(var(--card-room) - 180*var(--gp-u)),220*var(--gp-u))}
-html.computer:not(.pad-input) .keyboard-controls {--gp-u:min(var(--list-u),var(--above-strip) / 620);top:var(--player-y)!important;max-height:var(--above-strip);overflow-y:auto}
+html.computer:not(.pad-input) .keyboard-controls {--gp-u:min(var(--list-u),var(--above-strip) / 700);top:var(--player-y)!important;max-height:var(--above-strip);overflow-y:auto}
 html.computer:not(.pad-input) .game-message-overlay {overflow:hidden}
 html.computer:not(.pad-input) .picture-progress {bottom:calc(var(--strip-space) + .25*var(--world-bottom))!important}
 html.computer:not(.pad-input) .inventory-pane {top:calc(20*var(--gp-u));right:calc(264*var(--gp-u));transform:none}
@@ -135,9 +137,12 @@ html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup {bottom
 html.computer.fill-world {--chat-room: min(33vh,300*var(--px))}
 html.computer.fill-world .quick-chat.landscape, html.computer.fill-world .chat-glance-stack {
   max-width:40vw;max-height:var(--chat-room)}
-html.computer.fill-world .container-pane, html.computer.fill-world.battle-left:not(.skills-open) .battle-list {
+html.computer.fill-world .container-pane, html.computer.fill-world .container-pane:not(:empty) ~ .skill-pane, html.computer.fill-world.battle-left:not(.skills-open) .battle-list {
   --above-strip:calc(100vh - var(--chat-room) - 20*var(--gp-u))}
 html.computer.fill-world body > .combat-buttons {left:calc(var(--glance-left) + 52*var(--px))}
 /* One row of bags where a second one would extend into the chat. */
 html.computer.fill-world .container-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 56*var(--gp-u));grid-template-rows:repeat(auto-fill,var(--half))}
 html.computer.fill-world.battle-left .container-pane {left:calc(203*var(--gp-u));max-width:calc(var(--player-x) - .5*var(--world-tile) - 211*var(--gp-u))}
+/* When both return, Skills takes the first row and bags share the second. */
+html.computer:not(.pad-input) .container-pane:not(:empty) ~ .skill-pane {max-height:var(--half)}
+html.computer.skills-open:not(.pad-input) .container-pane {top:calc(var(--under-bars) + var(--half) + 8*var(--px));grid-template-rows:var(--half)}

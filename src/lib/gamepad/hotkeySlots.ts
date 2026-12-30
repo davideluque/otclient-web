@@ -7,10 +7,20 @@ import { slotButtons } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
 import type { Button } from './mapping';
 import { pressDown, pressUp } from '../ui/pressBounce';
+import { showPopup } from '../ui/popup';
 
 const SLOTS = slotButtons.length;
 /** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
 const FRESH_MS = 300;
+
+/** One hint for all the buttons, even when switching between keys and controller. */
+let nextHint = 0;
+export function showEmptyHotkeyHint(): void {
+  const now = performance.now();
+  if (now < nextHint) return;
+  nextHint = now + 10_000;
+  showPopup('Nothing on this hotkey yet. Menu, then Hotkeys.');
+}
 
 /** What decides whether a slot can be used now. The caller may reuse one object. */
 export interface HudState {

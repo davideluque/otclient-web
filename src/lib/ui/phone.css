@@ -17,6 +17,8 @@ html:not(.tv-layout) {
 @media (orientation:landscape), (min-width:380px) {
   html.has-touch-set:not(.tv-layout) { --keys-wide:calc(1.732*var(--ring) + 49*var(--key-u) + 73px) }
 }
+/* On its side the pencil stands left of the ring, with or without Set. */
+@media (orientation:landscape) { html:not(.tv-layout):not(.pad-input) { --keys-wide:calc(1.732*var(--ring) + 49*var(--key-u) + 77px) } }
 @media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) { --controller-u:.565px } }
 @media (orientation:portrait) and (max-width:379px) {
   html:not(.tv-layout) { --key-u:.5px }
@@ -31,7 +33,7 @@ html:not(.tv-layout) .menu-quick-btn.inventory { right:calc(var(--corner-right) 
 html:not(.tv-layout) .battle-list { left:auto; width:min(124px,34vw); }
 @media (orientation:landscape) { html:not(.tv-layout) .battle-list { width:min(124px,17vw) } }
 html:not(.tv-layout) .battle-list .drag-handle { display:none }
-html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-2; margin:0 6px 0 0 }
+html:not(.tv-layout) body > .combat-buttons .loot-nearby { order:-1; margin:0 6px 0 0 }
 /* Whole rows without a strip above them: as many as fit, the rest scrolls and is counted below them. */
 /* In a party its two buttons stand above the rows. */
 /* It lies under the chat and the hotkeys: should it ever get too high, a tap there is still theirs. */
@@ -134,6 +136,7 @@ html.phone-typing .battle-list.whole { visibility:hidden }
     --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px);
     --corner-left:max(var(--game-inset-left),8px); --above-joystick:calc(var(--game-inset-bottom) + 160px);
     --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - var(--corner-right)); --glance-bottom:calc(var(--game-inset-bottom) + 212px); --glance-lines:2 }
+  html:not(.tv-layout):not(.pad-input) { --glance-width:calc(100vw - var(--glance-left) - var(--corner-right) - 54px) } /* The pencil has the end of the lines. */
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; right:auto; bottom:var(--above-joystick) }
   html:not(.tv-layout) .game-menu-btn { left:var(--corner-left); z-index:19 } /* Like the two beside it: under its own menu. */
   html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }

@@ -53,22 +53,22 @@ html:not(.tv-layout) .touch-hotkeys .pad-item[data-left]::after { top:15%; right
 html:not(.tv-layout) .touch-hotkeys .pad-seconds { line-height:calc(88*var(--key-u)) }
 html:not(.tv-layout) .touch-hotkeys .pad-tag { box-sizing:border-box; max-width:80%; bottom:20%; font-size:11px }
 
-/* The pencil stands beside Chase and Secure mode, framed like them. */
-.touch-edit { order:-1; margin-right:6px }
-.combat-buttons .touch-pencil { display:block; padding:8px; touch-action:none; color:var(--gp-gold) }
-.combat-buttons .touch-pencil[hidden] { display:none }
+/* The pencil is the twin of Set: outside the ring, as far from its two neighbours. Upright it is at the corner of the chat, away from the joystick; on its side below Set. */
+.touch-hotkeys > .touch-pencil { left:calc(50% + .433*var(--ring) + 3px); top:calc(50% - .75*var(--ring) - 65px); width:44px; height:44px; padding:10px; touch-action:none; color:var(--gp-gold) }
 .touch-pencil canvas { display:block; width:100%; height:100%; pointer-events:none }
-.touch-edit.editing .touch-pencil { background:var(--gp-selected); border-color:#ffe8a6; color:var(--gp-surface) }
-.touch-edit:not(.editing) canvas:last-child, .editing .touch-pencil canvas:first-child { display:none }
+.touch-hotkeys.editing > .touch-pencil { background:var(--gp-selected); border-color:#ffe8a6; color:var(--gp-surface) }
+.touch-hotkeys:not(.editing) .touch-pencil canvas:last-child, .editing .touch-pencil canvas:first-child { display:none }
 .touch-edit-world { position:fixed; z-index:1; top:0; bottom:0; left:0; right:0; touch-action:none }
-.touch-guide { display:none; position:absolute; right:0; bottom:calc(100% + 10px);
+.touch-guide { display:none; position:absolute; right:calc(50% - .433*var(--ring) + 7px); bottom:calc(50% + .75*var(--ring) + 57px);
   color:var(--gp-selected); background:var(--gp-surface); border:1px solid #87683e; padding:7px 12px;
   font:700 16px/18px var(--gp-font); border-radius:5px; white-space:nowrap; box-shadow:0 0 0 1px #110c07,0 2px 7px #0005 }
 .editing .touch-guide { display:block }
-/* On its side the phone has the last chat lines in this row, so the pencil goes on top of it. */
 @media (orientation:landscape) {
-  .touch-edit { position:absolute; right:0; bottom:calc(100% + 6px); margin:0 }
+  .touch-hotkeys > .touch-pencil { left:calc(50% - .866*var(--ring) - 75px); top:calc(50% + 29px) }
+  .touch-guide { right:calc(50% + .866*var(--ring) + 32px); bottom:calc(50% + 34px) }
 }
+/* Upright the hint takes the place of the last lines. */
+@media (orientation:portrait) { html.editing-hotkeys .chat-glance-msg { visibility:hidden } }
 .touch-hotkeys.editing ul.on li { opacity:1 }
 .touch-hotkeys.editing ul.on .pad-ring { background:var(--gp-surface); border:2px solid var(--gp-selected) !important;
   box-shadow:0 0 0 1px var(--gp-outline),0 2px 5px #0006 }

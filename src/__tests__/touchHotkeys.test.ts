@@ -5,6 +5,7 @@ import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
 import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
+import { bindDesktopShortcuts } from '../lib/jamera/desktopShortcuts';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import { bindCombat, type CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameWorld } from '../lib/GameWorld';
@@ -29,6 +30,45 @@ function buttons(words: string[], more: Partial<TouchHotkeysOptions> = {}) {
   return { options, touch: createTouchHotkeys(options) };
 }
 
+it('only hints once in ten seconds across finger, mouse and keys, even with all 24 hotkeys empty', () => {
+  characterHotkeys.words.fill('');
+  const cast = vi.fn(), say = vi.fn();
+  const combat = { cast, cooldownUntil: () => 0, manaCost: () => 0 };
+  const touch = bindTouchHotkeys({ combat: () => combat as unknown as CombatBindingHandle, mana: () => 50, say, actions: {} });
+  const off = bindDesktopShortcuts(touch.key, vi.fn());
+  const field = document.body.appendChild(document.createElement('button'));
+  field.focus();
+  const [first, second] = shown(touch.el);
+  const finger = (type: string) => first.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 2, pointerType: 'touch' }));
+  const key = (code: string, shiftKey = false) => field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, shiftKey }));
+  const hint = () => document.querySelector('.gp-popup')?.textContent;
+  const message = 'Nothing on this hotkey yet. Menu, then Hotkeys.';
+  finger('pointerdown');
+  vi.advanceTimersByTime(700);
+  expect(hint()).toBeUndefined();
+  finger('pointerup');
+  expect(hint()).toBe(message);
+  vi.advanceTimersByTime(9999);
+  press(second);
+  key('Digit1');
+  expect(hint()).toBeUndefined();
+  vi.advanceTimersByTime(1);
+  key('F2');
+  expect(hint()).toBe(message);
+  for (const go of [() => press(second), () => key('Digit1'), () => key('Digit6', true)]) {
+    vi.advanceTimersByTime(10_000);
+    expect(hint()).toBeUndefined();
+    go();
+    expect(hint()).toBe(message);
+  }
+  expect(document.activeElement).toBe(field);
+  expect(document.querySelector('.pad-editor,[data-pressed=true]')).toBeNull();
+  expect(cast).not.toHaveBeenCalled();
+  expect(say).not.toHaveBeenCalled();
+  off();
+  touch.destroy();
+});
+
 it('presses the hotkey on each round button, at once and one time', () => {
   const { options, touch } = buttons(filled([0, 'exura'], [4, 'exori'], [5, 'action:map']));
   const [cross, circle, , , r1, r2] = shown(touch.el);
@@ -47,7 +87,7 @@ it('presses the hotkey on each round button, at once and one time', () => {
   r2.click();
   expect(options.press).toHaveBeenCalledTimes(3);
   press(circle);
-  expect(options.choose).toHaveBeenCalledWith(1);
+  expect(options.press).toHaveBeenCalledTimes(3);
   touch.destroy();
 });
 
@@ -284,17 +324,16 @@ it('presses the second set with 7 to 12 whatever set is on, and turns only when 
   touch.update();
   expect(touch.nextSet()).toBeNull();
   touch.key(7);
-  expect(options.choose).toHaveBeenLastCalledWith(8); // Nothing there yet: the game asks what it should do.
+  expect(options.press).toHaveBeenCalledTimes(3);
   touch.destroy();
 });
 
 function phoneButtons() {
   const coarse = vi.spyOn(screenLayout, 'isFinger').mockReturnValue(true);
   const { touch, options } = buttons(filled([0, 'exura'], [1, 'item:self:107'], [2, 'action:next'], [6, 'exori']), { repeats: () => true });
-  const pencil = touch.tools.querySelector<HTMLElement>('.touch-pencil')!;
+  const pencil = touch.el.querySelector<HTMLElement>('.touch-pencil')!;
   const editing = () => pencil.getAttribute('aria-pressed') === 'true';
   const attack = touch.el.querySelector<HTMLElement>('.touch-attack')!;
-  document.body.appendChild(touch.tools);
   const stick = document.body.appendChild(document.createElement('div'));
   stick.className = 'joystick';
   const finger = (el: HTMLElement, type: string, pointerId = 1, clientX = 0) =>

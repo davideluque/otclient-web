@@ -45,6 +45,11 @@ function reveal(v: unknown): v is Reveal {
     && positive(v.part) && positive(v.parts) && v.part <= v.parts;
 }
 
+/** One word for each warning, or none at all. */
+function checkMarks(v: { warnings?: string[]; marks?: string[] }): void {
+  if (!strings(v.marks) || v.marks.length !== v.warnings?.length) delete v.marks;
+}
+
 export const discover: DiscoverProtocol = {
   build(request, spanish) {
     const command = 'cursor' in request ? 'list ' + (request.cursor ?? '-') : 'hint ' + request.id + ' ' + request.level;
@@ -56,11 +61,18 @@ export const discover: DiscoverProtocol = {
     if (!page && !text.startsWith('d1 reveal ')) return;
     let v: unknown;
     try { v = JSON.parse(text.slice(page ? 8 : 10)); } catch { return; }
-    if (!page) return reveal(v) ? { reveal: v } : undefined;
+    if (!page) {
+      if (!reveal(v)) return;
+      if ('nudge' in v) checkMarks(v);
+      return { reveal: v };
+    }
     if (!object(v)) return;
     if (v.no === 'later') return { page: { no: v.no } };
     const { rev, next, total, langs, points } = v;
     if (string(rev) && (next === null || string(next)) && (total === 0 || positive(total))
-      && strings(langs) && Array.isArray(points) && points.every(point)) return { page: { rev, next, total, langs, points } };
+      && strings(langs) && Array.isArray(points) && points.every(point)) {
+      points.forEach(checkMarks);
+      return { page: { rev, next, total, langs, points } };
+    }
   },
 };

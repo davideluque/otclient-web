@@ -8,7 +8,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
  * A short message over the page, gone by itself after `ms`. It stands in nobody's way: it moves nothing,
  * takes no focus and no clicks. One at a time: a new one takes the place of the last, which is old news by then.
  */
-export function showPopup(text: string, { title = '', ms = 4000 } = {}): void {
+export function showPopup(text: string, { title = '', ms = 4000, picture }: { title?: string; ms?: number; picture?: HTMLElement } = {}): void {
   if (!popup) {
     popup = document.createElement('div');
     popup.className = 'gp-panel gp-popup';
@@ -21,7 +21,8 @@ export function showPopup(text: string, { title = '', ms = 4000 } = {}): void {
     heading.textContent = title;
     parts.unshift(heading);
   }
-  el.replaceChildren(...parts);
+  el.classList.toggle('with-picture', !!picture);
+  el.replaceChildren(...picture ? [picture] : [], ...parts);
   if (!el.isConnected) document.body.appendChild(el);
   clearTimeout(timer);
   timer = setTimeout(hidePopup, ms);

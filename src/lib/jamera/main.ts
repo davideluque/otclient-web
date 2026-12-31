@@ -79,7 +79,7 @@ import { carriedThings } from './carriedThings';
 import { bindDragItems } from './dragItems';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
-import { FIXED_BRIGHTNESS, NIGHT_BRIGHTNESS, loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+import { FIXED_BRIGHTNESS, levelsBelowDefault, loadLevelsBelow, NIGHT_BRIGHTNESS, loadBrightness, loadLightMode, saveBrightness, saveLevelsBelow, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
@@ -931,6 +931,15 @@ const login = mountLoginScreen(root, {
         get: () => loadLightMode() === 'follow' ? 100 - loadBrightness() : loadBrightness(),
         set: (pct) => {
           saveBrightness(loadLightMode() === 'follow' ? 100 - pct : pct);
+          window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
+        },
+      },
+      {
+        kind: 'slider', section: 'Display', group: 'Lighting', get defaultValue() { return levelsBelowDefault(); }, label: 'Levels below you',
+        hint: 'How bright they are. A little darker, and you see at once which level is yours.',
+        min: 0, max: 100, step: 5, unit: '%', get: loadLevelsBelow,
+        set: (pct) => {
+          saveLevelsBelow(pct);
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import {afterEach, expect, it} from 'vitest';
-import {NIGHT_AMBIENT, computeAmbient, computePlayerAmbient, loadLightMode, resetBrightnessCache, saveLightMode, saveBrightness} from '../lib/lighting';
+import {NIGHT_AMBIENT, computeAmbient, computePlayerAmbient, levelTint, loadLightMode, resetBrightnessCache, saveLevelsBelow, saveLightMode, saveBrightness} from '../lib/lighting';
 
 afterEach(() => { localStorage.clear(); resetBrightnessCache(); });
 
@@ -57,4 +57,13 @@ it('fixed 15% is tinted blue, not neutral grey (field value was #262626)', () =>
   const c = computePlayerAmbient(40, 215, 'fixed', 15);
   expect(c).not.toBe(0x262626);
   expect(c & 255).toBeGreaterThan(c >> 16);
+});
+
+it('makes the levels below a little darker, never the own level or one above, and none of them unasked with a fixed light', () => {
+  expect([6, 7, 8, 9].map(z => levelTint(z, 7))).toEqual([0xffffff, 0xffffff, 0xcccccc, 0xcccccc]);
+  saveLightMode('fixed');
+  expect(levelTint(8, 7)).toBe(0xffffff);
+  saveLevelsBelow(50);
+  resetBrightnessCache(); // As after the page is loaded again.
+  expect(levelTint(8, 7)).toBe(0x7f7f7f);
 });

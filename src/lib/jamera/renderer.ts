@@ -2,7 +2,7 @@ import { Container, RenderTexture, type Sprite, type Texture } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
-  creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
+  creatureLightSource, levelTint, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import { spriteIndex, readPixelDisplacement, refreshSprites } from '../tileRenderer';
 import { PicturePages } from '../render/picturePages';
@@ -702,6 +702,8 @@ export function bindRenderer(
       // Every tile repaint changes the key as well.
       stream?.sceneDrawn();
     }
+
+    for (const [z, floor] of floors) floor.container.tint = levelTint(z, world.playerZ);
 
     // ── Light overlay: server world light × brightness preference ──
     const ambientColor = computePlayerAmbient(world.worldLight.level, world.worldLight.color, loadLightMode(), loadBrightness());

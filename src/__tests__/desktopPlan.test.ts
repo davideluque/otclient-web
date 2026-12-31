@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { desktopPlan, type Box } from '../lib/ui/desktopPlan';
 
-const sizes = [[1000, 600], [1280, 720], [1366, 650], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [1200, 1900]];
+const sizes = [[900, 720], [1000, 600], [1280, 720], [1366, 650], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [1200, 1900]];
 const apart = (a: Box, b: Box): boolean =>
   a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 
@@ -18,6 +18,9 @@ describe('the places on a computer', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(height - plan.gap);
         for (const other of boxes.slice(i + 1)) expect(apart(box, other)).toBe(true);
       }
+      // The twelve squares of the action bar, 6 between them, 20 between the two groups, 6 and a line of 2 at each end.
+      expect(12 * plan.slot + 10 * 6 + 20 + 2 * 8).toBeLessThanOrEqual(plan.bar.width);
+      expect(plan.slot).toBeGreaterThanOrEqual(30);
       // The server sends no more than this around the character.
       expect(plan.world.width).toBeLessThanOrEqual(15 * plan.tile);
       expect(plan.world.height).toBeLessThanOrEqual(11 * plan.tile);

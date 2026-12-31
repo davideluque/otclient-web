@@ -309,6 +309,8 @@ for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in
   const world = await page.locator('body > canvas').boundingBox(), column = await side.boundingBox();
   expect(column.x).toBeGreaterThan(world.x + world.width);
   expect(column.x + column.width).toBeLessThanOrEqual(width);
+  // All squares of the action bar stand inside their frame.
+  expect(await page.locator('.action-bar').evaluate(el => { const bar = el.getBoundingClientRect(); return [...el.querySelectorAll('button')].filter(b => { const box = b.getBoundingClientRect(); return box.left < bar.left + 6 || box.right > bar.right - 6; }).length; })).toBe(0);
   const parts = ['body > canvas','.hud','.battle-list','.inventory-pane','.game-menu-btn'];
   const rest = await places(page,parts);
   await shot('rest');

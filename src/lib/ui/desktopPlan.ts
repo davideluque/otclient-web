@@ -17,6 +17,8 @@ export interface DesktopPlan {
   left: Box | null;
 }
 
+/** Between the twelve squares of the action bar and around them, as in actionBar.css. */
+const BAR_SPACE = 96;
 const COLUMN = 232, SLOT = 40, COLUMNS_SHOWN = 15, ROWS_SHOWN = 11;
 
 /**
@@ -26,9 +28,10 @@ const COLUMN = 232, SLOT = 40, COLUMNS_SHOWN = 15, ROWS_SHOWN = 11;
 export function desktopPlan(width: number, height: number, size: number, chat: StripChoice): DesktopPlan {
   const unit = size * Math.min(1.3, Math.max(.9, .55 + height / 2000));
   const gap = height < 800 ? 8 : height < 1300 ? 12 : 16;
-  const column = Math.round(COLUMN * unit), slot = Math.round(SLOT * unit), bar = slot + 2 * gap;
+  const column = Math.round(COLUMN * unit);
   const both = width - 4 * gap - 2 * column >= 12 * 64;
   const room = width - (both ? 4 : 3) * gap - (both ? 2 : 1) * column;
+  const slot = Math.min(Math.round(SLOT * unit), Math.floor((room - BAR_SPACE - 2 * gap) / 12)), bar = slot + 2 * gap;
   const free = (strip: number): number => height - 4 * gap - bar - strip;
   // Pulling at the chat's edge never changes the size of the figures, only how much of the world is seen.
   const usual = free(stripHeight(height, unit));

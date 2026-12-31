@@ -627,10 +627,13 @@ const login = mountLoginScreen(root, {
       },
     });
     teardownChat?.destroy();
+    teardownVip?.destroy();
+    teardownVip = bindVip(client);
     world.npcHears = client.getProtocol().chat.npcHears;
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
+      vip: teardownVip,
       before: chatBefore,
       onDeathMessage: onDeath,
       onSmallStatus: text => { teardownInteractions?.pushes.end(); controller?.refuseLoot(text); teardownContainers?.refused(); },
@@ -773,8 +776,6 @@ const login = mountLoginScreen(root, {
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(wasOpen('battle'));
-    teardownVip?.destroy();
-    teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
     questLog?.destroy();

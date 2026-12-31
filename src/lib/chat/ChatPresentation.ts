@@ -8,6 +8,7 @@ import type { ReadingPlace } from './readingPlace';
 import { sayNpcWords, type SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
+import type { MessageMenuOptions } from './messageMenu';
 import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { folds, hasChatStrip, loadStrip, saveStrip, shortWindow, showStrip } from '../ui/chatStrip';
@@ -21,7 +22,7 @@ function rememberUpright(open: boolean): void {
   try { localStorage.setItem(UPRIGHT_KEY, open ? 'open' : 'hidden'); } catch { /* Session only. */ }
 }
 
-export interface ChatPresentationOptions {
+export interface ChatPresentationOptions extends MessageMenuOptions {
   chatManager: ChatManager;
   protocol: GameProtocol;
   sendPacket: SendPacketFn;
@@ -158,6 +159,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   };
 
   const glance = createGlanceChatOverlay({
+    vip: opts.vip, tell: opts.tell,
     chatManager,
     onOpenQuick: openLine,
     onToggle: () => choose(chatManager.presentationMode === 'quick' ? 'glance' : 'quick'),
@@ -165,6 +167,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   });
 
   const quick = createQuickChatView({
+    vip: opts.vip, tell: opts.tell,
     chatManager,
     protocol,
     sendPacket,
@@ -193,6 +196,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   });
 
   const fullView = createFullChatView(chatManager, protocol, sendPacket, opts.parent ?? document.body, {
+    vip: opts.vip, tell: opts.tell,
     drafts,
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,

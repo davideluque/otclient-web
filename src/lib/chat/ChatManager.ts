@@ -1,4 +1,5 @@
 import type { ChatChannelInfo, ChatMessage, SpeakKind } from '../net/common/types';
+import { isIgnored } from '../deviceSettings';
 import { plainNpcText } from './npcKeywords';
 import type { NpcChatContext } from './npcContext';
 import { NpcTalk } from './npcTalk';
@@ -61,6 +62,18 @@ export const NPC_CHANNEL_ID = 0x7ffe0002;
  * channel id. It has no server channel, so speech typed there goes out as Say.
  */
 export const PLAYTEST_CHANNEL_ID = 0xfff0;
+
+/** Only speech from another player offers player actions or can be ignored. */
+export function otherPlayer(msg: ChatMessage): boolean {
+  if (!msg.senderName || msg.system || msg.own || msg.fromNpc || msg.toPlayer || msg.onMapOnly || msg.channelId === PLAYTEST_CHANNEL_ID) return false;
+  switch (msg.messageType) {
+    case 'say': case 'whisper': case 'yell':
+    case 'channel': case 'channelRed': case 'channelOrange': case 'channelRedAnonymous':
+    case 'privateFrom': case 'privateRed':
+      return true;
+    default: return false;
+  }
+}
 
 /**
  * Private-conversation tabs are client-local: the server has no channel id
@@ -322,7 +335,7 @@ export class ChatManager {
     for (const listener of this.messageListeners) listener(msg);
   }
 
-  private findPrivateChannel(name: string): Channel | undefined {
+  findPrivateChannel(name: string): Channel | undefined {
     const wanted = name.toLowerCase();
     for (const channel of this.channels.values()) {
       if (channel.privateWith?.toLowerCase() === wanted) return channel;
@@ -388,6 +401,7 @@ export class ChatManager {
   }
 
   handleMessage(msg: ChatMessage): void {
+    if (otherPlayer(msg) && isIgnored(msg.senderName)) return;
     if (this.isDuplicateSpeech(msg)) return;
     msg.order = ++this.lastOrder;
     const quiet = !!msg.position && !!this.quiet?.includes(msg.senderName);

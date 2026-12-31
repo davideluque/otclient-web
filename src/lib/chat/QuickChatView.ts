@@ -4,7 +4,7 @@ import { onPress, type Press } from '../ui/holdPress';
 import { onMousePress } from '../ui/mousePress';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { cannotSend, type SendPacketFn, submitChatInput, tellNpc, writeHint } from './ChatUI';
-import { buildMessageRow } from './chatDom';
+import { createMessageMenu, type MessageMenuOptions } from './messageMenu';
 import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
@@ -27,7 +27,7 @@ export interface EmergencySpellAction {
   onCast: () => void;
 }
 
-export interface QuickChatViewOptions {
+export interface QuickChatViewOptions extends MessageMenuOptions {
   chatManager: ChatManager;
   protocol: GameProtocol;
   sendPacket: SendPacketFn;
@@ -199,12 +199,14 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   unread.className = 'strip-unread';
   head.append(last, tabsEl, unread, headActions);
   const drawArrows = stripTabs(tabsEl);
+  const lines = createMessageMenu(el, opts.chatManager, opts, opts.onStartWriting);
+  lines.bind(last);
   last.addEventListener('click', event => {
     if (event.target === last) opts.onOpenLine();
   });
   const renderFolded = (): void => {
     const { latest, unreadCount } = opts.chatManager;
-    const row = latest && buildMessageRow(latest, 'strip-message');
+    const row = latest && lines.row(latest, 'strip-message');
     if (row) row.onclick = () => opts.onOpenLine(latest);
     last.replaceChildren(...row ? [row] : []);
     unread.textContent = unreadCount ? unreadCount + ' new' : '';
@@ -212,6 +214,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   const messagesEl = document.createElement('div');
   messagesEl.className = 'quick-chat-messages';
+  lines.bind(messagesEl);
 
   const npcEl = document.createElement('div');
   npcEl.className = 'quick-chat-npc';
@@ -376,8 +379,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       const prevHeight = messagesEl.scrollHeight, prevScroll = messagesEl.scrollTop;
       for (let i = 0; i < gone; i++) messagesEl.firstElementChild?.remove();
       if (gone && !atEnd) messagesEl.scrollTop = prevScroll - (prevHeight - messagesEl.scrollHeight);
-      messagesEl.append(...messages.slice(kept).map(msg => buildMessageRow(msg)));
-    } else messagesEl.replaceChildren(...messages.map(msg => buildMessageRow(msg)));
+      messagesEl.append(...messages.slice(kept).map(msg => lines.row(msg)));
+    } else messagesEl.replaceChildren(...messages.map(msg => lines.row(msg)));
     const moved = drawnChannel !== channel.id;
     drawnChannel = channel.id;
     rows = [...messages];
@@ -463,6 +466,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   });
   // Upright the chat stays on the screen: the key only leaves the field. Elsewhere it closes the chat (openPanes.ts).
   inputEl.addEventListener('keydown', event => {
+    if (lines.visible) return;
     if (event.key !== 'Escape' || event.isComposing || !(isUprightPhone() || hasChatStrip())) return;
     event.preventDefault();
     if (!event.repeat) finishWriting();
@@ -550,6 +554,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     saveScroll,
     destroy: () => {
+      lines.destroy();
       menu?.sheet.close();
       for (const stop of stopMouse) stop();
       unsubViewport();

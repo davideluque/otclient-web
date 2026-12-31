@@ -146,7 +146,7 @@ export async function select(page, selector, label) {
       if (!root) return 'wait';
       // Without its second line. This runs in Chromium 79: no ?. here.
       const nameOf = e => { const name = e.querySelector('.gp-label'); return name && name.firstChild && name.firstChild.textContent; };
-      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"]')).filter(e => e.getClientRects().length);
+      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"],.msg[tabindex="0"]')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·')
         || nameOf(e) === label);
       if (!dest) return 'wait';

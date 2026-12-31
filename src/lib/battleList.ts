@@ -445,7 +445,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     let value = '';
     el.classList.remove('tight'); // It hides a button that has to be measured.
     const root = document.documentElement;
-    if (!el.offsetHeight || !(most > 0)) root.classList.remove(SWITCHES_LEFT);
+    if (!el.offsetHeight || !(most > 0)) root.classList.toggle(SWITCHES_LEFT, false);
     if (most > 0) {
       const height = ({ offsetHeight }: HTMLElement): number => offsetHeight && offsetHeight + 3; // With the gap below it.
       const leave = height(leaveBtn), shared = height(sharedExpBtn);

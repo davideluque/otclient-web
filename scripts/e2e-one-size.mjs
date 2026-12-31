@@ -98,6 +98,7 @@ test('one size for everything in the side panels', async ({page}, info) => {
   await openMenu(page);
   for (const name of ['Character','Skills']) await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   await expect(page.locator('.side .skill-pane')).toBeVisible();
+  await expect(page.locator('.gp-popup')).toHaveCount(0,{timeout:15_000}); // A message has the size of the floating windows.
   await compare(page,'panels',name => process.env.PICTURES && page.screenshot({path:info.outputPath(name + '.png')}),'--side-u');
 });
 

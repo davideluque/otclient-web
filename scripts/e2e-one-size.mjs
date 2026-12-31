@@ -123,7 +123,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       ['map','.map-screen',() => menu('Map')],
       ['vip','.vip-list .card',() => menu('VIP')],
       ['changelog','.changelog-card',() => menu('Changelog')],
-      ['hotkeys','.pad-hotkeys',() => menu('Hotkeys')],
+      ['hotkeys','.pad-hotkeys',async () => { await menu('Hotkeys'); await page.getByRole('tab',{name:'Ring',exact:true}).click(); }],
       ['shop','.shop-pane',() => fixture('shop')],
       ['trade','.trade-pane',() => fixture('trade')],
       ['letter','.text-window .card',() => fixture('letter')],

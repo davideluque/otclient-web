@@ -19,6 +19,7 @@ export const namedActions = [
   {id:'action:minimap-out', action:'minimap-out', label:'Zoom small map out'},
   {id:'action:quick-chat', action:'quick-chat', label:'Quick phrases'},
   {id:'action:chat', action:'full-chat', label:'Chat'},
+  {id:'action:next-set', action:'next-set', label:'Next set'},
   {id:'action:next-preset', action:'next-preset', label:'Next preset'},
   {id:'action:controls', action:'sheet', label:'Hotkeys'},
 ] as const;

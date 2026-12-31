@@ -84,6 +84,8 @@ export interface KeyboardOptions {
   bindings?: Record<string, KeyAction>;
   /** True while an open window takes the keys: none walks or turns then, nor one that is held already. */
   blocked?: (target: Element | null) => boolean;
+  /** A hotkey takes this combination away from walking, even if its modifier comes up first. */
+  hotkey?: (event: KeyboardEvent) => boolean;
   /** Fires once for a turn on the spot: Ctrl or Cmd with an arrow, Shift with W A S D. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
@@ -149,15 +151,14 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     const action = bindings[e.code];
     if (!action) return;
 
+    if (!e.repeat) spent.delete(e.code);
+    if (opts.hotkey?.(e)) {
+      spent.add(e.code);
+      unseen.delete(e.code);
+      release(e.code);
+      return;
+    }
     if (action.type === 'move') {
-      if (!e.repeat) spent.delete(e.code);
-      // Alt + Q belongs to the loot shortcut, even if Alt is released first.
-      if (e.code === 'KeyQ' && e.altKey) {
-        spent.add(e.code);
-        unseen.delete(e.code);
-        release(e.code);
-        return;
-      }
       const letter = e.code.startsWith('Key'), command = e.ctrlKey || e.metaKey;
       const turns = opts.onTurn && action.dir < 4 && (e.code.startsWith('Arrow') ? command
         // Whoever walks with W held and presses Shift + 1 walks on.

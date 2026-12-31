@@ -93,6 +93,7 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
     else {
       await page.locator('.game-menu-btn').click();
       await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
+      await page.getByRole('tab',{name:'Ring',exact:true}).click();
     }
     const editor = page.locator('.pad-hotkeys');
     await expect(editor).toBeVisible();
@@ -209,10 +210,10 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
         await expect(selected).toContainText('Hints');
       } else await hints.scrollIntoViewIfNeeded();
       await shot('11-hints-on');
-      if (tv) await tap(page,14); else await use(hints.locator('.off'));
+      if (tv) await tap(page,14); else await use(hints);
       await expect(hints).toHaveAttribute('aria-checked','false');
       await shot('12-hints-off');
-      if (tv) await tap(page,15); else await use(hints.locator('.on'));
+      if (tv) await tap(page,15); else await use(hints);
       await expect(hints).toHaveAttribute('aria-checked','true');
       await shot('13-hints-on-again');
       if (tv) await tap(page,1); else await use(settings.getByRole('button',{name:'Close settings'}));

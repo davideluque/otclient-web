@@ -133,10 +133,10 @@ export function watchFade(list: HTMLElement, changed?: () => void): () => void {
 }
 
 /** Round a scrolling grid down to complete rows, including the gaps between them. */
-export function fitGridRows(grid: HTMLElement, row = grid.firstElementChild): void {
+export function fitGridRows(grid: HTMLElement): void {
   const top = grid.scrollTop;
   grid.style.maxHeight = '';
-  const height = row?.getBoundingClientRect().height;
+  const height = grid.firstElementChild?.getBoundingClientRect().height;
   if (!height || grid.scrollHeight <= grid.clientHeight + 1) return;
   const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
   const rows = Math.max(1, Math.floor((grid.getBoundingClientRect().height + gap + .5) / (height + gap)));

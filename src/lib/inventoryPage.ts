@@ -4,7 +4,7 @@ import { markBagCell, markWornCell } from './itemDrag';
 import { WORN_GRID } from './inventoryPane';
 import { ANY_SLOT } from './net/common/virtualPosition';
 import { paneSlot } from './openPanes';
-import { fitGridRows, watchFade } from './ui/gamePanel';
+import { watchFade } from './ui/gamePanel';
 import { onPress, watchReleases, type Press } from './ui/holdPress';
 import { onMousePress } from './ui/mousePress';
 import type { MousePress } from './ui/mouseRules';
@@ -80,11 +80,7 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
   });
   const head = make('div', el, 'gp-head');
   const title = make('h2', head, 'gp-title', 'Inventory');
-  const room = make('div', el, 'room');
-  const middle = make('div', room, 'gp-list');
-  const fit = () => fitGridRows(middle, middle.querySelector('.heading'));
-  const size = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
-  size?.observe(room);
+  const middle = make('div', el, 'gp-list');
   const stopFade = watchFade(middle);
   make('div', el, 'inventory-messages');
   const bar = make('div', el, 'bar');
@@ -118,7 +114,6 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
   function draw(sections: PageSection[], unselect: () => void) {
     clear = unselect;
     const { scrollLeft, scrollTop } = middle;
-    middle.classList.toggle('has-up', sections.some(section => section.up));
     const previous = middle.querySelector<HTMLElement>('.other')?.dataset.containerId;
     for (const stop of stopMouse.splice(0)) stop();
     middle.replaceChildren();
@@ -134,7 +129,6 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
       if (section.kind === 'worn') WORN_GRID.forEach(slot => cell(grid, section, slot - 1));
       else section.cells.forEach((_, i) => cell(grid, section, i));
     }
-    fit();
     middle.scrollTop = scrollTop;
     middle.scrollLeft = scrollLeft;
     const other = middle.querySelector<HTMLElement>('.other');
@@ -150,7 +144,6 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
     // A hold opens the menu before the finger lifts. Keep the list still until then.
     releases.whenUp(() => {
       fillBar(choice);
-      fit();
       showSelected();
     });
   }
@@ -214,7 +207,6 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
       releases.destroy();
       window.removeEventListener('resize', turned);
       for (const stop of stopMouse) stop();
-      size?.disconnect();
       stopFade();
       el.remove();
       if (current !== close) return;

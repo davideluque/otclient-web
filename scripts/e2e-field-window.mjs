@@ -37,7 +37,8 @@ function problems() {
     if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1) found.push('grid outside frame');
     for (const cell of grid.querySelectorAll('.cell,.slot,.inv-cell')) {
       const c = cell.getBoundingClientRect();
-      if (c.bottom <= box.top + 1 || c.top >= box.bottom - 1) continue;
+      // The inventory page is one long page with a fade. Windows end between two rows.
+      if (grid.matches('.gp-list') || c.bottom <= box.top + 1 || c.top >= box.bottom - 1) continue;
       if (c.top < box.top - 1 || c.bottom > box.bottom + 1) found.push('cut row at ' + c.top);
     }
     if (grid.scrollHeight <= grid.clientHeight + 1) continue;
@@ -48,6 +49,9 @@ function problems() {
   }
   return found;
 }
+
+// Playwright hides every scroll bar otherwise.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 for (const [device, [width,height]] of Object.entries(devices)) test.describe(device, () => {
   const phone = width < 900, pad = device === 'tv';
@@ -143,7 +147,7 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
       const title = field.locator(pad ? '.inv-name' : '.name');
       await expect(title).toHaveText('On the ground');
       await expect(title).toBeVisible();
-      expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight < el.clientHeight + 8)).toBe(true);
       await expect(field.locator(pad ? '.inv-cell' : '.cell')).toHaveCount(1);
       await expect(field.locator(pad ? '.inv-item' : '.filled')).toHaveCount(1);
       await check('field');

@@ -506,6 +506,7 @@ const login = mountLoginScreen(root, {
   onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
     teardownCombatModes?.discover?.destroy();
+    teardownCombatModes?.frags?.destroy();
     closeLootPage?.();
     teardownCombatModes?.lootList?.destroy();
     // While the scene still exists: what it is drawn from is loaded first next time.
@@ -965,7 +966,7 @@ const login = mountLoginScreen(root, {
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
-    const discover = teardownCombatModes.discover;
+    const { discover, frags } = teardownCombatModes;
     stopArrivals?.();
     stopArrivals = discover ? watchArrivals(discover, () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       point => tellFound(point, discover.spanish), inSpanish) : null;
@@ -985,6 +986,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', icon: CHARACTER, onSelect: toggleInventory },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
+      { label: 'Frags', group: 'character', visible: () => !!frags?.offered, onSelect: () => frags?.open(world, () => controller?.buttonName ?? null) },
       { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null, () => ({ x: world.playerX, y: world.playerY })) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {

@@ -1,4 +1,5 @@
 import { Container, Graphics, TextStyle } from 'pixi.js';
+import { SKULL_BITMAP, SKULL_COLORS, skullEdge } from './skull';
 import { createWorldText, WORLD_TEXT } from './worldText';
 import { healthBand, font } from '../ui/tokens';
 import type { CreatureMarkers } from '../net/common/types';
@@ -39,19 +40,6 @@ const ICON_SIZE = 11;
 const SHIELD_X = 0, SKULL_X = 12 * ICON_CELL, ICON_Y = BAR_HEIGHT + ICON_CELL;
 
 // 'X' = icon colour, 'w' = second colour, 'o' = edge, 'e' = dark detail, '.' = transparent. Procedural, so no sprite assets.
-const SKULL_BITMAP = [
-  '..ooooooo..',
-  '.oXXXXXXXo.',
-  'oXXXXXXXXXo',
-  'oXXXXXXXXXo',
-  'oXeeXXXeeXo',
-  'oXeeXXXeeXo',
-  'oXXXXeXXXXo',
-  '.oXXXXXXXo.',
-  '..oXeXeXo..',
-  '..oXXXXXo..',
-  '...ooooo...',
-];
 const SHIELD_BITMAP = [
   'ooooooooooo',
   'oXXXXXXXXXo',
@@ -73,14 +61,6 @@ const CROSS = [2, 3, 4, 5, 6, 7, 8].flatMap(y => [[y, y], [y + (y < 5 ? 1 : -1),
 const withSign = (cells: number[][]) => SHIELD_BITMAP.map((row, y) => [...row].map((cell, x) => cells.some(([cx, cy]) => cx === x && cy === y) ? '*' : cell).join(''));
 const SHARED_BITMAPS = { Active: withSign(TICK), Inactive: withSign(CROSS), Ineligible: withSign(CROSS) };
 
-const SKULL_COLORS: Record<NonNullable<CreatureMarkers['skull']>, number> = {
-  Yellow: 0xffe600,
-  Green: 0x20d020,
-  White: 0xffffff,
-  Red: 0xff2020,
-  // 8.x only (TFS Skulls_t SKULL_BLACK), with a red edge.
-  Black: 0x686868,
-};
 // Jamera const76.h: 1 white-yellow (inviting you), 2 white-blue (invited), 3 blue (member), 4 yellow (leader).
 const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
   'Inviting you': 0xffd800,
@@ -102,7 +82,7 @@ const SHIELD_BLINK_MS = 500;
 
 function drawIcon(label: string, bitmap: readonly string[], color: number, x: number, sign = color): Graphics {
   const icon = new Graphics();
-  const colors: Record<string, number> = { X: color, w: 0xffffff, '*': sign, e: 0x000000, o: color === SKULL_COLORS.Black ? 0xd01010 : 0x000000 };
+  const colors: Record<string, number> = { X: color, w: 0xffffff, '*': sign, e: 0x000000, o: skullEdge(color) };
   icon.label = label;
   bitmap.forEach((row, py) => {
     // One piece for each run of a colour: single cells would show seams between them.

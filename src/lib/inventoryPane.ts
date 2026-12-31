@@ -12,7 +12,7 @@
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { markWornCell } from './itemDrag';
-import { paneSlot } from './openPanes';
+import { dockedOr, paneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress } from './ui/mousePress';
 import type { MousePress } from './ui/mouseRules';
@@ -118,7 +118,7 @@ export function createInventoryPane(
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close inventory');
   closeBtn.addEventListener('click', () => opts.onClose?.());
-  const slot = paneSlot(() => opts.onClose?.(), 'inventory');
+  const slot = paneSlot(() => opts.onClose?.(), dockedOr('inventory'));
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 

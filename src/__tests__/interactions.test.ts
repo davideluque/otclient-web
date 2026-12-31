@@ -725,8 +725,9 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
-  it('never drags an item absent from the OTB Moveable set', () => {
-    const { handle, sent, touch } = mount(undefined, { moveableIds: new Set() });
+  it('never drags a fixed item even if the OTB calls it moveable', () => {
+    const item = { id: 2772 };
+    const { handle, sent, touch } = mount({ ...plain, items: [item], things: [{ kind: 'item', item }] }, { moveableIds: new Set([item.id]) });
     touch('pointerdown', 1, 400, 300);
     touch('pointermove', 1, 432, 300);
     touch('pointerup', 1, 432, 300);
@@ -1111,9 +1112,12 @@ describe('long-press pointer tracking', () => {
     function scene(things: Record<string, number[]>, opts: Parameters<typeof mount>[1] = {}, who?: { id: number; x: number; y: number }) {
       const onMenu = vi.fn(() => null), onCreatureTap = vi.fn(), m = mount(undefined, { sceneryIds: new Set([OPEN]), onMenu, onCreatureTap, ...opts });
       const somebody = who && { ...who, z: 7, health: 100 };
+      const itemsAt = new Map<string, { id: number }[]>();
       Object.assign(m.world, {
         getTile: (x: number, y: number) => {
-          const items = [200, ...things[`${x},${y}`] ?? []].map(id => ({ id })), here = somebody?.x === x && somebody.y === y;
+          const key = `${x},${y}`, here = somebody?.x === x && somebody.y === y;
+          const items = itemsAt.get(key) ?? [200, ...things[key] ?? []].map(id => ({ id }));
+          itemsAt.set(key, items);
           return { x, y, z: 7, items, creatures: here ? [somebody] : [], things: [...items.map(item => ({ kind: 'item', item })), ...here ? [{ kind: 'creature', creature: somebody }] : []] };
         },
         getCreature: (id: number) => id === somebody?.id ? somebody : undefined,
@@ -1122,6 +1126,24 @@ describe('long-press pointer tracking', () => {
     }
     const rope: InteractionsOptions['carried'] = () => [{ item: { id: ROPE }, from: { position: { x: 0xffff, y: 0x40, z: 2 }, thingId: ROPE, stackPos: 2, item: { id: ROPE } } }] as never;
     const roles: ObjectRoles = { ...foodRoles, ropeSpots: new Set([SPOT]), ropes: new Set([ROPE]) };
+
+    it('drags a creature with a finger without a picture, a menu or an attack on release', () => {
+      const { touch, canvas, handle, sent, onCreatureTap, onMenu } = scene({}, {}, { id: RAT, x: 101, y: 200 });
+      touch('pointerdown', 1, 432, 300);
+      touch('pointermove', 1, 464, 300);
+      vi.advanceTimersByTime(600);
+      expect(document.querySelectorAll('.push-target')).toHaveLength(8);
+      expect(document.querySelector<HTMLElement>('.world-item-drop')?.dataset.position).toBe('102,200,7');
+      expect(document.querySelector('.world-item-drag')).toBeNull();
+      touch('pointerup', 1, 464, 300);
+      canvas.dispatchEvent(new MouseEvent('click', { clientX: 464, clientY: 300, bubbles: true }));
+      expect(sent).toEqual([[0x78, 101, 0, 200, 0, 7, 0x63, 0, 1, 102, 0, 200, 0, 7, 1]]);
+      expect(document.querySelector('.world-item-drop,.push-target')).toBeNull();
+      expect(onCreatureTap).not.toHaveBeenCalled();
+      expect(onMenu).not.toHaveBeenCalled();
+      handle.destroy();
+    });
+
     /** The release, that many ms after the press as the hardware saw it. */
     const late = (canvas: HTMLElement, after: number, pointerType: string) => {
       const at = { pointerType, pointerId: 1, button: 0, isPrimary: true, clientX: 432, clientY: 300, bubbles: true }, events = ['pointerdown', 'pointerup'].map(type => new PointerEvent(type, at));

@@ -19,7 +19,7 @@ function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
   const now: Partial<TileActions> = { inReach: true, creatureId: null, ...tile };
   const item = { position: at, thingId: 8, stackPos: 2, count: 4, item: BODY };
   const interactions = {
-    describeTile: () => now, containersOn: () => [item], floorItem: () => now.canPickUp ? item : null,
+    describeTile: () => now, containersOn: () => [item], floorItem: () => now.canMove || now.canPickUp ? item : null,
     useTile: vi.fn(() => true), openThing: vi.fn(() => true), moveFloorItem: vi.fn(() => true), armMove: vi.fn(), tooLate: vi.fn(),
   };
   const creature = { id: tile.creatureId, name: 'cave rat', z: 7, health: 100 };
@@ -40,7 +40,7 @@ it('puts what is done most first and Look last for a finger, and Look first for 
   expect(setup(everything, 'mouse').labels).toEqual(['Look (Shift)', ...rest]);
 });
 
-it('keeps creature actions before Pick up and Move for touch and mouse', () => {
+it('keeps creature actions before Pick up and Move, and has no Push while something loose lies there', () => {
   const tile = { creatureId: RAT, canPickUp: true, canLook: true };
   expect(setup(tile).labels).toEqual(['Attack', 'Follow', 'Pick up', 'Move', 'Look']);
   document.body.replaceChildren();
@@ -48,7 +48,7 @@ it('keeps creature actions before Pick up and Move for touch and mouse', () => {
 });
 
 it('names the key for an attack only where the key does it', () => {
-  expect(setup({ creatureId: RAT, canLook: true }, 'mouse').labels).toEqual(['Look (Shift)', 'Attack (Alt)', 'Follow']);
+  expect(setup({ creatureId: RAT, canLook: true }, 'mouse').labels).toEqual(['Look (Shift)', 'Attack (Alt)', 'Follow', 'Push']);
   document.body.replaceChildren();
   const { host, combat } = setup({ creatureId: FRIEND, canLook: true });
   const people = { isNpc: () => false, isPlayer: () => true, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
@@ -78,12 +78,12 @@ it('offers only what goes there, and no menu where nothing does', () => {
 });
 
 it('with a controller attacks only monsters here; players get Follow and party', () => {
-  expect(setup({ creatureId: RAT, canLook: true }).labels).toEqual(['Attack', 'Follow', 'Look']);
+  expect(setup({ creatureId: RAT, canLook: true }).labels).toEqual(['Attack', 'Follow', 'Push', 'Look']);
   document.body.replaceChildren();
-  expect(setup({ creatureId: SAM, canLook: true }).labels).toEqual(['Follow', 'Look']);
+  expect(setup({ creatureId: SAM, canLook: true }).labels).toEqual(['Follow', 'Push', 'Look']);
   document.body.replaceChildren();
   const friend = setup({ creatureId: FRIEND, canLook: true });
-  expect(friend.labels).toEqual(['Follow', 'Invite to party', 'Look']);
+  expect(friend.labels).toEqual(['Follow', 'Push', 'Invite to party', 'Look']);
   friend.choose('Invite to party');
   expect(friend.party.send).toHaveBeenCalledWith(['invite', FRIEND]);
   // With a controller a player is attacked from the Battle list.
@@ -96,9 +96,9 @@ it('gives a player and an NPC what goes with people, also from their tile', () =
   document.body.replaceChildren();
   const people = { isNpc: (id: number) => id === SAM, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
   const labels = (id: number) => creatureMenu({ ...host, people }, id)!.actions.map(action => action.label);
-  expect(labels(FRIEND)).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Look']);
-  expect(labels(SAM)).toEqual(['Talk', 'Follow', 'Look']);
-  expect(labels(RAT)).toEqual(['Attack', 'Follow', 'Look']);
+  expect(labels(FRIEND)).toEqual(['Follow', 'Push', 'Invite to party', 'Trade…', 'Message', 'Look']);
+  expect(labels(SAM)).toEqual(['Talk', 'Follow', 'Push', 'Look']);
+  expect(labels(RAT)).toEqual(['Attack', 'Follow', 'Push', 'Look']);
   // The tile has the same entries, with its own Look last.
   const tile = openTileMenu({ ...host, people }, at, { by: 'finger', x: 1, y: 1 }, () => null)!;
   expect([...tile.el.querySelectorAll('.gp-list button')].map(button => button.textContent)).toEqual(labels(FRIEND));
@@ -164,6 +164,13 @@ it('uses the very thing it named, and says when that is no longer possible', () 
   expect(moved.interactions.tooLate).toHaveBeenCalledOnce();
 });
 
+it('offers Move without Pick up for a body too big to carry', () => {
+  const t = setup({ use: 'open', canMove: true, canPickUp: false, canLook: true });
+  expect(t.labels).toEqual(['Open', 'Move', 'Look']);
+  t.choose('Move');
+  expect(t.interactions.armMove).toHaveBeenCalledExactlyOnceWith(t.item);
+});
+
 it('picks up and moves the whole pile it was opened on', () => {
   const t = setup(everything);
   t.choose('Pick up');
@@ -185,7 +192,7 @@ it('offers an attack on a player on its own, never first, held while secure mode
     return { labels: buttons.map(button => button.textContent), attack: buttons.find(button => button.textContent?.startsWith('Attack'))! };
   };
   const shown = open();
-  expect(shown.labels).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look']);
+  expect(shown.labels).toEqual(['Follow', 'Push', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look']);
   shown.attack.dispatchEvent(new PointerEvent('pointerdown'));
   vi.advanceTimersByTime(900);
   shown.attack.dispatchEvent(new PointerEvent('pointerup'));
@@ -201,7 +208,7 @@ it('offers an attack on a player on its own, never first, held while secure mode
   combat.attackNeeds.mockReturnValue('press'); // They attacked me first, or secure mode is off.
   open().attack.click();
   expect(combat.fight).toHaveBeenLastCalledWith(FRIEND, false);
-  expect(open(true).labels).toEqual(['Look', 'Follow', 'Invite to party', 'Trade…', 'Message', 'Attack']);
+  expect(open(true).labels).toEqual(['Look', 'Follow', 'Push', 'Invite to party', 'Trade…', 'Message', 'Attack']);
   document.body.replaceChildren();
   combat.attackNeeds.mockReturnValue('never');
   expect(open().labels.join()).not.toContain('Attack');

@@ -63,7 +63,8 @@ interface Found { ref: ThingRef; item: Readonly<MapTileItem> }
 interface Carried extends Found { from: Spot; amount: number }
 
 /** Equipment and fighting style beside the backpack and one other open bag. */
-export function openInventoryScreen(host: InventoryHost, start?: StartAt): InventoryScreen {
+/** `again`: it was open when the connection was lost, with the windows that are open now. */
+export function openInventoryScreen(host: InventoryHost, start?: StartAt, again = false): InventoryScreen {
   const { client, containers } = host;
   const protocol = client.getProtocol();
   const el = document.createElement('section');
@@ -726,6 +727,10 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       mine.add(pack);
     } else openAt(cursor, false);
     if (pack !== null) cursor = { place: pack, index: 0 };
+  }
+  if (again) for (const { id, onFloor } of containers.shown) {
+    opened.add(id);
+    if (!onFloor) mine.add(id);
   }
   if (start && windows().includes(start.place)) {
     cursor = { place: start.place, index: start.index };

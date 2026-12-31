@@ -17,6 +17,8 @@ const middle = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 async function layout(page, sets, {left=0,right=0,top=0,bottom=0} = {}) {
   await waitForBounces(page);
   await expect(page.locator('.touch-hotkeys ul.on')).toHaveCSS('transform','none');
+  // After turning the phone the pencil hides with the next update.
+  await page.waitForFunction(() => !document.documentElement.matches('.phone-chat') || document.querySelector('.touch-pencil').hidden);
   const {buttons,others,width,height} = await page.evaluate(() => {
     const buttons = {}, others = [];
     const box = el => {

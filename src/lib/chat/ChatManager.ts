@@ -13,6 +13,8 @@ export interface Channel {
   unread: number;
   /** Set on private-conversation tabs: the other player's name. */
   privateWith?: string;
+  /** Reopened from a line, still waiting for the server to confirm the join. */
+  joining?: boolean;
 }
 
 export interface SpeechBubble {
@@ -227,8 +229,10 @@ export class ChatManager {
     const activates = activate && this._activeChannelId !== id;
     if (activates) this.activate(id);
     if (existing) {
-      if (existing.name !== name || activates) {
-        existing.name = name;
+      if (existing.name !== name || activates || existing.joining) {
+        // A different name has a different draft, even if the server reused the id.
+        if (existing.name !== name) this.channels.set(id, { ...existing, name, joining: false });
+        else existing.joining = false;
         this.notifyChannelsChanged();
       }
       return;
@@ -260,6 +264,21 @@ export class ChatManager {
     if (!existing) this.channels.set(id, { id, name, messages: [], unread: 0, privateWith: name });
     if (!existing || activates) this.notifyChannelsChanged();
     return id;
+  }
+
+  /** The folded strip can outlive a tab. Bring back its line with it. */
+  openLine(msg: ChatMessage): void {
+    const tab = msg.replyTo;
+    if (!tab) return;
+    // After closing NPCs, the next words from an NPC may have landed in Default.
+    if (msg.fromNpc || tab.id === NPC_CHANNEL_ID) {
+      this.npcTabClosed = false;
+      this.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
+    } else if (tab.privateWith !== undefined) this.openPrivateChannel(tab.privateWith, true);
+    else if (this.channels.has(tab.id)) this.setActiveChannel(tab.id);
+    else this.addChannel(tab.id, tab.name, true);
+    const channel = this.activeChannel;
+    if (channel && !channel.messages.length) channel.messages.push(msg);
   }
 
   /**
@@ -437,6 +456,8 @@ export class ChatManager {
   }
 
   private appendMessage(channel: Channel, msg: ChatMessage): void {
+    // Private messages and words to NPCs go into Default first, then into their own tab.
+    msg.replyTo = { id: channel.id, name: channel.name, privateWith: channel.privateWith };
     channel.messages.push(msg);
     if (channel.messages.length > MAX_MESSAGES_PER_CHANNEL) {
       channel.messages.shift();

@@ -226,6 +226,8 @@ export type TextMessageKind =
   | 'unknown';
 
 export interface ChatMessage {
+  /** Client-side only. Where to reply from the preview, even after the tab was closed. */
+  replyTo?: ChatChannelInfo & { privateWith?: string };
   senderName: string;
   level?: number;
   messageType: SpeakKind;

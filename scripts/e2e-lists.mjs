@@ -169,7 +169,7 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
       await Promise.all([500,700].map(weight => document.fonts.load(weight + ' 16px "Alegreya Sans"')));
       const manager = new ChatManager();
       for (let i=0;i<30;i++) manager.openPrivateChannel('Somebody Else ' + i, i === 29);
-      window.testChat = createFullChatView(manager, {}, () => {});
+      window.testChat = createFullChatView(manager, {chat:{}}, () => {});
       window.testChat.open();
       for (let i=0;i<30;i++) manager.recordOwnPrivateMessage('Somebody Else 29', 'https://game.example/' + 'x'.repeat(300));
       window.testVip = createVipList({onAdd() {}, onRemove(guid) { window.removedVip = guid; }});
@@ -251,7 +251,7 @@ for (const [width, height] of [[1280,720], [390,844]]) {
       const manager = new ChatManager();
       window.say = text => manager.handleMessage({senderName:'Ann', messageType:'say', text, timestamp:1});
       for (let i=0;i<200;i++) window.say('line ' + i + (i % 3 ? '' : ' ' + 'long '.repeat(30))); // The history holds 200.
-      createFullChatView(manager, {}, () => {}).open();
+      createFullChatView(manager, {chat:{}}, () => {}).open();
     });
     const list = page.locator('.full-chat.open .full-chat-messages');
     /** The first line in view, and how far its top is above the list's. */

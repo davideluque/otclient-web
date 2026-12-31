@@ -565,6 +565,8 @@ if (process.env.TV_STRESS === '1') for (const rate of [4,6]) {
 
 test('TV relaunch probes the host and ends a silent game session', async ({page}) => {
   await fallbackSession(page);
+  // In the first second the server still answers the tidying up of its windows. Any answer shows that it is there.
+  await page.waitForTimeout(1500);
   await page.evaluate(() => { window.mockOffline = true; document.dispatchEvent(new CustomEvent('webOSRelaunch')); });
   // This mock sends no periodic server pings. An idle socket stays silent, and after 6 seconds the page says so.
   await expect(page.getByText('Back in a moment…')).toBeVisible({timeout:12_000});

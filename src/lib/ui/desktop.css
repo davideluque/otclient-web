@@ -27,10 +27,12 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side-inside .side-scroll { height:auto; padding:0 }
 
 .side-top { display:flex; align-items:center; padding:var(--gap) 0; border-bottom:1px solid var(--gp-divider) }
-.framed .side .game-menu-btn { order:-1; position:static; display:flex; align-items:center; width:auto; height:calc(38*var(--gp-u)); padding:0 calc(14*var(--gp-u)); border:1px solid var(--gp-frame); font:700 calc(16*var(--gp-u))/1 var(--gp-font) }
+.framed .side .game-menu-btn { position:static; display:flex; flex:1; align-items:center; justify-content:center; width:auto; height:calc(38*var(--gp-u)); padding:0 calc(14*var(--gp-u)); border:1px solid var(--gp-frame); font:700 calc(16*var(--gp-u))/1 var(--gp-font) }
 .side .game-menu-btn::after { content:"Menu"; margin-left:calc(10*var(--gp-u)) }
-.side .game-menu-btn .button-icon { width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)) }
-.framed .side .game-metrics { position:static; flex:1; width:auto; margin:0 0 0 var(--gap); padding:0; background:none; border:0; box-shadow:none; text-align:right; color:var(--gp-soft); font:500 calc(14*var(--gp-u))/1.35 var(--gp-font)!important }
+.side .game-menu-btn .button-icon { flex:none; margin:0; width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)) }
+/* Only text in the corner of the world: a click there reaches the game (#1343). */
+.framed .game-metrics.simple { top:calc(var(--world-y) + var(--side-gap))!important; left:auto!important; right:calc(100vw - var(--world-x) - var(--world-w) + var(--side-gap))!important; transform:none!important; font-size:calc(14*var(--side-u))!important;
+  text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000,-1px 1px #000,1px -1px #000,-1px -1px #000,0 0 4px #000 }
 
 .framed .side .minimap { position:relative; top:0!important; right:0!important; display:flex; --map:calc(152*var(--gp-u)); --map-high:min(var(--map),calc(50vh - 240px)) }
 .side .minimap-picture { flex:none; width:var(--map); height:var(--map-high); box-shadow:0 0 0 1px var(--gp-frame) }

@@ -7,7 +7,7 @@ import { shownPlan } from './desktopPlan';
  * those move in here, for a finger or a controller back onto the page. The order in the column is the order in this list.
  */
 const PLACES: readonly (readonly [side: 'left' | 'right', group: string, windows: readonly string[]])[] = [
-  ['right', 'top', ['.game-menu-btn', '.game-metrics.simple']],
+  ['right', 'top', ['.game-menu-btn']],
   ['right', 'map', ['.minimap']],
   ['right', 'self', ['.hud', '.status-bar']],
   ['right', 'worn', ['.inventory-pane', '.combat-buttons']],

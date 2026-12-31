@@ -33,10 +33,10 @@ it('takes the windows in and gives them back to where they were', () => {
 
 it('finds the place of a window that opens later, and what is gone does not come back', async () => {
   show(wide);
-  const bags = add('container-pane'), numbers = add('game-metrics');
+  const bags = add('container-pane'), numbers = add('game-metrics simple');
   await new Promise(done => setTimeout(done));
   expect(bags.closest('.side-left')).not.toBeNull();
-  expect(numbers.parentElement).toBe(document.body); // The testers' long readout has no place in a column.
+  expect(numbers.parentElement).toBe(document.body); // They float over the world (#1343).
   bags.remove();
   show(null);
   expect(document.querySelector('.container-pane')).toBeNull();

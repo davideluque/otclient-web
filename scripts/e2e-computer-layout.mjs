@@ -51,6 +51,11 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [1100, 70
   await expect(page.locator('.touch-hotkeys ul.on')).toBeHidden();
   await expect(page.locator('.action-bar')).toBeVisible();
   expect(await wrong(page)).toEqual([]);
+  // Frame rate and ping are text in the world's corner, and a click there is a click on the world.
+  expect(await page.locator('.game-metrics').evaluate(el => {
+    const box = el.getBoundingClientRect(), world = document.querySelector('body > canvas').getBoundingClientRect();
+    return [box.top >= world.top, box.right <= world.right, world.right - box.right < 20, document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2).tagName];
+  })).toEqual([true, true, true, 'CANVAS']);
   await shot('rest');
 
   for (const [name, selector, show, hide] of [

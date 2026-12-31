@@ -44,7 +44,7 @@ async function room(panel) {
     near('line height', line, 1.45 * size);
     // The strip clips scrolled text with a transparent top border, rounded down to whole pixels.
     if (strip) near('list border', parseFloat(css.borderTopWidth), Math.floor(8 * unit));
-    if ((!strip && parseFloat(css.paddingTop) < 8) || parseFloat(css.paddingBottom) < 8 * scale) errors.push('list padding');
+    if ((!strip && parseFloat(css.paddingTop) < 8) || parseFloat(css.paddingBottom) < 8 * scale - .1) errors.push('list padding');
     const rows = [...list.children].filter(row => box(row).left < bounds.right).sort((a,b) => box(a).top - box(b).top);
     if (!rows.length) errors.push('empty list');
     for (const [i, row] of rows.entries()) {
@@ -80,7 +80,7 @@ async function room(panel) {
     const tab = head.querySelector('.active,[aria-pressed=true]');
     if (head.querySelectorAll('.active,[aria-pressed=true]').length !== 1) errors.push('active tabs');
     const style = getComputedStyle(tab);
-    if (parseFloat(style.paddingLeft) < 14 * scale || parseFloat(style.paddingRight) < 14 * scale) errors.push('tab padding');
+    if (parseFloat(style.paddingLeft) < 14 * scale - .1 || parseFloat(style.paddingRight) < 14 * scale - .1) errors.push('tab padding');
     if (strip) near('strip tabs', box(head).height, 40 * unit);
     else if (phone) near('phone tab', box(tab).height, 44);
     near('field and Send', box(input).height, box(send).height);

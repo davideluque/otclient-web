@@ -80,7 +80,7 @@ import { carriedThings } from './carriedThings';
 import { bindDragItems } from './dragItems';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
-import { FIXED_BRIGHTNESS, NIGHT_BRIGHTNESS, loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+import { FIXED_BRIGHTNESS, NIGHT_BRIGHTNESS, indoorShade, levelsBelow, loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
@@ -980,6 +980,15 @@ const login = mountLoginScreen(root, {
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
+      ...([['Levels below you', 'How bright they are. A little darker, and you see at once which level is yours.', levelsBelow],
+        ['Shade inside houses', 'How dark it is under a roof, also by day.', indoorShade]] as const).map(([label, hint, share]) => ({
+        kind: 'slider' as const, section: 'Display' as const, group: 'Lighting', get defaultValue() { return share.standard(); }, label, hint,
+        min: 0, max: 100, step: 5, unit: '%', get: share.get,
+        set: (pct: number) => {
+          share.set(pct);
+          window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
+        },
+      })),
       {
         kind: 'toggle',
         section: 'Display' as const, group: 'Map and chat', defaultValue:true, label: 'Minimap', obvious: true,

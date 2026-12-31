@@ -27,7 +27,12 @@ interface TileEntry {
   liveItems?: MapTile['items'];
   animated: AnimatedSprite[];
   seen: number;
+  roofed: boolean;
 }
+
+/** Under a roof: a floor lies above, or a gap of one tile in it. Upstairs a wall has no floor of its own, and stairs come through a hole. */
+export const underRoof = (floorAbove: (x: number, y: number) => boolean) => (x: number, y: number): boolean =>
+  floorAbove(x, y) || floorAbove(x - 1, y) && floorAbove(x + 1, y) || floorAbove(x, y - 1) && floorAbove(x, y + 1);
 
 /** Retains the sprites for the visible, unoccluded tiles of one floor. */
 export class TileFloor {
@@ -40,17 +45,22 @@ export class TileFloor {
   private readonly animated?: Set<AnimatedSprite>;
   /** How soon a tile's sprites are needed, where they load on demand. */
   private readonly priorityAt?: (x: number, y: number) => SheetPriority;
+  /** Whether this place is under a roof. */
+  private readonly roofedAt?: (x: number, y: number) => boolean;
+  private roofTint = 0xffffff;
 
   constructor(
     datIndex: Map<number, ThingType>,
     getTexture: (id: number, priority?: SheetPriority) => Texture | null,
     animated?: Set<AnimatedSprite>,
     priorityAt?: (x: number, y: number) => SheetPriority,
+    roofedAt?: (x: number, y: number) => boolean,
   ) {
     this.datIndex = datIndex;
     this.getTexture = getTexture;
     this.animated = animated;
     this.priorityAt = priorityAt;
+    this.roofedAt = roofedAt;
     this.container.sortableChildren = true;
   }
 
@@ -120,10 +130,23 @@ export class TileFloor {
         this.animated.add(sprite);
       }
     }
-    this.entries.set(key, {
-      container, floor, top, animated, x: tile.x, y: tile.y, seen: this.revision, liveItems,
+    const entry = {
+      container, floor, top, animated, x: tile.x, y: tile.y, seen: this.revision, liveItems, roofed: this.roofedAt?.(tile.x, tile.y) ?? false,
       items: liveItems ? tile.items : tile.items.map(({ clientId, count }) => ({ clientId, count })),
-    });
+    };
+    if (entry.roofed) this.shade(entry);
+    this.entries.set(key, entry);
+  }
+
+  private shade({ container, floor, top }: TileEntry): void {
+    for (const part of [container, floor, top]) if (part) part.tint = this.roofTint;
+  }
+
+  /** The colour everything under a roof is multiplied with. */
+  shadeRoofed(tint: number): void {
+    if (tint === this.roofTint) return;
+    this.roofTint = tint;
+    for (const entry of this.entries.values()) if (entry.roofed) this.shade(entry);
   }
 
   private removeUnseen(): void {
@@ -131,6 +154,10 @@ export class TileFloor {
       if (entry.seen !== this.revision) {
         this.remove(entry);
         this.entries.delete(key);
+      } else if (!entry.roofed && this.roofedAt?.(entry.x, entry.y)) {
+        // The floor above came with a later part of the map.
+        entry.roofed = true;
+        this.shade(entry);
       }
     }
   }

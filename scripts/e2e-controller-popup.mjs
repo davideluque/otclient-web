@@ -45,7 +45,7 @@ const PARTS = {
   login: '.jamera-login > h1,.login-panel,.login-panel input,.login-panel form button,.login-corner,.login-corner > .gp-button',
   // These can change by themselves.
   live: '.controller-hud-notes > *,.controller-r3,.battle-list,.skill-pane,.game-metrics',
-  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.quick-chat.strip,.quick-chat-input-row,.joystick',
+  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.action-bar,.quick-chat.strip,.quick-chat-input-row,.joystick',
 };
 const look = (page, where) => page.evaluate(parts => Array.from(document.querySelectorAll(parts)).map(el => {
   const { x, y, width, height } = el.getBoundingClientRect();

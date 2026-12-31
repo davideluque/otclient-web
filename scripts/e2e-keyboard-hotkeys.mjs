@@ -99,7 +99,7 @@ for (const [width,height] of [[1280,720],[1440,900]]) test('keyboard hotkeys at 
   async function closed(before, name) {
     await expect(editor).toHaveCount(0);
     await page.mouse.move(1,1);
-    await expect(page.locator('.touch-hotkeys.typing,.touch-hotkeys [data-pressed=true]')).toHaveCount(0);
+    await expect(page.locator('.touch-hotkeys.typing,.action-bar [data-pressed=true]')).toHaveCount(0);
     await waitForBounces(page);
     await expect.poll(async () => differentPixels(page,before,await page.screenshot()), {timeout:10000}).toBeLessThan(20);
     await shot(name);

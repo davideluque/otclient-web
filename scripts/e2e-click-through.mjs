@@ -5,7 +5,7 @@ import { dragAssets } from './mock-assets.mjs';
 
 const STACK = 114, OPCODES = {walk:0x64, move:0x78, step:0x65};
 /** What one can press. Everything else over the game only shows something. */
-const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.chat-glance-msg > *,.touch-hotkeys li,.touch-hotkeys button,.inventory-page,.inventory-pane,.container-pane,.joystick,.combat-pad,.combat-buttons button';
+const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.chat-glance-msg > *,.touch-hotkeys li,.touch-hotkeys button,.action-bar button,.inventory-page,.inventory-pane,.container-pane,.joystick,.combat-pad,.combat-buttons button';
 
 for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () => {
   test.use(touch ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
@@ -53,7 +53,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       for (const off of [0, -.3, .3]) for (let dy = 5; dy > -5; dy--) for (let dx = -2; dx > -8; dx--) {
         const x = at.x + dx * size, y = at.y + (dy + off) * size;
         const inside = r => x > r.left + 2 && x < r.right - 2 && y > r.top + 2 && y < r.bottom - 2;
-        if (inside(row) && !inside(covers) && !document.elementFromPoint(x,y)?.closest('.chat-glance-msg') && world.getTile(world.playerX + dx, world.playerY + dy, world.playerZ)) return {x, y, tile:[world.playerX + dx, world.playerY + dy]};
+        if (inside(row) && !inside(covers) && !document.elementFromPoint(x,y)?.closest('.chat-glance-msg,.action-bar') && world.getTile(world.playerX + dx, world.playerY + dy, world.playerZ)) return {x, y, tile:[world.playerX + dx, world.playerY + dy]};
       }
       return null;
     }).then(handle => handle.jsonValue());

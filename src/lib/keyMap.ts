@@ -112,12 +112,12 @@ export function createKeyMap(words: string[], repeat: boolean[], mac: boolean) {
       }
     } catch { /* No saved keys. */ }
   }
-  function assign(place: string, value: string, again = repeats(place)): boolean {
+  function assign(place: string, value: string, again?: boolean, set = 0): boolean {
     if (fixedKey(place, mac) || !known(value)) return false;
-    again = again && repeatable(value);
+    again = (again ?? repeats(place, set)) && repeatable(value);
     const number = ringNumber(place);
     if (number !== null) {
-      const index = ringIndex(number);
+      const index = ringIndex(number, set);
       words[index] = value;
       repeat[index] = again;
       return true;

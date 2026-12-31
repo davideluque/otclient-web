@@ -84,7 +84,7 @@ for (const platform of ['computer','upright phone','TV with controller']) test.d
       await expect(page.locator('.inventory-page,.inventory-screen,.game-menu-pane.open,button:active,[data-pressed=true]')).toHaveCount(0);
       const shot = await picture(name,style);
       const collisions = await page.evaluate(panes => {
-        const controls = ['.hud','.game-menu-btn','.minimap','.joystick','.touch-attack','.quick-chat.open','.menu-quick-btn','body > .combat-buttons button','.touch-hotkeys ul.on li'];
+        const controls = ['.hud','.game-menu-btn','.minimap','.joystick','.touch-attack','.quick-chat.open','.menu-quick-btn','body > .combat-buttons button','.touch-hotkeys ul.on li','.action-bar'];
         const boxes = selectors => selectors.flatMap(s => [...document.querySelectorAll(s)].filter(el => el.checkVisibility({visibilityProperty:true}))
           .map(el => [s,el.getBoundingClientRect()]).filter(([,b]) => b.width && b.height));
         const windows = boxes(panes), other = boxes(controls);

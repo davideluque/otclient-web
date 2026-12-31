@@ -91,7 +91,7 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
         for (let y = box.top + 1; y < innerHeight; y += 12) for (let x = 1; x < innerWidth; x += 24) {
           if (!el.contains(document.elementFromPoint(x,y))) over.push([x,y]);
         }
-        for (const part of document.querySelectorAll('.touch-hotkeys,.battle-list,.combat-buttons,.game-message-overlay,.loot-row,.body-row')) {
+        for (const part of document.querySelectorAll('.action-bar,.battle-list,.combat-buttons,.game-message-overlay,.loot-row,.body-row')) {
           if (part.getBoundingClientRect().bottom > box.top + .5) over.push(part.className);
         }
         return {over, left:box.left, right:box.right, top:box.top, bottom:box.bottom, end:canvas.bottom,
@@ -139,7 +139,7 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
     });
     const battle = page.locator('.battle-list.crowd');
     await expect(battle.locator('.battle-title')).toHaveText('Battle · 24',{useInnerText:true});
-    const list = await battle.boundingBox(), keys = await page.locator('.touch-hotkeys').boundingBox();
+    const list = await battle.boundingBox(), keys = await page.locator('.action-bar').boundingBox();
     expect(list.y + list.height).toBeLessThanOrEqual(keys.y);
     expect(await battle.locator('.entries').evaluate(el => { el.scrollTop = 100; return el.scrollTop; })).toBeGreaterThan(0);
     await fold.click();

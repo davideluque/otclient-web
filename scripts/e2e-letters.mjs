@@ -43,7 +43,7 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
         const box = el.getBoundingClientRect();
         const style = getComputedStyle(document.documentElement);
         const px = key => parseFloat(style.getPropertyValue(key));
-        const covered = ['.hud','.game-menu-btn','.menu-quick-btn','.joystick','.touch-hotkeys','.touch-set','.controller-hud'].filter(what => {
+        const covered = ['.hud','.game-menu-btn','.menu-quick-btn','.joystick','.touch-hotkeys','.action-bar','.touch-set','.controller-hud'].filter(what => {
           const other = document.querySelector(what);
           if (!other || getComputedStyle(other).visibility === 'hidden') return false;
           const at = other.getBoundingClientRect();

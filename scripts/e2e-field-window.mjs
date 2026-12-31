@@ -16,7 +16,7 @@ const middle = async el => {
 function problems() {
   const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   const found = [], windows = visible('.container-pane .window,.inv-section');
-  const controls = visible('.hud,.joystick,.game-menu-btn,.menu-quick-btn,.touch-attack,.touch-hotkeys ul.on li,body > .combat-buttons button,.body-row,.inventory-pane.open');
+  const controls = visible('.hud,.joystick,.game-menu-btn,.menu-quick-btn,.touch-attack,.touch-hotkeys ul.on li,.action-bar,body > .combat-buttons button,.body-row,.inventory-pane.open');
   const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
   const x = px('--player-x'), y = px('--player-y'), half = px('--world-tile') / 2;
   for (const [i,win] of windows.entries()) {

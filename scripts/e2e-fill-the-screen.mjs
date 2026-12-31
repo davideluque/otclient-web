@@ -97,7 +97,7 @@ for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[3440,1440]]) {
         await choose(page,standard,fill);
         await page.getByRole('button',{name:'Open chat',exact:true}).click();
       }
-      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap','body > .combat-buttons','.touch-hotkeys'];
+      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap','body > .combat-buttons','.action-bar'];
       for (const part of panels) await expect(page.locator(part)).toBeVisible();
       await expect(page.locator('.quick-chat.open input')).toBeVisible();
       await page.mouse.move(0,0);

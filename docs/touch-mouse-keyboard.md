@@ -49,7 +49,11 @@ On a computer open **Menu → Hotkeys → Keyboard**. Click a key or press it, a
 
 The keys in the table are the starting ones. **R** goes to the next set. To give that job to another key, choose **Actions → Next set**. **F10** shows your current controls. Walking, turning, chat, Esc and help have fixed keys. Faint keys belong to the browser or system. On a Mac, Ctrl and Option combinations are unavailable for now.
 
-**1–6** and **F1–F6** use the six round buttons on screen. The keyboard page edits their first set. **Shift + 1–6** always uses the second set. An empty button shows a hint. **Ring** lets you change all four sets. Pick a button and press **Choose…** or **Change…**. On a phone you start here. On a computer the game remembers which page you last used.
+On a computer the action bar sits above chat. Click a square or press **1–6** or **F1–F6** for the set on the left. **Shift + 1–6** always uses the second set, shown on the right. Right-click a square or click an empty one to edit that key in the set shown. Pressing an empty key shows a hint.
+
+With automatic controls, touching the computer screen brings back the round buttons and the red attack button alongside the bar. Move the mouse or press a key outside a text field to hide them again.
+
+The keyboard page opened from the menu edits the first set for **1–6**. **Ring** lets you change all four sets. Pick a button and press **Choose…** or **Change…**. On a phone you start here. On a computer the game remembers which page you last used.
 
 Use **Change** beside the preset name to switch, copy, rename or delete a ring preset. Other keys stay with this character on this device across presets. Press **Keys as at the start** and confirm on the same button to reset those keys. Your ring stays as it was.
 

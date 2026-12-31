@@ -9,7 +9,7 @@ import { classicControls } from '../ui/mouseRules';
 
 const { keys } = characterHotkeys;
 
-/** A number presses a round button. Fixed walks and turns belong to keyboard.ts. */
+/** A number uses a hotkey from the current set. Fixed walks and turns belong to keyboard.ts. */
 export function shortcutFor(place: string, repeat = false, editing = false) {
   if (!place || repeat || editing) return null;
   const fixed = fixedKey(place, keys.mac);
@@ -129,7 +129,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       const strip = hasChatStrip();
       const chatKeys = strip ? 'Enter   Write in chat, then send and play\nShift + Enter   Keep chatting after sending, or return to play\nEsc   Keep draft, close window or stop talking, attacking, walking'
         : 'Enter   Open chat\nEsc   Close what is open, or stop talking, attacking, walking';
-      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   ' + (strip ? 'Your hotkeys (F1–F6 work while writing too)' : 'Your hotkeys, as on the round buttons (F1–F6 too)') + '\nShift + 1–6   The hotkeys of the second set';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look (Alt + click: attack)\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: ask)\n1–6   ' + (strip ? 'Action bar (F1–F6 work while writing too)' : 'Your hotkeys (F1–F6 too)') + '\nShift + 1–6   The hotkeys of the second set';
       function show(layout?: Layout) {
         list.replaceChildren();
         function add(line: string, beside = false) {

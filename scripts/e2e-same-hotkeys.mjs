@@ -26,7 +26,7 @@ async function play(page, query = '') {
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !document.querySelector('.login-backdrop'));
-  await expect(page.locator('.touch-hotkeys')).toBeVisible();
+  await expect(page.locator('.action-bar:visible,.touch-hotkeys:visible')).toHaveCount(1);
 }
 /** Uses the controller. The browser tells the page about it only now, with the button down. */
 async function usePad(page) {
@@ -44,17 +44,19 @@ const castSix = page => expect.poll(() => page.evaluate(() => window.mockReplies
 
 test('the keyboard keeps its sixth spell when the controller takes over and hands it back', async ({page}) => {
   await play(page,'tv=0&');
-  const html = page.locator('html'), [first] = await shown(page);
-  expect(first[0]).toMatch(/^cross exori vis /);
-  expect(await names(page)).toEqual(['1','4','2','3','5','6']);
+  const html = page.locator('html'), bar = page.locator('.action-bar');
+  const words = () => bar.locator('button').evaluateAll(all => all.map(button => button.dataset.words));
+  const first = await words();
+  expect(first.slice(0,6)).toEqual([SPELLS[0],SPELLS[2],SPELLS[3],SPELLS[1],SPELLS[4],SPELLS[5]]);
+  expect(await bar.locator('.pad-key').allTextContents()).toEqual(['1','2','3','4','5','6','⇧1','⇧2','⇧3','⇧4','⇧5','⇧6']);
 
   // The keyboard is on another set when the controller comes.
   await page.keyboard.press('r');
-  await expect.poll(async () => (await shown(page))[0][0]).toMatch(/^cross exura /);
+  await expect.poll(words).toEqual([...first.slice(6),...first.slice(6)]);
   await usePad(page);
-  // With mouse and keyboard they stand above the chat strip: only the height is another one.
-  const flat = slots => slots.map(slot => slot.replace(/ -?\d+( \d+)$/,'$1'));
-  await expect.poll(async () => (await shown(page)).map(flat)).toEqual([flat(onPad(first))]);
+  await expect(bar).toBeHidden();
+  const pad = page.locator('.controller-hud ul.on li');
+  await expect.poll(() => pad.evaluateAll(all => all.map(slot => slot.dataset.words))).toEqual([...SPELLS.slice(0,5),'action:attack']);
   expect(await names(page)).toEqual(['✕','○','□','△','R1','R2']);
 
   // A set that is only held on the controller is over with it, too.
@@ -63,7 +65,9 @@ test('the keyboard keeps its sixth spell when the controller takes over and hand
   await press(page,4,false);
   await page.keyboard.press('ArrowLeft');
   await expect(html).not.toHaveClass(/pad-input/);
-  await expect.poll(() => shown(page)).toEqual([first]);
+  await expect(bar).toBeVisible();
+  await expect.poll(words).toEqual(first);
+  expect(await shown(page)).toEqual([]);
   await page.keyboard.press('6');
   await castSix(page);
 });

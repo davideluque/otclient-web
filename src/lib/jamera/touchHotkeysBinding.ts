@@ -3,7 +3,10 @@ import { namedAction, type NamedAction } from '../gamepad/actions';
 import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
 import { parseHotkey, withName } from '../hotkey';
 import { useHotkeyItem } from '../items/hotkeyItems';
-import { createTouchHotkeys } from '../touchHotkeys';
+import { createActionBar } from '../actionBar';
+import { LAYOUT_EVENT } from '../screenLayout';
+import { fingerInUse } from '../ui/fingerInUse';
+import { createTouchHotkeys, type TouchHotkeysOptions } from '../touchHotkeys';
 import { showsJoystick } from '../playStyle';
 import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
@@ -13,6 +16,7 @@ import { nextFightingStyle, toggleCombatMode } from '../combatButtons';
 
 /** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
 const UPDATE_MS = 100;
+const places = ['', 'Shift+'].flatMap(prefix => [...'123456'].map(n => prefix + 'Digit' + n));
 export const loadHotkeyPages = () => import('../gamepad/pages');
 
 export interface TouchHotkeysHost {
@@ -25,19 +29,25 @@ export interface TouchHotkeysHost {
   actions: Partial<Record<NamedAction, () => void>>;
 }
 
-/** The round hotkey buttons in the game, for a finger, the mouse and the keys 1 to 6. The controller uses the same hotkeys. */
+/** The ring and the action bar in the game. The controller uses the same hotkeys. */
 export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = document.body) {
-  const { words, repeat, presets } = characterHotkeys;
+  const { words, repeat, presets, keys } = characterHotkeys;
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
   let closeDialog: ((el: Element) => void) | null = null;
   const pages = () => loadHotkeyPages().then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
-  async function edit(index?: number, itemChoices?: string[]): Promise<void> {
+  async function edit(chosen?: number | string, itemChoices?: string[]): Promise<void> {
+    const index = typeof chosen === 'number' ? chosen : undefined;
+    const place = typeof chosen === 'string' ? chosen : undefined;
+    const set = place ? buttons.set : 0;
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
-    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { keys: characterHotkeys.keys, index, tips: host.tips } });
+    page = openBindings(words, () => { presets.save(); buttons.update(); bar?.update(); }, {
+      repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { keys, index, place, set, tips: host.tips },
+    });
   }
   function nextSet(): void {
     const set = buttons.nextSet();
+    bar?.update();
     if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 });
   }
   const actions: Partial<Record<NamedAction, () => void>> = {
@@ -75,11 +85,9 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     }
     host.combat()?.cast(text ?? binding);
   }
-  const buttons = createTouchHotkeys({
-    words, press, choose: index => void edit(index), repeats: index => repeat[index],
-    attack: () => host.combat()?.attackNextMonster(),
-    fighting: () => !!host.combat()?.targetId,
-    touch: showsJoystick,
+  const root = document.documentElement;
+  const shared: Pick<TouchHotkeysOptions, 'press' | 'cooldown' | 'state'> = {
+    press,
     cooldown: binding => host.combat()?.cooldownUntil(binding) ?? 0,
     state: {
       get mana() { return host.mana(); },
@@ -87,16 +95,41 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
       usable: binding => whyNot(binding, loadVocation(characterHotkeys.owner), characterHotkeys.owner?.level() ?? null) === null
         && (!namedAction(binding) || !!actions[namedAction(binding)!.action]),
     },
+  };
+  const buttons = createTouchHotkeys({
+    ...shared, words, choose: edit, repeats: index => repeat[index],
+    attack: () => host.combat()?.attackNextMonster(),
+    fighting: () => !!host.combat()?.targetId,
+    touch: () => root.classList.contains('computer') ? root.classList.contains('touch-input') : showsJoystick(),
   }, parent);
+  const stopFinger = fingerInUse(buttons.release);
+  let bar: ReturnType<typeof createActionBar> | undefined;
+  function layout() {
+    if (root.classList.contains('computer')) {
+      bar ??= createActionBar({ ...shared, places, keys, set: () => buttons.set, edit }, parent);
+    } else {
+      bar?.destroy();
+      bar = undefined;
+    }
+  }
+  layout();
+  window.addEventListener(LAYOUT_EVENT, layout);
   const timer = setInterval(() => {
     buttons.update();
+    if (!root.classList.contains('pad-input')) bar?.update(true);
     // While somebody types, a number is only a number: the buttons show no keys then.
     buttons.el.classList.toggle('typing', takesKeys(document.activeElement));
   }, UPDATE_MS);
   const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
   window.addEventListener('storage', otherTab);
   return {
-    el: buttons.el, edit, key: buttons.key, release: buttons.release, firstSet: buttons.firstSet,
+    el: buttons.el, edit,
+    key(number: number) {
+      buttons.key(number);
+      bar?.key(places[number]);
+    },
+    release() { buttons.release(); bar?.release(); },
+    firstSet() { buttons.firstSet(); bar?.release(); },
     nextSet, press, get set() { return buttons.set; },
     destroy(): void {
       gone = true;
@@ -105,6 +138,9 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
       page?.close();
       // A question for a name that is still open would answer for the next character.
       if (closeDialog) document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
+      window.removeEventListener(LAYOUT_EVENT, layout);
+      stopFinger();
+      bar?.destroy();
       buttons.destroy();
     },
   };

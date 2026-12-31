@@ -1,0 +1,39 @@
+html.computer:not(.pad-input):not(.touch-input) .touch-hotkeys { display:none }
+html.computer.in-game:not(.pad-input):not(.touch-input) .gp-panel.gp-popup { --beside:calc(20*var(--gp-u)) }
+.action-bar { display:none }
+html.computer:not(.pad-input):not(.sorting) .action-bar {
+  --side:var(--bar-slot,calc(36*var(--gp-u)));
+  --height:var(--bar-h,calc(var(--side) + 12px));
+  position:fixed; z-index:29; box-sizing:border-box; display:flex; align-items:center; justify-content:center;
+  top:var(--bar-y,calc(var(--world-bottom,100vh) - var(--height))); height:var(--height);
+  left:calc(var(--bar-x,0px) + var(--bar-w,100vw) / 2); transform:translateX(-50%); width:var(--bar-w,max-content);
+  padding:0 6px; background:var(--gp-surface); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px));
+  color:var(--gp-text); font:800 max(13px,calc(.44*var(--side)))/1.1 var(--gp-font); font-feature-settings:"lnum","tnum";
+  pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
+html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
+  top:auto; bottom:6px; left:50%; width:max-content; height:auto; border:0; background:none }
+.action-bar button { position:relative; flex:none; width:var(--side); height:var(--side); padding:0; border:0; border-radius:4px;
+  color:inherit; font:inherit; background:var(--gp-sunken); pointer-events:auto; cursor:pointer; touch-action:none }
+.action-bar button + button { margin-left:6px }
+.action-bar button + .new-group { margin-left:20px }
+.action-bar button > * { pointer-events:none }
+.action-bar .said { display:none }
+.action-bar .pad-ring, .action-bar .pad-glow { top:-1px; bottom:-1px; left:-1px; right:-1px; border-width:1px; border-radius:5px }
+.action-bar .pad-ring { border-color:var(--gp-key-edge); box-shadow:none }
+.action-bar .pad-art, .action-bar .pad-item, .action-bar .pad-shade { border-radius:4px }
+.action-bar .pad-art img { top:0; left:0; width:100%; height:100%; clip-path:none; border-radius:4px }
+.action-bar .pad-art .glyph { line-height:var(--side) }
+.action-bar .pad-key { top:0; left:0; height:auto; min-width:0; padding:0 3px; border:0; border-radius:3px;
+  background:var(--gp-sunken); color:white; font:inherit }
+.action-bar .pad-item[data-left]::after { top:auto; bottom:0; font:inherit }
+.action-bar .pad-tag { bottom:0; max-width:100%; box-sizing:border-box; font:inherit }
+.action-bar [data-unusable=true] .pad-shade { opacity:1 }
+.action-bar [data-unusable=true] .pad-ring, .action-bar [data-cooling=true] .pad-ring { border-color:#6f6555 }
+.action-bar [data-cooling=true] .pad-sweep { display:block }
+.action-bar [data-cooling=true] .pad-tag { display:none }
+.action-bar .pad-sweep span i { border-radius:0 }
+.action-bar .pad-seconds { top:auto; bottom:0; font-size:max(15px,calc(.48*var(--side))); line-height:1 }
+.action-bar button:not([data-cooling=true]) .pad-seconds { display:none }
+.action-bar [data-fresh=true] .pad-glow { animation:pad-fresh .6s ease-out }
+.action-bar [data-pressed=true] .pad-glow { opacity:1; animation:none; background:#ffffff47; box-shadow:0 0 0 2px var(--gp-selected) }
+.action-bar [data-pressed=true] .pad-key { background:white; color:var(--gp-sunken) }

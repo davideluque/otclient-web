@@ -7,7 +7,7 @@ const CONTROL = 40, PAD = 8;
 const withLines = (lines: number, unit: number): number =>
   Math.ceil((8 + 25 * lines + 4 * (lines - 1) + 2 * CONTROL + 4 * PAD) * unit);
 /** In a low window, or a very wide one with its large letters, the world needs the room more than a third line. */
-const startLines = (height: number, unit: number): number => height < 768 || withLines(3, unit) > height * .3 ? 2 : 3;
+const startLines = (height: number, unit: number): number => height < 800 || withLines(3, unit) > height * .3 ? 2 : 3;
 const KEY = 'otclient.chat.strip';
 
 export const mouseComputer = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');

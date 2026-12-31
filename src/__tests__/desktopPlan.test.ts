@@ -24,12 +24,12 @@ describe('the places on a computer', () => {
     }
   });
 
-  it.each([[1366, 768, 64, 13], [1440, 900, 64, 14], [1920, 1080, 96, 14], [3440, 1440, 128, 15]])(
+  it.each([[1366, 768, 64, 14], [1440, 900, 64, 14], [1920, 1080, 96, 14], [3440, 1440, 128, 15]])(
     'shows large figures and enough squares at %i by %i', (width, height, tile, columns) => {
       const plan = desktopPlan(width, height, 1, {});
       expect(plan.tile).toBe(tile);
       expect(Math.floor(plan.world.width / tile)).toBe(columns);
-      expect(plan.world.height / tile).toBeGreaterThan(7);
+      expect(plan.world.height / tile).toBeGreaterThan(7.7); // Enough to see a monster four squares away.
     });
 
   it('keeps the size of the figures while the chat is pulled or folded, and gives its room to the world', () => {

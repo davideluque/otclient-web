@@ -59,7 +59,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
       if (finger) await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       else if (touch) await page.touchscreen.tap(x, y);
       else { await page.mouse.move(x, y); await page.mouse.down(); }
-      await shot(name + '-pressed', true);
+      if (!finger) await shot(name + '-pressed', true); // A picture takes so long that a finger would hold the line for its menu.
       if (finger) await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       else if (!touch) await page.mouse.up();
       await expect(field).toBeFocused();

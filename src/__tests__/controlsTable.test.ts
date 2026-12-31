@@ -6,6 +6,8 @@ import { controlTable, decided, keyTable, panelAction, type Cells, type Control,
 import { namedActions } from '../lib/gamepad/actions';
 import { defaultBindings, loadLootButton } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
+import { placeOf } from '../lib/keyMap';
 import { createKeyboard, DEFAULT_BINDINGS, Diagonal } from '../lib/keyboard';
 import { Direction } from '../lib/player';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
@@ -110,14 +112,14 @@ describe('the table of all controls', () => {
 describe('the keys of the keyboard', () => {
   /** Presses the key with the real listener for walking, and says where that goes. */
   const walked = (code: string, held = ''): string | null => {
-    const turned: Direction[] = [], keys = createKeyboard({ onTurn: way => turned.push(way) });
+    const turned: Direction[] = [], keys = createKeyboard({ hotkey: e => !!characterHotkeys.keys.binding(placeOf(e)), onTurn: way => turned.push(way) });
     window.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: held === 'ctrl', shiftKey: held === 'shift', metaKey: held === 'cmd', altKey: held === 'alt', cancelable: true }));
     const way = keys.heldDirection;
     keys.destroy();
     return turned.length ? 'turn ' + turned[0] : way !== null ? 'walk ' + way : null;
   };
   /** All that a key does. Walking and the shortcuts are two listeners: a key in both would do two things at once. */
-  const all = (code: string, held = '') => [walked(code, held), shortcutFor(code, ['ctrl', 'cmd'].includes(held), false, false, held === 'shift', held === 'alt')].filter(one => one !== null);
+  const all = (code: string, held = '') => [walked(code, held), shortcutFor(placeOf({ code, ctrlKey: held === 'ctrl', metaKey: held === 'cmd', shiftKey: held === 'shift', altKey: held === 'alt' }))].filter(one => one !== null);
   const row = (name: string) => keyTable.keys.find(one => one.name === name)!.keys.flatMap(key => { const [code, held] = key.split('+').reverse(); return all(code, held); });
   /** What walks on with these held. Anything else with them needs a line of its own. */
   const walksOn = { shift: /./, alt: /./, ctrl: /^Numpad/, cmd: /^$/ };
@@ -146,11 +148,11 @@ describe('the keys of the keyboard', () => {
     expect(row('Arrows or W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'walk ' + way));
     expect(row('Q E Z C')).toEqual([...corners, ...corners].map(way => 'walk ' + way));
     expect(row('Shift + W A S D')).toEqual([...straight, ...straight, ...straight].map(way => 'turn ' + way));
-    expect(row('Alt + Q')).toEqual(['loot-nearby']);
+    expect(row('Alt + Q')).toEqual(['action:loot-nearby']);
     expect(row('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
     expect(row('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
     expect(row('Shift + Enter')).toEqual(['stay']);
-    expect(['R', 'Space', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['set', 'target', 'inventory', 'map', 'chat', 'stop', 'help']);
+    expect(['R', 'Space', 'I', 'M', 'Enter', 'Esc', 'F10'].flatMap(row)).toEqual(['action:next-set', 'action:attack', 'action:inventory', 'action:map', 'chat', 'stop', 'help']);
   });
 
   it('all stand in the list behind F10', () => {

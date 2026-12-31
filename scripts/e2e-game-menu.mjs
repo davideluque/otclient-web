@@ -143,6 +143,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await menu.getByRole('button',{name:'Back to the menu'}).click();
     await expect(menu.locator('.gp-title')).toHaveText('Menu');
     await menu.getByRole('button',{name:'Hotkeys'}).click();
+    if (width === 1280) await page.getByRole('tab',{name:'Ring',exact:true}).click();
     await expect(page.locator('.pad-hotkeys.no-pad .pad-spot')).toHaveCount(6);
   });
 }

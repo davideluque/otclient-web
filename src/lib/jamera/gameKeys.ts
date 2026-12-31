@@ -65,3 +65,9 @@ export function keepBrowserOut(inGame: () => boolean, mac = /Mac/.test(navigator
     window.removeEventListener('beforeunload', leaving);
   };
 }
+
+/** The letters printed on this keyboard. Some browsers only give us the physical positions. */
+export async function keyboardLayout() {
+  const { keyboard } = navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } };
+  try { return await keyboard?.getLayoutMap?.(); } catch { return undefined; }
+}

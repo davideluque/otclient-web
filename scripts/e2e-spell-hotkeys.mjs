@@ -17,6 +17,7 @@ test('the mouse fills an empty hotkey, and its key casts it', async ({ page }) =
   await expect(button(/^Key 3: Light$/)).toBeVisible();
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
+  await page.getByRole('tab',{name:'Ring',exact:true}).click();
   await page.locator('.pad-hotkeys').getByRole('button',{name:'Key 1: Empty'}).click();
   await expect(page.getByRole('heading',{name:'Key 1',exact:true})).toBeVisible();
   await page.getByRole('tab',{name:'Healing',exact:true}).click();

@@ -21,9 +21,10 @@ export function cellUnder({ target }: Pick<MouseEvent, 'target'>): { cell: HTMLE
 export interface DragHost<T> {
   /** What the left button or the finger went down on; null when it cannot be dragged. */
   grab(event: MouseEvent, byFinger: boolean): T | null;
+  crosshair?(thing: T): boolean;
   picture(thing: T): HTMLElement | null;
   /** The mouse goes over this now, null at the end. */
-  over(event: MouseEvent | null): void;
+  over(event: MouseEvent | null, thing?: T): void;
   /** `event`: where it was let go, and with which keys. */
   drop(thing: T, event: MouseEvent): void;
 }
@@ -37,11 +38,12 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
   let from: { thing: T; x: number; y: number; pointer: number; buttons: number; finger: boolean } | null = null, ghost: HTMLElement | null = null, busy = false;
   const { classList: page } = document.documentElement;
   const end = (): void => {
+    const dragging = from && busy;
     from = null;
-    if (!ghost) return;
-    ghost.remove();
+    if (!dragging) return;
+    ghost?.remove();
     ghost = null;
-    page.remove('item-dragging');
+    page.remove('item-dragging', 'push-dragging');
     host.over(null);
   };
   const down = (event: PointerEvent): void => {
@@ -61,34 +63,40 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
       busy &&= event.buttons > 0;
       return;
     }
-    if (!ghost) {
+    if (!busy) {
       if (Math.hypot(event.clientX - from.x, event.clientY - from.y) <= MOVE_PX) return;
       if (from.finger && document.querySelector('.action-sheet')) { from = null; return; } // It was held: the menu has it.
       ensureDragStyles();
       busy = true;
-      page.add('item-dragging');
-      ghost = document.body.appendChild(document.createElement('div'));
-      ghost.className = from.finger ? 'world-item-drag by-finger' : 'world-item-drag';
+      if (host.crosshair?.(from.thing)) page.add('push-dragging');
+      else {
+        page.add('item-dragging');
+        ghost = document.createElement('div');
+        ghost.className = from.finger ? 'world-item-drag by-finger' : 'world-item-drag';
+        const picture = host.picture(from.thing);
+        if (picture) ghost.appendChild(picture);
+        document.body.appendChild(ghost);
+      }
       // Otherwise every movement would still be told to the cell it began on.
       if (from.finger && event.target instanceof Element && event.target.hasPointerCapture?.(event.pointerId)) event.target.releasePointerCapture(event.pointerId);
-      const picture = host.picture(from.thing);
-      if (picture) ghost.appendChild(picture);
     }
     event.preventDefault();
-    ghost.style.left = event.clientX + 'px';
-    ghost.style.top = event.clientY + 'px';
-    host.over(event);
+    if (ghost) {
+      ghost.style.left = event.clientX + 'px';
+      ghost.style.top = event.clientY + 'px';
+    }
+    host.over(event, from.thing);
   };
   const up = (event: PointerEvent): void => {
     if (from?.finger ? event.pointerId !== from.pointer : event.pointerType !== 'mouse') return;
-    setTimeout(() => { busy = false; }); // After the click, which comes right behind.
-    const dropped = ghost && from;
+    setTimeout(() => { if (!from) busy = false; }); // After the click, which comes right behind.
+    const dropped = busy && from;
     end();
     if (dropped) host.drop(dropped.thing, event);
   };
   const cancel = (event: PointerEvent): void => { if (!from || event.pointerId === from.pointer) end(); };
   const key = (event: KeyboardEvent): void => {
-    if (!ghost || event.key !== 'Escape') return;
+    if (!from || !busy || event.key !== 'Escape') return;
     event.preventDefault();
     event.stopImmediatePropagation(); // Nothing else closes with it.
     end();
@@ -104,7 +112,7 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
   };
   const blur = (event: Event): void => { if (!(event.target instanceof Element)) end(); }; // Not when only a button loses the focus.
   const heard = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['blur', blur],
-    ['keydown', key], ['click', swallow], ['contextmenu', swallow]] as [string, EventListener][];
+    ['keydown', key], ['click', swallow], ['dblclick', swallow], ['contextmenu', swallow]] as [string, EventListener][];
   for (const [type, listener] of heard) window.addEventListener(type, listener, true);
   return () => {
     end();

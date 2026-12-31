@@ -6,6 +6,7 @@ import type { MapTile, MapTileItem, WalkDirection, WirePosition } from '../net/c
 import type { GameWorld } from '../GameWorld';
 import { DatAttr, type ThingType } from '../dat';
 import { isFurniture } from '../items/furniture';
+import { bindPush, grabCreature, pushPosition, sameTile, type Push } from './push';
 import { findWalkRoute } from './autowalk';
 import { TILE_SIZE } from '../../constants';
 import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer, pictureCovers } from './screenSpace';
@@ -45,12 +46,12 @@ import { classicControls, deedOf, deedOfTap, type Deed, type MousePress, type Pr
  * the next tap/click resolves the tapped tile's top thing as the target
  * and sends UseItemEx instead of walking/looking/using; a long-press,
  * a right-click, the hint's ✕, or cancelUseWith disarms without sending.
- * A trade offer and Move wait for their target in the same way. What lay on the floor
- * waits only while it still lies there in reach (`armedThing`).
+ * A trade offer, Move and Push wait for their target in the same way.
  */
 /** Something on the ground; `item` is the same object for as long as the server leaves it alone. */
 export type TileThing = ThingRef & { item: Readonly<MapTileItem> };
-export type FloorItem = TileThing & { count: number };
+export type FloorItem = TileThing & { count: number; canPickUp: boolean };
+export type FloorThing = FloorItem | Push;
 /** A container on the ground. */
 export type OpenableThing = TileThing;
 
@@ -76,7 +77,10 @@ export interface InteractionsHandle {
   lookAtSelf(): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
-  /** The top item of a tile in reach, when it can be moved. */
+  readonly pushes: ReturnType<typeof bindPush>;
+  armPush(from: Push): void;
+  canThrowTo(destination: WirePosition): boolean;
+  /** The top movable item, including things too large to pick up. */
   floorItem(position: WirePosition): FloorItem | null;
   /** Moves what floorItem gave, if it is still the top item there. */
   moveFloorItem(item: FloorItem, destination: WirePosition): boolean;
@@ -111,9 +115,9 @@ export interface InteractionsHandle {
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
   /** The tile in the game under the mouse, or null in the black, beside the game and over a window. */
-  tileUnder(event: MouseEvent): WirePosition | null;
+  tileUnder(event: MouseEvent, includeEmpty?: boolean): WirePosition | null;
   /** The thing there that the mouse can drag away (itemDrag.ts); null while something waits for a target. */
-  floorItemUnder(event: MouseEvent): FloorItem | null;
+  floorItemUnder(event: MouseEvent): FloorThing | null;
   /** Where such a thing lies, for as long as it is the same one and nothing lies on it. */
   placeOnFloor(item: FloorItem): ItemPlace;
   /** Marks the tile under the mouse as where something goes, or no tile. */
@@ -154,6 +158,7 @@ export interface TileActions {
   lookTarget?: { thingId: number; stackPos: number } | null;
   /** False when the client has no copy of the tile yet (absent = loaded). */
   loaded?: boolean;
+  canMove?: boolean;
   canPickUp: boolean;
   /** The top loose item can be different from the one Use lands on. */
   pickupTarget?: FloorItem | null;
@@ -197,7 +202,7 @@ export interface InteractionsOptions {
   /** OTB Useable ids: containers/corpses, doors and levers. DAT metadata
    *  fills gaps in old OTB files for ladders, switches and fixed objects. */
   useableIds?: Set<number>;
-  /** OTB Moveable ids eligible for press-drag between world tiles. */
+  /** OTB Moveable ids, also used when an item has no DAT entry. */
   moveableIds?: Set<number>;
   /** Food, scripted scenery and readables (objectRoles.ts). */
   objectRoles?: ObjectRoles;
@@ -229,6 +234,7 @@ export interface InteractionsOptions {
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
+  onCannotThrow?: () => void;
   /** An item is being used on something now. It may be the last of its pile, and then the others move up. */
   onUseWith?: () => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
@@ -335,14 +341,27 @@ export function bindInteractions(
   }
 
   /** The newest loose thing there: servers move only that one, whatever place is sent. Null when it cannot be moved. */
-  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null {
+  function floorItem(position: WirePosition): FloorItem | null {
+    if (position.z !== world.playerZ || !world.canSee(position)) return null;
     const tile = world.getTile(position.x, position.y, position.z);
-    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
-    const thing = stackPos === null ? undefined : tile!.things[stackPos];
-    if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
-    // A vial's number says what it holds.
-    const count = datIndex?.get(thing.item.id)?.attrs.has(DatAttr.FluidContainer) ? 1 : Math.max(1, thing.item.count ?? 1);
-    return { position, thingId: thing.item.id, stackPos: stackPos!, count, item: thing.item };
+    if (!tile) return null;
+    for (const [stackPos, thing] of tile.things.entries()) {
+      if (thing.kind !== 'item') continue;
+      const { item } = thing, attrs = datIndex?.get(item.id)?.attrs;
+      if (orderOf(item.id) < 4) continue;
+      if (attrs ? attrs.has(DatAttr.NotMoveable) : !opts.moveableIds?.has(item.id)) return null;
+      // A vial's number says what it holds.
+      const count = attrs?.has(DatAttr.FluidContainer) ? 1 : Math.max(1, item.count ?? 1);
+      return { position, thingId: item.id, stackPos, count, item, canPickUp: !!attrs?.has(DatAttr.Pickupable) };
+    }
+    return null;
+  }
+
+  function floorThing(position: WirePosition, id = topCreatureAtTile(position)): FloorThing | null {
+    const item = floorItem(position);
+    if (item) return item;
+    const creature = id === null ? null : grabCreature(world, id);
+    return creature && sameTile(creature.position, position) ? creature : null;
   }
 
   function isContainerItem(id: number): boolean {
@@ -700,8 +719,6 @@ export function bindInteractions(
     return true;
   }
 
-  const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
-
   function describeTile(position: WirePosition): TileActions {
     const spot = ropeSpot(position), way = spot && ropeWay(position);
     const useable = way ? { ...way.spot, verb: 'Climb' as const } : directUseItem(position);
@@ -716,7 +733,10 @@ export function bindInteractions(
     const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
     const look = lookTargetItem(position);
     const readable = look !== null && (opts.objectRoles?.distRead.has(look.thingId) ?? false);
-    const useWith = tileUseWithSource(position), rotate = rotatableTopItem(position), pickup = pickupItem(position);
+    const useWith = tileUseWithSource(position), rotate = rotatableTopItem(position);
+    const creatureId = topCreatureAtTile(position), thing = floorThing(position, creatureId);
+    const movable = thing && 'item' in thing ? thing : null;
+    const pickup = movable?.canPickUp && isWithinReach(position) ? movable : null;
     return {
       items: { use: useable?.item, useWith: useWith?.item, rotate: rotate?.item, look: itemInView(position)?.item },
       loaded: world.getTile(position.x, position.y, position.z) !== undefined,
@@ -735,11 +755,12 @@ export function bindInteractions(
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
       furniture: !!useable && isFurniture(datIndex?.get(useable.thingId)?.attrs),
       canUseWith: useWith !== null,
+      canMove: !!movable,
       canPickUp: pickup !== null,
       pickupTarget: pickup,
       canLook: topStackThingAtTile(position) !== null,
       canRotate: rotate !== null,
-      creatureId: topCreatureAtTile(position),
+      creatureId,
     };
   }
 
@@ -776,8 +797,17 @@ export function bindInteractions(
     return !!now && sendUseItem(now, onContainer, source);
   }
 
-  function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
-    return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
+  /** Only rule out a throw when the map tells us for sure. */
+  function canThrowTo(destination: WirePosition): boolean {
+    const { x, y, z } = destination;
+    if (x === 0xffff || !datIndex || !world.canSee(destination)) return true;
+    const tile = world.getTile(x, y, z);
+    const attrs = tile?.items.map(item => datIndex.get(item.id)?.attrs) ?? [];
+    const noGround = attrs.every(a => a && !a.has(DatAttr.Ground));
+    const wall = attrs.some(a => a?.has(DatAttr.NotWalkable) && (a.has(DatAttr.NotMoveable) || a.has(DatAttr.BlockProjectile)));
+    if (!noGround && !wall) return true;
+    opts.onCannotThrow?.();
+    return false;
   }
 
   function placeOnFloor({ item, position }: FloorItem): ItemPlace {
@@ -786,7 +816,7 @@ export function bindInteractions(
     let tile = tileNow(), equal = alike(tile);
     return {
       now: () => {
-        const top = topMoveableItemAtTile(position);
+        const top = floorItem(position);
         tile = tileNow();
         equal = alike(tile);
         return top?.item === item ? top : null;
@@ -802,15 +832,18 @@ export function bindInteractions(
     };
   }
 
-  function tileUnder(event: MouseEvent): WirePosition | null {
+  function tileUnder(event: MouseEvent, includeEmpty = false): WirePosition | null {
     if (event.target !== canvas || !inPlayArea(event)) return null;
     const tile = worldTileAtPointer(event.clientX, event.clientY);
-    return world.getTile(tile.x, tile.y, tile.z) ? tile : null;
+    return includeEmpty || world.getTile(tile.x, tile.y, tile.z) ? tile : null;
   }
 
   function moveFloorItem(item: FloorItem, destination: WirePosition): boolean {
-    const now = pickupItem(item.position);
-    const sent = now?.item === item.item && moveItem(now, destination);
+    const now = floorItem(item.position);
+    if (!now || now.item !== item.item) return false;
+    if (destination.x === 0xffff && (!now.canPickUp || !isWithinReach(item.position))) return false;
+    if (!canThrowTo(destination)) return true; // Already answered here.
+    const sent = send(protocol.actions.buildMoveThing(now.position, now.thingId, now.stackPos, destination, now.count));
     if (sent && destination.x === 0xffff) opts.onTookOffFloor?.(item.item.id, item.position);
     return sent;
   }
@@ -926,6 +959,7 @@ export function bindInteractions(
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
   type Armed = { kind: 'use' | 'trade'; from: ThingRef; end?: AimEnd }
+    | { kind: 'push'; from: Push }
     | { kind: 'drop'; from: ThingRef; put(to: WirePosition): void; end: AimEnd } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number; choosing(): boolean };
   let armed: Armed | null = null;
   let lastTouchTapAt = 0;
@@ -938,15 +972,17 @@ export function bindInteractions(
    * Null when a carried item is gone or changed, and when one on the floor is gone, covered or out of reach,
    * as after a change of floor. The controller's own Move ends in the same way (moveAim.ts).
    */
-  function armedThing({ kind, from }: Exclude<Armed, { kind: 'partner' }>): ThingRef | null {
+  function armedThing({ kind, from }: Exclude<Armed, { kind: 'partner' | 'push' }>): ThingRef | null {
     const { item } = from as Partial<TileThing>;
     if (from.position.x === 0xffff && item) return opts.carried?.().find(thing => thing.item === item)?.from ?? null;
     if (kind === 'trade' || from.position.x === 0xffff) return from;
-    const now = kind === 'move' ? pickupItem(from.position) : tileUseWithSource(from.position);
+    const now = kind === 'move' ? floorItem(from.position) : tileUseWithSource(from.position);
     return now?.item === item ? now : null;
   }
   function checkArmed(): void {
-    if (!armed || (armed.kind === 'partner' ? armed.choosing() && inSight(world, armed.playerId) : armedThing(armed))) return;
+    if (!armed) return;
+    if (armed.kind === 'partner' ? armed.choosing() && inSight(world, armed.playerId)
+      : armed.kind === 'push' ? pushPosition(world, armed.from) : armedThing(armed)) return;
     // Whoever closed the inventory knows that the trade is off.
     const closed = armed.kind === 'partner' && !armed.choosing();
     disarm();
@@ -957,6 +993,7 @@ export function bindInteractions(
     // The target packet still needs its window. Close it only after this press has sent the packet.
     const end = armed && 'end' in armed && armed.end;
     if (end) queueMicrotask(() => end(cancelled));
+    if (armed?.kind === 'push') pushes.aim(null);
     armed = null;
     clearInterval(watch);
     canvas.style.cursor = '';
@@ -998,6 +1035,22 @@ export function bindInteractions(
     arm({ kind: 'drop', from: known(from), put, end }, 'Tap where to put it…', 'Cancel move');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
+  const pushes = bindPush(world, datIndex, placeMarker, (at, stack, to) => {
+    if (!isWithinReach(at)) { opts.onTapWalk?.(); opts.onServerWalk?.(); }
+    return send(protocol.actions.buildPush(at, stack, to));
+  });
+  const armPush = (from: Push): void => {
+    arm({ kind: 'push', from }, 'Push where?', 'Cancel push');
+    pushes.aim(from);
+  };
+  const cancelPush = (event: KeyboardEvent | MouseEvent): void => {
+    if (armed?.kind !== 'push') return;
+    if ('key' in event ? event.key !== 'Escape' : event.target === canvas && inPlayArea(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    disarm();
+  };
+
   const armPartner = (playerId: number, name: string, choosing = () => true): void => arm({ kind: 'partner', playerId, choosing }, `Choose an item to trade with ${name}…`, 'Cancel trade');
 
   function offerItem(from: ThingRef): boolean {
@@ -1022,6 +1075,10 @@ export function bindInteractions(
       const target = armedThing(armed) && worldTileAtPointer(clientX, clientY), { put } = armed;
       disarm(false);
       if (target) put(target); else tooLate();
+    } else if (armed?.kind === 'push') {
+      const { from } = armed, to = worldTileAtPointer(clientX, clientY);
+      disarm();
+      if (pushes.targets(from).some(tile => sameTile(tile, to)) && !pushes.push(from, to)) tooLate();
     } else if (armed?.kind === 'move') {
       const { from } = armed, to = worldTileAtPointer(clientX, clientY);
       disarm();
@@ -1233,17 +1290,18 @@ export function bindInteractions(
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
-  let dragItem: FloorItem | null = null;
+  let dragItem: FloorThing | null = null;
   let dragging = false;
   let suppressClickUntil = 0;
   let dragMarker: HTMLElement | null = null;
   let dropMarker: HTMLElement | null = null;
 
   const clearDrag = (): void => {
+    if (dragging && dragItem && 'creatureId' in dragItem) pushes.aim(null);
     dragPointerId = null;
     dragItem = null;
     dragging = false;
-    canvas.style.cursor = '';
+    if (!armed) canvas.style.cursor = '';
     dragMarker?.remove();
     dropMarker?.remove();
     dragMarker = null;
@@ -1252,9 +1310,10 @@ export function bindInteractions(
 
   const updateDragMarkers = (event: PointerEvent): void => {
     const { clientX, clientY } = event;
-    if (!dragMarker) return;
-    dragMarker.style.left = `${clientX}px`;
-    dragMarker.style.top = `${clientY}px`;
+    if (dragMarker) {
+      dragMarker.style.left = `${clientX}px`;
+      dragMarker.style.top = `${clientY}px`;
+    }
     if (inPlayArea(event)) markDropTile(clientX, clientY);
     else markTile(null);
   };
@@ -1264,18 +1323,20 @@ export function bindInteractions(
       dropMarker = document.body.appendChild(document.createElement('div'));
       dropMarker.className = 'world-item-drop';
     }
+    placeMarker(dropMarker, worldTileAtPointer(clientX, clientY));
+  };
+  function placeMarker(marker: HTMLElement, destination: WirePosition): void {
     const camera = opts.getSelfRenderPos?.() ?? { x: world.playerX, y: world.playerY };
-    const destination = worldTileAtPointer(clientX, clientY, camera);
     const zoom = app.stage?.scale?.x || 1;
     const tilePx = TILE_SIZE * zoom;
     const area = getPlayArea(app);
     const centerX = area.x + area.width / 2 + (destination.x - camera.x) * tilePx;
     const centerY = area.y + area.height / 2 + (destination.y - camera.y) * tilePx;
     const rect = canvas.getBoundingClientRect();
-    dropMarker.style.left = `${rect.left + centerX * (rect.width / app.screen.width)}px`;
-    dropMarker.style.top = `${rect.top + centerY * (rect.height / app.screen.height)}px`;
-    dropMarker.dataset.position = `${destination.x},${destination.y},${destination.z}`;
-  };
+    marker.style.left = `${rect.left + centerX * (rect.width / app.screen.width)}px`;
+    marker.style.top = `${rect.top + centerY * (rect.height / app.screen.height)}px`;
+    marker.dataset.position = `${destination.x},${destination.y},${destination.z}`;
+  }
   const markTile = (event: MouseEvent | null): void => {
     if (event && tileUnder(event)) { markDropTile(event.clientX, event.clientY); return; }
     dropMarker?.remove();
@@ -1305,7 +1366,7 @@ export function bindInteractions(
     if (e.button !== 0) return;
     // A mouse with all its buttons drags in itemDrag.ts, also into bags and out of them.
     if (!armed && dragPointerId === null && (e.pointerType !== 'mouse' || opts.oneButton)) {
-      dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
+      dragItem = floorThing(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {
         dragPointerId = e.pointerId;
         dragStartX = e.clientX;
@@ -1337,10 +1398,15 @@ export function bindInteractions(
         cancelPress(e);
         pressed = null;
         ensureDragStyles();
-        dragMarker = document.createElement('div');
-        dragMarker.className = 'world-item-drag';
-        document.body.append(dragMarker);
-        canvas.style.cursor = 'grabbing';
+        if ('creatureId' in dragItem) {
+          pushes.aim(dragItem);
+          canvas.style.cursor = 'crosshair';
+        } else {
+          dragMarker = document.createElement('div');
+          dragMarker.className = 'world-item-drag';
+          document.body.append(dragMarker);
+          canvas.style.cursor = 'grabbing';
+        }
         try { canvas.setPointerCapture(e.pointerId); } catch { /* unsupported in test/old WebKit */ }
       }
       if (dragging) {
@@ -1371,7 +1437,7 @@ export function bindInteractions(
     }
     if (!onWorld) {
       if (e.pointerId === dragPointerId) {
-        if (dragging && dragItem) opts.onDropBeside?.(dragItem, e);
+        if (dragging && dragItem && 'item' in dragItem) opts.onDropBeside?.(dragItem, e);
         clearDrag();
       }
       cancelPress(e);
@@ -1380,10 +1446,9 @@ export function bindInteractions(
     if (e.pointerId === dragPointerId && dragItem && dragging) {
       const item = dragItem;
       const destination = worldTileAtPointer(e.clientX, e.clientY);
-      if (destination.x !== item.position.x
-        || destination.y !== item.position.y
-        || destination.z !== item.position.z) {
-        moveItem(item, destination);
+      if (!sameTile(destination, item.position)) {
+        const sent = 'creatureId' in item ? pushes.push(item, destination) : moveFloorItem(item, destination);
+        if (!sent) tooLate();
       }
       if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
       else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
@@ -1414,6 +1479,8 @@ export function bindInteractions(
     if (e.pointerId === dragPointerId) clearDrag();
   };
 
+  window.addEventListener('keydown', cancelPush, true);
+  window.addEventListener('click', cancelPush, true);
   canvas.addEventListener('click', onClick);
   canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('dblclick', onDblClick);
@@ -1423,18 +1490,18 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armed?.kind === 'use'; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
     armTrade,
     cancelTrade,
-    armMove, armDrop,
+    armMove, armDrop, armPush, pushes, canThrowTo,
     tileUnder, placeOnFloor, markTile,
     floorItemUnder: event => {
       const tile = armed ? null : tileUnder(event);
-      return tile && topMoveableItemAtTile(tile);
+      return tile && floorThing(tile);
     },
     get isArmed() { return armed !== null; },
     cancelArmed: disarm,
@@ -1446,6 +1513,9 @@ export function bindInteractions(
       menu?.close();
       cancelPress();
       clearDrag();
+      pushes.destroy();
+      window.removeEventListener('keydown', cancelPush, true);
+      window.removeEventListener('click', cancelPush, true);
       mouse?.destroy();
       canvas.removeEventListener('click', onClick);
       canvas.removeEventListener('contextmenu', onContextMenu);

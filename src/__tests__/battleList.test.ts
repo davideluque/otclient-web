@@ -528,7 +528,7 @@ describe('party actions in the battle list', () => {
     };
     const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
     const combat = { targetId: 0, attackTarget: vi.fn(), attackNeeds: () => 'hold', fight: vi.fn() };
-    const menuHost = { world, interactions: {}, combat, isMonster: isMonsterId, party: host, people: { isNpc: isNpcId, isPlayer: isPlayerId } } as unknown as TileMenuHost;
+    const menuHost = { world, interactions: { floorItem: () => null }, combat, isMonster: isMonsterId, party: host, people: { isNpc: isNpcId, isPlayer: isPlayerId } } as unknown as TileMenuHost;
     const binding = bindBattleList(world, () => combat as unknown as CombatBindingHandle, () => null, document.body, host,
       (id, press, lookFirst) => openCreatureMenu(menuHost, id, press, lookFirst));
     return { binding, sent, combat };
@@ -540,7 +540,7 @@ describe('party actions in the battle list', () => {
   it('a tap or click on a player opens their menu and attacks nobody; a monster is attacked at once', () => {
     const { binding, combat } = setup(undefined, undefined);
     row('Friend').click();
-    expect(sheetLabels()).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look', 'Cancel']);
+    expect(sheetLabels()).toEqual(['Follow', 'Push', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look', 'Cancel']);
     expect(combat.attackTarget).not.toHaveBeenCalled();
     row('Rat').click();
     expect(combat.attackTarget).toHaveBeenCalledExactlyOnceWith(0x40000001);
@@ -554,7 +554,7 @@ describe('party actions in the battle list', () => {
     expect(sheetLabels()[0]).toBe('Look');
     row('Rat').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 4, bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(sheetLabels()).toEqual(['Attack', 'Follow', 'Look', 'Cancel']);
+    expect(sheetLabels()).toEqual(['Attack', 'Follow', 'Push', 'Look', 'Cancel']);
     const sheet = document.querySelector('.action-sheet');
     // Some phones ask for a menu too, and count the release as a click.
     row('Rat').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));

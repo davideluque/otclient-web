@@ -61,6 +61,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const battle = bindBattleList(world, () => combat);
   battle.setVisible(open);
   const interactions = {
+    floorItem: () => null,
     describeTile: (p: { x: number; y: number }) => ({ inReach: true, use: null, creatureId: null, canLook: true, ...p.x === 101 && p.y === 100 ? tile : null }),
     useTile: () => { used.push('use'); return true; }, containersOn: () => [], lookAtCreature: vi.fn(() => true), cancelArmed() {}, tooLate: vi.fn(),
     armPartner: vi.fn(), offerItem: vi.fn(),
@@ -556,7 +557,7 @@ describe('the other buttons', () => {
   it('square opens the menu of the creature; back leads to the list, a choice ends it', () => {
     const t = play();
     t.holdR3(); t.tap(DOWN); t.tap(DOWN); t.tap(SQUARE);
-    expect(t.menu()).toEqual(['Follow', 'Trade…', 'Message', 'Look']); // Cross attacks, not this menu.
+    expect(t.menu()).toEqual(['Follow', 'Push', 'Trade…', 'Message', 'Look']); // Cross attacks, not this menu.
     t.tap(CIRCLE); t.wait(100);
     expect([t.menu(), t.marked()]).toEqual([[], 'Anna']);
     t.tap(CIRCLE); t.wait(100);

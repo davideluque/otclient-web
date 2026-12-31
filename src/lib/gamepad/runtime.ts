@@ -11,7 +11,7 @@ import { openInventoryScreen, type InventoryHost, type InventoryScreen, type Sta
 import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openMoveAim } from './moveAim';
 import { openBattlePick, type BattlePick, type BattlePickHost } from './battlePick';
-import type { FloorItem, OpenableThing, ThingRef } from '../jamera/interactions';
+import type { FloorThing, OpenableThing, ThingRef } from '../jamera/interactions';
 import { itemAmount } from '../items/itemAmount';
 import { helpsYou, tapVerb } from '../items/itemVerb';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
@@ -186,11 +186,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     });
   }
   let moving: ReturnType<typeof openMoveAim> | null = null;
-  function startMove(item: FloorItem) {
+  function startMove(item: FloorThing) {
     if (!aimAt) return;
     moving?.close();
     moving = openMoveAim(aimAt.root, aimAt.world, aimAt.interactions, item,
-      { itemName: inventoryHost?.nameOf(item.thingId) ?? null, reach: aimAt.reach, onClose: () => { moving = null; } });
+      { itemName: 'item' in item ? inventoryHost?.nameOf(item.thingId) ?? null : item.name, reach: aimAt.reach, onClose: () => { moving = null; } });
   }
   /** The large map belongs to the page, which also opens it with a mouse. */
   function showMap() {
@@ -202,7 +202,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return (['touchpad', 'create', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
       && gestures[gestureKey(button, l1, now.has('l2'))].press === 'action:inventory');
   }
-  function showInventory(start?: StartAt, offer?: InventoryHost['offer']) {
+  function showInventory(start?: StartAt, offer?: InventoryHost['offer'], again = false) {
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     const host = inventoryHost;
@@ -216,7 +216,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         });
         return aim.close;
       },
-      armUseWith: (from, done, valid) => { host.armUseWith(from, done); aimDone = done; aimValid = valid ?? null; } }, start);
+      armUseWith: (from, done, valid) => { host.armUseWith(from, done); aimDone = done; aimValid = valid ?? null; } }, start, again);
   }
   /**
    * Being attacked while talking or trading (#720 review): drop the amount
@@ -1049,6 +1049,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       bindLooting(host, bodies.leaveOut);
     },
     showInventory: () => showInventory(selectedLoot()),
+    /** After a lost connection, with the bags that were open in it. */
+    inventoryAgain: () => showInventory(undefined, undefined, true),
     leaveInventory: () => inventory?.close(),
     get inventoryOpen() { return !!inventory; },
     /** R3 opened something: a body joins the row, anything else opens the inventory. */

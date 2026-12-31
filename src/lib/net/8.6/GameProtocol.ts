@@ -42,7 +42,7 @@ import { parseTradeOffer } from '../7.6/tradeProtocol';
 import {
   groundUseStack, hotkeySource, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket,
   buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket,
-  buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket,
+  buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildPushPacket,
   buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket,
   buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket, buildUseItemOnCreaturePacket,
 } from '../7.6/actionsProtocol';
@@ -242,6 +242,7 @@ export class GameProtocol implements GameProtocolSpec {
       buildRemoveVip: buildRemoveVipPacket,
       buildAttack: buildAttackPacket,
       buildMoveThing: buildMoveThingPacket,
+      buildPush: buildPushPacket,
       buildRequestTrade: buildRequestTradePacket,
       buildLookInTrade: buildLookInTradePacket,
       buildAcceptTrade: buildAcceptTradePacket,

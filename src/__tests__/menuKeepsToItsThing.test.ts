@@ -43,7 +43,8 @@ function setup(protocol: Protocol76 | Protocol86 = new Protocol86(), ...ids: num
     people.set(id, { id, name: id === SAM ? 'Sam' : 'Eva', x, y, z: 7, health: 100 } as WorldCreature);
   };
   const datIndex = new Map(([[GROUND, DatAttr.Ground], [ROPE, DatAttr.MultiUse], [BAG, DatAttr.Container], [CHAIR, DatAttr.Rotatable], [COIN, DatAttr.Stackable]] as const)
-    .map(([id, attr]) => [id, { attrs: new Map([[attr, true]]) } as unknown as ThingType]));
+    .map(([id, attr]) => [id, { attrs: new Map<number, boolean>([[attr, true], [DatAttr.Pickupable, true]]) } as unknown as ThingType]));
+  datIndex.get(CHAIR)!.attrs.set(DatAttr.NotWalkable, true);
   world.setDatIndex(datIndex);
   const sent: number[][] = [];
   const client = { getProtocol: () => protocol, send: (p: OutputPacket) => { sent.push([...p.toUint8Array()]); } } as unknown as GameClient;
@@ -277,6 +278,52 @@ describe('a trade that begins with the player', () => {
     expect(trade).not.toHaveBeenCalled();
     expect(talk).not.toHaveBeenCalled();
     expect(t.onTooLate).toHaveBeenCalledTimes(2);
+    t.api.destroy();
+  });
+});
+
+describe('Push', () => {
+  function ready() {
+    const t = setup();
+    t.stand(SAM, 51, 50);
+    for (let x = 50; x <= 52; x++) for (let y = 49; y <= 51; y++) t.tiles[x + ',' + y] ??= [t.item(GROUND)];
+    t.menu();
+    return t;
+  }
+
+  it('marks only empty neighbours with ground and cancels elsewhere without walking or attacking', () => {
+    const t = ready();
+    const marked = () => [...document.querySelectorAll<HTMLElement>('.push-target')].map(el => el.dataset.position);
+    t.choose('Push');
+    expect(marked()).toHaveLength(8);
+    t.stand(ME, 50, 50);
+    t.tiles['52,50'] = [t.item(CHAIR)];
+    t.tiles['50,49'].push(t.item(CHAIR));
+    delete t.tiles['52,49'];
+    vi.advanceTimersByTime(100);
+    expect(marked()).toEqual(['51,49,7', '50,51,7', '51,51,7', '52,51,7']);
+    t.click(1, 0);
+    expect([marked(), t.sent, t.attacked.mock.calls]).toEqual([[], [], []]);
+    t.menu();
+    t.choose('Push');
+    t.click(2, 1);
+    expect(t.sent).toEqual([t.bytes(t.protocol.actions.buildPush(at, 1, { x: 52, y: 51, z: 7 }))]);
+    expect(marked()).toEqual([]);
+    t.api.destroy();
+  });
+
+  it.each(['menu', 'aim', 'back'])('does not push after the creature walked, even away and back (%s)', when => {
+    const t = ready();
+    if (when !== 'menu') t.choose('Push');
+    t.stand(SAM, 51, 52);
+    if (when === 'back') {
+      t.stand(SAM, 51, 50);
+      t.people.get(SAM)!.lastMoveAt = 42;
+    }
+    if (when === 'menu') t.choose('Push'); else t.click(2, 0);
+    expect(t.onTooLate).toHaveBeenCalledOnce();
+    expect(t.hint()).toBeNull();
+    expect(t.sent).toEqual([]);
     t.api.destroy();
   });
 });

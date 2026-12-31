@@ -40,6 +40,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
     for (const item of list) write(w, item);
     send(w);
   }
+  const nameOf = (list: Item[]) => list === pack ? 'backpack' : list === inner ? 'inner bag' : 'bag';
   function insert(list: Item[], item: Item): void {
     list.unshift(item);
     each(list, id => send(write(frame().u8(0x70).u8(id), item)));
@@ -65,6 +66,13 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
   dropOn({ id: LOOSE, count: 1 });
 
   return {
+    /** The character stayed in the game while the connection was gone: a new one hears what is worn and still open (8.60 with openPlayerContainers). */
+    again(to: Send): void {
+      send = to;
+      for (const slot of worn.keys()) wear(slot);
+      for (const item of [...floor].reverse()) send(write(frame().u8(0x6a).pos(tile.x, tile.y, tile.z), item));
+      for (const [id, list] of windows) show(id, list, nameOf(list));
+    },
     use(p: Buffer): void {
       const at = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);
       const item = at && ('slot' in at ? worn.get(at.slot!) : at.list![at.index!]);
@@ -73,7 +81,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       usedAt = performance.now();
       const openIn = item.inside && [...windows].find(([, list]) => list === item.inside)?.[0];
       if (openIn !== undefined) this.close(openIn);
-      else if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : item.inside === inner ? 'inner bag' : 'bag');
+      else if (item.inside) show(p[9], item.inside, nameOf(item.inside));
       else if (item.id === FOOD && at && 'list' in at) {
         at.list!.splice(at.index!, 1);
         each(at.list!, id => send(frame().u8(0x72).u8(id).u8(at.index!)));

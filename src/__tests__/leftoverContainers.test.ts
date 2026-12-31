@@ -64,3 +64,44 @@ it('leaves windows of this session alone and stops with it', () => {
   vi.advanceTimersByTime(5000);
   expect(t.closed).toEqual([0,1,2,3,4,5,6,7,8]);
 });
+
+it('keeps the windows that the server describes at the start, with what the game knew of them', () => {
+  const before = session();
+  const id = before.manager.nextFreeId(false,true)!;
+  before.opened(id);
+  const body = before.manager.nextFreeId(false,false,{x:100,y:100,z:7})!;
+  before.manager.open({containerId:body,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
+  const known = before.manager.whatIsKnown;
+  before.binding.destroy();
+
+  const t = session();
+  t.binding.closeLeftovers(true,known);
+  expect(t.closed).toEqual([15]);
+  t.opened(id);
+  t.manager.open({containerId:body,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
+  vi.advanceTimersByTime(2000);
+  expect(t.closed,'only a question until the server answers').toEqual([15]);
+  t.manager.open({containerId:5,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
+  t.answer(15);
+  vi.advanceTimersByTime(2000);
+  expect(t.closed.slice(1)).toEqual(Array.from({length:16},(_,n) => n).filter(n => ![id,body,5].includes(n)));
+  expect(t.manager.get(id)?.fromWornSlot).toBe(true);
+  expect(t.manager.get(body)).toMatchObject({hasParent:false,onFloor:{deep:0,tile:{x:100,y:100,z:7},outermost:2}});
+  expect(t.manager.get(5)).toMatchObject({hasParent:true});
+  // Known only until then: a new window with that number is another one.
+  t.manager.close(id);
+  t.opened(id);
+  expect(t.manager.get(id)?.fromWornSlot).toBeUndefined();
+});
+
+it('the quiver in the background stays there', () => {
+  const before = session();
+  const id = before.manager.askKept(1)!;
+  before.opened(id);
+  const known = before.manager.whatIsKnown;
+  const t = session();
+  t.binding.closeLeftovers(true,known);
+  t.opened(id);
+  expect(t.manager.kept?.id).toBe(id);
+  expect(t.manager.list).toEqual([]);
+});

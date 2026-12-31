@@ -16,19 +16,24 @@ export function ensureDragStyles(): void {
   const style = document.createElement('style');
   style.id = DRAG_FEEDBACK_STYLE_ID;
   style.textContent = `
-    .world-item-drag, .world-item-drop {
+    .world-item-drag {
       position: fixed; pointer-events: none; z-index: ${zIndex.hud};
       width: calc(32*var(--px)); height: calc(32*var(--px)); margin: calc(-16*var(--px)) 0 0 calc(-16*var(--px));
       border-radius: ${radius.sm}px;
-    }
-    .world-item-drag {
       border: 2px solid #ffd45a; background: rgb(255 212 90 / 22%);
       box-shadow: 0 2px 10px rgb(0 0 0 / 55%);
     }
     .world-item-drag canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
     /* Above the finger, that would hide it. */
     .world-item-drag.by-finger { width: 52px; height: 52px; margin: -58px 0 0 -26px; }
-    .world-item-drop { border: 2px dashed rgb(255 255 255 / 80%); }
+    .world-item-drop { z-index: ${zIndex.hud}; border-radius: ${radius.sm}px; border: 2px dashed rgb(255 255 255 / 80%); }
+    .push-target, .push-pending, .world-item-drop {
+      position: fixed; pointer-events: none; box-sizing: border-box;
+      width: var(--world-tile); height: var(--world-tile); transform: translate(-50%, -50%);
+    }
+    .push-target, .push-pending { z-index: 1; border: 1px dashed rgb(255 255 255 / 55%); }
+    .push-pending { border: 2px dashed rgb(255 212 90 / 80%); }
+    .push-dragging * { cursor: crosshair !important; }
     .item-dragging * { cursor: grabbing !important; }
     .item-drop-cell { outline: 2px dashed rgb(255 255 255 / 80%); }
   `;

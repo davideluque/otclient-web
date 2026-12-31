@@ -47,6 +47,7 @@
 .discover .opens::after { content:'▾'; margin-left:.5em; color:var(--gp-gold) }
 .discover .hook[aria-expanded=true] .opens::after { content:'▴' }
 .discover .story { margin-top:1.4em; white-space:pre-wrap; font-family:var(--gp-title-font); line-height:1.6 }
+.discover .call { margin-top:1.4em; padding-top:1.2em; border-top:1px solid var(--gp-divider); color:var(--gp-gold); font-weight:500; line-height:1.6 }
 .discover .notice { margin-top:.8em; color:var(--gp-soft) }
 .discover .whole { padding:3em 0; text-align:center }
 .discover ul { margin:.9em 0 0; padding:0; list-style:none }
@@ -58,7 +59,7 @@
 /* The mark of a pad, a remote and the arrow keys stands beside the text, so the text doesn't move. */
 .pad-input .discover .marked, .discover.aimed .marked { box-shadow:calc(3px - var(--side)) 0 0 #3b2b18,var(--side) 0 0 #3b2b18,calc(0px - var(--side)) 0 0 var(--gp-selected); background:#3b2b18 }
 .pad-input .discover .marked + .place, .pad-input .discover .marked + .town { border-color:transparent }
-@media (max-width:499px) { .discover .story { margin-left:calc(-1*var(--column)) } }
+@media (max-width:499px) { .discover .story, .discover .call { margin-left:calc(-1*var(--column)) } }
 @media (max-width:359px) { .discover .place { --picture:36px; --column:calc(36px + .7em) } .discover ul { margin-left:calc(-1*var(--column)) } }
 @media (max-width:899px), (max-height:499px) { .discover .gp-card .text { --mark:24px } }
 @media (min-width:1800px) { .discover .place { --picture:72px } }

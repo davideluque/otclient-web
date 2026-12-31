@@ -53,7 +53,7 @@ import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { createCharacterCard } from '../characterView';
-import { inSpanish, openDiscover, tellFound } from '../discover/page';
+import { forgetFound, inSpanish, openDiscover, tellFound } from '../discover/page';
 import { watchArrivals } from '../discover/arrivals';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
@@ -516,6 +516,7 @@ const login = mountLoginScreen(root, {
   },
   onLeaveGame: (reconnecting, explained) => {
     stopArrivals?.();
+    forgetFound();
     teardownCombatModes?.discover?.destroy();
     teardownCombatModes?.frags?.destroy();
     closeLootPage?.();
@@ -1021,7 +1022,7 @@ const login = mountLoginScreen(root, {
     const { discover, frags } = teardownCombatModes;
     stopArrivals?.();
     stopArrivals = discover ? watchArrivals(discover, () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
-      point => tellFound(point, discover.spanish), inSpanish) : null;
+      (point, call) => tellFound(point, discover.spanish, call), inSpanish) : null;
     let levelSeen = 0, outfitSeen = '';
     noticeOutfit = () => {
       const look = world.getCreature(world.playerCreatureId)?.outfit;

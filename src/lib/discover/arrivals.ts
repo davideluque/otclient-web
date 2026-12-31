@@ -7,7 +7,7 @@ const TRIES = 3;
 
 /** Finds out by itself that the character has come to a place: the server is asked once each time, and decides. */
 export function watchArrivals(state: Discover, place: () => { x: number; y: number; z: number },
-  found: (point: Point) => void, spanish: () => boolean): () => void {
+  found: (point: Point, call?: string) => void, spanish: () => boolean): () => void {
   let offered = 0, tries = 0;
   const asked = new Set<string>();
   state.found = found;

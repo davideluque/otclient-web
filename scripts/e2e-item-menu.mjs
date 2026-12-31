@@ -21,6 +21,8 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     });
     const packets = opcode => sent.filter(message => message[2] === opcode);
     for (const [name, body] of Object.entries(carriedAssets)) await page.route('**/assets/760/' + name, route => route.fulfill({body}));
+    // On a computer the equipment is open from the start; the backpack opens with the press below.
+    if (!touch) await page.addInitScript(() => localStorage.setItem('otclient.openWindows','["battle","inventory"]'));
     await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
@@ -53,8 +55,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await info.attach(title + ' ' + labels[0], {path, contentType:'image/png'});
     };
 
-    await press(page.locator('.game-menu-btn'));
-    await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
+    if (touch) {
+      await press(page.locator('.game-menu-btn'));
+      await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
+    }
     await expect(worn).toHaveCount(1);
     await press(worn);
     await expect(cells).toHaveCount(3);
@@ -160,6 +164,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       const body = carriedAssets[new URL(route.request().url()).pathname.split('/').pop()];
       return body ? route.fulfill({body}) : route.fulfill({status:404});
     });
+    if (!touch) await page.addInitScript(() => localStorage.setItem('otclient.openWindows','["battle","inventory"]'));
     await page.goto('/play.html?version=860&tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:28090');
     await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
     await page.getByLabel('Password',{exact:true}).fill('secret');
@@ -177,8 +182,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     if (touch) await page.getByRole('button',{name:'Close chat',exact:true}).click();
 
     const press = locator => touch ? locator.tap() : locator.click();
-    await press(page.locator('.game-menu-btn'));
-    await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
+    if (touch) {
+      await press(page.locator('.game-menu-btn'));
+      await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
+    }
     await press(page.locator(touch ? '.inventory-page .slot.filled' : '.inventory-pane .slot.filled'));
     const potion = page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled').nth(1);
     await (touch ? potion.tap() : potion.click({button:'right'}));

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { carriedAssets } from './mock-assets.mjs';
-import { fakeController, openMenu, tap } from './controller-flow.mjs';
+import { fakeController, tap } from './controller-flow.mjs';
 
 // #1296: a character that stayed in the game goes on where it was, with its target and its open bags.
 
@@ -84,9 +84,7 @@ for (const [i, [kind, use]] of Object.entries(kinds).entries()) test.describe(ki
       await windows.getByRole('button', { name: 'Beside the backpack' }).tap();
     } else {
       await page.keyboard.press('Space');
-      await openMenu(page);
-      await page.locator('.game-menu-pane').getByRole('button', { name: 'Battle', exact: true }).click();
-      await page.keyboard.press('i');
+      await expect(page.locator('.side-right .battle-list')).toBeVisible(); // Open from the start, as the equipment is.
       await page.locator('.inventory-pane [data-place="3"]').click();
       await expect(windows).toHaveCount(1);
       await page.waitForTimeout(400);

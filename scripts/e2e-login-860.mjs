@@ -144,7 +144,8 @@ async function play(page) {
 
 test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({ page }) => {
   const say = await play(page);
-  const row = page.locator('body > .combat-buttons');
+  const row = page.locator('.combat-buttons');
+  await expect(page.locator('.side-right .combat-buttons')).toBeVisible(); // Beside the equipment.
   const loot = row.getByRole('button', { name: 'Loot nearby', exact: true });
   const chase = row.locator('.chase'), hand = row.locator('.secure');
   await expect(hand).toBeVisible();
@@ -153,8 +154,10 @@ test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({
   await say('fixture body');
   await expect(loot).toBeVisible();
   await expect(loot).not.toHaveAttribute('aria-pressed');
-  expect((await hand.boundingBox()).x).toBe(before.x);
-  expect((await loot.boundingBox()).x).toBeGreaterThan(before.x);
+  expect(await hand.boundingBox()).toEqual(before);
+  const bag = await loot.boundingBox();
+  expect(bag.x).toBe(before.x);
+  expect(bag.y).toBeGreaterThanOrEqual(before.y + before.height);
   const answer = page.locator('.game-message-overlay').getByText('You took the loot from nearby bodies.');
   await loot.click();
   await expect(answer).toBeVisible();
@@ -185,9 +188,7 @@ test('8.60: invite, share experience as leader, and leave from the Battle list',
     if (/Unhandled opcode|dropped (corrupt frame|malformed packet)/i.test(message.text())) errors.push(message.text());
   });
   const say = await play(page);
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button', { name: 'Battle', exact: true }).click();
-  const player = page.locator('.battle-list button.entry').filter({ hasText: 'Other player' });
+  const player = page.locator('.side-right .battle-list button.entry').filter({ hasText: 'Other player' }); // Open from the start.
   await expect(player).toBeVisible();
   const markers = player.locator('.markers');
   const sharedExp = page.locator('.battle-list .shared-exp');

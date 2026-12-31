@@ -162,18 +162,20 @@ export function bindInventory(
     smallWindows: () => page?.smallWindows() ?? null,
     redraw() {
       if (!page) return false;
-      const wasOpen = page.visible;
+      const pageWasOpen = page.visible;
       if (page.controller()) {
         page.close();
-        return wasOpen;
+        return pageWasOpen;
       }
       if (onPhone()) {
+        // In a column it covered nothing, so the page does not come over the game by itself either.
+        const docked = !!pane?.el.closest('.side');
         pane?.setVisible(false);
-        if (open) page.show();
+        if (open && !docked) page.show();
         open = false;
         page.changed();
       } else {
-        open ||= page.visible;
+        open ||= page.visible || computerWindow() && wasOpen('inventory');
         page.leave();
         const view = ensurePane();
         for (let slot = 1; slot <= 10; slot++) {
@@ -182,7 +184,7 @@ export function bindInventory(
         }
         view.setVisible(open);
       }
-      return wasOpen;
+      return pageWasOpen;
     },
     show: () => {
       if (onPhone()) { page?.show(); return; }

@@ -66,14 +66,17 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side .hud .hud-heart { width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)); margin-left:calc(6*var(--gp-u)) }
 .side .hud.low .hp .track { box-shadow:0 0 0 2px #e2493d }
 /* The conditions have their row also without any: nothing below them moves in a fight. */
-.framed .side .status-bar { position:static; max-width:none; overflow:hidden; align-items:center; height:calc(28*var(--gp-u)); padding:calc(8*var(--gp-u)) 1px; border-bottom:1px solid var(--gp-divider) }
-.side .status-bar .chip { box-shadow:none; border-width:1px }
+.framed .side .status-bar { position:static; max-width:none; overflow:hidden; align-items:center; box-sizing:border-box; height:calc(42*var(--gp-u)); padding:0 1px; border-bottom:1px solid var(--gp-divider) }
+.side .status-bar .chip { flex:0 1 calc(34*var(--chip-u) + 2px); justify-content:center; min-width:calc(24*var(--chip-u) + 2px); padding:0; border-width:1px; box-shadow:none }
+.side .status-bar .chip.named { flex-basis:auto; padding:0 calc(5*var(--chip-u)) }
+/* Close enough that eleven at once still have room. */
+.side .status-bar .chip.on ~ .chip.on { margin-left:calc(5*var(--chip-u)) }
 
 .side-worn { display:flex; justify-content:space-between; padding:var(--gap) 0; border-bottom:1px solid var(--gp-divider) }
 .framed .side .inventory-pane { position:static; transform:none; margin-top:calc(-1*var(--square)); padding:0; border:0; background:none; font-weight:500;
   grid-template-columns:repeat(3,calc(44*var(--gp-u))); grid-template-rows:0 repeat(4,calc(44*var(--gp-u))); grid-gap:var(--square) }
 .side .inventory-pane .drag-handle { display:none }
-.side .inventory-pane .slot { overflow:hidden; font-size:calc(11*var(--gp-u)); line-height:1 }
+.side .inventory-pane .slot { overflow:hidden; font-size:max(11px,calc(11*var(--gp-u))); line-height:1 }
 .side .inventory-pane .slot .count, .side .container-pane .cell .count { font-size:calc(13*var(--gp-u)); font-weight:700; text-shadow:0 0 3px #000,0 1px 2px #000 }
 .framed .side .combat-buttons { position:static; flex-direction:column; --side:calc(44*var(--gp-u)) }
 .side .combat-buttons button { padding:calc(6*var(--gp-u)); border-width:1px; box-shadow:none }
@@ -139,6 +142,9 @@ html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat) { padding-bottom:
 html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-y); right:calc(100vw - var(--right-x) - var(--right-w)); max-height:calc(var(--above-strip) - var(--right-y)) }
 
 .framed .quick-chat.strip { --gp-u:var(--side-u); top:var(--chat-y); right:auto; bottom:auto; left:var(--chat-x); width:var(--chat-w); height:var(--chat-h); border:0; border-radius:4px; box-shadow:var(--panel-line) }
+/* Large, the chat takes the place of the world, the bar and the small chat: health and map stay in view beside it. */
+html.framed.computer:not(.pad-input) .full-chat { top:var(--world-y); right:auto; bottom:auto; left:var(--world-x); width:var(--world-w); height:calc(var(--chat-y) + var(--chat-h) - var(--world-y)); padding:0; background:none }
+html.framed.computer:not(.pad-input) .full-chat .full-chat-card { width:100%; max-width:none; height:100%; max-height:none; margin:0; padding-bottom:calc(10*var(--gp-u)) }
 .framed .touch-hotkeys, .framed .loot-row { bottom:calc(100vh - var(--world-bottom) + 12px)!important }
 .framed .touch-hotkeys { right:calc(100vw - var(--world-x) - var(--world-w) + 12px)!important }
 .framed .loot-row { right:calc(100vw - var(--world-x) - var(--world-w) + 12px); left:calc(var(--world-x) + 12px) }

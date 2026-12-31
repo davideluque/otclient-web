@@ -8,7 +8,8 @@ import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
 const OPTIONS = 9, CIRCLE = 1;
 /** Their room is what the window leaves: the map, the bags at the edge, the rows of the menu (closer together when all 13 have to fit) and the picture of the outfit. */
-const FILLS = ['.map-view canvas', '.container-pane', '.window .grid .cell', '.game-menu-list', '.outfit-picture canvas'];
+// The map's buttons share the height of the map, which is lower in a low window.
+const FILLS = ['.minimap-tools .gp-button', '.map-view canvas', '.container-pane', '.window .grid .cell', '.game-menu-list', '.outfit-picture canvas'];
 const SIZES = ['small','medium','large'];
 async function open(page, width, height, saved = {}) {
   await page.setViewportSize({width,height});
@@ -77,8 +78,11 @@ async function compare(page, what, shot) {
   const names = Object.keys(all.large.parts), off = [];
   expect(names.length, what + ' has parts').toBeGreaterThan(3);
   for (const name of names) {
-    // The smallest texts stop at 11 pixels in Small.
-    const sizes = SIZES.map(size => size === 'small' && all.small.floor.includes(name) ? all.medium.parts[name] : all[size].parts[name]);
+    // At another size the world shows one row more or less, and the battle list who stands there.
+    if (/\.entries? .*3 /.test(name)) continue;
+    // The smallest texts stop at 11 pixels: in Small, and in a low window in Medium too.
+    const small = all.medium.floor.includes(name) ? 'large' : all.small.floor.includes(name) ? 'medium' : null;
+    const sizes = SIZES.map(size => small && size !== 'large' && all[size].floor.includes(name) ? all[small].parts[name] : all[size].parts[name]);
     if (!name.endsWith('text') && FILLS.some(part => name.includes(part))) continue;
     // Lines of one or two pixels do not grow, so a small box may differ by that much.
     if (sizes.some(size => size === undefined || Math.abs(size - sizes[2]) > Math.max(name.endsWith('text') ? .2 : 3.5, sizes[2] * .03))) {
@@ -113,9 +117,11 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
         document.querySelector('.full-chat-close').click();
       }, name);
     };
-    await menu('Battle'); await menu('Character','Skills');
+    // The battle list and the equipment are open from the start, in their column. The world shows more or fewer creatures with the size.
+    await expect(page.locator('.side-right .battle-list')).toBeVisible(); await expect(page.locator('.inventory-pane')).toBeVisible();
+    await menu('Character','Skills');
     await compare(page,'game',shot);
-    await menu('Battle'); await menu('Character','Skills');
+    await menu('Character','Skills');
     const panes = [
       ['menu','.game-menu-pane',() => openMenu(page)],
       ['chat','.full-chat-card',async () => { await menu('Chat'); await page.locator('.quick-chat-expand').click(); }],
@@ -140,11 +146,6 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await expect(page.locator(selector).first(), name).toBeHidden();
       await typed();
     }
-    await menu('Inventory');
-    await expect(page.locator('.inventory-pane')).toBeVisible();
-    // The mouse was left over the small map, which then shows its buttons.
-    await page.mouse.move(40,Math.round(height * .6));
-    await compare(page,'inventory',shot);
   });
 
   test('one size for everything with the controller at ' + width, async ({page}, info) => {

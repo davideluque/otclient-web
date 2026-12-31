@@ -217,7 +217,8 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
   }
 });
 
-test('mouse play has the arrangement of the TV, without its margins and with a menu button', async ({page}) => {
+test('mouse play with a filled screen has the arrangement of the TV, without its margins and with a menu button', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld', 'true')); // Without it the computer has its columns.
   await enter(page,1280,720,'tv=0');
   await expect(page.locator('html.tv-layout.computer')).toHaveCount(1);
   await expect(page.locator('.game-menu-btn')).toBeVisible();
@@ -235,13 +236,12 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
   await hear(page, 0xa2, 255); // Everything at once.
   const chips = page.locator('.status-bar .chip.on'), quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
   await expect(chips).toHaveCount(8);
-  /** No icon is behind the chat or over it. */
+  /** No icon is behind the chat or over it: they stand in the column beside it. */
   const apart = async chat => {
     const at = await box(chat);
     for (const chip of await chips.all()) {
       const icon = await box(chip);
       expect(overlap(icon,at)).toBe(false);
-      expect(icon.y + icon.height).toBeLessThanOrEqual(at.y);
     }
   };
   for (const [width,height] of [[1280,720],[900,500],[1920,1080]]) {
@@ -250,10 +250,11 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
     await expect(quick.locator('input')).toBeVisible();
     await apart(quick);
     const small = await box(quick);
-    expect(small.width).toBe(width);
+    const world = await box(page.locator('body > canvas').first());
+    expect(Math.abs(small.x - world.x)).toBeLessThan(4); expect(Math.abs(small.width - world.width)).toBeLessThan(8); // As wide as the world above it.
     for (const part of ['.hud','.minimap']) expect(overlap(small,await box(page.locator(part)))).toBe(false); // and so do these.
     expect(small.y + small.height).toBeLessThanOrEqual(height);
-    await expectLines(quick.locator('.quick-chat-messages'), height < 768 || size === 'large' ? 2 : 3); // The world comes first where there is less room.
+    await expectLines(quick.locator('.quick-chat-messages'), height < 768 ? 2 : 3); // The world comes first where there is less room.
     await page.screenshot({path:info.outputPath('icons-small-chat-' + size + '-' + width + '.png')});
     await quick.getByRole('button',{name:'Expand to full chat',exact:true}).click();
     await expect(full).toBeVisible();
@@ -300,6 +301,7 @@ test('frame rate and ping belong to the small map with a controller', async ({pa
 
 test('frame rate and ping belong to the small map, or stand beside the menu button without it', async ({page}, info) => {
   await withMetrics(page);
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld', 'true')); // Without it the computer has its columns.
   await enter(page,1280,720,'tv=0');
   const line = page.locator('.game-metrics'), menu = await box(page.locator('.game-menu-btn')), map = await box(page.locator('.minimap'));
   expect(Math.abs(map.y - menu.y)).toBeLessThan(2);

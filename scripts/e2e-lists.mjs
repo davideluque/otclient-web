@@ -117,10 +117,12 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await enterGame(page,false);
     const open = async name => { const menu = page.locator('.game-menu-pane'); await page.locator('.game-menu-btn').click(); if (['Skills','Outfit','Look at yourself'].includes(name)) await menu.getByRole('button',{name:'Character'}).click(); await menu.getByRole('button',{name,exact:true}).click(); };
     await open('Skills');
-    if (width === 1280) await page.locator('.skill-scroll').evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
-    await page.locator('.skill-scroll').hover();
+    // On a computer the column scrolls, with everything in it.
+    const skills = page.locator(width === 1280 ? '.side-left .side-scroll' : '.skill-scroll');
+    if (width === 1280) await skills.evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
+    await skills.hover();
     await page.mouse.wheel(0,80);
-    await expect.poll(() => page.locator('.skill-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(() => skills.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('skills-'+width+'x'+height+'.png')});
     await page.getByRole('button',{name:'Close skills'}).click();

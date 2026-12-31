@@ -433,6 +433,7 @@ for (const [width, height] of [[390,844], [1440,900], [1920,1080]]) {
       await expect(group).toHaveCount(0);
       await shot('02-filtered');
       await press(dialog.locator('.gp-tabs button').first(),l1);
+      await expect(page.locator('.gp-popup')).toHaveCount(0,{timeout:15_000}); // "Controller connected"
       await shot('02-restored');
       const initial = await list.screenshot();
       await press(city,triangle);

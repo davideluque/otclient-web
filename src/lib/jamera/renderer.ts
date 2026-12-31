@@ -36,7 +36,7 @@ import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { EffectSprites } from '../render/effectSprites';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
-import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
+import { TileFloor, creatureDrawOrder, underRoof } from '../render/tileFloor';
 import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, getVisibleTiles, setWorldView, VIEWPORT_EVENT } from './viewport';
@@ -252,7 +252,7 @@ export function bindRenderer(
       floor = new TileFloor(
         atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
         stream && ((x, y) => tilePriority(x, y, z)),
-        z <= SEA_FLOOR ? (x, y) => atlas.datIndex.get(world.getTile(x, y, z - 1)?.items[0]?.id ?? 0)?.attrs.has(DatAttr.Ground) ?? false : undefined,
+        z <= SEA_FLOOR ? underRoof((x, y) => atlas.datIndex.get(world.getTile(x, y, z - 1)?.items[0]?.id ?? 0)?.attrs.has(DatAttr.Ground) ?? false) : undefined,
       );
       floor.container.zIndex = -z;
       floorsRoot.addChild(floor.container);

@@ -30,6 +30,10 @@ interface TileEntry {
   roofed: boolean;
 }
 
+/** Under a roof: a floor lies above, or a gap of one tile in it. Upstairs a wall has no floor of its own, and stairs come through a hole. */
+export const underRoof = (floorAbove: (x: number, y: number) => boolean) => (x: number, y: number): boolean =>
+  floorAbove(x, y) || floorAbove(x - 1, y) && floorAbove(x + 1, y) || floorAbove(x, y - 1) && floorAbove(x, y + 1);
+
 /** Retains the sprites for the visible, unoccluded tiles of one floor. */
 export class TileFloor {
   readonly container = new Container();
@@ -41,7 +45,7 @@ export class TileFloor {
   private readonly animated?: Set<AnimatedSprite>;
   /** How soon a tile's sprites are needed, where they load on demand. */
   private readonly priorityAt?: (x: number, y: number) => SheetPriority;
-  /** Whether a floor lies right above this place. */
+  /** Whether this place is under a roof. */
   private readonly roofedAt?: (x: number, y: number) => boolean;
   private roofTint = 0xffffff;
 
@@ -150,6 +154,10 @@ export class TileFloor {
       if (entry.seen !== this.revision) {
         this.remove(entry);
         this.entries.delete(key);
+      } else if (!entry.roofed && this.roofedAt?.(entry.x, entry.y)) {
+        // The floor above came with a later part of the map.
+        entry.roofed = true;
+        this.shade(entry);
       }
     }
   }

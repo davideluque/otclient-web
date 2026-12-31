@@ -2,10 +2,12 @@ import {expect, test} from '@playwright/test';
 import {automapAssets} from './mock-assets.mjs';
 import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 import {waitForBounces} from './lib/pressBounce.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 test.setTimeout(240_000);
 
 async function enter(page, width, height, phone = false) {
+  await withoutPanels(page);
   await page.setViewportSize({width,height});
   const walks = [];
   page.on('websocket', socket => socket.on('framesent', ({payload}) => {

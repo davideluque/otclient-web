@@ -1,12 +1,14 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController} from './controller-flow.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 const shot = (page, name, style) => page.screenshot({path:test.info().outputPath(name + '.png'), style});
 
 test.setTimeout(120_000); // Many large pictures, compared pixel by pixel.
 
 async function enter(page, device) {
+  await withoutPanels(page);
   if (device === 'tv') await page.addInitScript(fakeController);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/play.html?autologin=0&telemetry=0&tv=' + (device === 'tv' ? 1 : 0));

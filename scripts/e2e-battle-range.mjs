@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fakeController, openMenu, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 test('the controller probe waits for complete frames and keeps each game socket separate', async ({page}) => {
   await page.evaluate(() => {
@@ -38,6 +39,7 @@ for (const [layout, width, height, touch] of [
   test('Battle at the edge of the picture', async ({page,context}, info) => {
     for (const [file,body] of Object.entries(mockAssets))
       await page.route('**/assets/760/' + file, route => route.fulfill({body}));
+    await withoutPanels(page);
     await page.goto('/play.html?autologin=0&telemetry=0&tv=' + Number(layout === 'TV'));
     const choose = button => touch ? button.tap() : button.click();
     await page.getByLabel('Account number',{exact:true}).fill('1');

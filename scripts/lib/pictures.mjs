@@ -1,6 +1,16 @@
 /** Keep the labels and layout in both pictures. Only the live FPS and ping numbers change on their own. */
 export const hideMetricValues = '.game-metrics b { visibility:hidden }';
 
+/** A picture for comparing, once nothing moves any more: a creature glides on after the server has moved it. */
+export async function stillPicture(page) {
+  for (let last = await page.screenshot(), i = 0; ; i++) {
+    await page.waitForTimeout(200);
+    const now = await page.screenshot();
+    if (i === 20 || await differentPixels(page,last,now) === 0) return now;
+    last = now;
+  }
+}
+
 /** How many pixels differ between two screenshots. The browser can draw the edge of a round button a shade differently: compare with a small number, not with zero. */
 export const differentPixels = (page,...shots) => page.evaluate(async shots => {
   const [a,b] = await Promise.all(shots.map(async data => {

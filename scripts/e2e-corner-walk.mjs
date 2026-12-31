@@ -41,6 +41,7 @@ for (const input of ['controller','touch']) test.describe(input, () => {
         const {axes} = window.testPad, frame = () => new Promise(requestAnimationFrame);
         for (const [x,y] of at) { axes[0] = x; axes[1] = y; await frame(); }
         await new Promise(done => setTimeout(done,rest));
+        for (let i = 0; i < 3; i++) await frame(); // A busy machine may not have drawn, and so not looked, in that time.
         axes[0] = axes[1] = 0;
         await frame(); await frame();
       },[at,rest]);

@@ -114,8 +114,8 @@ html.computer.fill-world .container-pane .window {pointer-events:auto;box-sizing
 html.computer.fill-world .container-pane .grid {grid-template-columns:repeat(4,var(--cell));grid-auto-rows:var(--cell);overflow-y:auto}
 html.computer.fill-world .trade-pane {left:calc(20*var(--gp-u));transform:none}
 html.computer:not(.pad-input) .vip-list.gp-shade {justify-content:flex-start;align-items:flex-start;padding-left:calc(20*var(--gp-u))}
-html.computer:not(.pad-input) .text-window.gp-shade {--card-room:calc(var(--above-strip) - var(--below-character));--below-character:max(var(--below-status),min(calc(var(--player-y) + .5*var(--world-tile) + 12*var(--gp-u)),calc(var(--above-strip) - 260*var(--gp-u))));align-items:flex-start;padding-top:var(--below-character)}
-html.computer:not(.pad-input) .text-window textarea.content {min-height:0;height:clamp(80*var(--gp-u),calc(var(--card-room) - 180*var(--gp-u)),220*var(--gp-u))}
+html.computer:not(.pad-input) .text-window.gp-shade {--card-room:calc(var(--above-strip) - var(--below-character));--below-character:max(var(--below-status),min(calc(var(--player-y) + .5*var(--world-tile) + 12*var(--gp-u)),calc(var(--above-strip) - 236*var(--gp-u))));align-items:flex-start;padding-top:var(--below-character)}
+html.computer:not(.pad-input) .text-window textarea.content {min-height:0;height:clamp(56*var(--gp-u),calc(var(--card-room) - 180*var(--gp-u)),220*var(--gp-u))}
 html.computer:not(.pad-input) .keyboard-controls {--gp-u:min(var(--list-u),var(--above-strip) / 700);top:var(--player-y)!important;max-height:var(--above-strip);overflow-y:auto}
 html.computer:not(.pad-input) .game-message-overlay {overflow:hidden}
 html.computer:not(.pad-input) .picture-progress {bottom:calc(var(--strip-space) + .25*var(--world-bottom))!important}

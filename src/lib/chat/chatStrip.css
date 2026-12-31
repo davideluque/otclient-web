@@ -1,6 +1,6 @@
 .strip-edge, .strip-arrow, .strip-last, .strip-unread { display:none }
 /* Beside the game, clear of the shade cast by its panels, like the HUD. */
-.quick-chat.strip { --px:var(--gp-u); --chat-control:max(40px,40*var(--gp-u)); top:var(--world-bottom); bottom:0; left:0; right:0; overflow:hidden; z-index:141;
+.quick-chat.strip { --px:var(--gp-u); --chat-control:calc(40*var(--gp-u)); --chat-pad:calc(8*var(--gp-u)); --chat-side:calc(12*var(--gp-u)); --chat-tab-side:calc(14*var(--gp-u)); top:var(--world-bottom); bottom:0; left:0; right:0; overflow:hidden; z-index:141;
   font-size:calc(17*var(--gp-u)); line-height:var(--chat-line) }
 /* The last row has the mode and the field side by side. Keep the heights in step with ui/chatStrip.ts. */
 .quick-chat.strip.open { display:grid; grid-template-columns:auto auto minmax(0,1fr); grid-template-rows:calc(8*var(--gp-u)) var(--chat-control) 1fr 0 calc(var(--chat-control) + 2*var(--chat-pad)) }

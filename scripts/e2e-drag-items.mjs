@@ -48,7 +48,7 @@ test('drag things with the mouse', async ({page}, info) => {
     find(app.stage);
     if (!plate) return null;
     const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds(), size = 32 * app.stage.scale.x;
-    return {x:box.x + bounds.x + bounds.width / 2 + size, y:box.y + bounds.y + bounds.height + size * .6};
+    return {x:box.x + bounds.x + bounds.width / 2 + size, y:box.y + bounds.y + bounds.height + size};
   }).then(handle => handle.jsonValue());
   const grab = async from => { await page.mouse.move(from.x, from.y); await page.mouse.down(); };
   const over = to => page.mouse.move(to.x, to.y, {steps:6});

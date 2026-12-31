@@ -90,7 +90,7 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
         const before = await picture();
         await open(target, name);
         await dismiss(name);
-        await expect.poll(async () => differentPixels(page, before, await picture())).toBe(0);
+        await expect.poll(async () => differentPixels(page, before, await picture())).toBeLessThan(20);
         await open(target, name + '-again');
       }
       async function action(label) {

@@ -1,11 +1,13 @@
 import { deviceSetting } from '../deviceSettings';
 import { ownJoystick } from '../playStyle';
 
-/** Tabs and field have a minimum size, as does the padding around the field and the list (chatStrip.css). */
-const control = (unit: number): number => 40 * Math.max(1, unit);
+/** In units of the interface, as in chatStrip.css: tabs and field, and the padding around the field and the list. */
+const CONTROL = 40, PAD = 8;
 /** The edge to pull at, so many lines of 17px at 1.45 with a gap between them, tabs, field and padding. */
 const withLines = (lines: number, unit: number): number =>
-  Math.ceil((8 + 25 * lines + 4 * (lines - 1)) * unit + 2 * control(unit) + 4 * 8 * Math.max(1, unit));
+  Math.ceil((8 + 25 * lines + 4 * (lines - 1) + 2 * CONTROL + 4 * PAD) * unit);
+/** In a low window, or a very wide one with its large letters, the world needs the room more than a third line. */
+const startLines = (height: number, unit: number): number => height < 768 || withLines(3, unit) > height * .3 ? 2 : 3;
 const KEY = 'otclient.chat.strip';
 
 export const mouseComputer = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
@@ -37,14 +39,14 @@ export function saveStrip(choice: StripChoice): void {
 export const shortWindow = (height: number): boolean => height < 630;
 export const folds = (height: number, choice: StripChoice): boolean => choice.folded ?? shortWindow(height);
 
-/** Starts with three lines, in a low window with two. Pulled down it keeps one. */
+/** Pulled down it keeps one line. */
 export function stripHeight(height: number, unit: number, wanted?: number): number {
-  const lines = wanted === undefined ? withLines(height < 720 ? 2 : 3, unit) : Math.max(withLines(1, unit), Math.round(wanted * unit));
+  const lines = wanted === undefined ? withLines(startLines(height, unit), unit) : Math.max(withLines(1, unit), Math.round(wanted * unit));
   return Math.min(Math.floor(height * .45), lines);
 }
 
 /** Only its tabs, with the last line in them. */
-export const foldedHeight = (unit: number): number => Math.ceil(control(unit));
+export const foldedHeight = (unit: number): number => Math.ceil(CONTROL * unit);
 
 /** Like the phone chat, tell the viewport in the same frame, also while the edge is being pulled. */
 export const STRIP_EVENT = 'jamera:chat-strip';

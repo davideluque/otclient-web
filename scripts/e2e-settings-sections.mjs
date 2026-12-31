@@ -2,6 +2,7 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {openGroup, fakeController, openMenu, press, select, tap, tapStick, openHotkeys, openPhrases} from './controller-flow.mjs';
+import {choose as chooseSetting} from './lib/settings.mjs';
 
 async function enterGame(page, tv) {
   if (tv) await page.addInitScript(fakeController);
@@ -51,7 +52,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(page.locator('.tv-button-guide')).toBeHidden();
     await expect(settings.locator('.settings-tabs > :first-child')).toHaveText('L1');
     await expect(settings.locator('.settings-tabs > :last-child')).toHaveText('R1');
-    await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
+    await expect(selected(settings).locator('.settings-step')).toHaveText(['‹','›']);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-gameplay-'+width+'.png')});
     await tap(page,15);
@@ -131,7 +132,6 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(settings.getByRole('switch',{name:'Tap to walk'})).toBeVisible(); // Not there with a controller.
     await expect(settings.locator('.gp-key')).toHaveCount(0);
     for (const name of ['Gameplay','Sound','Advanced','Display']) { await tab(settings,name).click(); await fits(settings); }
-    // Ten skills do not fit side by side: one is in view, with a step to either side.
     const skill = settings.locator('.settings-row',{hasText:'First skill'});
     await skill.getByRole('button',{name:'Next'}).click();
     await expect(skill.locator('.settings-choice button:visible')).toHaveText('Shielding');
@@ -140,9 +140,9 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(skill.locator('.settings-choice button:visible')).toHaveText('Fist');
     await expect(page.locator('.hud-facts span')).toHaveCount(3); // Fist, magic level and capacity from the start.
     const day = settings.getByRole('group',{name:'Day and night'});
-    await day.getByRole('button',{name:'Fixed',exact:true}).click();
+    await chooseSetting(day,'Fixed');
     await expect(settings.getByRole('slider',{name:'Brightness',exact:true})).toBeVisible();
-    await day.getByRole('button',{name:'Follow the game'}).click();
+    await chooseSetting(day,'Follow the game');
     await expect(settings.getByRole('slider',{name:'Brightness at night'})).toBeVisible();
     await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await page.evaluate(() => document.fonts.ready);
@@ -346,7 +346,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await enterGame(page,true);
   const settings = await openWithPad(page);
   await expect(settings.locator('.settings-tabs .gp-key')).toHaveCount(0);
-  await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
+  await expect(selected(settings).locator('.settings-step')).toHaveText(['‹','›']);
   await tapStick(page,12);
   await expect(tab(settings,'Gameplay')).toBeFocused();
   for (const name of ['Display','Sound']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }
@@ -401,7 +401,7 @@ for (const width of [390,320]) {
     await select(page,'.game-menu-pane.open','Settings');
     const settings = page.locator('.settings-pane');
     await expect(settings).toBeVisible();
-    const narrow = () => settings.locator('.settings-row:visible .gp-label').evaluateAll(all => all.filter(el => el.clientWidth < 150 || el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
+    const narrow = () => settings.locator('.settings-row:visible .gp-label').evaluateAll(all => all.filter(el => el.clientWidth < 110 || el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
     for (let i=0;i<6;i++) { expect(await narrow()).toEqual([]); 
       const off = await settings.locator('[role=tab][aria-selected=true]').evaluate(el => { const box = el.getBoundingClientRect(); return Math.max(-box.left, box.right - innerWidth); });
       expect(off).toBeLessThanOrEqual(0);

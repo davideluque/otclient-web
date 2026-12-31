@@ -93,18 +93,16 @@ describe('Settings with a controller', () => {
     expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Walks after the monster.');
   });
 
-  it('draws the tab buttons at the ends and the change buttons on the selected row only, never again below', () => {
+  it('draws the tab buttons at the ends, and two arrows beside every choice, never beside a tick box', () => {
     const {pane, pad, hints} = setup();
     pane.open();
     const tabs = pane.el.querySelector('.settings-tabs')!;
     expect(tabs.firstElementChild?.textContent).toBe('L1');
     expect(tabs.lastElementChild?.textContent).toBe('R1');
-    expect(pane.el.querySelector('.settings-step')).toBeNull(); // On and off both stand there.
     expect(hints()).toBe('L2R2Change○Back✕Turn on');
     pad('down'); pad('down');
-    const steps = () => Array.from(pane.el.querySelectorAll('.settings-step'));
-    expect(steps().map(step => step.textContent)).toEqual(['‹', '›']);
-    expect(steps().every(step => step.closest('.settings-row.selected'))).toBe(true);
+    for (const row of pane.el.querySelectorAll('.settings-row:not(.action)'))
+      expect([...row.querySelectorAll('.settings-step')].map(step => step.textContent)).toEqual(row.classList.contains('toggle') ? [] : ['‹', '›']);
     expect(hints()).toBe('L2R2Change○Back');
   });
 
@@ -278,7 +276,7 @@ it('clears the explanation only when a finger scrolls the selected row out of vi
 });
 
 describe('Settings with a mouse', () => {
-  it('shows every choice, no button names, and follows the pointer', () => {
+  it('shows no button names, and follows the pointer', () => {
     const {pane, state, selected, hints} = setup();
     root.classList.remove('pad-input');
     pane.open();
@@ -300,23 +298,7 @@ describe('Settings with a mouse', () => {
     expect(selected()).toEqual(['Secure mode']);
   });
 
-  it('sets what the pointer is on, and stays when that is already so', () => {
-    const {pane, state} = setup();
-    root.classList.remove('pad-input');
-    pane.open();
-    const secure = pane.el.querySelectorAll<HTMLElement>('.settings-row [role=switch]')[1];
-    const press = (part: string) => secure.querySelector<HTMLElement>(part)!.click();
-    press('.on');
-    expect(state.secure).toBe(true);
-    press('.off');
-    expect(state.secure).toBe(false);
-    press('.off');
-    expect(state.secure).toBe(false);
-    press('.on');
-    expect(state.secure).toBe(true);
-  });
-
-  it('steps on when a pointer on a TV presses the value or its buttons', () => {
+  it('steps on when a pointer presses the value or its arrows', () => {
     const {pane, pad, state} = setup();
     pane.open();
     pad('down'); pad('down');

@@ -173,7 +173,7 @@ for (const [width, height] of [[960,540], [1100,700], [1280,720], [1920,1080]]) 
 
 test('the cog on the login page works with the controller, and the game keeps what it says', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
-  await open(page);
+  await open(page,noPanels);
   await takeController(page);
   await tap(page,RIGHT);
   for (let i = 0; i < 3 && !await cog(page).evaluate(el => el === document.activeElement); i++) await tap(page,RIGHT);

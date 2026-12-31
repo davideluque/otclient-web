@@ -16,6 +16,8 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
 
   test('take from a body, all, a part and quickly one after the other', async ({page}, info) => {
     const touch = way === 'finger', moves = [], uses = [];
+    // Keep window 0 for the body and count every use, including a premature one of the nested bag.
+    if (way === 'mouse') await page.addInitScript(() => localStorage.setItem('otclient.openWindows','["battle","inventory"]'));
     let server, delay = 0;
     await page.routeWebSocket(/\/game(\?|$)/, route => {
       server = route.connectToServer();
@@ -71,6 +73,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
       await info.attach(name, {path, contentType:'image/png'});
     };
 
+    await shot('rest');
     await hold(spots[0]);
     await expect(sheet.locator('button')).toHaveText(['Use','Put on a hotkey…','Loot','Use with…','Drop','Only a part…','Trade with…',way === 'mouse' ? 'Look (Shift)' : 'Look','Cancel']);
     await shot('menu');
@@ -90,6 +93,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
       expect(uses).toEqual([]);
       await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
       expect(uses).toEqual([[BAG,1]]);
+      await shot('nested');
       await page.getByRole('button',{name:'Up',exact:true}).click();
       await expect(cells).toHaveCount(2);
     }
@@ -105,5 +109,6 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     expect(moves[0]).toEqual([STACK,3]);
     expect(moves.slice(1).sort()).toEqual([[BAG,1],[FOOD,1],[STACK,2]]);
     await expect(pane.locator('.window')).toHaveCount(touch ? 0 : 1); // The empty row closes by itself.
+    await shot('empty');
   });
 });

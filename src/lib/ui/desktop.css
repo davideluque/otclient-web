@@ -20,7 +20,7 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side-self { display:flex; flex-direction:column }
 .side .status-bar { order:1 }
 /* A window's own line and air: closed it takes both along. */
-.side .minimap, .side .hud, .side .container-pane .window, .side .skill-pane, .side .trade-pane { box-sizing:border-box; width:auto; padding:var(--gap) 0; border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none }
+.side .minimap, .side .hud, .side .container-pane .window, .framed .side .skill-pane, .side .trade-pane { box-sizing:border-box; width:auto; padding:var(--gap) 0; border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none }
 .side-left .side-scroll > :last-child > :last-child, .side-left .container-pane .window:last-child { border-bottom:0 }
 /* One column: what you carry follows the rest in it. */
 .side-inside { position:static; flex:none; width:auto; height:auto; background:none; box-shadow:none; border-top:1px solid var(--gp-divider) }
@@ -142,6 +142,12 @@ html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-
 .framed .touch-hotkeys, .framed .loot-row { bottom:calc(100vh - var(--world-bottom) + 12px)!important }
 .framed .touch-hotkeys { right:calc(100vw - var(--world-x) - var(--world-w) + 12px)!important }
 .framed .loot-row { right:calc(100vw - var(--world-x) - var(--world-w) + 12px); left:calc(var(--world-x) + 12px) }
+/* The corner of the world, clear of the fighting buttons and the action bar. */
+html.framed.computer.in-game:not(.pad-input):not(.chat-full):not(.touch-input) .gp-panel.gp-popup {
+  right:calc(100vw - var(--world-x) - var(--world-w) + 12px); bottom:calc(100vh - var(--world-bottom) + 12px);
+  max-width:min(440*var(--gp-u),var(--world-w) - 24px) }
+html.framed.computer.in-game:not(.pad-input):not(.chat-full):not(.touch-input) .gp-panel.gp-popup.gp-letter { max-height:calc(var(--world-bottom) - var(--below-player) - 12px) }
+html.framed.computer:not(.pad-input) .use-with-hint.choose-item { bottom:calc(100vh - var(--world-bottom) + 12px) }
 
 /* A letter is read, not played beside: in a low window it may stand over the chat. */
 @media (max-height:719px) {

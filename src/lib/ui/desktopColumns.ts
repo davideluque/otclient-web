@@ -41,7 +41,8 @@ export function createDesktopColumns(): DesktopColumns {
         const found = node.matches(name) ? node : node.querySelector<HTMLElement>(':scope > ' + name);
         if (!found) continue;
         from.set(found, found.parentElement!);
-        home.append(found);
+        // The equipment can open after the fighting buttons have already taken their place.
+        if (name === '.inventory-pane') home.prepend(found); else home.append(found);
       }
     }
   };

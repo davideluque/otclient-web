@@ -40,15 +40,15 @@ const area = page => page.evaluate(() => {
 });
 
 // Shift-click sends Look with the actual tile, without moving the camera between clicks.
-async function clicks(page, looks, {left,width,height,tile}) {
+async function clicks(page, looks, {left,top,width,height,tile}) {
   const [x,y,z] = await page.evaluate(() => {
     const world = window.jameraWorld;
     return [world.playerX,world.playerY,world.playerZ];
   });
   await page.keyboard.down('Shift');
   for (const px of [left + 1,left + width / 2,left + width - 2]) {
-    for (const py of [1,Math.floor(height / 2),height - 2]) {
-      const expected = [x - 7 + Math.floor((px - left) / tile),y + Math.floor(.5 + (py - height / 2) / tile),z];
+    for (const py of [top + 1,top + Math.floor(height / 2),top + height - 2]) {
+      const expected = [x + Math.floor(.5 + (px - left - width / 2) / tile),y + Math.floor(.5 + (py - top - height / 2) / tile),z];
       const drawn = await page.evaluate(([px,py]) => {
         const app = window.jameraPixi, box = app.canvas.getBoundingClientRect();
         const point = app.stage.children[0].toLocal({x:px - box.left,y:py - box.top});
@@ -64,24 +64,34 @@ async function clicks(page, looks, {left,width,height,tile}) {
 }
 
 const standard = 'Standard', fill = 'Fill the screen';
-for (const [width,height,tile,normal] of [[1280,720,1280/15,64],[1440,900,96,96],[1920,1080,128,96],[3440,1440,180,128]]) {
-  test('fill the screen and switch back at ' + width, async ({page}) => {
+// At 1440 the two columns leave too little room for 13 squares of 96 pixels.
+for (const [width,height,tile,normal] of [[1280,720,1280/15,64],[1440,900,96,64],[1920,1080,128,96],[3440,1440,180,128]]) {
+  test('fill the screen and switch back at ' + width, async ({page},info) => {
+    const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
     const looks = [];
     page.on('websocket', socket => socket.on('framesent', ({payload}) => {
       if (Buffer.isBuffer(payload) && payload[2] === 0x8c) looks.push([payload.readUInt16LE(3),payload.readUInt16LE(5),payload[7]]);
     }));
     await start(page,width,height);
     const first = await area(page);
-    expect(first).toEqual({left:(width-15*normal)/2,top:0,width:15*normal,height:(await page.locator('.quick-chat.strip').boundingBox()).y,tile:normal});
+    const side = await page.locator('.side-left').boundingBox(), gap = side.y;
+    const bar = await page.locator('.action-bar').boundingBox(), chat = await page.locator('.quick-chat.strip').boundingBox();
+    const across = Math.min(15*normal,width - 2*side.width - 4*gap);
+    expect(first).toEqual({left:(width-across)/2,top:gap,width:across,height:bar.y - 2*gap,tile:normal});
+    expect(bar.y + bar.height + gap).toBe(chat.y);
+    await shot('standard');
     await choose(page,standard,fill);
     const filled = {left:(width-15*tile)/2,top:0,width:15*tile,height,tile};
     expect(await area(page)).toEqual(filled);
+    await shot('filled');
     await clicks(page,looks,filled);
     await page.reload();
     await enter(page);
     expect(await area(page)).toEqual(filled);
+    await shot('reloaded');
     await choose(page,fill,standard);
     expect(await area(page)).toEqual(first);
+    await shot('restored');
     await clicks(page,looks,first);
   });
 }
@@ -89,15 +99,13 @@ for (const [width,height,tile,normal] of [[1280,720,1280/15,64],[1440,900,96,96]
 for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[3440,1440]]) {
   test('chat, bags and server text stay clear at ' + width, async ({page},info) => {
     await start(page,width,height);
-    await menu(page,'Battle');
-    await menu(page,'Inventory');
     await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture container')));
     for (const choice of [standard,fill]) {
       if (choice === fill) {
         await choose(page,standard,fill);
         await page.getByRole('button',{name:'Open chat',exact:true}).click();
       }
-      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap','body > .combat-buttons','.action-bar'];
+      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap',choice === fill ? 'body > .combat-buttons' : '.side-worn .combat-buttons','.action-bar'];
       for (const part of panels) await expect(page.locator(part)).toBeVisible();
       await expect(page.locator('.quick-chat.open input')).toBeVisible();
       await page.mouse.move(0,0);
@@ -116,16 +124,17 @@ for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[3440,1440]]) {
       const overlaps = await page.evaluate(selectors => {
         const boxes = selectors.map(selector => [selector,document.querySelector(selector).getBoundingClientRect()]);
         const app = window.jameraPixi, world = window.jameraWorld;
-        const tile = 32 * app.stage.scale.x, {left,width,height} = app.canvas.getBoundingClientRect();
-        const x = left + width/2, y = height/2;
+        const tile = 32 * app.stage.scale.x, {left,top,width,height} = app.canvas.getBoundingClientRect();
+        const x = left + width/2, y = top + height/2;
         boxes.push(['player',{left:x-tile/2,right:x+tile/2,top:y-tile,bottom:y+tile/2}]);
         const find = node => node.text === world.getCreature(world.playerCreatureId).name ? node : node.children?.map(find).find(Boolean);
         const name = find(app.stage).getBounds();
-        boxes.push(['name',{left:left+name.x,right:left+name.x+name.width,top:name.y,bottom:name.y+name.height}]);
+        boxes.push(['name',{left:left+name.x,right:left+name.x+name.width,top:top+name.y,bottom:top+name.y+name.height}]);
         return boxes.flatMap(([label,a],i) => boxes.slice(i+1).filter(([,b]) =>
           a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map(([other]) => [label,other]));
       },[...panels,warning]);
       expect(overlaps,choice).toEqual([]);
+      await page.screenshot({path:info.outputPath(choice + '-warning.png')});
       await page.locator(warning).click();
     }
   });

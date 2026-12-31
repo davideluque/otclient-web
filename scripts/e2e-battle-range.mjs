@@ -74,6 +74,11 @@ for (const [layout, width, height, touch] of [
       world.creatureRevision++;
       world.onChange();
     },dx);
+    if (layout === 'desktop') {
+      await expect(page.locator('.side-right .battle-list')).toBeVisible();
+      await shot('0-start');
+      await toggle(false,'0-closed');
+    }
     await expect(list).toBeHidden();
     await shot('0-rest');
     const before = await menu.screenshot();

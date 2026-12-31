@@ -80,6 +80,8 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
       await expect(field).not.toBeFocused();
       await expect(page.locator('.chat-open-btn')).toHaveAttribute('aria-pressed', 'false');
       await expect(chat.locator('.strip-mode.writing')).toHaveCount(0);
+      // Folding at 720 opens up the fourth tile south. Include its Battle row in both pictures.
+      if (!touch) await expect(page.locator('.side-right .battle-list')).toContainText('Wolf');
       return shot(name + '-closed');
     }
 

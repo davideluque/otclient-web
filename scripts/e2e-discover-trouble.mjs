@@ -108,19 +108,27 @@ test('Discover keeps focus through place and language changes during combat', as
   expect(await dialog(page).count(), 'one Escape closes Discover').toBe(0);
 });
 
-test('Alt+Q loots beside a body once Discover is closed, like after every window', async ({page}) => {
+test('Alt+Q loots beside a body once Discover is closed, like after every window', async ({page},info) => {
   await play(page);
-  const loot = page.locator('body > .combat-buttons .loot-nearby');
+  const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
+  const loot = page.locator('.side-worn .combat-buttons .loot-nearby');
+  await expect(loot).toHaveCount(1);
   await expect(loot).toBeHidden();
+  await shot('01-rest');
   await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture body')));
   await expect(loot).toBeVisible();
+  await shot('02-beside-body');
   await reply(page, offer);
   await open(page);
   await reply(page, list());
   const packets = async () => (await sent(page)).filter(p => p[0] === 0x8f);
   await page.keyboard.press('Alt+KeyQ');
   expect(await packets()).toEqual([]);
+  await shot('03-discover');
   await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await loot.click({trial:true});
+  await shot('04-closed');
   const before = (await packets()).length;
   await page.keyboard.press('Alt+KeyQ');
   expect((await packets()).slice(before)).toEqual([[0x8f,2]]);
@@ -128,6 +136,7 @@ test('Alt+Q loots beside a body once Discover is closed, like after every window
   await page.waitForFunction(() => window.jameraWorld.playerX >= 102);
   await page.keyboard.up('ArrowRight');
   await expect(loot).toBeHidden();
+  await shot('05-away');
 });
 
 test.describe('touch', () => {

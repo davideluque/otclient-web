@@ -10,9 +10,7 @@ test('creature markers appear and clear in Battle text and as map icons', async 
   await page.getByLabel('Password').fill('1');
   await page.getByRole('button', {name:'Log in'}).click();
   await page.getByRole('button', {name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button', {name:'Battle',exact:true}).click();
-  const player = page.locator('.battle-list button.entry').filter({hasText:'Other player'});
+  const player = page.locator('.side-right .battle-list button.entry').filter({hasText:'Other player'});
   await expect(player).toBeVisible();
   const mapName = () => page.evaluate(() => {
     const labels = [];
@@ -20,7 +18,8 @@ test('creature markers appear and clear in Battle text and as map icons', async 
       if (!node.visible || !node.renderable) return;
       if (typeof node.text === 'string' && node.text.startsWith('Other player')) {
         const bounds = node.getBounds();
-        if (bounds.x >= 0 && bounds.y >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight) labels.push(node.text);
+        const {width,height} = window.jameraPixi.screen;
+        if (bounds.x >= 0 && bounds.y >= 0 && bounds.right <= width && bounds.bottom <= height) labels.push(node.text);
       }
       node.children?.forEach(visibleText);
     }
@@ -39,10 +38,12 @@ test('creature markers appear and clear in Battle text and as map icons', async 
   });
   await expect.poll(mapName).toEqual(['Other player']);
   await expect.poll(mapIcons).toEqual([]);
+  await player.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('before-markers.png') });
   for (const enabled of [true, false]) {
-    await page.locator('.game-menu-btn').click();
+    await page.locator('.side-right .game-menu-btn').click();
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
-    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
+    await page.locator('.quick-chat.strip .quick-chat-expand').click();
     await page.locator('.full-chat-input-row input').fill('fixture markers ' + (enabled ? 'on' : 'off'));
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
@@ -50,11 +51,14 @@ test('creature markers appear and clear in Battle text and as map icons', async 
       await expect(player.locator('.markers')).toHaveText('☠ Red ⛨ Leader');
       await expect.poll(mapName).toEqual(['Other player']);
       await expect.poll(mapIcons).toEqual(['shield-icon', 'skull-icon']);
+      await player.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath('marked-player.png') });
     } else {
       await expect(player.locator('.markers')).toHaveCount(0);
       await expect.poll(mapName).toEqual(['Other player']);
       await expect.poll(mapIcons).toEqual([]);
+      await player.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath('cleared-player.png') });
     }
   }
 });

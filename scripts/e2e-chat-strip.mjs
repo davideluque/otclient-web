@@ -72,14 +72,16 @@ test('the keys walk, write and walk again, and F1 still casts while writing', as
   await expect(field).toHaveValue('later');
 });
 
-for (const [width,height] of [[1920,1080],[1440,900]]) {
-  test('the chat has its own strip below the last playable row at ' + width, async ({page}) => {
+// Both sizes have two columns. At 1440 the space between them takes 64px tiles.
+for (const [width,height,column,tile] of [[1920,1080,253,96],[1440,900,232,64]]) {
+  test('the chat has its own strip below the last playable row at ' + width, async ({page},info) => {
     // What a key of the game sends: a step, a turn or something said. Byte 2 of a frame is its opcode.
     const sent = [];
     page.on('websocket', socket => socket.on('framesent', ({payload}) => {
       if (Buffer.isBuffer(payload) && (payload[2] >= 0x64 && payload[2] <= 0x72 || payload[2] === 0x96)) sent.push(payload[2]);
     }));
     await start(page,width,height);
+    const shot = name => page.screenshot({path:info.outputPath('final',name + '.png')});
     const chat = page.locator('.quick-chat.strip'), log = chat.locator('.quick-chat-messages');
     const field = chat.locator('input'), fold = chat.locator('.quick-chat-close');
     await expect(field).toBeVisible();
@@ -88,24 +90,33 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
       const area = await chat.evaluate(el => {
         const box = el.getBoundingClientRect(), app = window.jameraPixi, canvas = app.canvas.getBoundingClientRect();
         const over = [];
-        for (let y = box.top + 1; y < innerHeight; y += 12) for (let x = 1; x < innerWidth; x += 24) {
+        // Start beside the rounded corners, where the edge can be grabbed.
+        for (let y = box.top + 1; y < box.bottom; y += 12) for (let x = box.left + 4; x < box.right; x += 24) {
           if (!el.contains(document.elementFromPoint(x,y))) over.push([x,y]);
         }
-        for (const part of document.querySelectorAll('.action-bar,.battle-list,.combat-buttons,.game-message-overlay,.loot-row,.body-row')) {
-          if (part.getBoundingClientRect().bottom > box.top + .5) over.push(part.className);
+        for (const part of document.querySelectorAll('.side,.action-bar,.battle-list,.combat-buttons,.game-message-overlay,.loot-row,.body-row')) {
+          const r = part.getBoundingClientRect();
+          if (r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top) over.push(part.className);
         }
-        return {over, left:box.left, right:box.right, top:box.top, bottom:box.bottom, end:canvas.bottom,
-          middle:parseFloat(document.documentElement.style.getPropertyValue('--player-y')), tile:32 * app.stage.scale.x};
+        const bar = document.querySelector('.action-bar').getBoundingClientRect();
+        const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
+        return {over, top:box.top, end:canvas.bottom, x:px('--player-x'), middle:px('--player-y'), tile:32 * app.stage.scale.x,
+          edges:[canvas.left,canvas.right,bar.left,bar.right,box.left,box.right],
+          gaps:[canvas.top,bar.top - canvas.bottom,box.top - bar.bottom,innerHeight - box.bottom]};
       });
       expect(area.over).toEqual([]);
-      expect([area.left,area.right,area.bottom,area.end,area.middle,area.tile]).toEqual([0,width,height,area.top,area.top / 2,96]);
+      expect(area.gaps).toEqual([12,12,12,12]);
+      const left = column + 24, right = width - left;
+      expect(area.edges).toEqual([left,right,left,right,left,right]);
+      expect([area.x,area.middle,area.tile]).toEqual([width / 2,(12 + area.end) / 2,tile]);
       return area;
     };
     const first = await clear();
     await expectThreeLines(log);
+    await shot('01-rest');
 
     // Empty grass two columns left of the player. The last row may only be partly visible.
-    const x = width / 2 - 2 * first.tile, y = first.top - 2;
+    const x = first.x - 2 * first.tile, y = first.end - 2;
     const target = await page.evaluate(dy => [window.jameraWorld.playerX - 2,window.jameraWorld.playerY + dy],
       Math.floor((y - first.middle) / first.tile + .5));
     await page.mouse.click(x,y);
@@ -116,35 +127,42 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
 
     const pull = async distance => {
       const edge = await chat.locator('.strip-edge').boundingBox();
-      await page.mouse.move(width / 3,edge.y + 2);
+      await page.mouse.move(edge.x + edge.width / 2,edge.y + 2);
       await page.mouse.down();
-      await page.mouse.move(width / 3,edge.y + 2 - distance,{steps:5});
+      await shot(distance === 80 ? '02-pressed' : '04-pressed-again');
+      await page.mouse.move(edge.x + edge.width / 2,edge.y + 2 - distance,{steps:5});
       await page.mouse.up();
     };
     await page.evaluate(() => {
       for (let i=0; i<40; i++) window.jameraChat.manager.handleMessage({senderName:'Player',messageType:'say',text:'Line ' + i,timestamp:Date.now()});
     });
     await pull(80);
+    await shot('03-pulled');
     expect(await log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
     await log.evaluate(el => { el.scrollTop = 100; });
     await pull(40);
     expect(await log.evaluate(el => el.scrollTop)).toBeCloseTo(100,0);
     const pulled = await clear();
     expect(first.top - pulled.top).toBeCloseTo(120,0);
+    await shot('05-pulled-again');
+    // Give the crowded list the same place as the one that opened at login.
+    await page.getByRole('button',{name:'Close battle list'}).click();
     await page.evaluate(async () => {
       const {createBattleList} = await import('/src/lib/battleList.ts');
       const list = createBattleList({onSelect() {}});
       list.el.classList.add('crowd');
       list.setEntries(Array.from({length:24},(_,id) => ({id:id+1,name:'Rat',healthPercent:100,targeted:false})));
     });
-    const battle = page.locator('.battle-list.crowd');
+    const battle = page.locator('.side-right .battle-list.crowd');
     await expect(battle.locator('.battle-title')).toHaveText('Battle · 24',{useInnerText:true});
     const list = await battle.boundingBox(), keys = await page.locator('.action-bar').boundingBox();
-    expect(list.y + list.height).toBeLessThanOrEqual(keys.y);
+    expect(list.x).toBeGreaterThanOrEqual(keys.x + keys.width);
+    expect(list.y + list.height).toBeLessThanOrEqual(height - 12);
     expect(await battle.locator('.entries').evaluate(el => { el.scrollTop = 100; return el.scrollTop; })).toBeGreaterThan(0);
     await fold.click();
     await expect(field).toBeHidden();
     expect((await clear()).top).toBeGreaterThan(first.top);
+    await shot('06-folded');
     await page.reload();
     await enter(page);
     await expect(fold).toHaveAccessibleName('Unfold chat');
@@ -174,6 +192,7 @@ for (const [width,height] of [[1920,1080],[1440,900]]) {
     await expect(sign).toHaveText(playing);
     await fold.click();
     expect((await clear()).top).toBe(pulled.top);
+    await shot('07-unfolded');
 
     const earlier = chat.getByRole('button',{name:'Earlier tabs'}), more = chat.getByRole('button',{name:'More tabs'});
     await page.evaluate(() => {

@@ -10,7 +10,8 @@ const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.chat-
 for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () => {
   test.use(touch ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
 
-  test(touch ? 'the tiles below the chat lines' : 'tiles at the lower edge of the game', async ({page}) => {
+  test(touch ? 'the tiles below the chat lines' : 'tiles at the lower edge of the game', async ({page},info) => {
+    const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
     const sent = [];
     let server, game;
     await page.routeWebSocket(/\/game(\?|$)/, route => {
@@ -82,7 +83,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       const world = canvas.getBoundingClientRect();
       const ring = document.querySelector('html:not(.tv-layout) .touch-hotkeys');
       const rect = ring?.getBoundingClientRect(), wide = ring && parseFloat(getComputedStyle(ring,'::before').width);
-      for (let y = 4; y < world.bottom; y += 8) for (let x = world.left + 4; x < world.right; x += 8) {
+      for (let y = world.top + 4; y < world.bottom; y += 8) for (let x = world.left + 4; x < world.right; x += 8) {
         const top = document.elementFromPoint(x, y);
         // The gaps inside the phone ring swallow taps too.
         if (touch && top === ring && rect && Math.hypot(2*(rect.right-x)/wide-1,2*(y-rect.top)/rect.height-1) <= 1.02) continue;
@@ -91,23 +92,26 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       return [...found];
     }, [PRESSABLE,touch]);
     expect(between, 'lies between the player and a tile').toEqual([]);
+    await shot('01-overlays');
 
     let at = await still();
     if (!touch) {
       // A thing out of the bag onto such a tile.
-      await page.locator('.game-menu-btn').click();
-      await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).click();
-      await page.locator('.inventory-pane .slot').nth(2).click();
-      const pile = page.locator('.container-pane .cell.filled').first();
+      await expect(page.locator('.side-right .inventory-pane .slot.filled[data-place="3"]')).toBeVisible();
+      const pile = page.locator('.side-left .container-pane .cell.filled').first();
       await expect(pile).toHaveText('40');
       await pile.hover();
       await page.mouse.down();
       await page.mouse.move(at.x, at.y, {steps:6});
+      await shot('02-drag');
       await page.mouse.up();
       await expect.poll(() => packets('move').map(m => [m.readUInt16LE(8), m.readUInt16LE(11), m.readUInt16LE(13)])).toEqual([[STACK, ...at.tile]]);
       await expect(chat).toBeVisible({visible:!touch});
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
+      await expect(page.locator('.side-left .container-pane .window')).toBeVisible();
+      await expect(page.locator('.side-right .inventory-pane')).toBeVisible();
+      await shot('03-dropped');
     }
 
     const steps = walks();
@@ -120,6 +124,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:at.x,y:at.y}]});
       await expect(sheet).toBeVisible();
+      await shot('04-held');
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await sheet.getByRole('button',{name:'Cancel',exact:true}).tap();
 
@@ -134,10 +139,12 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     } else {
       await page.mouse.click(at.x, at.y, {button:'right'});
       await expect(sheet).toBeVisible();
+      await shot('04-menu');
       await page.keyboard.press('Escape');
     }
     await expect(sheet).toBeHidden();
     await expect(chat).toBeVisible({visible:!touch});
+    await shot('05-closed');
 
     if (!touch) {
       // The wheel did nothing there and still does nothing.
@@ -169,6 +176,11 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await expect(chat.locator('input')).not.toBeFocused();
       await expect(chat).toBeVisible();
 
+      // Open equipment becomes the inventory page in a phone-sized window.
+      await page.locator('.side-left .container-pane').getByRole('button',{name:'Close',exact:true}).click();
+      await page.locator('.game-menu-btn').click();
+      await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).click();
+      await expect(page.locator('.inventory-pane')).toBeHidden();
       await page.setViewportSize({width:844,height:390});
       await expect(page.locator('html')).not.toHaveClass(/tv-layout/);
       await expect(page.locator('.touch-attack')).toBeHidden();
@@ -176,6 +188,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
         const {left,top,width,height} = el.getBoundingClientRect();
         return document.elementFromPoint(left+width/2,top+height/2) === window.jameraPixi.canvas;
       })).toBe(true);
+      await shot('06-small');
     }
   });
 });

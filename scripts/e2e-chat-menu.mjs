@@ -66,6 +66,7 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
         expect(await buttons.evaluateAll((buttons, phone) => buttons.every((button, i) => {
           const r = button.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth
+            && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
             && (!phone || r.height >= 44) && button.scrollWidth <= button.clientWidth + 1
             && (!i || buttons[i-1].getBoundingClientRect().bottom <= r.top);
         }), phone)).toBe(true);
@@ -142,6 +143,8 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
         await twice(line, 'strip');
         await copy('Copy message', 'Ada [23]: Meet me here.');
         await quick.locator('.quick-chat-close').click();
+        // The extra row of tiles brings the Wolf into Battle before the comparison.
+        await expect(page.locator('.side-right .battle-list')).toContainText('Wolf');
         await twice(quick.locator('.strip-message .text'), 'folded');
       }
       if (phone) await twice(line, 'small');

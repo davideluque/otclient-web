@@ -36,60 +36,73 @@ async function enter(page, tv, pad = false) {
   return { opcodes, say, body };
 }
 
-/** The middle of a tile this many steps from the player, found through the name above them. */
+/** The middle of a tile this many steps from the player, in page coordinates. */
 async function tileAt(page, dx, dy) {
-  return page.waitForFunction(([dx, dy]) => {
-    const app = window.jameraPixi;
-    let plate = null;
-    const find = node => { if (node.text === 'Trinity') plate = node; node.children?.forEach(find); };
-    find(app.stage);
-    if (!plate) return null;
-    const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds(), size = 32 * app.stage.scale.x;
-    return {x:box.x + bounds.x + bounds.width / 2 + dx * size, y:box.y + bounds.y + bounds.height + size * (.6 + dy)};
-  }, [dx, dy]).then(handle => handle.jsonValue());
+  return page.evaluate(([dx, dy]) => {
+    const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
+    const size = px('--world-tile');
+    return {x:px('--player-x') + dx * size, y:px('--player-y') + dy * size};
+  }, [dx, dy]);
 }
 
 for (const [way, use] of Object.entries({ mouse: {viewport:{width:1280,height:720}}, finger: {viewport:{width:390,height:844},hasTouch:true,isMobile:true} })) test.describe(way, () => {
   test.use(use);
-  test('close a body on the floor and open the next one', async ({page}) => {
+  test('close a body on the floor and open the next one', async ({page},info) => {
+    const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
     const touch = way === 'finger', { opcodes, say, body } = await enter(page, 0);
     const press = locator => touch ? locator.tap() : locator.click();
     const touches = touch ? await page.context().newCDPSession(page) : null;
     /** Through the menu: a finger holds, the mouse has its right button. */
-    const open = async ({x, y}) => {
+    const open = async ({x, y}, step) => {
       const sheet = page.locator('.action-sheet');
       if (!touch) {
-        await page.mouse.click(x, y, {button:'right'});
+        await page.mouse.move(x, y);
+        await page.mouse.down({button:'right'});
+        await shot(step + '-pressed');
+        await page.mouse.up({button:'right'});
+        await expect(sheet).toBeVisible();
+        await shot(step + '-menu');
         return sheet.getByRole('button',{name:'Open',exact:true}).click();
       }
       await touches.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y}]});
       await expect(sheet).toBeVisible();
+      await shot(step + '-menu');
       await touches.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
       await page.waitForTimeout(400); // Lifting the finger chooses nothing.
       await sheet.getByRole('button',{name:'Open',exact:true}).tap();
     };
-    const pane = page.locator(touch ? '.body-row' : '.container-pane'), name = pane.locator('.name'), up = pane.getByRole('button',{name:'Up',exact:true});
+    const pack = page.locator('.side-left .container-pane .window').filter({hasText:'My backpack'});
+    if (!touch) await expect(pack).toBeVisible();
+    const pane = touch ? page.locator('.body-row') : page.locator('.side-left .container-pane .window').filter({hasNotText:'My backpack'});
+    const name = pane.locator('.name'), up = pane.getByRole('button',{name:'Up',exact:true});
     const cells = pane.locator('.cell.filled');
-    await open(await tileAt(page, 0, 0));
+    await shot('00-rest');
+    await open(await tileAt(page, 0, 0), '01-body');
     await expect(cells).toHaveCount(3);
     await expect(up).toHaveCount(0);
+    await shot('02-body');
 
     // A bag in it leads back to it, and there is nothing above.
     const bag = await cells.nth(2).boundingBox();
-    await open({x:bag.x + bag.width / 2, y:bag.y + bag.height / 2});
+    await open({x:bag.x + bag.width / 2, y:bag.y + bag.height / 2}, '02-nested');
     await expect(name).toHaveText('Nested bag');
+    await shot('03-nested');
     await press(up);
     await expect(name).toHaveText('Training corpse');
     await expect(up).toHaveCount(0);
+    await shot('04-back');
 
     // One press closes it, and the next body opens.
     say('fixture kill');
     await body(101,101);
     await press(pane.getByRole('button',{name:'Close',exact:true}));
-    await expect(pane.locator('.window')).toHaveCount(0);
-    await open(await tileAt(page, 1, 1));
+    await expect(touch ? pane.locator('.window') : pane).toHaveCount(0);
+    if (!touch) await expect(pack).toBeVisible();
+    await shot('05-closed');
+    await open(await tileAt(page, 1, 1), '05-next');
     await expect(cells).toHaveCount(2);
     await expect(up).toHaveCount(0);
+    await shot('06-next');
     expect(opcodes.filter(opcode => opcode === UP)).toHaveLength(1);
   });
 });

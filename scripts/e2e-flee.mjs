@@ -40,6 +40,12 @@ for (const input of ['controller','keyboard','touch']) {
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       if (pad || phone) await page.screenshot({path:info.outputPath('combat-settings-'+input+'.png')});
       if (pad) await tap(page,1); else await page.getByRole('button',{name:'Close settings'}).click();
+      if (input === 'keyboard') {
+        // The list shows creatures in view. The wolf stands four squares south, below the unfolded chat's world.
+        await page.getByRole('button',{name:'Fold chat',exact:true}).click();
+        await expect(page.locator('.side-right .battle-list').getByText('Wolf',{exact:true})).toBeVisible();
+        await page.screenshot({path:info.outputPath('wolf-in-view.png')});
+      }
       async function choose(name) {
         if (pad) {await tapStick(page,10);return;}
         const battle=page.locator('.battle-list');

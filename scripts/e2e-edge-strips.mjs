@@ -128,7 +128,8 @@ for (const screen of SCREENS) {
 }
 
 // #1223: with haste a step is over before the ground was painted again.
-for (const [width, height] of [[320, 568], [430, 932], [960, 540]]) for (const latency of [150, 400]) {
+// Leave all 15 columns in view beside the dock. A narrower view never reaches the newly sent strip.
+for (const [width, height] of [[320, 568], [430, 932], [1200, 540]]) for (const latency of [150, 400]) {
   test(`fast steps, ${width}x${height}, ${latency} ms: no unsent or unpainted tile on screen`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width, height, query: '' }, latency);
@@ -204,7 +205,8 @@ for (const latency of [0, 150, 300]) {
         const spot = ([dx, dy]) => [from.x + dx * from.tile, from.y + dy * from.tile];
         click(...spot(first));
         await new Promise(done => setTimeout(done, 100));
-        const [x, y] = spot(second), tile = root.toLocal({ x, y });
+        const [x, y] = spot(second), box = canvas.getBoundingClientRect();
+        const tile = root.toLocal({ x: x - box.left, y: y - box.top });
         click(x, y);
         return [Math.floor(tile.x / 32), Math.floor(tile.y / 32)];
       }, { from, first, second });

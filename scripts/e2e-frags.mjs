@@ -81,7 +81,11 @@ for (const [width, height] of [[390,844], [844,390], [1440,900], [1920,1080]]) t
             const r = part.getBoundingClientRect();
             if (part.scrollWidth > part.clientWidth + 1) problems.push('cut ' + part.className);
             if (part.matches('.gp-card') && (r.top < 0 || r.bottom > window.innerHeight || part.scrollHeight > part.clientHeight + 1)) problems.push('cut card');
-            if (!touch && part.matches('.gp-card') && r.top < document.querySelector('.hud').getBoundingClientRect().bottom) problems.push('covers status');
+            if (!touch && part.matches('.gp-card')) {
+              const hud = document.querySelector('.hud'), bars = hud.getBoundingClientRect();
+              // Below the bars on TV, beside them when they have their own column.
+              if (hud.closest('.side') ? r.right > bars.left : r.top < bars.bottom) problems.push('covers status');
+            }
             if (!part.matches('button,.gp-title,.gp-hints')) continue;
             if (touch && part.matches('button') && Math.min(r.width, r.height) < 44) problems.push('small button');
             if (boxes.some(b => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top)) problems.push('overlap');

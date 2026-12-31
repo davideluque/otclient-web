@@ -31,7 +31,7 @@ async function checkLine(line) {
   const look = await line.evaluate(el => {
     const box = el.getBoundingClientRect();
     const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
-    const covered = [...document.querySelectorAll('.hud,.status-bar,.battle-list,.game-menu-btn,.menu-quick-btn,.joystick,.action-bar,.touch-hotkeys,.touch-set,.controller-hud,.combat-buttons,.quick-chat,.chat-glance-stack')].filter(other => {
+    const covered = [...document.querySelectorAll('.side,.hud,.status-bar,.battle-list,.game-menu-btn,.menu-quick-btn,.joystick,.action-bar,.touch-hotkeys,.touch-set,.controller-hud,.combat-buttons,.quick-chat,.chat-glance-stack')].filter(other => {
       const at = other.getBoundingClientRect();
       return at.width && at.height && getComputedStyle(other).visibility !== 'hidden'
         && at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top;
@@ -140,6 +140,7 @@ for (const [name,width,height,touch] of [['computer',1280,720,false],['TV',1920,
       const line = page.locator('.gp-hint-line'), menu = page.locator('.game-menu-pane');
       const shot = step => page.screenshot({path:info.outputPath(step + '.png'), animations:'disabled'});
       const words = tv ? 'Press R2 to attack.' : touch ? 'Tap the rat or the red button in the middle of your hotkeys to attack.' : 'Click the rat to attack it.';
+      if (name === 'computer') await expect(page.locator('.side-right .battle-list')).toBeVisible();
       await expect(line).toHaveCount(0);
       await shot('01-rest');
       await expect(line).toHaveText(words,{timeout:12_000});

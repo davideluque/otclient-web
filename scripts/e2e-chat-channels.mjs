@@ -34,10 +34,11 @@ async function enter76(page) {
   await expect(page.locator('.hud')).toBeVisible();
 }
 
-async function openFullChat(page) {
-  await openMenu(page);
+async function openFullChat(page, tv = false) {
+  if (tv) await openMenu(page);
+  else await page.locator('.side-right .game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
-  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
+  if (!tv) await page.locator('.quick-chat.strip .quick-chat-expand').click();
   await expect(page.locator('.full-chat.open')).toBeVisible();
 }
 
@@ -295,7 +296,7 @@ for (const query of ['', '&tv=1']) {
     const errors = watchErrors(page);
     await login76(page, query);
     await enter76(page);
-    await openFullChat(page);
+    await openFullChat(page, !!query);
     const message = page.locator('.full-chat-input-row input'), earlier = page.locator('.full-chat .chat-earlier');
     await expect(earlier).toBeHidden();
     const size = await message.boundingBox();
@@ -328,7 +329,7 @@ for (const query of ['', '&tv=1']) {
     await expect(page.locator('.jamera-login')).toBeVisible();
     await page.getByRole('button', { name: /Trinity/ }).click();
     await expect(page.locator('.hud')).toBeVisible();
-    await openFullChat(page);
+    await openFullChat(page, !!query);
     await expect(earlier).toBeHidden();
     await message.focus();
     await page.keyboard.press('Shift+ArrowUp');
@@ -400,6 +401,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
       await expect(chat).toHaveClass(phone ? (width > height ? /landscape/ : /portrait/) : /strip/);
       const tab = name => tabs.getByRole('button', { name, exact: true });
       const game = tab('Game-Chat'), active = tabs.locator('.active'), sheet = page.locator('.action-sheet');
+      const shot = name => page.screenshot({ path: info.outputPath('close-chat-tab-' + width + 'x' + height + '-' + name + '.png') });
       const press = button => phone ? button.tap() : button.click();
       const cdp = phone ? await page.context().newCDPSession(page) : null;
       const touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
@@ -440,7 +442,14 @@ for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
         await expect(active).toHaveText('Game-Chat');
       }
 
-      await menu(game);
+      await shot('rest');
+      if (phone) await menu(game);
+      else {
+        await game.hover();
+        await page.mouse.down({ button: 'right' });
+        await shot('pressed');
+        await page.mouse.up({ button: 'right' });
+      }
       await expect(sheet.locator('.gp-list button')).toHaveText(['Close channel']);
       await expect(sheet.locator('.gp-title')).toHaveText('Game-Chat');
       await expect(active).toHaveText('Game-Chat');
@@ -450,6 +459,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
       await expect(sheet).toHaveCount(0);
       await expect(game).toHaveCount(0);
       await expect(active).toHaveText('Default');
+      await shot('closed');
       expect(errors).toEqual([]);
     });
   });
@@ -582,7 +592,8 @@ for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], 
         if (!tv) {
           await check(quick.locator('.msg').filter({ hasText: 'Meet me' }), on);
           await check(quick.locator('.msg').last(), on);
-          await separate(quick.locator('.quick-chat-head,.quick-chat-messages,.quick-chat-input-row'));
+          await separate(quick.locator('.quick-chat-head,.quick-chat-messages,.quick-chat-input-row,.strip-mode'));
+          if (computer) await separate(page.locator('.side:not(.side-inside),.action-bar,.quick-chat.strip'));
           await shot(state + '-small');
         }
         if (tv || height > width) await fromMenu('Chat');

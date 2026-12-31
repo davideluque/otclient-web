@@ -16,12 +16,20 @@ const middle = async el => {
 function problems() {
   const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   const found = [], windows = visible('.container-pane .window,.inv-section');
-  const controls = visible('.hud,.joystick,.game-menu-btn,.menu-quick-btn,.touch-attack,.touch-hotkeys ul.on li,.action-bar,body > .combat-buttons button,.body-row,.inventory-pane.open');
+  const controls = visible('.hud,.joystick,.game-menu-btn,.menu-quick-btn,.touch-attack,.touch-hotkeys ul.on li,.action-bar,body > .combat-buttons button,.side-worn .combat-buttons button,.body-row,.inventory-pane.open');
   const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
   const x = px('--player-x'), y = px('--player-y'), half = px('--world-tile') / 2;
   for (const [i,win] of windows.entries()) {
     const a = win.getBoundingClientRect();
-    if (a.top < -1 || a.left < -1 || a.bottom > innerHeight + 1 || a.right > innerWidth + 1) found.push('frame outside the screen');
+    const side = win.closest('.side-scroll');
+    // In a dock the entire column scrolls. Its ends, including the first and last row, must be reachable.
+    const edge = side?.getBoundingClientRect();
+    if (edge) {
+      if (edge.left < 0 || edge.right > innerWidth || edge.top < 0 || edge.bottom > innerHeight) found.push('column outside the screen');
+      if (side.scrollHeight > side.clientHeight + 1 && getComputedStyle(side).webkitMaskImage === 'none') found.push('missing column fade');
+      if (a.left < edge.left || a.right > edge.right || a.top < edge.top - side.scrollTop - 1
+        || a.bottom > edge.top + side.scrollHeight - side.scrollTop + 1) found.push('frame outside the column');
+    } else if (a.top < -1 || a.left < -1 || a.bottom > innerHeight + 1 || a.right > innerWidth + 1) found.push('frame outside the screen');
     const panel = win.closest('.inventory-screen');
     if (!panel && a.left < x + half && a.right > x - half && a.top < y + half && a.bottom > y - half) found.push('covers the character');
     const beside = panel ? visible('.inventory-screen .gp-hints,.inv-info,.inv-style') : controls;
@@ -54,7 +62,7 @@ function problems() {
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 for (const [device, [width,height]] of Object.entries(devices)) test.describe(device, () => {
-  const phone = width < 900, pad = device === 'tv';
+  const phone = width < 900, pad = device === 'tv', docked = device === 'computer';
   test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
 
   test('a field, a full-sized depot and a body beside the backpack (#1088)', async ({page}) => {
@@ -89,6 +97,11 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
       await page.route('**/assets/860/' + file, r => r.fulfill({body}));
     }
     if (pad) await page.addInitScript(fakeController);
+    // Start with the bags closed. Keep the low window for floating frames with independently scrolling grids.
+    if (!phone && !pad) await page.addInitScript(fill => {
+      localStorage.setItem('otclient.openWindows','[]');
+      if (fill) localStorage.setItem('otclient.settings.device.fillWorld','true');
+    }, !docked);
     await page.goto('/play.html?version=860&server=local&autologin=0&telemetry=0&tv=' + Number(pad));
     if (pad) { await page.waitForFunction(() => window.padPolls > 2); await tap(page,9); }
     await page.getByLabel('Account name',{exact:true}).fill('mock');
@@ -163,6 +176,10 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
       await closed('field-closed');
     }
 
+    async function closeInventory() {
+      if (docked) await page.keyboard.press('i');
+      else if (!phone) await click(button(page.locator('.inventory-pane'),'Close inventory'),'close-inventory');
+    }
     async function openPack() {
       if (pad) await tap(page,17);
       else if (phone) await click(page.locator('.menu-quick-btn.backpack'),'backpack');
@@ -224,7 +241,14 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
       await expect(box.locator(pad ? '.inv-name' : '.name')).toHaveText(name);
       await expect(pack.locator(cells)).toHaveCount(20);
       await expect(box.locator(cells)).toHaveCount(30);
-      const grid = box.locator(pad ? '.inv-grid' : '.grid');
+      const grid = docked ? page.locator('.side-left > .side-scroll') : box.locator(pad ? '.inv-grid' : '.grid');
+      if (docked) {
+        // Opening the second bag brings it into view. Scroll back to the first one.
+        await grid.hover();
+        await page.mouse.wheel(0,-1200);
+        await expect.poll(() => grid.evaluate(g => g.scrollTop)).toBe(0);
+        await expect(pack.locator('.head')).toBeInViewport({ratio:1});
+      }
       await expect(grid).toHaveClass(/more-below/);
       await check('beside');
       const end = () => grid.evaluate(g => g.scrollHeight - g.clientHeight - g.scrollTop <= 1);
@@ -245,6 +269,7 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
       }
       await expect.poll(end).toBe(true);
       await expect(grid).toHaveClass(/more-above/);
+      if (docked) await expect(box.locator(cells).last()).toBeInViewport({ratio:1});
       await check('end');
       const top = await grid.evaluate(g => g.scrollTop);
       const filled = box.locator(pad ? '.inv-item' : '.cell.filled');
@@ -268,7 +293,7 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
         await click(button(box,'Close'),'close');
         await check('backpack-again');
         await click(button(pack,'Close'),'close-pack');
-        if (!phone) await click(button(page.locator('.inventory-pane'),'Close inventory'),'close-inventory');
+        await closeInventory();
       }
       await closed('closed');
     }
@@ -306,7 +331,7 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
     await check('field-again');
     await click(button(windows.last(),'Close'),'close');
     await click(button(pack,'Close'),'close-pack');
-    if (!phone) await click(button(page.locator('.inventory-pane'),'Close inventory'),'close-inventory');
+    await closeInventory();
     await closed('rest-again');
   });
 });

@@ -5,8 +5,9 @@ import {waitForBounces} from './lib/pressBounce.mjs';
 
 test.setTimeout(240_000);
 
-async function enter(page, width, height, phone = false) {
+async function enter(page, width, height, phone = false, fill = false) {
   await page.setViewportSize({width,height});
+  if (fill) await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld','true'));
   const walks = [];
   page.on('websocket', socket => socket.on('framesent', ({payload}) => {
     if (Buffer.isBuffer(payload) && payload[2] >= 0x64 && payload[2] <= 0x6d && payload[2] !== 0x69) walks.push(payload[2]);
@@ -30,18 +31,24 @@ async function enter(page, width, height, phone = false) {
   const box = await canvas.boundingBox();
   const middle = [box.x + box.width/2, box.y + box.height/2];
   let step = 0;
-  const shot = name => page.screenshot({path:'test-results/final/small-map-' + width + 'x' + height + '-' + String(++step).padStart(2,'0') + '-' + name + '.png'});
+  const shot = name => page.screenshot({path:'test-results/final/small-map-' + (fill ? 'fill-' : '') + width + 'x' + height + '-' + String(++step).padStart(2,'0') + '-' + name + '.png'});
   const at = () => page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY]);
   const large = page.getByRole('dialog',{name:'Map',exact:true}), tools = small.locator('.minimap-tools');
-  await expect(tools).toBeHidden();
-  return {small,canvas,tools,large,box,middle,at,shot,walks};
+  const docked = width >= 900 && !fill;
+  const atRest = () => docked ? expect(tools).toBeVisible() : expect(tools).toBeHidden();
+  await atRest();
+  return {small,canvas,tools,large,box,middle,at,shot,walks,docked,atRest};
 }
 
-async function checkTools(small, tools) {
+async function checkTools(small, tools, docked) {
   await expect(tools.locator('button')).toHaveCount(6);
   await expect(tools).toBeInViewport({ratio:.99});
-  const map = await small.boundingBox(), column = await tools.boundingBox();
-  expect(column.x + column.width).toBeCloseTo(map.x,0);
+  const map = await (docked ? small.locator('.minimap-picture') : small).boundingBox(), column = await tools.boundingBox();
+  if (docked) {
+    expect(column.x).toBeGreaterThan(map.x + map.width);
+    const panel = await small.boundingBox();
+    expect(column.x + column.width).toBeLessThanOrEqual(panel.x + panel.width);
+  } else expect(column.x + column.width).toBeCloseTo(map.x,0);
   expect(column.y).toBeCloseTo(map.y,0);
   expect(column.height).toBeCloseTo(map.height,0);
   expect(await tools.evaluate(el => {
@@ -59,17 +66,17 @@ async function checkTools(small, tools) {
   }))).toBe(true);
 }
 
-for (const [width,height] of [[1280,720],[1920,1080],[480,720]]) test('the small map follows the mouse at ' + width + 'x' + height, async ({page}) => {
-  const {small,canvas,tools,large,box,middle,at,shot,walks} = await enter(page,width,height);
+for (const [width,height,fill] of [[1280,720],[1920,1080],[480,720],[1280,720,true]]) test('the small map follows the mouse at ' + width + 'x' + height + (fill ? ' filled' : ''), async ({page}) => {
+  const {small,canvas,tools,large,box,middle,at,shot,walks,docked,atRest} = await enter(page,width,height,false,fill);
   const [x,y] = middle, cross = small.locator('.minimap-cross'), floor = small.locator('.minimap-floor');
   const tool = name => tools.getByRole('button',{name,exact:true});
   const leave = async () => {
     await page.mouse.move(width/2,height/2);
-    await expect(tools).toBeHidden();
+    await atRest();
   };
   await shot('rest');
   await page.mouse.move(x,y);
-  await checkTools(small,tools);
+  await checkTools(small,tools,docked);
   await shot('hover');
   await page.mouse.click(x,y,{button:'right'});
   await expect(page.locator('.marker-editor,.game-message-overlay .answer')).toHaveCount(0);
@@ -105,7 +112,7 @@ for (const [width,height] of [[1280,720],[1920,1080],[480,720]]) test('the small
   await expect(page.locator('.game-message-overlay .answer')).toHaveText('That is on another floor.');
   expect(await at()).toEqual([102,100]);
   await shot('other-floor');
-  await page.mouse.move(box.x - 6,y,{steps:10});
+  await page.mouse.move(docked ? box.x + box.width + 6 : box.x - 6,y,{steps:10});
   await tool('Zoom out').hover();
   await page.mouse.down();
   await shot('tool-pressed');
@@ -127,11 +134,11 @@ for (const [width,height] of [[1280,720],[1920,1080],[480,720]]) test('the small
   await page.mouse.move(x,y);
   await page.mouse.down();
   await page.mouse.move(width/2,y,{steps:5});
-  await expect(tools).toBeHidden();
+  await atRest();
   await expect(cross).toBeHidden();
   await shot('dragged-outside');
   await page.mouse.up();
-  await expect(tools).toBeHidden();
+  await atRest();
   await shot('released-outside');
   await page.mouse.move(x,y);
   await tool('Floor down').click();
@@ -146,7 +153,7 @@ for (const [width,height] of [[1280,720],[1920,1080],[480,720]]) test('the small
   const before = await small.screenshot();
   for (const round of [1,2]) {
     await page.mouse.move(x,y);
-    await checkTools(small,tools);
+    await checkTools(small,tools,docked);
     await shot('hover-' + round);
     await tool('Open large map').click();
     await expect(large).toBeVisible();
@@ -154,13 +161,26 @@ for (const [width,height] of [[1280,720],[1920,1080],[480,720]]) test('the small
     await leave();
     await page.keyboard.press('Escape');
     await expect(large).toHaveCount(0);
-    await expect(tools).toBeHidden();
+    await atRest();
     await shot('closed-' + round);
     expect((await small.screenshot()).equals(before)).toBe(true);
   }
   if (width >= 900) {
-    await page.mouse.move(x,y);
-    await small.getByRole('button',{name:'Close minimap'}).click();
+    if (docked) {
+      await expect(small.locator('.close-btn')).toBeHidden();
+      await page.locator('.game-menu-btn').click();
+      await page.locator('.game-menu-pane').getByRole('button',{name:'Settings',exact:true}).click();
+      await page.getByRole('tab',{name:'Display',exact:true}).click();
+      const toggle = page.getByRole('switch',{name:'Minimap',exact:true});
+      await expect(toggle).toHaveAttribute('aria-checked','true');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-checked','false');
+      await shot('switched-off');
+      await page.getByRole('button',{name:'Close settings'}).click();
+    } else {
+      await page.mouse.move(x,y);
+      await small.getByRole('button',{name:'Close minimap'}).click();
+    }
     await expect(small).toBeHidden();
     await expect(tools).toBeHidden();
     await shot('small-map-closed');

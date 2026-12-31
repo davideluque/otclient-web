@@ -51,7 +51,7 @@ for (const [name, options, inputs] of [
   ['a touch screen', {viewport:{width:915,height:412},hasTouch:true,isMobile:true}, TOUCH],
 ]) test.describe(name, () => {
   test.use(options);
-  test('a fixed way of playing wins in the running game over every input, and never changes the size', async ({page}) => {
+  test('each way of playing keeps its size and a fixed choice wins over every input', async ({page},info) => {
     test.slow();
     await page.addInitScript(fakeController);
     await page.addInitScript(() => localStorage.setItem('otclient.display.size','large'));
@@ -69,8 +69,11 @@ for (const [name, options, inputs] of [
     for (const [input,pad,use] of inputs) {
       await use(page);
       await arrived(page,pad,input);
-      await expect.poll(async () => { const {size, ...seen} = await look(page); sizes[pad] = size; return seen; },{message:'Automatic after ' + input})
-        .toEqual({pad,controllerButtons:pad,joystick:phone && !pad,uiSize});
+      const expected = {pad,controllerButtons:pad,joystick:phone && !pad,uiSize};
+      await expect.poll(() => look(page),{message:'Automatic after ' + input}).toMatchObject(expected);
+      sizes[pad] ??= (await look(page)).size;
+      await expect.poll(() => look(page),{message:input}).toEqual({...expected,size:sizes[pad]});
+      await page.screenshot({path:info.outputPath(input + '.png')});
     }
     for (const [choice,[pad,stickShown]] of Object.entries(CHOICES)) {
       await openMenu(page);
@@ -93,6 +96,8 @@ for (const [name, options, inputs] of [
         expect(await look(page),choice + ' after ' + input).toEqual(expected);
       }
     }
-    expect(sizes.true,'the size with and without the controller').toEqual(sizes.false);
+    // Both keep the interface units. Only the computer moves the bars into a column.
+    expect(sizes.true.slice(0,2)).toEqual(sizes.false.slice(0,2));
+    if (phone) expect(sizes.true).toEqual(sizes.false);
   });
 });

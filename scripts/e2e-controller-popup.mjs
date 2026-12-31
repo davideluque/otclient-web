@@ -45,12 +45,14 @@ const PARTS = {
   login: '.jamera-login > h1,.login-panel,.login-panel input,.login-panel form button,.login-corner,.login-corner > .gp-button',
   // These can change by themselves.
   live: '.controller-hud-notes > *,.controller-r3,.battle-list,.skill-pane,.game-metrics',
-  game: '.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.action-bar,.quick-chat.strip,.quick-chat-input-row,.joystick',
+  game: '.side:not(.side-inside),.hud,.hud-facts,.minimap,.chat-glance-stack,.game-menu-btn,.combat-pad,.controller-hud,.controller-hud li,.chat-open-btn,.menu-quick-btn,.touch-hotkeys li,.touch-hotkeys > button,.action-bar,.quick-chat.strip,.quick-chat-input-row,.joystick',
 };
+// Moving windows into the columns and back changes DOM order even when every control is in its old place.
 const look = (page, where) => page.evaluate(parts => Array.from(document.querySelectorAll(parts)).map(el => {
   const { x, y, width, height } = el.getBoundingClientRect();
-  return { name: el.classList[0] || el.tagName, x, y, width, height, shown: width > 0 && getComputedStyle(el).visibility === 'visible' };
-}).filter(box => box.shown), PARTS[where]);
+  const name = el.classList.contains('side') ? el.classList[1] : el.classList[0] || el.tagName;
+  return { name, x, y, width, height, shown: width > 0 && getComputedStyle(el).visibility === 'visible' };
+}).filter(box => box.shown).sort((a,b) => a.name.localeCompare(b.name) || a.y - b.y || a.x - b.x), PARTS[where]);
 /** Once a pressed button has let go and panels are laid out. */
 async function boxes(page, where) {
   for (let last = null;;) {
@@ -67,8 +69,13 @@ async function standsAside(page, covered, info, picture) {
   expect(note.x + note.width).toBeLessThanOrEqual(width);
   expect(note.y + note.height).toBeLessThanOrEqual(height);
   // The player's character, with its name, in the middle of the game.
-  const world = await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue('--world-bottom')) || innerHeight);
-  const character = {name:'character', x:width / 2 - world * .06, y:world * .33, width:world * .12, height:world * .2};
+  const world = await page.evaluate(() => {
+    const style = document.documentElement.style;
+    return {x:parseFloat(style.getPropertyValue('--player-x')) || innerWidth / 2,
+      y:parseFloat(style.getPropertyValue('--world-y')) || 0,
+      height:parseFloat(style.getPropertyValue('--world-h') || style.getPropertyValue('--world-bottom')) || innerHeight};
+  });
+  const character = {name:'character', x:world.x - world.height * .06, y:world.y + world.height * .33, width:world.height * .12, height:world.height * .2};
   // Allow for as many lines as the closed chat can show where it lies over the game.
   const chat = await page.evaluate(() => {
     if (document.querySelector('.quick-chat.strip')) return [];
@@ -95,12 +102,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await open(page,size);
     if (where === 'game') {
       await enter(page);
-      await expect(page.locator('.quick-chat.strip')).toBeVisible();
+      await expect(page.locator('.framed .quick-chat.strip')).toBeVisible();
     }
     const shot = kind => ['popup', where, kind, size, width].join('-');
     await page.evaluate(() => document.fonts.ready);
     const before = await boxes(page,where);
     expect(before.length).toBeGreaterThan(1);
+    await page.screenshot({path:info.outputPath(shot('rest') + '.png')});
     await connect(page);
     await expect(popup(page)).toHaveText(NAME + ' connected');
     if (where === 'game') await expect(page.locator('.controller-hud')).toBeVisible();
@@ -112,13 +120,14 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     expect(at.y,'at the bottom').toBeGreaterThan(height / 2);
     if (where === 'game') expect(at.x + at.width).toBeLessThanOrEqual((await page.locator('.controller-hud').boundingBox()).x);
     else expect(at.x + at.width,'in line with the corner').toBeCloseTo((await page.locator('.login-corner').boundingBox()).x + (await page.locator('.login-corner').boundingBox()).width,0);
-    if (where === 'login') expect(connected).toEqual(before);
     await expect(popup(page)).toHaveCount(0);
     expect(await boxes(page,where)).toEqual(connected);
 
-    // From the mouse back to the controller is no news.
+    // Each input gets its own layout back, without another notice.
     await page.mouse.move(600,300); await page.mouse.move(900,500,{steps:4});
     await expect(page.locator('html.pad-input')).toHaveCount(0);
+    expect(await boxes(page,where)).toEqual(before);
+    await page.screenshot({path:info.outputPath(shot('mouse-again') + '.png')});
     await tap(page,OPTIONS);
     await expect(page.locator('html.pad-input')).toHaveCount(1);
     if (where === 'game') {
@@ -127,6 +136,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
       await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
     }
     await expect(popup(page)).toHaveCount(0);
+    expect(await boxes(page,where)).toEqual(connected);
+    await page.screenshot({path:info.outputPath(shot('controller-again') + '.png')});
 
     await disconnect(page);
     await expect(popup(page)).toHaveText(NAME + ' disconnectedConnect it again and press a button, or go on with mouse and keyboard.');
@@ -134,6 +145,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await standsAside(page,before,info,shot('disconnected'));
     await expect(popup(page)).toHaveCount(0,{timeout:10_000});
     expect(await boxes(page,where)).toEqual(before);
+    await page.screenshot({path:info.outputPath(shot('closed') + '.png')});
   });
 }
 
@@ -180,7 +192,13 @@ test.describe('on a phone', () => {
 
 for (const side of ['left', 'right']) test('the popup leaves the skills, a battle list and the frame rate in view: ' + side, async ({page}, info) => {
   await page.setViewportSize({width:1280,height:720});
-  await page.addInitScript(side => { localStorage.setItem('otclient.battle.side',side); localStorage.setItem('otclient.settings.device.showMetrics','true'); }, side);
+  // Only floating windows have a choice of side. Open each one from the menu below.
+  await page.addInitScript(side => {
+    localStorage.setItem('otclient.settings.device.fillWorld','true');
+    localStorage.setItem('otclient.openWindows','[]');
+    localStorage.setItem('otclient.battle.side',side);
+    localStorage.setItem('otclient.settings.device.showMetrics','true');
+  }, side);
   await open(page,'large');
   // It starts on the login page and is still there in the game.
   await connect(page);

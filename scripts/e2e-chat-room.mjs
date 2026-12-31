@@ -31,19 +31,25 @@ async function room(panel) {
     const list = panel.querySelector('.quick-chat-messages,.full-chat-messages') ?? panel;
     const bounds = box(list), css = getComputedStyle(list);
     const size = parseFloat(css.fontSize), line = parseFloat(css.lineHeight);
-    const unit = parseFloat(getComputedStyle(document.querySelector('.world-unit')).width) / 100;
+    const strip = panel.classList.contains('strip');
+    // The strip uses the columns' unit, including its padding. Full chat keeps the page's unit.
+    const unit = strip ? parseFloat(document.documentElement.style.getPropertyValue('--side-u'))
+      : parseFloat(getComputedStyle(document.querySelector('.world-unit')).width) / 100;
+    const scale = strip ? unit : 1;
     const phone = !document.documentElement.classList.contains('tv-layout');
     const gap = 4 * (phone ? 1 : unit);
     const near = (label, got, wanted, tolerance = .6) => {
       if (!Number.isFinite(got) || Math.abs(got - wanted) > tolerance) errors.push([label, got, wanted]);
     };
     near('line height', line, 1.45 * size);
-    if (parseFloat(css.paddingTop) < 8 || parseFloat(css.paddingBottom) < 8) errors.push('list padding');
+    // The strip clips scrolled text with a transparent top border, rounded down to whole pixels.
+    if (strip) near('list border', parseFloat(css.borderTopWidth), Math.floor(8 * unit));
+    if ((!strip && parseFloat(css.paddingTop) < 8) || parseFloat(css.paddingBottom) < 8 * scale) errors.push('list padding');
     const rows = [...list.children].filter(row => box(row).left < bounds.right).sort((a,b) => box(a).top - box(b).top);
     if (!rows.length) errors.push('empty list');
     for (const [i, row] of rows.entries()) {
       const r = box(row);
-      if (r.left - bounds.left < 11.9 || bounds.right - r.right + parseFloat(getComputedStyle(row).paddingRight) < 11.9) errors.push('side padding');
+      if (r.left - bounds.left < 11.9 * scale || bounds.right - r.right + parseFloat(getComputedStyle(row).paddingRight) < 11.9 * scale) errors.push('side padding');
       if (i) near('message gap', r.top - box(rows[i - 1]).bottom, gap);
       if (row.scrollWidth > row.clientWidth + 1) errors.push('horizontal overflow');
       const time = row.querySelector('.timestamp'), sender = row.querySelector('.sender'), text = row.querySelector('.text');
@@ -62,7 +68,7 @@ async function room(panel) {
     }
     const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     if (!panel.classList.contains('full-chat')) {
-      for (const other of document.querySelectorAll('.chat-open-btn,.game-menu-btn,.touch-hotkeys ul.on li,.action-bar,.controller-r3,.joystick')) {
+      for (const other of document.querySelectorAll('.side,.chat-open-btn,.game-menu-btn,.touch-hotkeys ul.on li,.action-bar,.controller-r3,.joystick')) {
         const r = box(other);
         if (r.width && r.height && getComputedStyle(other).visibility === 'visible' && overlaps(box(panel),r)) errors.push(other.className);
       }
@@ -74,8 +80,8 @@ async function room(panel) {
     const tab = head.querySelector('.active,[aria-pressed=true]');
     if (head.querySelectorAll('.active,[aria-pressed=true]').length !== 1) errors.push('active tabs');
     const style = getComputedStyle(tab);
-    if (parseFloat(style.paddingLeft) < 14 || parseFloat(style.paddingRight) < 14) errors.push('tab padding');
-    if (panel.classList.contains('strip')) near('strip tabs', box(head).height, 40 * Math.max(1, unit));
+    if (parseFloat(style.paddingLeft) < 14 * scale || parseFloat(style.paddingRight) < 14 * scale) errors.push('tab padding');
+    if (strip) near('strip tabs', box(head).height, 40 * unit);
     else if (phone) near('phone tab', box(tab).height, 44);
     near('field and Send', box(input).height, box(send).height);
     if (box(input).height < 36) errors.push('short field');

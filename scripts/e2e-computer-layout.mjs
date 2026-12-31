@@ -27,7 +27,7 @@ async function menu(page, ...names) {
 
 /** The parts of the screen that lie on each other or outside the window. */
 const wrong = page => page.evaluate(() => {
-  const parts = ['body > canvas', '.action-bar', '.quick-chat.strip', '.side-left', '.side-right'].flatMap(selector =>
+  const parts = ['body > canvas', '.action-bar', '.quick-chat.strip', '.side-left:not(.side-inside)', '.side-right'].flatMap(selector =>
     [...document.querySelectorAll(selector)].filter(el => el.checkVisibility()).map(el => [selector, el.getBoundingClientRect()]));
   const out = parts.filter(([, b]) => b.left < 0 || b.top < 0 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1).map(([name]) => name + ' outside');
   for (const [i, [name, a]] of parts.entries()) for (const [other, b] of parts.slice(i + 1)) {
@@ -119,7 +119,7 @@ test('the columns come and go with the window, the controller and the setting', 
 
   await menu(page, 'Settings');
   await page.getByRole('tab', { name: 'Display', exact: true }).click();
-  await expect(page.locator('.settings-panel')).not.toContainText('Put all windows back');
+  await expect(page.locator('.settings-panel').getByRole('button', { name: /Put all windows back/ })).toHaveCount(0);
   await page.evaluate(() => localStorage.setItem('otclient.settings.device.fillWorld', 'true'));
   await page.reload();
   await enter(page);

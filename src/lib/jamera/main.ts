@@ -2042,7 +2042,7 @@ const letters: Letters = createLetters({
   buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
   buttonName: () => padInput() ? controller?.buttonName ?? null : null,
   free: () => !document.hidden && !phoneChatOpen() && !paneOpen() && !takesKeys(document.activeElement) && !topSurface()
-    && !teardownBattle?.visible && !controller?.occupied && !teardownInteractions?.isArmed,
+    && (!teardownBattle?.visible || !!shownPlan()) && !controller?.occupied && !teardownInteractions?.isArmed,
 });
 characterHotkeys.onLearned = letters.spellsCame;
 let teardownBattle: BattleBindingHandle | null = null;

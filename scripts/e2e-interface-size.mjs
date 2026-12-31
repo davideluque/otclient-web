@@ -57,7 +57,7 @@ const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.logi
 const inGame = ['.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.status-bar'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['small','medium','large']) {
-  test('interface size ' + size + ' at ' + width + ': the bars and map stay put when the input changes', async ({page}, info) => {
+  test('interface size ' + size + ' at ' + width + ': the bars and map return to their places with each input', async ({page}, info) => {
     const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
     await page.setViewportSize({width,height});
     await open(page,{'otclient.display.size':size});
@@ -83,17 +83,27 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await page.getByRole('button',{name:/Trinity/}).click();
     await expect(page.locator('.hud')).toBeVisible();
     await expect(page.locator('.quick-chat.strip')).toBeVisible();
+    await page.waitForFunction(() => window.jameraPixi?.stage.children.length);
+    // The battle list follows the first painted view. The wolf stands four squares south.
+    const wolf = await page.evaluate(() => window.jameraPixi.screen.height >= 8 * 32 * window.jameraPixi.stage.scale.x);
+    await expect(page.locator('.battle-list').getByText('Wolf',{exact:true})).toHaveCount(Number(wolf));
     const game = await places(page,inGame);
     const mouseParts = ['body > canvas','.quick-chat','.battle-list','.battle-list .entry'];
     const mouse = await places(page,mouseParts);
     await shot('game-mouse');
-    await tap(page,OPTIONS); // Opens the menu: the controller is in use.
-    await expect(page.locator('.game-menu-pane.open')).toHaveCount(1);
-    await tap(page,OPTIONS);
-    await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
-    await expect(page.locator('.quick-chat')).toBeHidden();
+    async function controller(round) {
+      await tap(page,OPTIONS);
+      await expect(page.locator('.game-menu-pane.open')).toHaveCount(1);
+      await shot('menu-' + round);
+      await tap(page,OPTIONS);
+      await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+      await expect(page.locator('.quick-chat')).toBeHidden();
+      await expect(page.locator('.controller-hud')).toBeVisible();
+      await shot('game-controller-' + round);
+    }
+    await controller(1);
     await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
-    expect(await places(page,inGame)).toEqual(game);
+    const pad = await places(page,inGame);
     await expect.poll(() => uiSize(page)).toBe(size);
     // Its buttons are there at every size, in the corner, and the ones for a finger are not.
     const hotkeys = await page.locator('.controller-hud').boundingBox();
@@ -101,14 +111,17 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     expect(hotkeys.y + hotkeys.height).toBeGreaterThan(height - 40);
     await expect(page.locator('.controller-hud li').first()).toHaveText(/^✕ /);
     for (const touch of ['.touch-hotkeys','.action-bar','.chat-open-btn']) await expect(page.locator(touch).first()).toBeHidden();
-    await shot('game-controller');
     await takeMouse(page);
     await expect(page.locator('.quick-chat.strip')).toBeVisible();
-    expect(await places(page,mouseParts)).toEqual(mouse);
+    await expect.poll(() => places(page,mouseParts)).toEqual(mouse);
     expect(await places(page,inGame)).toEqual(game);
     await expect(page.locator('.controller-hud')).toBeHidden();
     await expect(page.locator('.touch-hotkeys')).toBeHidden();
     await expect(page.locator('.action-bar')).toBeVisible();
+    await shot('game-mouse-again');
+    await controller(2);
+    expect(await places(page,inGame)).toEqual(pad);
+    await expect.poll(() => uiSize(page)).toBe(size);
   });
 }
 
@@ -240,7 +253,7 @@ test('a TV has the same setting, on its login page too, and keeps its margins', 
   await expect.poll(() => uiSize(page)).toBe('large');
 });
 
-test('quick chat: its buttons work with a mouse, wide and upright', async ({page}) => {
+test('quick chat: its buttons work with a mouse, wide and upright', async ({page},info) => {
   await page.setViewportSize({width:1280,height:720});
   await open(page);
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -249,25 +262,37 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
   const quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
+  // An open equipment window becomes the inventory page when the window shrinks, covering the chat.
+  await expect(page.locator('.side-worn .inventory-pane')).toBeVisible();
+  await page.keyboard.press('i');
+  await expect(page.locator('.inventory-pane')).toBeHidden();
   for (const size of [{width:1280,height:720},{width:390,height:844}]) {
     await page.setViewportSize(size);
+    const shot = name => page.screenshot({path:info.outputPath(size.width + '-' + name + '.png')});
     const upright = size.height > size.width;
     const hide = page.getByRole('button',{name:upright ? 'Close chat' : 'Fold chat',exact:true});
     if (!upright) await hide.click(); // Upright it starts with its last lines.
+    const show = page.getByRole('button',{name:upright ? 'Open chat' : 'Unfold chat',exact:true});
+    await expect(show).toBeVisible();
     await expect(quick.locator('input')).toBeHidden();
-    await page.getByRole('button',{name:upright ? 'Open chat' : 'Unfold chat',exact:true}).click();
+    await shot('rest');
+    await show.click();
     await quick.getByRole('button',{name:upright ? 'Default' : 'Trade',exact:true}).click();
     await expect(quick).toBeVisible();
+    await shot('quick');
     await quick.getByRole('button',{name:upright ? 'Channels' : 'Expand to full chat',exact:true}).click();
     if (upright) await page.keyboard.press('Escape'); // Out of the list of channels.
     await expect(full).toBeVisible();
+    await shot('full');
     await full.locator('.full-chat-close').click();
     await expect(full).toBeHidden();
     if (await quick.isVisible()) await hide.click();
+    await expect(quick.locator('input')).toBeHidden();
+    await shot('closed');
   }
 });
 
-for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in a window of ' + width + ' by ' + height + ' keeps the panes off the character and the bars', async ({page}) => {
+for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in a window of ' + width + ' by ' + height + ' keeps the panes off the character and the bars', async ({page},info) => {
   await page.setViewportSize({width,height});
   await open(page,{'otclient.display.size':'large'});
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -276,15 +301,46 @@ for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
   const menu = page.locator('.game-menu-pane');
-  await openMenu(page);
-  await menu.getByRole('button',{name:'Battle',exact:true}).click();
-  await openMenu(page);
-  await menu.getByRole('button',{name:'Character',exact:true}).click();
-  await menu.getByRole('button',{name:'Skills',exact:true}).click();
-  const skills = await page.locator('.skill-pane').boundingBox();
-  expect(skills.x + skills.width).toBeLessThan(width / 2);
-  const battle = await page.locator('.battle-list').boundingBox(), bars = await page.locator('.hud').boundingBox();
-  expect(battle.x).toBeGreaterThan(bars.x + bars.width);
+  const side = page.locator('.side-right'), pane = side.locator('.skill-pane');
+  const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
+  await expect(side.locator('.battle-list')).toBeVisible();
+  await expect(side.locator('.combat-buttons')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const world = await page.locator('body > canvas').boundingBox(), column = await side.boundingBox();
+  expect(column.x).toBeGreaterThan(world.x + world.width);
+  expect(column.x + column.width).toBeLessThanOrEqual(width);
+  const parts = ['body > canvas','.hud','.battle-list','.inventory-pane','.game-menu-btn'];
+  const rest = await places(page,parts);
+  await shot('rest');
+  for (const round of [1,2]) {
+    await openMenu(page);
+    await menu.getByRole('button',{name:'Character',exact:true}).click();
+    await menu.getByRole('button',{name:'Skills',exact:true}).hover();
+    await page.mouse.down();
+    await shot('pressed-' + round);
+    await page.mouse.up();
+    await expect(pane).toBeVisible();
+    await shot('open-' + round);
+    // One scrolling column. Neither window can reach into the world or past the right edge.
+    const skills = await pane.boundingBox(), battle = await side.locator('.battle-list').boundingBox(), bars = await side.locator('.hud').boundingBox();
+    for (const box of [skills,battle]) {
+      expect(box.x).toBeGreaterThanOrEqual(column.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width);
+    }
+    expect(battle.y).toBeGreaterThan(bars.y + bars.height);
+    expect(skills.y).toBeGreaterThanOrEqual(battle.y + battle.height);
+    const last = pane.locator('.skill').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ratio:1});
+    await shot('skills-' + round);
+    await pane.getByRole('button',{name:'Close skills'}).click();
+    await expect(pane).toBeHidden();
+    await side.locator('.game-menu-btn').scrollIntoViewIfNeeded();
+    await waitForBounces(page);
+    await expect(page.locator('button:active,[data-pressed=true]')).toHaveCount(0);
+    expect(await places(page,parts)).toEqual(rest);
+    await shot('closed-' + round);
+  }
 });
 
 test('music plays from the first press on, and its volume can be heard to change', async ({page}) => {

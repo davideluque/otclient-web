@@ -3,8 +3,9 @@ import { mockAssets } from './mock-assets.mjs';
 
 for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv:true}, {way:'a finger',touch:true}]) test.describe(way, () => {
   test.use({hasTouch: !!touch});
-  test('use food, open a nested bag and toggle the equipped backpack', async ({page}) => {
+  test('use food, open a nested bag and toggle the equipped backpack', async ({page},info) => {
     const press = locator => touch ? locator.tap() : locator.click();
+    const shot = name => page.screenshot({path:info.outputPath(name + '.png')});
     await page.setViewportSize({width:1280,height:720});
     for (const [name, body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
@@ -23,6 +24,8 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
     await page.keyboard.press('Escape');
 
     if (touch) await page.locator('.menu-quick-btn.inventory').tap();
+    const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
+    if (!tv && !touch) await expect(backpack).toBeVisible();
     const cells = page.locator(touch ? '.inventory-page .other .cell.filled' : '.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
     const sheet = page.locator('.action-sheet');
@@ -47,11 +50,12 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
       await expect(inventory.locator('.other')).toHaveCount(0);
       return;
     }
-    await expect(page.locator('.container-pane .window')).toHaveCount(1);
-    await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
-    await menu.click();
-    await page.locator('.game-menu-pane').getByRole('button', {name:'Inventory',exact:true}).click();
+    const bags = page.locator('.container-pane .window');
+    await expect(bags).toHaveCount(tv ? 1 : 2);
+    await expect(bags.locator('.name')).toHaveText(tv ? ['Nested bag'] : ['My backpack','Nested bag']);
     if (tv) {
+      await menu.click();
+      await page.locator('.game-menu-pane').getByRole('button', {name:'Inventory',exact:true}).click();
       // The controller screen, worked with the TV remote's pointer: its hint line can be clicked.
       const screen = page.locator('.inventory-screen');
       await expect(screen.locator('.gp-tabs').getByRole('button', {name:'My backpack'})).toBeVisible();
@@ -61,13 +65,22 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
       await expect(page.locator('.container-pane .name')).toHaveText(['Nested bag']);
       return;
     }
-    const backpackSlot = page.locator('.inventory-pane .slot.filled');
+    const backpackSlot = page.locator('.side-right .inventory-pane .slot.filled');
+    // On a computer the first press closes the backpack beside the nested bag.
+    await shot('01-bags');
+    await backpackSlot.hover();
+    await page.mouse.down();
+    await shot('02-pressed');
+    await page.mouse.up();
+    await expect(backpack).toHaveCount(0);
+    await shot('03-closed');
     await press(backpackSlot);
-    const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
     await expect(backpack).toBeVisible();
     await expect(sheet).toHaveCount(0);
+    await shot('04-open');
     await press(backpackSlot);
     await expect(backpack).toHaveCount(0);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+    await shot('05-closed-again');
   });
 });

@@ -10,6 +10,8 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
   test.use(touch ? {viewport:{width:390,height:844},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
 
   test('the menu of a player and of an NPC', async ({page}, info) => {
+    // The trade below opens the backpack by clicking the worn slot.
+    if (!touch) await page.addInitScript(() => localStorage.setItem('otclient.openWindows','["battle","inventory"]'));
     const sent = [];
     let server;
     await page.routeWebSocket(/\/game(\?|$)/, route => {
@@ -31,7 +33,25 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const fixture = words => server.send(Buffer.from([4 + words.length, 0, 0x96, 1, words.length, 0, ...Buffer.from(words)]));
     const press = locator => touch ? locator.tap() : locator.click();
     const sheet = page.locator('.action-sheet'), chat = page.locator('.quick-chat');
-    const choose = name => press(sheet.getByRole('button',{name,exact:true}));
+    const choose = async name => {
+      const option = sheet.getByRole('button',{name,exact:true});
+      if (touch || name !== 'Trade…') return press(option);
+      await option.hover();
+      await page.mouse.down();
+      await shot('trade-pressed');
+      await page.mouse.up();
+    };
+    const closeInventory = async () => {
+      if (touch) await press(page.getByRole('button',{name:'Close inventory'}));
+      else await page.keyboard.press('i');
+      await expect(page.locator(touch ? '.inventory-page' : '.inventory-pane')).toBeHidden();
+    };
+    let step = 0;
+    const shot = async name => {
+      const path = info.outputPath(++step + '-' + name + '.png');
+      await page.screenshot({path});
+      await info.attach(name, {path, contentType:'image/png'});
+    };
     /** The mouse's menu names the key that does the same. */
     const look = touch ? 'Look' : 'Look (Shift)';
     /** Taps or clicks the middle of the tile below this name. */
@@ -66,11 +86,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(view.height + 1);
       if (touch) expect(at.x < box.x || at.x > box.x + box.width || at.y < box.y || at.y > box.y + box.height, 'the sheet is not under the finger').toBe(true);
-      const path = info.outputPath(name + '.png');
-      await page.screenshot({path});
-      await info.attach(name, {path, contentType:'image/png'});
+      await shot(name);
     };
 
+    await shot('rest');
     await open('Other player');
     await expect(sheet.locator('button')).toHaveText(touch ? ['Follow','Push','Invite to party','Trade…','Message','Attack',look,'Cancel'] : [look,'Follow','Push','Invite to party','Trade…','Message','Attack','Cancel']);
     await choose('Follow');
@@ -84,13 +103,20 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await choose('Trade…');
     await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
     // Closing the inventory calls it off.
-    await press(page.getByRole('button',{name:'Close inventory'}));
+    if (!touch) {
+      const hint = await page.locator('.use-with-hint').boundingBox();
+      expect(hint.y + hint.height).toBeLessThan((await page.locator('.action-bar').boundingBox()).y);
+    }
+    await shot('choosing');
+    await closeInventory();
     await expect(page.locator('.use-with-hint')).toHaveCount(0);
+    await shot('cancelled');
     if (touch) await page.waitForTimeout(250); // The backpack was just used.
     await open('Other player');
     await choose('Trade…');
     await page.waitForTimeout(400);
     await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
+    await shot('choosing-again');
     await press(page.locator(touch ? '.inventory-page .slot.filled' : '.inventory-pane .slot.filled'));
     await press(page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled').first());
     await expect.poll(() => packets('trade').length).toBe(1);
@@ -100,9 +126,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(sheet).toHaveCount(0);
     if (touch) await expect(page.locator('.inventory-page')).toBeHidden();
     else {
-      await press(page.getByRole('button',{name:'Close inventory'}));
+      await closeInventory();
       await press(page.locator('.container-pane').getByRole('button',{name:'Close',exact:true}));
     }
+    await shot('traded');
 
     if (!touch) {
       // Secure mode is on for a new character, and no click ever turns it off: the player is not attacked, and one line says why.

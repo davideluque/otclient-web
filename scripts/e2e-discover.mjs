@@ -380,13 +380,23 @@ for (const [width, height, pad] of [[390,844], [844,390], [1440,900], [1280,720,
     await expect.poll(requests).toEqual(['d1 list -', 'd1 hint well 3']);
     const popup = page.locator('.gp-popup');
     await expect(popup).toHaveCount(0);
+    await page.screenshot({path:'test-results/final/' + width + '-before-found.png'});
     await page.evaluate(() => window.reply('d1 reveal ' + JSON.stringify({id:'well', level:3, been:true, title:'The dry well', story:'It was the frogs.', part:1, parts:1})));
     await expect(popup).toContainText('You found: The dry well');
     await expect(popup).toContainText('Its story is waiting in Discover.');
     await page.waitForTimeout(1000);
     await page.screenshot({path:'test-results/final/' + width + '-found.png'});
+    if (width === 1440) {
+      // Keep the notice in the world, clear of the columns, action bar and chat.
+      await expect(page.locator('html.framed')).toHaveCount(1);
+      expect(await popup.evaluate(el => {
+        const note = el.getBoundingClientRect(), world = window.jameraPixi.canvas.getBoundingClientRect();
+        return note.left >= world.left && note.right <= world.right && note.top >= world.top && note.bottom <= world.bottom;
+      })).toBe(true);
+    }
     expect(await requests()).toHaveLength(2);
     await expect(popup).toHaveCount(0, {timeout:9000});
+    await page.screenshot({path:'test-results/final/' + width + '-found-closed.png'});
   });
 }
 
@@ -487,7 +497,9 @@ for (const [width, height] of [[390,844], [1440,900], [1920,1080]]) {
         await picture('05-pressed');
         await hold(page,cross,false);
       } else {
+        await route.scrollIntoViewIfNeeded();
         const box = await route.boundingBox(), x = box.x + box.width/2, y = box.y + box.height/2;
+        expect(await route.evaluate((el,[x,y]) => el.contains(document.elementFromPoint(x,y)),[x,y])).toBe(true);
         const cdp = touch && await page.context().newCDPSession(page);
         if (touch) await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
         else { await page.mouse.move(x,y); await page.mouse.down(); }

@@ -73,18 +73,18 @@ for (const platform of ['computer','upright phone','TV with controller']) test.d
       await entered(old);
     }
 
-    const all = phone ? 1 : panes.length;
-    async function check(name, count = all, battle = true, style) {
-      for (const [i,selector] of panes.entries()) {
-        const shown = i === 0 ? battle && count > 0 : i < count;
+    const [battle,skills,equipment,pack] = panes, all = phone ? [battle] : panes;
+    async function check(name, open = all, style) {
+      for (const selector of panes) {
+        const shown = open.includes(selector);
         await expect(page.locator(selector + ':visible')).toHaveCount(shown ? 1 : 0);
         if (shown) await expect(page.locator(selector)).toBeInViewport({ratio:.99});
       }
-      if (count === 4) await expect(page.locator('.container-pane .name')).toHaveText('backpack');
+      if (open.includes(pack)) await expect(page.locator('.container-pane .name')).toHaveText('backpack');
       await expect(page.locator('.inventory-page,.inventory-screen,.game-menu-pane.open,button:active,[data-pressed=true]')).toHaveCount(0);
       const shot = await picture(name,style);
       const collisions = await page.evaluate(panes => {
-        const controls = ['.hud','.game-menu-btn','.minimap','.joystick','.touch-attack','.quick-chat.open','.menu-quick-btn','body > .combat-buttons button','.touch-hotkeys ul.on li','.action-bar'];
+        const controls = ['.hud','.game-menu-btn','.minimap','.joystick','.touch-attack','.quick-chat.open','.menu-quick-btn','body > .combat-buttons button','.side-worn .combat-buttons button','.touch-hotkeys ul.on li','.action-bar'];
         const boxes = selectors => selectors.flatMap(s => [...document.querySelectorAll(s)].filter(el => el.checkVisibility({visibilityProperty:true}))
           .map(el => [s,el.getBoundingClientRect()]).filter(([,b]) => b.width && b.height));
         const windows = boxes(panes), other = boxes(controls);
@@ -108,28 +108,36 @@ for (const platform of ['computer','upright phone','TV with controller']) test.d
     await login();
     if (tv) {
       await expect(page.locator('.controller-hud')).toBeVisible();
-      await check('rest',0);
+      await check('rest',[]);
       const focus = await page.evaluateHandle(() => document.activeElement);
       for (const n of [1,2]) {
         await padPress(page,11);
         await picture('press-r3-' + n);
         await expect(page.locator('.battle-pick')).toBeVisible();
         await padPress(page,11,false);
-        await check('picking-' + n,1);
+        await check('picking-' + n,[battle]);
         await tap(page,1);
-        await check('closed-' + n,0);
+        await check('closed-' + n,[]);
         expect(await page.evaluate(el => document.activeElement === el,focus)).toBe(true);
       }
       return;
     }
-    await check('rest',0);
+    if (!phone) {
+      await check('first-start',[battle,equipment,pack]);
+      await press(button(page.locator(pack),'Close'),'close-backpack');
+      await check('without-backpack',[battle,equipment]);
+      await choose('Inventory');
+      await check('without-equipment',[battle]);
+      await choose('Battle');
+    }
+    await check('rest',[]);
     await choose('Battle');
-    await check('battle',1);
+    await check('battle',[battle]);
     if (!phone) {
       await choose('Skills');
-      await check('skills',2);
+      await check('skills',[battle,skills]);
       await choose('Inventory');
-      await check('inventory',3);
+      await check('inventory',[battle,skills,equipment]);
       await press(page.locator('.inventory-pane [data-place="3"]'),'backpack');
       await check('backpack');
     }
@@ -169,21 +177,22 @@ for (const platform of ['computer','upright phone','TV with controller']) test.d
 
     // The compact list on a phone has no title bar.
     const closeBattle = () => phone ? choose('Battle') : press(button(page,'Close battle list'),'close-battle');
+    const withoutBattle = all.slice(1);
     await closeBattle();
-    await check('closed',all,false);
+    await check('closed',withoutBattle);
     await choose('Log out');
     await character();
-    await check('still-closed',all,false);
+    await check('still-closed',withoutBattle);
 
     // Keep the moving world still while comparing a second open and close.
     await expect(page.locator('.game-message-overlay .message')).toHaveCount(0);
     await page.waitForTimeout(1000);
     await page.evaluate(() => window.jameraPixi.ticker.stop());
-    const before = await check('before',all,false,hideMetricValues);
+    const before = await check('before',withoutBattle,hideMetricValues);
     await choose('Battle');
     await check('open-again');
     await closeBattle();
-    const after = await check('closed-again',all,false,hideMetricValues);
+    const after = await check('closed-again',withoutBattle,hideMetricValues);
     expect(await differentPixels(page,before,after)).toBeLessThan(20);
     await page.evaluate(() => window.jameraPixi.ticker.start());
   });

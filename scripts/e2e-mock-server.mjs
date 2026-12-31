@@ -6,6 +6,7 @@ import { mockAssets } from './mock-assets.mjs';
 import { spawnMap } from '../src/__tests__/fixtures/spawnMap.ts';
 
 test('login, render the mock world, walk east and exchange chat', async ({ page }, testInfo) => {
+  await page.setViewportSize({width:1280,height:900}); // High enough to see four squares below the character.
   const errors = [];
   const consoleLog = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -206,6 +207,7 @@ for (const [label, failures, expectLogin] of [['one dropped module request', 1, 
 }
 
 test('tile and creature occlusion in the rendered mock world', async ({ page }, testInfo) => {
+  await page.setViewportSize({width:1280,height:900}); // High enough to see four squares below the character.
   for (const [filename, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));
   }

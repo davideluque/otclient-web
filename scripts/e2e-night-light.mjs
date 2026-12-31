@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { nightAssets } from './mock-assets.mjs';
 
 test('the live map at night shows blue moonlight away from a warm lamp', async ({ page }, testInfo) => {
+  await page.setViewportSize({width:1280,height:900}); // High enough to see four squares below the character.
   for (const [name, body] of Object.entries(nightAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
   }

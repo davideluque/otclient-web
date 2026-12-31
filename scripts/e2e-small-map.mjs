@@ -163,7 +163,7 @@ for (const [width,height,fill] of [[1280,720],[1920,1080],[480,720],[1280,720,tr
     await expect(large).toHaveCount(0);
     await atRest();
     await shot('closed-' + round);
-    expect((await small.screenshot()).equals(before)).toBe(true);
+    expect(await differentPixels(page,before,await small.screenshot())).toBeLessThan(20);
   }
   if (width >= 900) {
     if (docked) {

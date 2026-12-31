@@ -10,7 +10,7 @@ async function enter(page) {
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
-  await expect(page.locator('.quick-chat.strip')).toBeVisible();
+  await expect(page.locator('.hud')).toBeVisible();
 }
 async function open(page, width, height) {
   await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld','true'));
@@ -24,10 +24,8 @@ const menu = async (page, ...names) => {
   for (const name of names) await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
 };
 const fixture = (page, name) => page.evaluate(name => {
-  const input = document.querySelector('.quick-chat.strip input');
-  input.value = 'fixture ' + name;
-  input.dispatchEvent(new Event('input',{bubbles:true}));
-  input.closest('.quick-chat-input-row').querySelector('button').click();
+  const client = window.jameraClient;
+  client.send(client.getProtocol().chat.buildSay('fixture ' + name));
 }, name);
 
 for (const [width, height] of [[1920,1080],[1440,900]]) test('each window opens beside the character and below the bars at ' + width, async ({page}) => {
@@ -40,9 +38,9 @@ for (const [width, height] of [[1920,1080],[1440,900]]) test('each window opens 
     const parts = [['the character',{left:x - tile / 2,right:x + tile / 2,top:y - tile,bottom:y + tile / 2}], ...others.flatMap(name => boxes(name).map(box => [name,box]))];
     return boxes(window).flatMap(a => parts.filter(([,b]) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([name]) => name));
   }, [window, others]);
-  const FIXED = ['.hud-bar','.hud-level','.quick-chat.strip'], BESIDE = [...FIXED,'.minimap','.battle-list','.action-bar','body > .combat-buttons'];
+  const FIXED = ['.hud-bar','.hud-level','.chat-open-btn'], BESIDE = [...FIXED,'.minimap','.battle-list','.action-bar','body > .combat-buttons'];
 
-  await menu(page,'Battle');
+  await expect(page.locator('.battle-list')).toBeVisible(); // Open from the start, and what you wear too.
   for (const [name, selector, show] of [
     ['skills','.skill-pane',() => menu(page,'Character','Skills')],
     ['friends','.vip-list .card',() => menu(page,'VIP')],
@@ -57,7 +55,7 @@ for (const [width, height] of [[1920,1080],[1440,900]]) test('each window opens 
     await pane.getByRole('button',{name:/close|done|cancel/i}).first().click();
     await expect(pane, name).toBeHidden();
   }
-  await menu(page,'Inventory');
+  await expect(page.locator('.inventory-pane')).toBeVisible();
   await fixture(page,'container');
   await expect(page.locator('.container-pane .window')).toHaveCount(1);
   // Four full backpacks, as the page would draw them.
@@ -93,7 +91,6 @@ test('a moved window keeps its place, stays in view, and goes back with one butt
     await page.mouse.move(box.x + 30 + x,box.y + box.height / 2 + y,{steps:5});
     await page.mouse.up();
   };
-  await menu(page,'Inventory');
   await show();
   const first = [await at(inventory),await at(bags)];
   await move(inventory,'.drag-handle',-100,300);

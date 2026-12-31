@@ -578,8 +578,8 @@ for (const [width,height,size] of [[1280,720,15],[390,844,14],[844,390,14]]) {
       if (open) await log.getByRole('button',{name:'Server Log',exact:true}).click();
       const {y,tile,end} = await page.evaluate(() => {
         const app = window.jameraPixi, tile = app.stage.scale.x * 32;
-        const end = app.canvas.getBoundingClientRect().bottom;
-        return {tile,end,y:window.innerHeight > window.innerWidth ? Math.min(end / 2, 5.5 * tile) : end / 2};
+        const {top, bottom: end} = app.canvas.getBoundingClientRect(), middle = (top + end) / 2;
+        return {tile,end,y:window.innerHeight > window.innerWidth ? Math.min(middle, 5.5 * tile) : middle};
       });
       const line = async kind => {
         const item = page.locator('.game-message-overlay .' + kind);

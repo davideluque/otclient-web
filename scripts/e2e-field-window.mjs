@@ -75,7 +75,7 @@ for (const [device, [width,height]] of Object.entries(devices)) test.describe(de
     const finger = (type, ...touchPoints) => touch.send('Input.dispatchTouchEvent', {type, touchPoints});
     async function click(el, name, right = false) {
       await expect(el).toBeVisible();
-      await el.scrollIntoViewIfNeeded();
+      await expect(() => el.scrollIntoViewIfNeeded({timeout:2000})).toPass(); // The server's answer can draw the place anew.
       const p = await middle(el), button = right ? 'right' : 'left';
       if (phone) await finger('touchStart', p);
       else { await page.mouse.move(p.x, p.y); await page.mouse.down({button}); }

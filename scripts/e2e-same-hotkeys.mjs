@@ -45,7 +45,7 @@ const castSix = page => expect.poll(() => page.evaluate(() => window.mockReplies
 test('the keyboard keeps its sixth spell when the controller takes over and hands it back', async ({page}) => {
   await play(page,'tv=0&');
   const html = page.locator('html'), bar = page.locator('.action-bar');
-  const words = () => bar.locator('button').evaluateAll(all => all.map(button => button.dataset.words));
+  const words = () => bar.locator('[data-key]').evaluateAll(all => all.map(button => button.dataset.words));
   const first = await words();
   expect(first.slice(0,6)).toEqual([SPELLS[0],SPELLS[2],SPELLS[3],SPELLS[1],SPELLS[4],SPELLS[5]]);
   expect(await bar.locator('.pad-key').allTextContents()).toEqual(['1','2','3','4','5','6','⇧1','⇧2','⇧3','⇧4','⇧5','⇧6']);

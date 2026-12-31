@@ -43,6 +43,7 @@ html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
 .action-bar [data-pressed=true] .pad-glow { opacity:1; animation:none; background:#ffffff47; box-shadow:0 0 0 2px var(--gp-selected) }
 .action-bar [data-pressed=true] .pad-key { background:white; color:var(--gp-sunken) }
 .action-bar .combat-buttons { --side:inherit; position:relative; margin-left:var(--bar-group) }
+.action-bar .combat-buttons button + button { margin-left:var(--bar-gap) }
 .action-bar .combat-buttons button { width:var(--side); height:var(--side); padding:calc(.08*var(--side)); border:1px solid var(--gp-key-edge); box-shadow:none }
 /* It comes and goes: beside the bar, so that no square ever moves. */
-.action-bar .loot-nearby { position:absolute; left:100%; top:0; margin-left:var(--bar-group) }
+.action-bar .combat-buttons .loot-nearby { position:absolute; left:100%; top:0; margin-left:var(--bar-group) }

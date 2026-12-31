@@ -1,6 +1,6 @@
 import type { ActionSheetHandle } from '../actionSheet';
 import { createInventoryPage, type PageCell, type PageSection } from '../inventoryPage';
-import { windowNames, type OpenContainer } from '../containers';
+import { containerCells, windowNames, type OpenContainer } from '../containers';
 import type { GameWorld } from '../GameWorld';
 import { itemAmount } from '../items/itemAmount';
 import { helpsYou, itemTitle, wearSlot, type ItemKinds } from '../items/itemVerb';
@@ -212,8 +212,8 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
     if (selected && !still(selected)) selected = null;
     const names = windowNames(manager.shown), backpack = pack();
     const section = (kind: PageSection['kind'], bag?: OpenContainer): PageSection => ({
-      kind, id: bag?.id, name: bag ? names.get(bag.id)! : 'Backpack',
-      detail: kind === 'body' ? bag?.hasParent ? '' : 'Tap to take' : bag ? bag.items.length + ' / ' + bag.capacity : '',
+      kind, id: bag?.id, field: bag?.field, name: bag ? names.get(bag.id)! : 'Backpack',
+      detail: kind === 'body' ? bag?.hasParent ? '' : 'Tap to take' : bag && !bag.field ? bag.items.length + ' / ' + bag.capacity : '',
       up: bag?.hasParent ? () => {
         if (manager.shown.includes(bag) && !manager.isReplaced(bag)) {
           if (inside?.id === bag.id) {
@@ -223,7 +223,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
           containers.up(bag.id);
         }
       } : undefined,
-      cells: Array.from({ length: bag ? Math.max(bag.capacity, bag.items.length) : 20 }, (_, i) => bag ? cell(i, bag) : null),
+      cells: Array.from({ length: bag ? containerCells(bag) : 20 }, (_, i) => bag ? cell(i, bag) : null),
     });
     const sections: PageSection[] = [{ kind: 'worn', name: host.name, cells: Array.from({ length: 10 }, (_, i) => cell(i + 1)) }];
     for (const body of manager.shown) if (containers.bodies.has(body.id)) sections.push(section('body', body));
@@ -287,7 +287,7 @@ export function bindInventoryPage(client: GameClient, parent: HTMLElement, host:
   /** The way up from a bag can end at the backpack that is open already, and a third window takes the place of the second. */
   function oneTooMany(opened?: OpenContainer) {
     const all = bags(), item = worn.get(PLAYER_BACKPACK_SLOT)?.id;
-    const same = all.filter(bag => bag.itemId === item && !bag.hasParent && !bag.onFloor && bag !== manager.kept);
+    const same = all.filter(bag => !bag.field && bag.itemId === item && !bag.hasParent && !bag.onFloor && bag !== manager.kept);
     if (same.length > 1) return same.find(bag => bag !== left(same));
     if (page || all.length < 3) return undefined;
     const newest = opened ?? all[all.length - 1];

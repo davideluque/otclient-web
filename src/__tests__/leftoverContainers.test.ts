@@ -91,6 +91,25 @@ it('keeps the windows that the server describes at the start, with what the game
   expect(t.manager.get(id)?.fromWornSlot).toBeUndefined();
 });
 
+it('a field described again after reconnecting stays visible and cannot receive loot', () => {
+  const before = session();
+  const field = {containerId:15,containerItemId:1,name:'field',field:true,capacity:30,hasParent:false,items:[{id:2}]};
+  before.manager.open(field);
+  const known = before.manager.whatIsKnown;
+  before.binding.destroy();
+
+  const t = session();
+  t.binding.closeLeftovers(true,known);
+  t.manager.open(field);
+  const window = t.manager.get(15);
+  t.manager.open(field,true);
+  vi.advanceTimersByTime(2000);
+  expect(t.closed).not.toContain(15);
+  expect(t.manager.shown[0]).toBe(window);
+  expect(window).toMatchObject({name:'On the ground',field:true,fromWornSlot:false});
+  expect(t.binding.bags()).toEqual([]);
+});
+
 it('the quiver in the background stays there', () => {
   const before = session();
   const id = before.manager.askKept(1)!;

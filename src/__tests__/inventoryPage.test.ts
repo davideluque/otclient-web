@@ -529,6 +529,22 @@ it('warns for five seconds from the last hit without closing or disturbing the o
   expect(t.sent).toEqual([]);
 });
 
+it('keeps a field out of the body row and shows the same things on the inventory page', () => {
+  const t = start();
+  t.manager.open({ containerId: 14, containerItemId: BODY, name: 'field', field: true, capacity: 30, hasParent: false, items: [{ id: FOOD }] });
+  expect(windows()).toEqual(['14']);
+  expect(el('.container-pane .name').textContent).toBe('On the ground');
+  expect(document.querySelectorAll('.container-pane .cell')).toHaveLength(1);
+  t.show(FOOD);
+  expect(el('.other .name').textContent).toBe('On the ground');
+  expect(el('.other .heading').textContent).not.toContain('30');
+  expect(page().querySelectorAll('.other .cell')).toHaveLength(1);
+  t.manager.removeItem(14, 0);
+  vi.advanceTimersByTime(1000);
+  expect(page().querySelectorAll('.other .cell:not(.filled)')).toHaveLength(1);
+  expect(t.manager.get(14)?.field).toBe(true);
+});
+
 it('leaves the game in view for a floor bag, and the page has the same bags', () => {
   const t = start();
   t.open(t.manager.nextFreeId(false, false, { x: 100, y: 200, z: 7 })!, BAG, [FOOD]);

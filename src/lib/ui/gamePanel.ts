@@ -132,6 +132,18 @@ export function watchFade(list: HTMLElement, changed?: () => void): () => void {
   return () => { list.removeEventListener('scroll', update); list.removeEventListener('input', update); rows.disconnect(); size?.disconnect(); };
 }
 
+/** Round a scrolling grid down to complete rows, including the gaps between them. */
+export function fitGridRows(grid: HTMLElement, row = grid.firstElementChild): void {
+  const top = grid.scrollTop;
+  grid.style.maxHeight = '';
+  const height = row?.getBoundingClientRect().height;
+  if (!height || grid.scrollHeight <= grid.clientHeight + 1) return;
+  const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+  const rows = Math.max(1, Math.floor((grid.getBoundingClientRect().height + gap + .5) / (height + gap)));
+  grid.style.maxHeight = rows * (height + gap) - gap + 'px';
+  grid.scrollTop = top;
+}
+
 /** Where a list may stop: on a phone, which has room for few rows, never in the middle of one (--whole-rows in ui/phone.css). */
 export function wholeRows(list: HTMLElement, top: number, rowHeight: number): number {
   if (!(rowHeight > 0) || !getComputedStyle(list).getPropertyValue('--whole-rows')) return top;

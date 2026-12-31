@@ -14,7 +14,7 @@
 .container-pane.small .head .up { font-size:26px }
 .container-pane.small .head button:last-child { margin-right:-3px }
 .container-pane.small .thumb { display:none; flex:none; width:28px; height:28px; margin:0 auto; image-rendering:pixelated }
-.container-pane.small .grid { display:grid; grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:3px; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
+.container-pane.small .grid { --gp-fade:14px; display:grid; grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:3px; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
 .container-pane.small .grid::-webkit-scrollbar { display:none }
 .container-pane.small .cell { border-width:2px; touch-action:none }
 /* The page lets no finger pan a canvas, and the picture of a thing is one. */
@@ -53,7 +53,8 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 /* Two columns have no room for a name, and three have none beside three buttons. */
 @media (orientation:landscape) and (max-width:699px) {
   .container-pane.small .thumb { display:block }
-  .container-pane.small .head .name { display:none }
+  .container-pane.small .window:not(.field) .head .name { display:none }
+  .container-pane.small .field .head .name { font-size:12px; padding-left:0 }
   .container-pane.small .head button { width:30px }
   .container-pane.small .three-buttons .thumb { display:none }
   .container-pane.small .three-buttons .head button { width:28px }
@@ -65,7 +66,8 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 }
 @media (orientation:portrait) and (max-height:719px) {
   html.body-open .container-pane.small .thumb { display:block }
-  html.body-open .container-pane.small .head .name { display:none }
+  html.body-open .container-pane.small .window:not(.field) .head .name { display:none }
+  html.body-open .container-pane.small .field .head .name { font-size:12px; padding-left:0 }
   html.body-open .container-pane.small .head button { width:30px }
   html.body-open .container-pane.small .three-buttons .thumb { display:none }
   html.body-open .container-pane.small .three-buttons .head button { width:28px }

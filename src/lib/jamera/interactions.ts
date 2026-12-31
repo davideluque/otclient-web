@@ -76,8 +76,9 @@ export interface InteractionsHandle {
   lookAtSelf(): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
-  /** The top item of a tile in reach, when it can be moved. */
-  floorItem(position: WirePosition): FloorItem | null;
+  /** The top loose item, normally only in reach. The server can walk to a field. */
+  floorItem(position: WirePosition, distant?: boolean): FloorItem | null;
+  browseField?(position: WirePosition): boolean;
   /** Moves what floorItem gave, if it is still the top item there. */
   moveFloorItem(item: FloorItem, destination: WirePosition): boolean;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
@@ -700,7 +701,7 @@ export function bindInteractions(
     return true;
   }
 
-  const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
+  const pickupItem = (position: WirePosition, distant = false) => distant || isWithinReach(position) ? topMoveableItemAtTile(position) : null;
 
   function describeTile(position: WirePosition): TileActions {
     const spot = ropeSpot(position), way = spot && ropeWay(position);
@@ -1422,8 +1423,14 @@ export function bindInteractions(
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerCancel);
 
+  const { browseField } = protocol;
   return {
     describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    browseField: browseField && (position => {
+      if (aiming() || !topMoveableItemAtTile(position)) return false;
+      letServerWalk(position);
+      return send(browseField(position));
+    }),
     get useWithArmed() { return armed?.kind === 'use'; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,

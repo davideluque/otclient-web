@@ -20,6 +20,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Use a rune, a rope or another tool that lies on the floor | Tap it, then tap the target | Click it, then click the target |
 | Open a body or a bag on the floor | Tap it | Click it |
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
+| See loose items on a tile, up to 30 at a time, on servers that support it | Hold a finger on it, then **What lies here** | Right-click it, then **What lies here** |
 | Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
 | Loot nearby bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |

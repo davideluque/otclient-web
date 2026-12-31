@@ -251,9 +251,9 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inv-section .inv-name { min-height:0; text-align:left; border:none; overflow-wrap:anywhere }
 .inv-section .inv-name[aria-pressed=true] { color:var(--gp-selected) }
 .inv-count { flex:none; margin-left:.4em }
-.inv-grid { display:grid; grid-gap:var(--inv-space); justify-content:start; align-content:start; margin-top:var(--inv-space) }
+.inv-grid { scroll-snap-type:y mandatory; display:grid; grid-gap:var(--inv-space); justify-content:start; align-content:start; margin-top:var(--inv-space) }
 .inv-section:first-child .inv-grid { justify-content:center }
-.inv-cell, .inv-gap { box-sizing:border-box; position:relative; width:var(--inv-cell); height:var(--inv-cell) }
+.inv-cell, .inv-gap { scroll-snap-align:start; box-sizing:border-box; position:relative; width:var(--inv-cell); height:var(--inv-cell) }
 .inv-style { grid-area:2 / 1; align-self:center }
 .inv-style small { display:block; margin-top:var(--inv-space); font-size:max(10px,16*var(--gp-u)) }
 .inv-style .combat-buttons { margin-top:calc(7*var(--gp-u)) }
@@ -265,7 +265,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inv-style .combat-buttons .secure[aria-pressed=false] { --hole:var(--gp-sunken); border-color:var(--gp-frame); background:var(--gp-sunken); color:var(--gp-soft) }
 .inv-style .combat-buttons .secure[aria-pressed=false]::after { display:none }
 .inv-cell { background:var(--gp-sunken); border:2px solid var(--gp-divider); border-radius:3px; cursor:pointer }
-.inv-cell.inv-up { grid-column:1 / -1; width:auto; height:calc(36*var(--gp-u)); padding:0 calc(10*var(--gp-u)); overflow:hidden; color:var(--gp-gold); font:700 calc(18*var(--gp-u))/calc(32*var(--gp-u)) var(--gp-font); text-overflow:ellipsis; white-space:nowrap }
+.inv-cell.inv-up { grid-column:1 / -1; width:auto; padding:0 calc(10*var(--gp-u)); overflow:hidden; color:var(--gp-gold); font:700 calc(18*var(--gp-u))/calc(var(--inv-cell) - 4px) var(--gp-font); text-overflow:ellipsis; white-space:nowrap }
 .inv-up .inv-item { left:auto; width:var(--inv-cell) }
 .inv-cell.selected { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
 .inv-item { position:absolute; top:0; right:0; bottom:0; left:0; display:flex; align-items:center; justify-content:center; font-size:calc(12*var(--px)) }

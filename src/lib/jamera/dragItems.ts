@@ -46,7 +46,7 @@ export function bindDragItems(client: GameClient, { bags, worn, floor, isBag, pi
     if (!cell && !tile) { onRefused(); return; }
     if (cell ? itemAt(cell.place) === item : onFloor?.position.x === tile!.x && onFloor.position.y === tile!.y) return; // Put back.
     const place = cell ? bags.hold(cell.place) : () => tile, there = cell && itemAt(cell.place), window = cell && containerSlotOf(cell.place);
-    const into = cell ? { window: window?.id ?? null, slot: window ? null : cell.place.y, isBag: !!there && isBag(there.id) } : undefined;
+    const into = cell && !(window && bags.manager.get(window.id)?.field) ? { window: window?.id ?? null, slot: window ? null : cell.place.y, isBag: !!there && isBag(there.id) } : undefined;
     askHowMany(itemAmount(item), event, count => bags.move(item, from => {
       const to = place();
       return to !== null && client.send(client.getProtocol().actions.buildMoveThing(from.position, from.thingId, from.stackPos, to, count)) !== false;

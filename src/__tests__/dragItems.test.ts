@@ -72,6 +72,13 @@ const enter = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { k
 const question = () => document.querySelector('.action-sheet output')?.textContent;
 const ALL = {}, ONE = { shiftKey: true }, ASK = { ctrlKey: true }, ANY = 255;
 
+it('drops on the field even when the only visible place holds another bag', () => {
+  const t = start('860');
+  t.manager.open({ containerId: 15, containerItemId: BAG, name: 'field', field: true, capacity: 30, hasParent: false, items: [{ id: BAG }] });
+  t.drag(t.worn(HAND), t.cell(15, 0));
+  expect(t.sent).toEqual([move(onYou(HAND), SWORD, HAND, inBag(15, ANY), 1)]);
+});
+
 describe.each(['760', '860', '860-canary'])('drags with the mouse, %s', version => {
   type Game = ReturnType<typeof start>;
   type Place = { spot(game: Game): Parameters<Game['drag']>[0]; wire: number[] };

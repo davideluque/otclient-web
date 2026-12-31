@@ -85,9 +85,7 @@ for (const [i, [kind, use]] of Object.entries(kinds).entries()) test.describe(ki
     } else {
       await page.keyboard.press('Space');
       await expect(page.locator('.side-right .battle-list')).toBeVisible(); // Open from the start, as the equipment is.
-      await page.locator('.inventory-pane [data-place="3"]').click();
-      await expect(windows).toHaveCount(1);
-      await page.waitForTimeout(400);
+      await expect(windows).toHaveCount(1); // The backpack too.
       await windows.locator('.cell.filled').nth(2).click({ modifiers: ['Control'] });
     }
     await expect.poll(() => targets(0).at(-1)).toBe(RAT);

@@ -180,6 +180,7 @@ test('a held cross marks a place for this character, also after the map closed',
 
 test('I opens and closes the inventory, and M opens the map', async ({page}, info) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => localStorage.setItem('otclient.openWindows','[]')); // A computer starts with it open.
   await enter(page,false);
   const map = page.getByRole('dialog',{name:'Map'}), editor = page.locator('.marker-editor'), inventory = page.locator('.inventory-pane');
   const neither = async () => { await page.keyboard.press('i'); await page.keyboard.press('m'); await expect(inventory).toBeHidden(); await expect(map).toBeHidden(); };

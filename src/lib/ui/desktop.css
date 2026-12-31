@@ -87,7 +87,7 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side .inventory-pane:not(.open) + .combat-buttons button + button, .side .combat-buttons:first-child button + button { margin:0 0 0 var(--square) }
 
 .side-around { flex:1 0 calc(96*var(--gp-u)); display:flex; min-height:0 }
-.framed .side .side-around .battle-list { position:static; flex:1; width:auto; height:auto; max-height:none; min-width:0; margin:0!important; padding:var(--gap) 0; border:0; background:none; font-size:calc(16*var(--gp-u)) }
+.framed .side .side-around .battle-list { position:static; flex:1; width:auto; height:auto; max-height:none; min-width:0; margin:0 calc(-7*var(--gp-u))!important; padding:var(--gap) calc(7*var(--gp-u)); border:0; background:none; font-size:calc(16*var(--gp-u)) }
 .framed .side .battle-list .entry { padding:calc(5*var(--gp-u)) calc(6*var(--gp-u)) }
 /* One kind of title for every window in a column. */
 .framed .side .battle-list .drag-handle, .framed .side .container-pane .head, .framed .side .skill-pane .head { display:flex; align-items:center; justify-content:flex-start; margin:0; padding:0 0 calc(8*var(--gp-u)); border:0; color:var(--gp-gold); cursor:default!important }
@@ -102,7 +102,8 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .framed .side .container-pane { position:static; display:block; scroll-snap-type:none; max-height:none; overflow:visible; font-weight:500 }
 .framed .side .container-pane > * + * { margin-top:0 }
 .framed .side .container-pane .window { max-height:none }
-.framed .side .container-pane .grid.grid { min-height:0; padding:0; overflow:visible; scroll-snap-type:none }
+/* All its rows, always: a height measured before the bag got here (fitGridRows) would put the next one over it. */
+.framed .side .container-pane .grid.grid { min-height:0; max-height:none!important; padding:0; overflow:visible; scroll-snap-type:none }
 .framed .side .container-pane .head { cursor:pointer!important }
 .framed .side .container-pane .grid { grid-template-columns:repeat(4,calc(46*var(--gp-u))); grid-auto-rows:calc(46*var(--gp-u)); grid-gap:var(--square) }
 .side .container-pane .window.shut .grid, .side .container-pane .window.shut .note { display:none }
@@ -139,6 +140,8 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat), html.framed.computer:not(.pad-input) .game-menu-backdrop,
 html.framed.computer:not(.pad-input) .settings-pane, html.framed.computer:not(.pad-input) .action-sheet-backdrop { bottom:0 }
 html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat) { padding-bottom:calc(var(--strip-space) + var(--side-gap)) }
+/* The list of all keys needs all the height there is above the chat, not only that around the character. */
+html.framed.computer:not(.pad-input) .keyboard-controls { top:calc((var(--above-strip) + var(--side-gap))/2)!important; left:calc(var(--world-x) + var(--world-w)/2)!important; max-height:calc(var(--above-strip) - var(--side-gap)) }
 html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-y); right:calc(100vw - var(--right-x) - var(--right-w)); max-height:calc(var(--above-strip) - var(--right-y)) }
 
 .framed .quick-chat.strip { --gp-u:var(--side-u); top:var(--chat-y); right:auto; bottom:auto; left:var(--chat-x); width:var(--chat-w); height:var(--chat-h); border:0; border-radius:4px; box-shadow:var(--panel-line) }

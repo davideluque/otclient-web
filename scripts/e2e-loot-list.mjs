@@ -34,7 +34,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
       };
       await document.fonts.ready;
     });
-    const bag = page.locator('body > .combat-buttons .loot-nearby'), menu = page.locator('.game-menu-pane.open');
+    const bag = page.locator('.combat-buttons .loot-nearby'), menu = page.locator('.game-menu-pane.open');
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     const dialog = page.getByRole('dialog', { name: 'What to loot' }), rows = dialog.locator('.gp-row');
     const sheet = page.locator('.action-sheet'), active = dialog.locator('.gp-tabs [aria-pressed=true]');
@@ -125,9 +125,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
     } else {
       if (touch) await page.locator('.menu-quick-btn.inventory').tap();
       else {
-        await page.locator('.game-menu-btn').click();
-        await button(menu, 'Inventory').click();
-        await page.locator('.inventory-pane .slot.filled').click();
+        await expect(page.locator('.inventory-pane .slot.filled')).toBeVisible(); // Open from the start, and the backpack too.
       }
       const potion = page.locator(touch ? '.inventory-page .pack .cell.filled' : '.container-pane .cell.filled').nth(1);
       await expect(potion).toBeVisible();
@@ -145,8 +143,8 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
     await shot('added');
     if (pad) await tap(page, 1);
     else {
-      if (!touch) await button(page.locator('.container-pane'), 'Close').click();
-      await click(button(page, 'Close inventory'));
+      if (touch) await click(button(page, 'Close inventory'));
+      else await button(page.locator('.container-pane'), 'Close').click(); // The equipment stays in its column.
     }
     await expect(page.locator('.gp-popup,.game-message-overlay .message,.look-text .message')).toHaveCount(0, { timeout: 15000 });
     // The mouse can end up over the small map, which then shows its buttons.

@@ -145,6 +145,8 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     };
     await whole();
     await page.setViewportSize({width,height:560});
+    // The chat below finds its new place two frames after the window, and the panel stands above it.
+    await page.evaluate(() => new Promise(done => { let left = 6; const frame = () => --left ? requestAnimationFrame(frame) : done(); frame(); }));
     const before = await whole();
     await expect(middle).toHaveClass(/more-below/);
     await middle.hover();

@@ -45,14 +45,14 @@ for (const [name,width,height] of [['upright',390,844],['sideways',844,390],['co
     await expect(text).toBeHidden();
 
     await say('fixture inventory');
-    if (touch) await press(page.getByRole('button',{name:'Inventory',exact:true}).first()); else { await page.locator('.game-menu-btn').click(); await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).click(); }
+    if (touch) await press(page.getByRole('button',{name:'Inventory',exact:true}).first()); // On a computer it is open from the start, and the backpack too.
     const inventory = page.locator(touch ? '.inventory-page' : '.inventory-pane'), worn = inventory.locator('.slot.filled');
     await expect(worn.first()).toBeVisible();
     await shot('4-inventory');
-    await press(inventory.locator('[data-place="3"]'));
+    if (touch) await press(inventory.locator('[data-place="3"]'));
     await expect(page.locator(touch ? '.inventory-page .pack[data-container-id]' : '.container-pane .window').first()).toBeVisible();
     await shot('5-bags');
-    const seen = await page.evaluate(() => [...document.querySelectorAll('.container-pane .window, .inventory-pane, .inventory-page')].map(el => getComputedStyle(el).backgroundColor));
+    const seen = await page.evaluate(() => [...document.querySelectorAll('.container-pane .window, .inventory-pane, .inventory-page')].map(el => getComputedStyle(el.closest('.side') ?? el).backgroundColor));
     for (const colour of seen) expect(colour).toMatch(/^rgb\(/);
     // Every word fits its place.
     expect(await page.evaluate(() => [...document.querySelectorAll('.inventory-pane .slot, .inventory-page .slot')].filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent))).toEqual([]);

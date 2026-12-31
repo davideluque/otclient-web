@@ -335,7 +335,7 @@ for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in
     await shot('skills-' + round);
     await pane.getByRole('button',{name:'Close skills'}).click();
     await expect(pane).toBeHidden();
-    await side.locator('.game-menu-btn').scrollIntoViewIfNeeded();
+    await side.locator('.side-scroll').evaluateAll(all => { for (const el of all) el.scrollTop = 0; });
     await waitForBounces(page);
     await expect(page.locator('button:active,[data-pressed=true]')).toHaveCount(0);
     expect(await places(page,parts)).toEqual(rest);

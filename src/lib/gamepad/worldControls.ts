@@ -5,7 +5,7 @@ import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from 
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
-import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
+import type { FloorItem, FloorThing, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import type { PartyHost } from '../partyActions';
 import { buttonName } from './buttonNames';
@@ -63,7 +63,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** Somebody is in the Battle list, so holding R3 opens that one (#946). */
   let anybody: () => boolean = () => false;
   /** Asks where a thing on the floor goes (#807). */
-  let mover: ((item: FloorItem) => void) | null = null;
+  let mover: ((item: FloorThing) => void) | null = null;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
   const isNpc = (id: number) => !!isPlayer && world.isNpc(id);
   /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
@@ -221,7 +221,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         if (current) act(current, talk);
       }});
     }
-    const entries = tileEntries({world, interactions, combat, isMonster, party, lootAction}, position, tile, {
+    const entries = tileEntries({world, interactions, combat, isMonster, party, lootAction, push: mover ?? undefined}, position, tile, {
       open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
       move: mover ?? undefined,
       pickupFirst: !tile.use,
@@ -234,7 +234,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet.el.querySelector('button')?.focus();
   }
   /** Everything but the attack on a player, which is made with cross in the Battle list. */
-  const personMenu = (id: number, people: Pick<NonNullable<TileMenuHost['people']>, 'talk' | 'message' | 'trade'>) => creatureMenu({ world, interactions, combat, isMonster, party,
+  const personMenu = (id: number, people: Pick<NonNullable<TileMenuHost['people']>, 'talk' | 'message' | 'trade'>) => creatureMenu({ world, interactions, combat, isMonster, party, push: mover ?? undefined,
     people: { ...people, isNpc, isPlayer: other => !!isPlayer?.(other), attackInList: true } }, id);
   function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
@@ -334,5 +334,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (position) chosen.position.set(position.x * TILE_SIZE, position.y * TILE_SIZE);
     world.onChange?.();
   }
-  return {get prompt() { return shownTarget; },canHear,personMenu,listWith(run: () => boolean) { anybody = run; },release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,showButton,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); attackButton.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {get prompt() { return shownTarget; },canHear,personMenu,listWith(run: () => boolean) { anybody = run; },release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorThing) => void) { mover = run; },press,use,options,update,showButton,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); attackButton.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

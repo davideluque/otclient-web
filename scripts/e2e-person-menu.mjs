@@ -72,7 +72,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     };
 
     await open('Other player');
-    await expect(sheet.locator('button')).toHaveText(touch ? ['Follow','Invite to party','Trade…','Message','Attack',look,'Cancel'] : [look,'Follow','Invite to party','Trade…','Message','Attack','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(touch ? ['Follow','Push','Invite to party','Trade…','Message','Attack',look,'Cancel'] : [look,'Follow','Push','Invite to party','Trade…','Message','Attack','Cancel']);
     await choose('Follow');
     await expect.poll(() => packets('follow').map(message => message.readUInt32LE(3))).toContain(FRIEND);
 
@@ -126,7 +126,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Sam stands three tiles away, too far to hear.
     fixture('fixture npc');
     await open('Sam');
-    await expect(sheet.locator('button')).toHaveText(touch ? ['Talk','Follow',look,'Cancel'] : [look,'Talk','Follow','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(touch ? ['Talk','Follow','Push',look,'Cancel'] : [look,'Talk','Follow','Push','Cancel']);
     await choose('Talk');
     await expect(page.getByText('Move closer to talk to Sam.')).toBeVisible();
     expect(packets('say').length).toBe(said);

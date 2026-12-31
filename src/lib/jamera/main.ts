@@ -633,7 +633,7 @@ const login = mountLoginScreen(root, {
     teardownChat = bindChat(client, document.body, {
       before: chatBefore,
       onDeathMessage: onDeath,
-      onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
+      onSmallStatus: text => { teardownInteractions?.pushes.end(); controller?.refuseLoot(text); teardownContainers?.refused(); },
       onLook: lookAnswered,
       onUseAnswer: cannotUse => teardownInteractions?.useAnswered(cannotUse) ?? false,
       onHitBy: attacker => controller?.hitBy(attacker),
@@ -1494,6 +1494,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onItemUse: letters.used, onRope: letters.roped,
         oneButton: tvMode,
         onTooLate: itemGone,
+        onCannotThrow: () => teardownChat?.showGameMessage('statusSmall', 'You cannot throw there.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of

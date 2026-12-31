@@ -31,14 +31,15 @@ export function putWindowsBack(): void {
   window.dispatchEvent(new Event(PUT_BACK));
 }
 
-/** On a phone and in a small window each panel has one place (ui/phone.css). */
-const hasRoom = (): boolean => document.documentElement.classList.contains('tv-layout');
+/** On a phone and in a small window each panel has one place (ui/phone.css), and so has a window in a column of the computer. */
+const canMove = (panel: HTMLElement): boolean => document.documentElement.classList.contains('tv-layout') && !panel.closest('.side');
 
 /** Make a fixed panel movable by dragging a dedicated header/handle. With mouse and keyboard its place is kept under its name. */
 export function makeDraggable(panel: HTMLElement, handle: HTMLElement, name: string): () => void {
   handle.style.cursor = 'grab';
   handle.style.touchAction = 'none';
 
+  const hasRoom = (): boolean => canMove(panel);
   let activePointer: number | null = null;
   let offsetX = 0;
   let offsetY = 0;

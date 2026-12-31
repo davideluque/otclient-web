@@ -134,7 +134,8 @@ import { bindFullScreen } from './fullScreen';
 import { keepBrowserOut } from './gameKeys';
 import { showPopup } from '../ui/popup';
 import { BAG, CHARACTER } from '../gameMenu';
-import { canFillWorld, hasChatStrip, mouseComputer } from '../ui/chatStrip';
+import { canFillWorld, hasChatStrip, mouseComputer, STRIP_EVENT } from '../ui/chatStrip';
+import { PANELS_EVENT, shownPlan } from '../ui/desktopPlan';
 import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
@@ -208,6 +209,13 @@ const redrawInventory = () => {
   }
 };
 window.addEventListener(LAYOUT_EVENT, redrawInventory);
+// Side panels start with their windows open; over the world they start closed. What the player chose holds for both.
+window.addEventListener(PANELS_EVENT, () => {
+  if (!mouseComputer()) return;
+  teardownBattle?.setVisible(wasOpen('battle'));
+  teardownInventory?.restore();
+  teardownContainers?.restore();
+});
 document.addEventListener('pad-input-changed', redrawInventory);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
@@ -837,12 +845,22 @@ const login = mountLoginScreen(root, {
       interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized),
       {
         kind: 'choice', section: 'Display', group: 'Size', label: 'World', defaultValue: 0, visible: canFillWorld,
-        hint: 'Put the chat over the world. Very wide screens keep wood at the sides to show eight rows.',
+        hint: 'Fill the screen: the world is as large as the window, with the windows and the chat over it.',
         options: [{ value: 0, label: 'Standard' }, { value: 1, label: 'Fill the screen' }],
         get: () => Number(deviceSetting('fillWorld')),
         set: value => {
           saveDeviceSetting('fillWorld', value === 1);
           window.dispatchEvent(new Event(LAYOUT_EVENT));
+        },
+      },
+      {
+        kind: 'choice', section: 'Display', group: 'Size', label: 'Side panels', defaultValue: 0, visible: hasChatStrip,
+        hint: 'Automatic: where a wide window leaves room beside the world, your windows stand there. Never: they float over the world.',
+        options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Never' }],
+        get: () => Number(!deviceSetting('sidePanels')),
+        set: value => {
+          saveDeviceSetting('sidePanels', value === 0);
+          window.dispatchEvent(new Event(STRIP_EVENT));
         },
       },
       ...hudSkillSettings(() => teardownStats?.drawFacts()),
@@ -986,7 +1004,7 @@ const login = mountLoginScreen(root, {
       chatLevelsSetting,
       battleSideSetting(),
       {
-        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: mouseComputer,
+        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: () => mouseComputer() && !shownPlan(),
         hint: 'Each window opens at its first place again.',
         getValue: () => movedWindows() ? movedWindows() + ' moved' : 'None moved',
         run: putWindowsBack,
@@ -2050,7 +2068,7 @@ const letters: Letters = createLetters({
   buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
   buttonName: () => padInput() ? controller?.buttonName ?? null : null,
   free: () => !document.hidden && !phoneChatOpen() && !paneOpen() && !takesKeys(document.activeElement) && !topSurface()
-    && !teardownBattle?.visible && !controller?.occupied && !teardownInteractions?.isArmed,
+    && (!teardownBattle?.visible || !!shownPlan()) && !controller?.occupied && !teardownInteractions?.isArmed,
 });
 characterHotkeys.onLearned = letters.spellsCame;
 let teardownBattle: BattleBindingHandle | null = null;

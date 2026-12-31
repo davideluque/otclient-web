@@ -56,6 +56,8 @@ export interface ContainerBindingHandle {
   leaveOut(ids: ReadonlySet<number>): void;
   /** Draws everything again, after `onPhone` has changed. */
   redraw(): void;
+  /** Opens the backpack, if it is remembered as open. */
+  restore(): void;
   destroy(): void;
 }
 
@@ -221,6 +223,10 @@ export function bindContainers(
     const from = find(item);
     if (from) openCarried(client, from, () => manager.nextFreeId(true, true), false);
   };
+  const restore = () => {
+    reopen = wasOpen('backpack') && !!opts.onComputer?.();
+    restoreBackpack();
+  };
   let wornBefore = new Map(opts.worn?.());
   const followMoves = (): void => {
     const worn = new Map(opts.worn?.());
@@ -366,8 +372,7 @@ export function bindContainers(
       manager.recall(known);
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false), () => {
         manager.recall(null);
-        reopen = wasOpen('backpack') && !!opts.onComputer?.();
-        restoreBackpack();
+        restore();
       }, keep ? new Set(known?.windows.keys()) : undefined);
     },
     leaveOut(ids) {
@@ -375,7 +380,7 @@ export function bindContainers(
       elsewhere = ids;
       drawPane();
     },
-    redraw: drawPane,
+    redraw: drawPane, restore,
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
       moves.stop();

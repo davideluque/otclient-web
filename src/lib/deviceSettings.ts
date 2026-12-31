@@ -1,5 +1,5 @@
 /** Device-local booleans. Separate keys let tabs change different options independently. */
-export const defaults = { tapToWalk: true, fullPace: true, classicControls: false, showMetrics: true, showBusy: false, fillWorld: false, chatLevels: true };
+export const defaults = { tapToWalk: true, fullPace: true, classicControls: false, showMetrics: true, showBusy: false, fillWorld: false, sidePanels: true, chatLevels: true };
 type Setting = keyof typeof defaults;
 
 const cache = new Map<Setting,boolean>();

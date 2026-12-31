@@ -6,6 +6,7 @@ import {expect, test} from '@playwright/test';
 import {expectLines} from './lib/chat.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, openPhrases, press, select, tap, saveHotkeys} from './controller-flow.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
 const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
@@ -231,6 +232,7 @@ test('mouse play has the arrangement of the TV, without its margins and with a m
 
 for (const size of ['medium','large']) test('the open chat leaves what is happening to the character in view, in ' + size, async ({page}, info) => {
   await page.addInitScript(value => { localStorage.setItem('otclient.display.size', value); }, size);
+  await withoutPanels(page);
   await enter(page,1280,720,'tv=0');
   await hear(page, 0xa2, 255); // Everything at once.
   const chips = page.locator('.status-bar .chip.on'), quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');

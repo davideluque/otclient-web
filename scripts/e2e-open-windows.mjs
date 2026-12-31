@@ -3,6 +3,7 @@ import {carriedAssets} from './mock-assets.mjs';
 import {fakeController, press as padPress, tap} from './controller-flow.mjs';
 import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 import {waitForBounces} from './lib/pressBounce.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 test.describe.configure({mode:'serial'});
 const button = (where, name) => where.getByRole('button',{name,exact:true});
@@ -96,6 +97,7 @@ for (const platform of ['computer','upright phone','TV with controller']) test.d
     }
 
     for (const [file,body] of Object.entries(carriedAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+    await withoutPanels(page); // What opens with them: e2e-computer-layout.mjs.
     if (tv) await page.addInitScript(fakeController);
     if (phone || tv) await page.addInitScript(() => {
       if (!localStorage.getItem('otclient.openWindows')) localStorage.setItem('otclient.openWindows','["inventory","backpack"]');

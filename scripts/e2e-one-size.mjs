@@ -5,6 +5,7 @@ import {expect, test} from '@playwright/test';
 import {waitForBounces} from './lib/pressBounce.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
+import { noPanels } from './lib/sidePanels.mjs';
 
 const OPTIONS = 9, CIRCLE = 1;
 /** Their room is what the window leaves: the map, the bags at the edge, the rows of the menu (closer together when all 13 have to fit) and the picture of the outfit. */
@@ -35,9 +36,9 @@ async function enterGame(page) {
 const choose = (page, size) => page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
 
 /** Each visible part: the size of its text, and the box of what has one of its own. Lengths are in units of the interface. */
-const measure = page => page.evaluate(() => {
+const measure = (page, unitOf) => page.evaluate(unitOf => {
   const probe = document.body.appendChild(document.createElement('div'));
-  probe.style.cssText = 'position:fixed;width:calc(1000*var(--gp-u))';
+  probe.style.cssText = 'position:fixed;width:calc(1000*var(' + unitOf + '))';
   const unit = probe.getBoundingClientRect().width / 1000;
   probe.remove();
   const parts = {}, seen = {}, floor = [];
@@ -60,16 +61,16 @@ const measure = page => page.evaluate(() => {
     if (el.matches('.minimap,.hud-bar,.hud-level,canvas,.battle-list,.skill-pane,.inventory-pane,.container-pane,.cell,li[data-key]')) parts[name + ' width'] = box.width / unit;
   }
   return {unit, parts, floor};
-});
+}, unitOf);
 
 /** What has another share of the whole at another size. */
-async function compare(page, what, shot) {
+async function compare(page, what, shot, unitOf = '--gp-u') {
   const all = {};
   for (const size of SIZES) {
     await choose(page,size);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await waitForBounces(page);
-    all[size] = await measure(page);
+    all[size] = await measure(page,unitOf);
     await shot?.(what + '-' + size);
   }
   expect(all.small.unit / all.medium.unit, what).toBeCloseTo(.9,2);
@@ -88,11 +89,23 @@ async function compare(page, what, shot) {
   expect.soft(off, what).toEqual([]);
 }
 
+test('one size for everything in the side panels', async ({page}, info) => {
+  test.setTimeout(150_000);
+  // So wide that they have room at Large, too.
+  await open(page,3440,1440);
+  await enterGame(page);
+  for (const name of ['.battle-list','.inventory-pane','.minimap','.hud']) await expect(page.locator('.side ' + name)).toBeVisible();
+  await openMenu(page);
+  for (const name of ['Character','Skills']) await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
+  await expect(page.locator('.side .skill-pane')).toBeVisible();
+  await compare(page,'panels',name => process.env.PICTURES && page.screenshot({path:info.outputPath(name + '.png')}),'--side-u');
+});
+
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('one size for everything with mouse and keyboard at ' + width, async ({page}, info) => {
     test.setTimeout(150_000);
     const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
-    await open(page,width,height);
+    await open(page,width,height,noPanels);
     await compare(page,'login',shot);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await compare(page,'login-settings',shot);

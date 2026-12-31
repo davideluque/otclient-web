@@ -43,6 +43,8 @@ const GAME_PORT = parseInt(process.env['OT_GAME_PORT'] ?? '7172', 10);
 const refusedLoginAttempts = new Map<number, number>();
 const refuseGame = new Set<number>();
 const queueReconnect = new Set<number>();
+/** Characters that stay in the game without a connection, with their bags. */
+const stayed = new Map<number, ReturnType<typeof mockBags>>();
 const loginServer = net.createServer({ noDelay: true }, (socket) => {
   socket.once('data', (request: Buffer) => {
     const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
@@ -98,6 +100,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       .u16(35).u16(90).u8(2).u8(20).u8(100);
     w.u8(0xb4).u8(0x11).str('Welcome to the mock server.');
     send(w);
+    const before = stayed.get(account);
+    if (before) {
+      stayed.delete(account);
+      bags = before;
+      bags.again(send);
+    }
   }
 
   function animateStressScene() {
@@ -434,12 +442,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
 
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
-  let shownWindow = false;
   function layoutFixture(text: string): boolean {
     if (process.env.TV_LAYOUT_FIXTURES !== '1' && process.env.MOCK_PACING_FIXTURE !== '1') return false;
     const w = new FrameWriter();
     switch (text) {
-      case 'fixture container': shownWindow = true; w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
+      case 'fixture container': w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
       // Jamera shop extension, Protocol76::sendShopWindow at 95e873b.
       case 'fixture shop':
         w.u8(0x7a).str('Merchant').u16(1).u16(GROUND_ID).u16(GROUND_ID).u8(0).str('Herbs').u32(4).u32(1);
@@ -624,9 +631,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (payload[1] === nestedWindow) nestedWindow = null;
         if (carriedFixture && payload[1] === backpackWindow) backpackWindow = null;
-        // The client also closes windows that are not open, at login: no answer to those.
-        if (carriedFixture || shownWindow) send(new FrameWriter().u8(0x6f).u8(payload[1]));
-        shownWindow = false;
+        send(new FrameWriter().u8(0x6f).u8(payload[1]));
         break;
       case 0x96: { // say → echo back as creature speech
         // Channel talk (0x05: U16 channel, text) echoes into that channel as
@@ -789,6 +794,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture world use' || text === 'fixture world pickup' || text === 'fixture world rats') {
           placeWorldFixture(text === 'fixture world pickup', text === 'fixture world rats');
+          break;
+        }
+        if (text === 'fixture lose the line' && bags) {
+          stayed.set(account, bags);
+          socket.end();
           break;
         }
         if (text === 'fixture drop session' || text === 'fixture refuse game reconnect' || text === 'fixture refuse reconnect') {

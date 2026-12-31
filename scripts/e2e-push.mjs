@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeController, press, select, tap } from './controller-flow.mjs';
-import { differentPixels, hideMetricValues } from './lib/pictures.mjs';
+import { differentPixels, hideMetricValues, stillPicture } from './lib/pictures.mjs';
 import { waitForBounces } from './lib/pressBounce.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
@@ -133,6 +133,7 @@ for (const device of ['mouse', 'phone', 'controller']) test.describe(device, () 
       await tap(page,0);
       await answer(100,102,99,103);
       await waitForBounces(page);
+      await stillPicture(page);
       const before = await shot('before-cancel');
       await aim();
       await tap(page,1);
@@ -185,6 +186,7 @@ for (const device of ['mouse', 'phone', 'controller']) test.describe(device, () 
     if (phone) await page.touchscreen.tap(next.x,next.y); else await page.mouse.click(next.x,next.y);
     await answer(99,102,99,101);
     await waitForBounces(page);
+    await stillPicture(page);
     const before = await shot('before-cancel');
     await aim(next);
     if (phone) await page.getByRole('button',{name:'Cancel push'}).tap();

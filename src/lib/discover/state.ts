@@ -6,6 +6,9 @@ export interface Point {
   teaser?: string;
   /** Where in or near the town. */
   place?: string;
+  when?: string;
+  /** A trail and the place's position on it always come together. */
+  trail?: string; step?: number; steps?: number;
   /** It may be hard to get in. */
   locked?: true;
   /** One step of a longer quest. */
@@ -18,6 +21,35 @@ export interface Point {
   /** Only where the main text is not English. */
   lang?: string;
 }
+
+export function groupPlaces(points: Iterable<Point>) {
+  const towns = new Map<string, Point[]>(), trails = new Map<string, Point[]>();
+  for (const point of points) {
+    if (!towns.has(point.town)) towns.set(point.town, []);
+    towns.get(point.town)!.push(point);
+    if (!point.trail) continue;
+    if (!trails.has(point.trail)) trails.set(point.trail, []);
+    trails.get(point.trail)!.push(point);
+  }
+  for (const trail of trails.values()) trail.sort((a, b) => a.step! - b.step!);
+
+  /** Keep each trail at its first place in town, even when that step is filtered out. */
+  function inTown(town: string, discovered: boolean) {
+    const groups: Point[][] = [], seen = new Set<string>();
+    for (const point of towns.get(town)!) {
+      if (!point.trail) {
+        if (point.been === discovered) groups.push([point]);
+      } else if (!seen.has(point.trail)) {
+        seen.add(point.trail);
+        const group = trails.get(point.trail)!.filter(p => p.town === town && p.been === discovered);
+        if (group.length) groups.push(group);
+      }
+    }
+    return groups;
+  }
+  return { towns, trails, inTown };
+}
+
 export interface Town { name: string; x: number; y: number }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[]; towns?: Town[] } | { no: 'later' };
 export type Reveal =

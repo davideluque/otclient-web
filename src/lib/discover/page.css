@@ -6,10 +6,10 @@
 /* The city, and on its other side the languages. A press on its name shows all of them. */
 .discover .summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-top:.6em; color:var(--gp-soft) }
 .discover .city { display:flex; flex-wrap:wrap; align-items:center; margin-right:1em }
-.discover .city button { display:flex; align-items:center; padding:0; background:none; border:0; color:var(--gp-gold); font:700 1.7em/1.2 var(--gp-title-font); text-align:left }
+.discover .city button { margin-right:.47em; display:flex; align-items:center; padding:0; background:none; border:0; color:var(--gp-gold); font:700 1.7em/1.2 var(--gp-title-font); text-align:left }
 .discover .city button::after { content:''; flex:none; width:.36em; height:.36em; margin:-.2em .2em 0 .6em; border:solid var(--gp-gold); border-width:0 2px 2px 0; transform:rotate(45deg) }
 .discover .city button[aria-expanded=true]::after { margin-top:.15em; transform:rotate(225deg) }
-.discover .city span { margin-left:.8em; font-size:max(16px,.85em) }
+.discover .city span { font-size:max(16px,.85em) }
 /* On a narrow phone the list of cities says it. */
 @media (max-width:499px) { .discover .city span:not(.found) { display:none } }
 .discover .languages { font-size:max(16px,.85em) }

@@ -1,42 +1,37 @@
 # Status
 
-State of 27 December 2026. **`main` can be played at any moment.** What is built but not finished waits in open pull requests; each says what is missing. A new session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the wish, what is known, and how to check it on the TV.
+State of 31 December 2026. **`main` can be played at any moment.** What is built but not finished waits in open pull requests; each says what is missing. A new session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the wish, what is known, and how to check it on the TV.
 
 This file is public. Private paths, addresses and accounts stay out of it.
 
 ## Where it stands
 
-- The game is played on the **Canary** server with today's Tibia world, on an LG TV with a controller or in a browser on a computer. The 8.60 server is parked. 7.6 and 8.60 keep working through their automatic tests.
+- The game is played on a **Canary** server with today's Tibia world: in a browser on a computer, on a phone, and on an LG TV with a controller. The TFS 8.60 server is parked. 7.6 and 8.60 keep working through their automatic tests.
 - When 8.60 and today's Tibia differ, today's Tibia counts.
 - Everything a player can see is in the changelog, one file for each change in `src/lib/changelog/entries/`.
-- **Looting** (#766): ✕ opens the kills around you in one row and takes one item with each press. A fight gives the button back to its hotkey at once. There is no "take all", on purpose.
+- **Looting:** ✕ opens the kills around you in one row and takes one item with each press (#766). A fight gives the button back to its hotkey at once. **Loot nearby** takes from all bodies around you, and a list says what it takes, on servers that allow it (#1139, #1285).
 - **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
 - **In a browser:** `npm run play` on a computer. The login page has full screen and a cog for the interface size and the music. How to play: [play-with-a-controller.md](play-with-a-controller.md) and [touch-mouse-keyboard.md](touch-mouse-keyboard.md).
 - **One interface size** (#940): Small, Medium (the start) and Large change everything on the screen together, on a computer and on the TV. A computer has the arrangement of the TV. The controller never changes the size and moves nothing. How it works: [CONTROLS.md](tv/CONTROLS.md), "Interface size".
-- **Keyboard and mouse:** the table of all keys is in [touch-mouse-keyboard.md](touch-mouse-keyboard.md), and **F10** shows it in the game. The mouse has two ways, today's Tibia and **Classic controls** in the Settings, both in one table: `src/lib/ui/mouseRules.ts` (#1127). Space attacks the next monster (#1098), I opens the inventory and M the large map (#1066). Esc closes what was opened last, one thing with each press (`src/lib/openPanes.ts`, #1102). While Settings, a shop, a trade or a book is open, no key reaches the game (`src/lib/typing.ts`, #1105).
-- **The chat** opens small at the bottom left and can be made big (#1101). On a phone held sideways the joystick makes room for it.
+- **Keyboard and mouse:** the table of all keys is in [touch-mouse-keyboard.md](touch-mouse-keyboard.md), and **F10** shows it in the game. The mouse has two ways, today's Tibia and **Classic controls** in the Settings, both in one table: `src/lib/ui/mouseRules.ts` (#1127). Every key can carry a spell, an item or an action, also with Shift, Ctrl or Alt (#1239, #1081). Which keys belong to the browser: [browser-keys.md](browser-keys.md).
+- **The screen of a computer:** the world comes first. An action bar and the chat stand below it (#1131, #1337). Where a wide window leaves room, the windows stand in two side panels, otherwise they float over the world (`src/lib/ui/desktopPlan.ts`, #1338). A line of the chat opens its chat or a menu (#1087, #1313).
+- **On a phone** the joystick and the round hotkeys stay, with the attack button in their middle (#1222). Held sideways, the chat makes room for the joystick. The bags open in small windows (#1237).
+- **Light** as in Tibia: darker levels below the ground and a shade inside houses, each with its own slider (`src/lib/lighting.ts`, #1138).
+- **Discover** shows places and quests by city, with opening times and trails that open step by step, on servers that send them (`src/lib/discover/`, #1257, #1290, #1346).
+- **After a lost connection** the game comes back by itself, with the fight and the open bags (#1221, #1296).
 - **A dead body on a phone** is one low row that covers no button (`src/lib/bodyRow.ts`, #969). With a mouse it keeps its window, and the controller has its own row.
 - **NPCs** answer again after a refreshed page or a lost connection (#1097). The rules of such a talk are in #1093.
 - **Small messages** (`src/lib/ui/popup.ts`): the popup that says which controller connected or disconnected. Use it for other short tips as well.
 - **Login refusals** (#941): a wrong password is shown and not tried again. A limit says how long to wait.
-- **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. Steps: [hosting.md](hosting.md). Rehearsed on a copy, nothing is online. The LG TV has its own part there, "The LG TV".
+- **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. It is in use. Steps: [hosting.md](hosting.md). The LG TV has its own part there, "The LG TV".
 
 ## What is next
 
-The order of work is in the pinned issue #971. The owner's list for the TV is in #447.
-
-Ideas, in the order they seem to help most:
-
-1. Food and potions on hotkeys (#465), and a ready set of hotkeys for each vocation at level 8 (with #833).
-2. The shop is the slowest panel to open: its item pictures and its layout (#798).
-3. Quiet sound effects (#822): first one hit on the TV, because LG may play it late. A finished try is in the closed #842.
-4. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
-5. Items with the mouse and a finger (#1096), and the frame rate beside the menu (#1091): both begun, both paused.
-6. What is left for playing on a phone (#859).
+The order of work is in the pinned issue #971. The owner's list for the TV is in #447. What only a real phone, Mac or controller can show is in #1352, small known faults in #1353.
 
 Every action needs its own way on a computer, a controller and a phone, each one tried, before it counts as done.
 
-Old problems that are still open: a short press that sometimes walks two tiles (#449, an unfinished try in the closed #716), the TV's screensaver (#457, a try for the TV in the closed #650), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
+Old problems that are still open: the TV's screensaver (#457, a try for the TV in the closed #650), a second click while walking that ends one tile beside its goal (#1130), and scenery and standing creatures without their full animation (#736, #737).
 
 ## Build and test
 
@@ -56,7 +51,7 @@ npm run play                                # the same for the browser of this c
 - `convertAssets` and `assetCommands` fail when the temp folder lies in a git work tree. Set `TMPDIR` to another folder then.
 - The TV's Chromium 79 knows no flex `gap`, `inset`, `aspect-ratio` or `:is()`.
 - Measuring: `npm run perf:build -- <folder>` and `npm run perf:scenes -- <build> [<build to compare>]` (#917). Compare in turns on the same machine, and look at the slowest frames, not the average.
-- Real graphics: [assets-860.md](assets-860.md). Going live next to Canary: `npm run server:package`, then [hosting.md](hosting.md). Rehearsed in a container on 25 December, nothing is online.
+- Real graphics: [assets-860.md](assets-860.md). Going live next to Canary: `npm run server:package`, then [hosting.md](hosting.md).
 
 ## The Canary server
 
@@ -100,15 +95,15 @@ A fault of the game server is written as an issue in the server's own repository
 - Markers on the large map (`otclient.map.markers`) are saved on the device for each character. The marks a server sends are not shown yet.
 - The ports of the SSH tunnel open on 127.0.0.1 only. The machine's name stays in `.env.tv.local`.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
-- Many chat tabs wrap to two rows instead of one long row.
+- Many chat tabs wrap to more rows in the large chat instead of one long row.
 - A fight means: a target, a monster within three tiles, or damage in the last five seconds.
 - The 8.60 server never tells the client the vocation, except in the answer to a look at yourself. The game looks once by itself.
 - Speed changes stay only when they clearly help and make no slow moment worse. Two were dropped for that (#798).
 
 ## Known problems
 
-- An empty `/tmp/.git` folder on the shared machine (not from this project) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
+- Three asset tests fail when the temporary folder lies inside a git folder. Set `TMPDIR` to a folder of your own. CI is not affected.
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
-- CI takes about 10 minutes: the browser tests run on several machines at once. Some of them depend on timing. If one fails that has nothing to do with the change, run it again first.
+- CI takes about 11 minutes: the browser tests run on eight machines at once. Some of them depend on timing: `e2e-tile-menu` (touch), and "arriving at a place" in `e2e-discover`. If one fails that has nothing to do with the change, run it again first (#1297).
 - The `browser` job on macOS runs only the tests it is there for, and is not required (#796).
 - Opening the shop during a big fight is still the slowest moment (#798).

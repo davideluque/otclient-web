@@ -11,7 +11,7 @@ browser or TV ── https, password ──> nginx :443 ──> page and graphic
 - One script does the work: `otclient.sh` with `install`, `update`, `go-back` and `remove`.
 - The script changes only its own things: `/srv/otclient`, `/etc/otclient`, `/etc/nginx/otclient`, the file `/etc/nginx/conf.d/otclient.conf`, the service `otclient-proxy` and the user `otweb`. It never touches the firewall, other sites or the game server.
 
-**Where** to host it: [hosting-where.md](hosting-where.md). Replace `game.example` with your domain everywhere.
+Choose a machine near the players: every step waits for one trip to it and back. Replace `game.example` with your domain everywhere.
 
 ## What you need
 

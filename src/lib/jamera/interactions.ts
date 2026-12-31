@@ -77,17 +77,12 @@ export interface InteractionsHandle {
   lookAtSelf(): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
-<<<<<<< HEAD
-  /** The top loose item, normally only in reach. The server can walk to a field. */
-  floorItem(position: WirePosition, distant?: boolean): FloorItem | null;
-  browseField?(position: WirePosition): boolean;
-=======
   readonly pushes: ReturnType<typeof bindPush>;
   armPush(from: Push): void;
   canThrowTo(destination: WirePosition): boolean;
   /** The top movable item, including things too large to pick up. */
   floorItem(position: WirePosition): FloorItem | null;
->>>>>>> origin/reconnect-fight-bags
+  browseField?(position: WirePosition): boolean;
   /** Moves what floorItem gave, if it is still the top item there. */
   moveFloorItem(item: FloorItem, destination: WirePosition): boolean;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
@@ -725,11 +720,6 @@ export function bindInteractions(
     return true;
   }
 
-<<<<<<< HEAD
-  const pickupItem = (position: WirePosition, distant = false) => distant || isWithinReach(position) ? topMoveableItemAtTile(position) : null;
-
-=======
->>>>>>> origin/reconnect-fight-bags
   function describeTile(position: WirePosition): TileActions {
     const spot = ropeSpot(position), way = spot && ropeWay(position);
     const useable = way ? { ...way.spot, verb: 'Climb' as const } : directUseItem(position);
@@ -1502,16 +1492,12 @@ export function bindInteractions(
 
   const { browseField } = protocol;
   return {
-<<<<<<< HEAD
-    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     browseField: browseField && (position => {
-      if (aiming() || !topMoveableItemAtTile(position)) return false;
+      if (aiming() || !floorItem(position)) return false;
       letServerWalk(position);
       return send(browseField(position));
     }),
-=======
-    describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
->>>>>>> origin/reconnect-fight-bags
     get useWithArmed() { return armed?.kind === 'use'; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,

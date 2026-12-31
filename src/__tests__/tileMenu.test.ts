@@ -19,11 +19,7 @@ function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger', br
   const now: Partial<TileActions> = { inReach: true, creatureId: null, ...tile };
   const item = { position: at, thingId: 8, stackPos: 2, count: 4, item: BODY };
   const interactions = {
-<<<<<<< HEAD
-    browseField, describeTile: () => now, containersOn: () => [item], floorItem: () => now.canPickUp ? item : null,
-=======
-    describeTile: () => now, containersOn: () => [item], floorItem: () => now.canMove || now.canPickUp ? item : null,
->>>>>>> origin/reconnect-fight-bags
+    browseField, describeTile: () => now, containersOn: () => [item], floorItem: () => now.canMove || now.canPickUp ? item : null,
     useTile: vi.fn(() => true), openThing: vi.fn(() => true), moveFloorItem: vi.fn(() => true), armMove: vi.fn(), tooLate: vi.fn(),
   };
   const creature = { id: tile.creatureId, name: 'cave rat', z: 7, health: 100 };
@@ -44,7 +40,6 @@ it('puts what is done most first and Look last for a finger, and Look first for 
   expect(setup(everything, 'mouse').labels).toEqual(['Look (Shift)', ...rest]);
 });
 
-<<<<<<< HEAD
 it.each(['mouse', 'finger'] as const)('offers a field beside Look only for a loose item (%s)', by => {
   const browse = vi.fn(() => true);
   const menu = setup({ canPickUp: true, canLook: true }, by, browse);
@@ -56,10 +51,7 @@ it.each(['mouse', 'finger'] as const)('offers a field beside Look only for a loo
   expect(setup({ canLook: true }, by, browse).labels).not.toContain('What lies here');
 });
 
-it('keeps creature actions before Pick up and Move for touch and mouse', () => {
-=======
 it('keeps creature actions before Pick up and Move, and has no Push while something loose lies there', () => {
->>>>>>> origin/reconnect-fight-bags
   const tile = { creatureId: RAT, canPickUp: true, canLook: true };
   expect(setup(tile).labels).toEqual(['Attack', 'Follow', 'Pick up', 'Move', 'Look']);
   document.body.replaceChildren();

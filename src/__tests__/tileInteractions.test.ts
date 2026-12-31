@@ -55,8 +55,7 @@ describe('tile interaction entry points', () => {
     old.api.destroy();
     const protocol = new Protocol86();
     const { api, sent, nextContainerId } = setup(1987, DatAttr.Container, false, protocol);
-    expect(api.floorItem(far)).toBeNull();
-    expect(api.floorItem(far, true)?.thingId).toBe(1987);
+    expect(api.floorItem(far)?.thingId).toBe(1987);
     expect(api.browseField!(far)).toBe(true);
     expect(api.browseField!(empty)).toBe(false);
     api.armUseWith(from);

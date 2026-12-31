@@ -43,7 +43,7 @@ describe('bindCombat', () => {
     const rat = { id: 0x40000001, x: 100, y: 102, z: 7, health: 100, name: 'Rat' };
     const first = makeClient(), before = bindCombat(first.client, makeWorld([rat]));
     before.attackTarget(rat.id);
-    expect(before.engaged).toEqual({ id: rat.id, name: 'Rat', follow: false, held: false });
+    expect(before.engaged).toEqual({ id: rat.id, name: 'Rat', follow: false });
 
     const second = makeClient(), creatures: typeof rat[] = [];
     const combat = bindCombat(second.client, makeWorld(creatures));
@@ -83,7 +83,7 @@ describe('bindCombat', () => {
   it('a stop while it still looks for them is a stop', () => {
     const rat = { id: 0x40000001, x: 100, y: 102, z: 7, health: 100, name: 'Rat' };
     const { client, sent } = makeClient(), creatures: typeof rat[] = [], combat = bindCombat(client, makeWorld(creatures));
-    combat.goOn({ id: rat.id, name: 'Rat', follow: false, held: false }, () => true);
+    combat.goOn({ id: rat.id, name: 'Rat', follow: false }, () => true);
     combat.stopAll();
     creatures.push(rat);
     vi.advanceTimersByTime(3000);

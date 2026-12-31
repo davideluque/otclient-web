@@ -75,7 +75,11 @@ for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
       if (await page.locator('.quick-chat').isVisible()) await page.locator('.chat-open-btn').tap();
       await page.locator('.touch-attack').tap();
       await page.locator('.menu-quick-btn.backpack').tap();
+      await expect(windows).toHaveCount(1);
+      await page.waitForTimeout(400); // The server ignores a use that comes at once after another.
       await windows.locator('.cell.filled').nth(2).tap();
+      await expect(windows.locator('.cell.filled')).toHaveCount(2); // The bag opened in the place of the backpack.
+      await page.waitForTimeout(400);
       await windows.getByRole('button', { name: 'Beside the backpack' }).tap();
     } else {
       await page.keyboard.press('Space');
@@ -83,6 +87,8 @@ for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
       await page.locator('.game-menu-pane').getByRole('button', { name: 'Battle', exact: true }).click();
       await page.keyboard.press('i');
       await page.locator('.inventory-pane [data-place="3"]').click();
+      await expect(windows).toHaveCount(1);
+      await page.waitForTimeout(400);
       await windows.locator('.cell.filled').nth(2).click({ modifiers: ['Control'] });
     }
     await expect.poll(() => targets(0).at(-1)).toBe(RAT);

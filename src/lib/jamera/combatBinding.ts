@@ -22,8 +22,8 @@ import type { ChannelListRequests } from '../chat/channelListRequests';
  */
 export interface NextMonster { id: number; name: string; x: number; y: number; distance: number }
 
-/** Whom the character fights or follows. `held`: secure mode is off for this fight. */
-export interface Engaged { id: number; name: string | undefined; follow: boolean; held: boolean }
+/** Whom the character fights or follows. */
+export interface Engaged { id: number; name: string | undefined; follow: boolean }
 
 export interface CombatBindingHandle {
   confirmStop(): void;
@@ -31,7 +31,8 @@ export interface CombatBindingHandle {
   readonly engaged: Engaged | null;
   /**
    * At the start of a session: goes on with this one as soon as it is in view. A character that stayed in the game fights on by
-   * itself, and no server says whom: so without anybody to go on with, it is told to stop when the server shows that it is `fighting`.
+   * itself, and no server says whom: without anybody to go on with, it is told to stop when the server shows that it is `fighting`.
+   * Secure mode is on again by then (#946), so a fight that needs it off ends too.
    */
   goOn(before: Engaged | null, fighting: () => boolean): void;
   /**
@@ -310,12 +311,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       if (stillFighting?.()) { looks = 0; sendStop(); }
       return;
     }
-    const { id, name, follow, held } = goingOn;
+    const { id, name, follow } = goingOn;
     if (inView(id) && world.getCreature(id)?.name === name) {
       goingOn = null;
       if (follow) followTarget(id);
       else if (protocol.creature.isMonsterId(id)) submitTarget(id, true);
-      else if (!fight(id, held)) sendStop();
+      else if (!fight(id)) sendStop();
     } else if (!looks) {
       goingOn = null;
       sendStop();
@@ -411,7 +412,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     confirmStop,
     get engaged() {
       const id = currentTarget || followed;
-      return id ? { id, name: world.getCreature(id)?.name ?? targetName, follow: !currentTarget, held: id === foe } : goingOn;
+      return id ? { id, name: world.getCreature(id)?.name ?? targetName, follow: !currentTarget } : goingOn;
     },
     goOn(before, fighting) {
       goingOn = before; stillFighting = fighting; looks = LOOK_TRIES;

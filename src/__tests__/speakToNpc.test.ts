@@ -159,7 +159,20 @@ describe('who the player talks with', () => {
   });
 });
 
-describe('the words beside the field', () => {
+it('shows who hears NPC speech and a second greeting while writing', () => {
+  const { manager, protocol, openNpcs } = chat('860-canary');
+  manager.talk.answered('Naji');
+  expect(audience(manager, protocol.chat, 'hi')).toBe('To NPC');
+  expect(audience(manager, protocol.chat, 'hi all')).toBe('Nearby');
+  openNpcs();
+  expect(audience(manager, protocol.chat)).toBe('To NPC');
+  expect(audience(manager, chat('760').protocol.chat)).toBe('To NPC · aloud');
+});
+
+describe('the words beside the field with a controller', () => {
+  beforeEach(() => document.documentElement.classList.add('pad-input'));
+  afterEach(() => document.documentElement.classList.remove('pad-input'));
+
   it('name everybody who will read the line', () => {
     const { manager, protocol, place, openNpcs } = chat('860-canary', ['Naji', 'Benjamin']);
     const words = () => audience(manager, protocol.chat);

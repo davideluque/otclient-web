@@ -151,6 +151,7 @@ export function createChatUI(
   function handleSend() {
     const text = inputEl.value.trim();
     if (!text) return;
+    if (cannotSend(chatManager, text)) return;
     inputEl.value = '';
     submitChatInput(chatManager, protocol, sendPacket, text);
   }
@@ -192,8 +193,7 @@ export function submitChatInput(
   sendPacket: SendPacketFn,
   text: string,
 ): void {
-  if (chatManager.handleLocalCommand(text)) return;
-  if (tooFarToTell(chatManager, protocol, text)) return;
+  if (cannotSend(chatManager, text) || chatManager.handleLocalCommand(text)) return;
   const active = chatManager.activeChannelId, recipient = chatManager.activeChannel?.privateWith;
   const packet = parseCommand(text, active, protocol, recipient);
   if (!packet) return;
@@ -210,9 +210,10 @@ export function submitChatInput(
   }
 }
 
-/** A line for the NPCs that none of them would hear: the player is told, and the line should stay in the field. */
-export function tooFarToTell({ activeChannelId, talk }: ChatManager, protocol: GameProtocol, text: string): boolean {
-  if (activeChannelId !== NPC_CHANNEL_ID || !protocol.chat.buildSayToNpc || talk.near.length || !text.trim() || text.trimStart().startsWith('/')) return false;
+/** Check before taking the draft, also where speech to NPCs goes out aloud. */
+export function cannotSend({ activeChannel, talk }: ChatManager, text: string): boolean {
+  if (!activeChannel || activeChannel.joining) return true;
+  if (activeChannel.id !== NPC_CHANNEL_ID || talk.near.length || !text.trim()) return false;
   talk.tooFar();
   return true;
 }
@@ -280,27 +281,11 @@ export function parseCommand(
 ): OutputPacket | null {
   text = text.trimStart();
 
-  if (text.startsWith('/w ')) {
-    return parsePrivateOrNull(text.slice(3), protocol);
-  }
-
-  if (text.startsWith('/whisper ')) {
-    const whisperText = text.slice(9).trimStart();
-    const privateMessage = parseRecipientAndMessage(whisperText);
-    if (privateMessage) {
-      return protocol.chat.buildPrivateMessage(privateMessage.recipientName, privateMessage.message);
-    }
-    return protocol.chat.buildWhisper(whisperText);
-  }
-
-  if (text.startsWith('/yell ')) {
-    return protocol.chat.buildYell(text.slice(6));
-  }
-
-  // Any other slash input is an unrecognised command — drop it rather than
-  // leak intended-private text to the public channel.
   if (text.startsWith('/')) {
-    return null;
+    const command = speechCommand(text);
+    if (!command) return null;
+    if ('recipientName' in command) return protocol.chat.buildPrivateMessage(command.recipientName, command.message);
+    return command.yell ? protocol.chat.buildYell(command.message) : protocol.chat.buildWhisper(command.message);
   }
 
   if (privateRecipient !== undefined) {
@@ -313,16 +298,15 @@ export function parseCommand(
   return protocol.chat.buildChannelMessage(channelId, text);
 }
 
-function parsePrivateOrNull(rest: string, protocol: GameProtocol): OutputPacket | null {
-  const privateMessage = parseRecipientAndMessage(rest);
-  if (!privateMessage) return null;
-  return protocol.chat.buildPrivateMessage(privateMessage.recipientName, privateMessage.message);
-}
-
-function parseRecipientAndMessage(text: string): { recipientName: string; message: string } | null {
-  const match = text.trimStart().match(/^(\S+)\s+(.+)$/);
-  if (!match) return null;
-  return { recipientName: match[1], message: match[2] };
+/** A slash command can override the tab. The field and the packet must agree about its recipient. */
+export function speechCommand(text: string): { recipientName: string; message: string } | { yell: boolean; message: string } | null {
+  if (text.startsWith('/yell ')) return { yell: true, message: text.slice(6) };
+  const whisper = text.startsWith('/whisper ');
+  if (!whisper && !text.startsWith('/w ')) return null;
+  const message = text.slice(whisper ? 9 : 3).trimStart();
+  const match = message.match(/^(\S+)\s+(.+)$/);
+  if (match) return { recipientName: match[1], message: match[2] };
+  return whisper ? { yell: false, message } : null;
 }
 
 // Re-export for tests that import makeSpan via ChatUI.

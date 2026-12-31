@@ -164,6 +164,132 @@ function makeClient(protocol: GameProtocol) {
 
 afterEach(() => document.body.replaceChildren());
 
+describe('replying from the folded chat (#1087)', () => {
+  const field = () => document.querySelector<HTMLInputElement>('.quick-chat input')!;
+  const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+  const write = (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new Event('input'));
+  };
+  const audience = () => document.querySelector('.quick-chat .chat-audience')!.textContent;
+  function start() {
+    document.documentElement.classList.add('computer', 'tv-layout');
+    const protocol = new GameProtocol76(), { client, dispatcher, sent } = makeClient(protocol);
+    const binding = bindChat(client);
+    binding.presentation.setMode('glance');
+    sent.length = 0;
+    return { ...binding, protocol, dispatcher, sent };
+  }
+  afterEach(() => document.documentElement.classList.remove('computer', 'tv-layout'));
+
+  function reopenParty() {
+    const chat = start(), { manager } = chat;
+    manager.addChannel(6, 'Party');
+    manager.handleMessage({ senderName: 'Ann', messageType: 'channel', channelId: 6, text: 'Ready?', timestamp: Date.now() });
+    manager.removeChannel(6);
+    click('.strip-message');
+    return chat;
+  }
+
+  it('shows the recipient of a command while writing it and the tab again after sending', () => {
+    const { manager, protocol, sent, presentation, destroy } = start();
+    manager.openPrivateChannel('Ann', true);
+    presentation.openQuick(true);
+    write('/whisper Bob');
+    expect(audience()).toBe('Nearby');
+    write('/whisper Bob hello');
+    expect(audience()).toBe('To Bob');
+    click('.quick-chat-input-row button');
+    expect(sent).toEqual([bytes(protocol.chat.buildPrivateMessage('Bob', 'hello'))]);
+    presentation.openQuick(true);
+    expect(audience()).toBe('To Ann');
+    write('/yell hello');
+    expect(audience()).toBe('Nearby');
+    destroy();
+  });
+
+  it.each([[0, GUILD_CHANNEL_TAB_ID], [6, 6]])('waits for the server to reopen channel %i, and sends only on another press', (id, tab) => {
+    const { manager, presentation, dispatcher, sent, protocol, destroy } = start();
+    const joined = () => dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(id); o.addString('Friends'); }));
+    joined();
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xaa); o.addString('Ann'); o.addU8(5); o.addU16(id); o.addString('Ready?'); }));
+    manager.setActiveChannel(tab);
+    presentation.openFull();
+    click('.full-chat-tab-close');
+    expect(sent.pop()).toEqual(bytes(protocol.chat.buildCloseChannel(id)));
+    presentation.fullView.close();
+    presentation.setMode('glance');
+    click('.strip-message .text');
+    expect(manager.activeChannelId).toBe(tab);
+    expect(document.activeElement).toBe(field());
+    expect(audience()).toBe('Joining Friends…');
+    write('meet here');
+    click('.quick-chat-input-row button');
+    expect(field().value).toBe('meet here');
+    expect(sent).toEqual([bytes(protocol.chat.buildOpenChannel(id))]);
+    joined();
+    expect(sent).toHaveLength(1);
+    expect(audience()).toBe('Friends');
+    click('.quick-chat-input-row button');
+    expect(sent[1]).toEqual(bytes(protocol.chat.buildChannelMessage(id, 'meet here')));
+    destroy();
+  });
+
+  it('does not send an old draft to a new channel with the same id', () => {
+    const { dispatcher, sent, destroy } = reopenParty();
+    write('for the party');
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(6); o.addString('Trade'); }));
+    expect(audience()).toBe('Trade');
+    expect(field().value).toBe('');
+    click('.quick-chat-input-row button');
+    expect(sent).toEqual([[0x98, 6, 0]]);
+    destroy();
+  });
+
+  it('keeps waiting in full chat and leaves a new conversation in front when the join arrives', () => {
+    const { manager, dispatcher, presentation, sent, protocol, destroy } = reopenParty();
+    write('meet here');
+    presentation.openFull();
+    click('.full-chat-input-row button');
+    const input = document.querySelector<HTMLInputElement>('.full-chat-input-row input')!;
+    expect(input.value).toBe('meet here');
+    manager.openPrivateChannel('Ann', true);
+    input.value = 'psst';
+    input.dispatchEvent(new Event('input'));
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(6); o.addString('Party'); }));
+    expect(document.querySelector('.full-chat .chat-audience')?.textContent).toBe('To Ann');
+    click('.full-chat-input-row button');
+    expect(sent).toEqual([bytes(protocol.chat.buildOpenChannel(6)), bytes(protocol.chat.buildPrivateMessage('Ann', 'psst'))]);
+    destroy();
+  });
+
+  it('reopens the other player by name even on my own line, and never sends the next tab’s draft', () => {
+    const { manager, presentation, protocol, sent, destroy } = start();
+    presentation.openQuick(true);
+    write('half written');
+    const old = manager.openPrivateChannel('Ann', true);
+    manager.recordOwnPrivateMessage('Ann', 'hello');
+    write('only for Ann');
+    manager.removeChannel(old);
+    presentation.setMode('glance');
+    click('.strip-message .sender');
+    expect(manager.activeChannelId).not.toBe(old);
+    expect(audience()).toBe('To Ann');
+    expect(field().value).toBe('only for Ann');
+    const send = document.querySelector<HTMLElement>('.quick-chat-input-row button')!;
+    send.dispatchEvent(new PointerEvent('pointerdown'));
+    manager.removeChannel(manager.activeChannelId);
+    send.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(sent).toEqual([]);
+    expect(field().value).toBe('half written');
+    presentation.setMode('glance');
+    click('.strip-message');
+    send.click();
+    expect(sent).toEqual([bytes(protocol.chat.buildPrivateMessage('Ann', 'only for Ann'))]);
+    destroy();
+  });
+});
+
 describe.each(versions)('%s channel picker', (_name, make) => {
   it('lists channels, joins the picked one and leaves it from its tab', () => {
     const protocol = make();

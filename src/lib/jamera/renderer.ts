@@ -2,12 +2,12 @@ import { Container, RenderTexture, type Sprite, type Texture } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
-  creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
+  creatureLightSource, levelTint, roofTint, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import { spriteIndex, readPixelDisplacement, refreshSprites } from '../tileRenderer';
 import { PicturePages } from '../render/picturePages';
 import { visibleTilesBelow } from '../render/floorOcclusion';
-import { firstVisibleFloorForGlide } from '../render/floorVisibility';
+import { SEA_FLOOR, firstVisibleFloorForGlide } from '../render/floorVisibility';
 import {
   drawnFloorsBelow, drawnFloorsAbove, dirtyFloors, dirtyFloorsWithBelowOcclusion,
   floorLayerOffset, glideEndpoints, coveringRevisionKey,
@@ -36,7 +36,7 @@ import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { EffectSprites } from '../render/effectSprites';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
-import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
+import { TileFloor, creatureDrawOrder, underRoof } from '../render/tileFloor';
 import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, getVisibleTiles, setWorldView, VIEWPORT_EVENT } from './viewport';
@@ -252,6 +252,7 @@ export function bindRenderer(
       floor = new TileFloor(
         atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
         stream && ((x, y) => tilePriority(x, y, z)),
+        z <= SEA_FLOOR ? underRoof((x, y) => atlas.datIndex.get(world.getTile(x, y, z - 1)?.items[0]?.id ?? 0)?.attrs.has(DatAttr.Ground) ?? false) : undefined,
       );
       floor.container.zIndex = -z;
       floorsRoot.addChild(floor.container);
@@ -702,6 +703,8 @@ export function bindRenderer(
       // Every tile repaint changes the key as well.
       stream?.sceneDrawn();
     }
+
+    for (const [z, floor] of floors) { floor.container.tint = levelTint(z, world.playerZ); floor.shadeRoofed(roofTint()); }
 
     // ── Light overlay: server world light × brightness preference ──
     const ambientColor = computePlayerAmbient(world.worldLight.level, world.worldLight.color, loadLightMode(), loadBrightness());

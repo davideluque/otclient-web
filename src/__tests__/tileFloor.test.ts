@@ -6,7 +6,7 @@ import { DatAttr, ThingCategory, type ThingType } from '../lib/dat';
 import { GameWorld } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { MapTile } from '../lib/net/common/types';
-import { creatureDrawOrder, TileFloor } from '../lib/render/tileFloor';
+import { creatureDrawOrder, TileFloor, underRoof } from '../lib/render/tileFloor';
 import type { ResolvedTile } from '../lib/tileMap';
 import type { AnimatedSprite } from '../lib/tileRenderer';
 
@@ -54,6 +54,38 @@ describe('TileFloor', () => {
     expect(floor.container.children).toHaveLength(0);
     floor.updateLive(world, [c], 2);
     expect(animated.size).toBe(1);
+    floor.destroy();
+  });
+
+  it('counts a gap of one tile in the floor above as roof: a wall upstairs, a stairwell', () => {
+    const at = (rows: string[]) => underRoof((x, y) => rows[y]?.[x] === '#');
+    expect(at(['#.#'])(1, 0)).toBe(true);
+    expect(at(['#', '.', '#'])(0, 1)).toBe(true);
+    expect(at(['#..#'])(1, 0)).toBe(false);
+    expect(at(['##.'])(2, 0)).toBe(false);
+  });
+
+  it('shades a kept tile once the floor above it is known', () => {
+    let above = false;
+    const floor = new TileFloor(types, () => Texture.EMPTY, undefined, undefined, () => above);
+    floor.shadeRoofed(0xcccccc);
+    floor.update([tile(0, 0)]);
+    const drawn = floor.container.children[0];
+    expect(drawn.tint).toBe(0xffffff);
+    above = true;
+    floor.update([tile(0, 0)]);
+    expect(floor.container.children[0]).toBe(drawn);
+    expect(drawn.tint).toBe(0xcccccc);
+  });
+
+  it('shades what lies under a roof, now and when the setting changes', () => {
+    const floor = new TileFloor(types, () => Texture.WHITE, undefined, undefined, x => x === 10);
+    const tints = () => floor.container.children.map(child => child.tint);
+    floor.shadeRoofed(0xcccccc);
+    floor.update([tile(10, 5), tile(11, 5)]);
+    expect(tints()).toEqual([0xcccccc, 0xffffff]);
+    floor.shadeRoofed(0xffffff);
+    expect(tints()).toEqual([0xffffff, 0xffffff]);
     floor.destroy();
   });
 

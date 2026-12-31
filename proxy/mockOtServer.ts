@@ -43,6 +43,8 @@ const GAME_PORT = parseInt(process.env['OT_GAME_PORT'] ?? '7172', 10);
 const refusedLoginAttempts = new Map<number, number>();
 const refuseGame = new Set<number>();
 const queueReconnect = new Set<number>();
+/** Characters that stay in the game without a connection, with their bags. */
+const stayed = new Map<number, ReturnType<typeof mockBags>>();
 const loginServer = net.createServer({ noDelay: true }, (socket) => {
   socket.once('data', (request: Buffer) => {
     const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
@@ -98,6 +100,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       .u16(35).u16(90).u8(2).u8(20).u8(100);
     w.u8(0xb4).u8(0x11).str('Welcome to the mock server.');
     send(w);
+    const before = stayed.get(account);
+    if (before) {
+      stayed.delete(account);
+      bags = before;
+      bags.again(send);
+    }
   }
 
   function animateStressScene() {
@@ -766,6 +774,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture world use' || text === 'fixture world pickup' || text === 'fixture world rats') {
           placeWorldFixture(text === 'fixture world pickup', text === 'fixture world rats');
+          break;
+        }
+        if (text === 'fixture lose the line' && bags) {
+          stayed.set(account, bags);
+          socket.end();
           break;
         }
         if (text === 'fixture drop session' || text === 'fixture refuse game reconnect' || text === 'fixture refuse reconnect') {

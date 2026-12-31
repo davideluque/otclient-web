@@ -3,13 +3,16 @@ import { MAX_CONTAINER_ID, type ContainerManager } from './containers';
 /** 8.60 hangs up on a client that sends more than 25 messages in a second. */
 const AT_ONCE = 8;
 const EVERY_MS = 50;
+/** A server that describes the open windows after a login has done so by then. */
+const DESCRIBED_MS = 300;
 
 /**
  * A character that stayed online while the connection was gone still has its
  * windows open on the server, and the server closes an open bag when it is used
- * (#876). A new session starts without windows, so it closes the leftovers first.
+ * (#876). Some servers describe them to the new session. With `keep` those stay (#1296);
+ * all others are closed first, since nobody sees them.
  */
-export function closeLeftoverContainers(manager: ContainerManager, sendClose: (id: number) => void, done: () => void) {
+export function closeLeftoverContainers(manager: ContainerManager, sendClose: (id: number) => void, done: () => void, keep = false) {
   const unanswered = new Set<number>();
   let next = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,8 +25,11 @@ export function closeLeftoverContainers(manager: ContainerManager, sendClose: (i
     if (next <= MAX_CONTAINER_ID) timer = setTimeout(goOn, EVERY_MS);
     else done();
   }
-  while (next < AT_ONCE) closeNext();
-  timer = setTimeout(goOn, EVERY_MS);
+  function start(): void {
+    while (next < AT_ONCE) closeNext();
+    timer = setTimeout(goOn, EVERY_MS);
+  }
+  if (keep) timer = setTimeout(start, DESCRIBED_MS); else start();
   return {
     /**
      * True when this close only answers the tidying up: a window asked for since

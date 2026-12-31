@@ -6,7 +6,7 @@ import { ANY_SLOT, containerSlotOf, containerSlotPosition, PLAYER_BACKPACK_SLOT 
 import { carriedThings } from './carriedThings';
 import type { ThingRef } from './interactions';
 import { createItemMoves, type ItemMoves, type ItemPlace, type SendMove } from './itemMoves';
-import { ContainerManager, windowNames, type OpenContainer } from '../containers';
+import { ContainerManager, windowNames, type KnownWindows, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { rememberWindow, wasOpen } from '../openWindows';
 import { createBodyRow, type BodyRowHandle } from '../bodyRow';
@@ -21,8 +21,11 @@ export interface CarriedTarget { window: number | null; slot: number | null; isB
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
-  /** Closes what the server still has open from before this session. */
-  closeLeftovers(): void;
+  /**
+   * Closes what the server still has open from before this session. `keep`: not what it describes by itself.
+   * `known`: the windows as they were when the connection was lost.
+   */
+  closeLeftovers(keep?: boolean, known?: KnownWindows | null): void;
   closeAll(): void;
   /** The bags in view that a thing can go to, never a dead body; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
@@ -350,12 +353,14 @@ export function bindContainers(
     use: moves.use, noteUse: moves.noteUse,
     followMoves,
     refused() { if (!moves.stop()) manager.refused(); }, // A move under way was sent first, so it is the one refused.
-    closeLeftovers() {
+    closeLeftovers(keep = false, known = null) {
       leftovers?.stop();
+      manager.recall(known);
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false), () => {
+        manager.recall(null);
         reopen = wasOpen('backpack') && !!opts.onComputer?.();
         restoreBackpack();
-      });
+      }, keep);
     },
     leaveOut(ids) {
       if (ids.size === elsewhere.size && [...ids].every(id => elsewhere.has(id))) return;

@@ -442,6 +442,8 @@ const fullScreen = bindFullScreen({
 let noticeOutfit = (): void => {};
 /** Set while a lost connection is on its way back and the game stays in view for it. */
 let letGo: (() => void) | null = null;
+/** Whether the inventory of a phone or a controller was open when the connection was lost. */
+let inventoryBefore = false;
 const buildStamp = tvMode || import.meta.env.MODE === 'tv' ? '' : import.meta.env.BUILD_STAMP;
 let firstGame = true;
 const login = mountLoginScreen(root, {
@@ -530,6 +532,7 @@ const login = mountLoginScreen(root, {
     diedThisSession = false;
     // A game that is taken up again stays in view, and is cleared when it goes on (onEnterGame) or is given up (onSessionOver).
     if (!reconnecting) return clearGame(unexplained);
+    if (!letGo) inventoryBefore = teardownInventory?.visible === true || controller?.inventoryOpen === true;
     letGo ??= holdGame();
     mapWalk?.stop();
     controller?.hold();
@@ -552,6 +555,7 @@ const login = mountLoginScreen(root, {
     dismissDiagnostics();
     const goesOn = letGo !== null;
     const chatBefore = goesOn ? teardownChat?.manager : undefined, chatMode = goesOn ? teardownChat?.presentation.mode : undefined;
+    const fightBefore = goesOn ? teardownCombat?.engaged ?? null : null, windowsBefore = goesOn ? teardownContainers?.manager.whatIsKnown : undefined;
     if (goesOn) {
       coverWorld();
       client.quietly(clearGame);
@@ -603,6 +607,7 @@ const login = mountLoginScreen(root, {
     teardownCombatModes.lootList?.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
+    teardownCombat.goOn(fightBefore);
     teardownCombat.onTarget?.(() => { if (teardownCombat?.targetId) letters.did('attack'); });
     hotkeyOwner = character ? {
       id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
@@ -713,7 +718,17 @@ const login = mountLoginScreen(root, {
     teardownInventory.subscribeItems(changed);
     teardownContainers.manager.subscribe(changed);
     teardownContainers.manager.subscribeKept(refreshHotkeyItems);
-    teardownContainers.closeLeftovers();
+    // The windows of the game before stay open until the player closes them. A controller has them in its inventory only.
+    teardownContainers.closeLeftovers(goesOn || !(padInput() || padUsed()), windowsBefore);
+    if (goesOn && inventoryBefore && (phoneInventory() || padInput() || padUsed())) {
+      const bags = teardownContainers;
+      const again = (): void => {
+        if (teardownContainers !== bags || teardownInventory?.visible || controller?.inventoryOpen) return;
+        if (controller?.padUsed) controller.inventoryAgain(); else toggleInventory();
+      };
+      // It asks for the backpack when that is not open: not before the server had the time to say that it is.
+      window.setTimeout(() => { if (bags.manager.shown.length) again(); else window.setTimeout(again, 1000); });
+    }
     itemDrag?.destroy();
     // The one button of a TV's pointer has the menu, and drags on the floor as a finger does.
     itemDrag = tvMode ? null : bindDragItems(client, {

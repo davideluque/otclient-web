@@ -11,7 +11,7 @@ import type { GameClient } from '../lib/net/common/GameClient';
 import { GameWorld } from '../lib/GameWorld';
 import { ChannelListRequests } from '../lib/chat/channelListRequests';
 
-function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: number; health: number }>): GameWorld {
+function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: number; health: number; name?: string }>): GameWorld {
   return Object.assign(new GameWorld(new GameProtocol()), {
     playerCreatureId: 1,
     playerX: 100, playerY: 100, playerZ: 7,
@@ -39,6 +39,43 @@ afterEach(() => {
 });
 
 describe('bindCombat', () => {
+  it('goes on with the same fight after a lost connection, and with no other', () => {
+    const rat = { id: 0x40000001, x: 100, y: 102, z: 7, health: 100, name: 'Rat' };
+    const first = makeClient(), before = bindCombat(first.client, makeWorld([rat]));
+    before.attackTarget(rat.id);
+    expect(before.engaged).toEqual({ id: rat.id, name: 'Rat', follow: false, held: false });
+
+    const second = makeClient(), creatures: typeof rat[] = [];
+    const combat = bindCombat(second.client, makeWorld(creatures));
+    combat.goOn(before.engaged);
+    vi.advanceTimersByTime(400);
+    expect(second.sent).toEqual([]);
+    expect(combat.engaged?.id, 'lost again before the world came').toBe(rat.id);
+    creatures.push(rat);
+    vi.advanceTimersByTime(200);
+    expect(second.sent).toEqual([[0xa1, 1, 0, 0, 0x40]]);
+    expect(combat.targetId).toBe(rat.id);
+
+    const third = makeClient(), other = bindCombat(third.client, makeWorld([{ ...rat, name: 'Wolf' }]));
+    other.goOn(before.engaged);
+    vi.advanceTimersByTime(3000);
+    expect(third.sent, 'the number belongs to another one now: the character stops').toEqual([[0xa1, 0, 0, 0, 0]]);
+    expect(other.targetId).toBe(0);
+    for (const one of [before, combat, other]) one.destroy();
+  });
+
+  it('a stop while it still looks for them is a stop', () => {
+    const rat = { id: 0x40000001, x: 100, y: 102, z: 7, health: 100, name: 'Rat' };
+    const { client, sent } = makeClient(), creatures: typeof rat[] = [], combat = bindCombat(client, makeWorld(creatures));
+    combat.goOn({ id: rat.id, name: 'Rat', follow: false, held: false });
+    combat.stopAll();
+    creatures.push(rat);
+    vi.advanceTimersByTime(3000);
+    expect(combat.targetId).toBe(0);
+    expect(sent).toEqual([[0xbe]]);
+    combat.destroy();
+  });
+
   it('only picks monsters on screen, but keeps a chosen target through a step out of the picture', () => {
     const { client, sent } = makeClient();
     const rat = { id: 0x40000001, x: 100, y: 104, z: 7, health: 100 };

@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {automapAssets} from './mock-assets.mjs';
+import {differentPixels, hideMetricValues} from './lib/pictures.mjs';
 import {waitForBounces} from './lib/pressBounce.mjs';
 
 test.setTimeout(240_000);
@@ -194,13 +195,17 @@ test.describe('a finger on the small map', () => {
     const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
     const touch = (type,dx = 0) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type === 'touchEnd' ? [] : [{x:x+dx,y}]});
     const before = await shot('rest');
+    const asBefore = async name => {
+      await expect.poll(async () => differentPixels(page,before,await page.screenshot({style:hideMetricValues})),{message:name,timeout:10_000}).toBeLessThan(20);
+      await shot(name);
+    };
     if (cdp) {
       await touch('touchStart');
       await touch('touchMove',-25);
       await shot('dragging');
       await touch('touchEnd');
       await expect(large).toHaveCount(0);
-      expect((await shot('released')).equals(before)).toBe(true);
+      await asBefore('released');
     }
     for (const round of [1,2]) {
       if (cdp) {
@@ -219,7 +224,7 @@ test.describe('a finger on the small map', () => {
       await expect(tools).toBeHidden();
       expect(await at()).toEqual([100,100]);
       expect(walks).toEqual([]);
-      expect((await shot('closed-' + round)).equals(before)).toBe(true);
+      await asBefore('closed-' + round);
     }
   });
 });

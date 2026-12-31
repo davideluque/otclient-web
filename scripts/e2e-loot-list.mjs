@@ -149,9 +149,13 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
       await click(button(page, 'Close inventory'));
     }
     await expect(page.locator('.gp-popup,.game-message-overlay .message,.look-text .message')).toHaveCount(0, { timeout: 15000 });
+    // The mouse can end up over the small map, which then shows its buttons.
+    const aside = async () => { if (!touch && !pad) await page.mouse.move(width / 2, height / 3); };
+    await aside();
     const before = await shot('before-page');
     // The numbers on the hotkeys and the controller's hints come back a moment after the page has gone.
     const asBefore = async name => {
+      await aside();
       await expect.poll(async () => differentPixels(page, before, await page.screenshot({ style: hideMetricValues })), { timeout: 10_000 }).toBeLessThan(200);
       await shot(name);
     };

@@ -142,6 +142,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     }
     await menu('Inventory');
     await expect(page.locator('.inventory-pane')).toBeVisible();
+    // The mouse was left over the small map, which then shows its buttons.
+    await page.mouse.move(40,Math.round(height * .6));
     await compare(page,'inventory',shot);
   });
 

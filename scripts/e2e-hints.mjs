@@ -93,6 +93,7 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
     else {
       await page.locator('.game-menu-btn').click();
       await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
+      await page.getByRole('tab',{name:'Ring',exact:true}).click();
     }
     const editor = page.locator('.pad-hotkeys');
     await expect(editor).toBeVisible();

@@ -29,11 +29,12 @@ export interface PickerOptions {
   current: string;
   /** A stick or tap can also turn the character. */
   turns: boolean;
+  keyboard?: boolean;
   assign(binding: string): void;
 }
 
 /** The spells and actions a button can get, in groups. Draws into the Hotkeys panel; the result puts its keys back. */
-export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, current, turns, assign }: PickerOptions): () => void {
+export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, current, turns, keyboard, assign }: PickerOptions) {
   const { el } = panel;
   let group = lastGroup();
   const tabs = panel.el.appendChild(document.createElement('div'));
@@ -118,6 +119,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
   function draw(focusTab = false): void {
     list.remove();
     list = panel.list('pad-choices');
+    tabs.after(list);
     groups.forEach(({ id }, i) => tabButtons[i].setAttribute('aria-selected', String(id === group)));
     const vocation = loadVocation(owner);
     if (isSpells(group)) {
@@ -130,8 +132,9 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
       items.forEach(itemChoice);
     } else if (group === 'actions') {
       if (turns) for (const turn of turnBindings) choice(turn.label, '', turn.id);
-      for (const entry of namedActions) choice(entry.label, '', entry.id);
+      for (const entry of namedActions) if (keyboard || entry.action !== 'next-set') choice(entry.label, '', entry.id);
     } else customForm();
+    if (keyboard) return;
     if (focusTab) tabButtons[groups.findIndex(({ id }) => id === group)].focus();
     // The controller starts at a text field without giving it the focus, which would open the TV's own keyboard.
     else if (group === 'custom') { if (padUsed()) focusStart(el); }
@@ -160,9 +163,22 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
   el.addEventListener('pad-input', input);
   panel.setHints([[['l1', 'r1'], 'Group'], [['cross'], 'Select'], [['circle'], 'Back']]);
   draw();
-  return () => {
-    delete el.dataset.padInput;
-    el.removeEventListener('pad-input', input);
-    tabs.remove();
+  return {
+    update(binding: string) {
+      if (binding === current) return;
+      const focused = list.contains(document.activeElement), scroll = list.scrollTop;
+      current = binding;
+      draw();
+      if (focused) {
+        list.scrollTop = scroll;
+        list.querySelector<HTMLElement>('[data-current], [data-pad-start]')?.focus({ preventScroll: true });
+      }
+    },
+    destroy() {
+      delete el.dataset.padInput;
+      el.removeEventListener('pad-input', input);
+      tabs.remove();
+      list.remove();
+    },
   };
 }

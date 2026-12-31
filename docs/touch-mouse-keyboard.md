@@ -24,7 +24,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Push another player, monster or NPC | Drag to a neighbouring tile, or hold, choose **Push** and tap a marked tile | Drag to a neighbouring tile, or right-click, choose **Push** and click a marked tile |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
-| Loot nearby bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
+| Loot nearby bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** on Windows or Linux |
 | Choose what the bag takes, where offered in **Settings → Gameplay → What to loot** | Hold the loot bag | Right-click the loot bag |
 | Take a thing from a dead body, the whole pile | Tap it. Swipe the row sideways when there are more | Click it |
 | Use a thing in a bag or on you: open a bag, eat, read, aim a rune or a tool | Tap it. A bag opens at once. For the rest tap **Eat**, **Use** or the other action shown | Click it |
@@ -43,11 +43,21 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
 
-An empty hotkey only shows a hint. To set it, open **Menu → Hotkeys**, pick a button and press **Choose…**.
+## Hotkeys
 
-Choose **Put on a hotkey…** in an item's menu, then pick a button. You can also pick a button in **Hotkeys** and open **Change… → Items** to see what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows how many are left when known and dims when you run out.
+On a computer open **Menu → Hotkeys → Keyboard**. Click a key or press it, alone or with **Shift**, **Ctrl** or **Alt**. You can also **Tab** to the keyboard, move with the arrows and press **Enter**. The bar shows what the key does now. Choose a spell, item, action or your own words below to replace it at once. **Take off** clears it. For a spell, **Repeat while held** casts again when the spell is ready.
+
+The keys in the table are the starting ones. **R** goes to the next set. To give that job to another key, choose **Actions → Next set**. **F10** shows your current controls. Walking, turning, chat, Esc and help have fixed keys. Faint keys belong to the browser or system. On a Mac, Ctrl and Option combinations are unavailable for now.
+
+**1–6** and **F1–F6** use the six round buttons on screen. The keyboard page edits their first set. **Shift + 1–6** always uses the second set. An empty button shows a hint. **Ring** lets you change all four sets. Pick a button and press **Choose…** or **Change…**. On a phone you start here. On a computer the game remembers which page you last used.
+
+Use **Change** beside the preset name to switch, copy, rename or delete a ring preset. Other keys stay with this character on this device across presets. Press **Keys as at the start** and confirm on the same button to reset those keys. Your ring stays as it was.
+
+Choose **Put on a hotkey…** in an item's menu, then press or click a key, or pick a round button. If there are several ways to use it, choose one. You can also open **Items** below the keyboard or **Change… → Items** on the ring to see what you wear and what's in your open bags. Each press uses one item, even with the bag closed. The button shows how many are left when known and dims when you run out.
 
 **On yourself** leaves your attack and walk alone. **On your target** needs someone you're attacking. With **You choose the target**, tap or click the target, or press ✕ on the hint to cancel.
+
+## Chat and other controls
 
 Chat shows a player's level after their name when the server sends it, as in **Ann [23]: Hi!** Turn off **Settings → Display → Levels in chat** to hide levels on new and earlier lines.
 

@@ -130,6 +130,7 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await expect.poll(() => page.locator('.changelog-list').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
     await open('Hotkeys');
+    if (width === 1280) await page.getByRole('tab',{name:'Ring',exact:true}).click();
     // In a low window only the middle scrolls: the way out is whole from the start and stays where it is.
     const way = page.locator('.pad-hotkeys > .gp-touch'), middle = page.locator('.pad-hotkeys .pad-page');
     const whole = async () => {

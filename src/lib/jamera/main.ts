@@ -62,6 +62,7 @@ import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, loadHotkeyPages, type TouchHotkeysBinding } from './touchHotkeysBinding';
+import { placeOf } from '../keyMap';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { LOOK_AT_SELF, loadVocation, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
@@ -621,7 +622,7 @@ const login = mountLoginScreen(root, {
     touchHotkeys = bindTouchHotkeys({
       tips: letters.again, combat: () => teardownCombat, modes: teardownCombatModes, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
-        inventory: () => teardownInventory?.toggle(), map: () => openMap(),
+        inventory: toggleInventory, map: openMap,
         'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
         'full-chat': () => teardownChat?.presentation.openFull(), 'quick-chat': () => teardownChat?.presentation.openQuick(true),
       },
@@ -1837,6 +1838,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
 
   const keyboard = createKeyboard({
     blocked: takesKeys,
+    hotkey: event => !!characterHotkeys.keys.binding(placeOf(event)),
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
@@ -1846,9 +1848,11 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       if (chat?.talk.partners.length) tellNpc(chat, client.getProtocol(), packet => client.send(packet), 'bye');
       else teardownCombat?.stopAll();
     },
-    () => touchHotkeys?.nextSet(),
-    () => teardownCombat?.attackNextMonster(),
-    toggleInventory, openMap, () => teardownCombatModes?.lootNearby());
+    {
+      press: (binding, held) => touchHotkeys?.press(binding, held),
+      set: () => touchHotkeys?.set ?? 0,
+      cooldown: binding => teardownCombat?.cooldownUntil(binding) ?? 0,
+    });
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the

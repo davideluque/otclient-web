@@ -724,7 +724,7 @@ it('keeps mouse modifiers, walking and the inventory key in a small window', () 
   expect(t.sent.map(packet => packet[0])).toEqual([0x8c, USE]);
   expect(el('.action-sheet')).toBeNull();
   const keyboard = createKeyboard({ blocked: takesKeys });
-  const unbind = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, undefined, undefined, t.inventory.toggle);
+  const unbind = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, { press: binding => { if (binding === 'action:inventory') t.inventory.toggle(); } });
   try {
     page().dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
     expect(keyboard.heldDirection).not.toBeNull();

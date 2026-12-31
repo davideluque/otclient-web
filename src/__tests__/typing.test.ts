@@ -11,7 +11,7 @@ describe('keys while a window is open and the focus is outside it', () => {
   function start() {
     const did: string[] = [];
     ends.push(bindDesktopShortcuts(number => did.push('hotkey ' + number), () => did.push('chat'), () => did.push('stop'),
-      () => did.push('set'), () => did.push('monster')));
+      { press: binding => did.push(binding === 'action:next-set' ? 'set' : binding === 'action:attack' ? 'monster' : binding) }));
     const keyboard = createKeyboard({ blocked: takesKeys, onTurn: () => did.push('turn') });
     ends.push(keyboard.destroy);
     const send = (type: string, code: string, init: KeyboardEventInit = {}) =>

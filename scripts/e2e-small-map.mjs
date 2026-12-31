@@ -24,6 +24,7 @@ async function enter(page, width, height, phone = false) {
   await expect(page.locator('.game-message-overlay .message')).toHaveCount(0,{timeout:15_000});
   await page.addStyleTag({content:'.game-metrics { visibility:hidden !important }'}); // Its numbers change between two pictures.
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.login-backdrop')).toHaveCount(0); // It fades out over the game.
   await page.waitForFunction(() => !document.querySelector('.hud').getAnimations({subtree:true}).length);
   await waitForBounces(page);
   const box = await canvas.boundingBox();

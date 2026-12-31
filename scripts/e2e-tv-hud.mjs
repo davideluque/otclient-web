@@ -3,7 +3,7 @@
 // #693: the TV HUD while playing with a controller, in every state the player meets.
 // What the server would say is written straight into the game socket, so each state is exact.
 import {expect, test} from '@playwright/test';
-import {expectThreeLines} from './lib/chat.mjs';
+import {expectLines} from './lib/chat.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, openPhrases, press, select, tap, saveHotkeys} from './controller-flow.mjs';
 
@@ -253,7 +253,7 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
     expect(small.width).toBe(width);
     for (const part of ['.hud','.minimap']) expect(overlap(small,await box(page.locator(part)))).toBe(false); // and so do these.
     expect(small.y + small.height).toBeLessThanOrEqual(height);
-    await expectThreeLines(quick.locator('.quick-chat-messages'));
+    await expectLines(quick.locator('.quick-chat-messages'), height < 768 || size === 'large' ? 2 : 3); // The world comes first where there is less room.
     await page.screenshot({path:info.outputPath('icons-small-chat-' + size + '-' + width + '.png')});
     await quick.getByRole('button',{name:'Expand to full chat',exact:true}).click();
     await expect(full).toBeVisible();

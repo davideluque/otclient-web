@@ -31,11 +31,11 @@ export async function enter860(page, tv) {
   await expect(page.locator('.hud')).toBeVisible();
 }
 
-/** The strip has three lines of text between the padding and the two message gaps. */
-export async function expectThreeLines(log) {
-  await expect.poll(() => log.evaluate(el => {
+/** The strip has so many lines of text between the padding, with a gap between each two. */
+export async function expectLines(log, lines) {
+  await expect.poll(() => log.evaluate((el, lines) => {
     const css = getComputedStyle(el), unit = parseFloat(css.fontSize) / 17;
     const room = el.getBoundingClientRect().height - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
-    return Math.floor((room - 2 * 4 * unit) / parseFloat(css.lineHeight));
-  })).toBe(3);
+    return Math.floor((room - (lines - 1) * 4 * unit) / parseFloat(css.lineHeight));
+  }, lines)).toBe(lines);
 }

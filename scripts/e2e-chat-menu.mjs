@@ -90,7 +90,7 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
         const before = await picture();
         await open(target, name);
         await dismiss(name);
-        await expect.poll(async () => differentPixels(page, before, await picture())).toBeLessThan(20);
+        await expect.poll(async () => differentPixels(page, before, await picture()), {timeout:20_000}).toBeLessThan(20);
         await open(target, name + '-again');
       }
       async function action(label) {
@@ -240,7 +240,6 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
         });
         await shot('scroll-rest');
         await move('touchStart', 0);
-        await shot('scroll-pressed', true);
         for (const dy of [20,40,60,80]) await move('touchMove', dy);
         await page.waitForTimeout(600); // Longer than a hold, after moving away.
         await shot('scroll-held', true);

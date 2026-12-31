@@ -37,7 +37,7 @@ it('knows the places that are marked', () => {
 it('shows the thing beside the mouse, drops it once, and the click right behind is part of it', () => {
   begin();
   expect(ghost()).not.toBeNull();
-  expect(host.over).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'pointermove' }));
+  expect(host.over).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'pointermove' }), 'sword');
   pointer('pointerup', game, 60, { shiftKey: true });
   expect(ghost()).toBeNull();
   expect(host.over).toHaveBeenLastCalledWith(null);

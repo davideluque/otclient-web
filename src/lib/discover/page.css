@@ -11,7 +11,7 @@
 .discover .city button[aria-expanded=true]::after { margin-top:.15em; transform:rotate(225deg) }
 .discover .city span { margin-left:.8em; font-size:max(16px,.85em) }
 /* On a narrow phone the list of cities says it. */
-@media (max-width:499px) { .discover .city span { display:none } }
+@media (max-width:499px) { .discover .city span:not(.found) { display:none } }
 .discover .languages { font-size:max(16px,.85em) }
 .discover .languages button { padding:0 .6em; background:none; border:0; border-bottom:2px solid transparent; color:var(--gp-soft) }
 .discover .languages button[aria-pressed=true] { color:var(--gp-text); border-color:var(--gp-gold) }
@@ -20,7 +20,7 @@
 .discover .gp-tabs button { min-height:48px }
 .discover .gp-tabs button span { margin-left:.35em; color:var(--gp-gold) }
 .discover .town { border-top:1px solid var(--gp-divider) }
-.discover .summary + .town { margin-top:1em }
+.discover .summary + .town, .discover .summary + .trail { margin-top:1em }
 .discover .town button { display:flex; flex-wrap:wrap; align-items:baseline; width:100%; min-height:64px; padding:.9em 0; background:none; border:0; text-align:left; color:var(--gp-soft); font-weight:500 }
 .discover .town strong { margin-right:.8em; font:700 1.15em/1.4 var(--gp-title-font); color:var(--gp-text) }
 .discover .town [aria-current] strong, .discover .town .here { color:var(--gp-gold) }
@@ -28,8 +28,10 @@
 .discover .town .left { margin-left:auto; color:var(--gp-text) }
 .discover .town .done { color:var(--gp-gold) }
 .discover .town .known { width:100%; text-align:right }
+.discover .trail h3 { display:flex; flex-wrap:wrap; align-items:baseline; margin:0; padding:1em 0 .4em; color:var(--gp-soft); font-size:1em }
+.discover .trail h3 span { margin-left:auto; padding-left:.8em; font-size:.9em; font-weight:500 }
 .discover .place { --picture:48px; --column:calc(var(--picture) + 1em); position:relative; padding:1.6em 0 1.6em var(--column) }
-.discover .place + .place { border-top:1px solid var(--gp-divider) }
+.discover .place + .place, .discover .trail + .place, .discover .place + .trail, .discover .trail + .trail { border-top:1px solid var(--gp-divider) }
 .discover .hook { display:block; width:100%; text-align:left; padding:0; background:none; border:0; font-weight:500; overflow-wrap:anywhere }
 .discover .hook > canvas { position:absolute; top:1.8em; left:0; width:var(--picture); height:var(--picture) }
 .discover .hook strong { display:block; margin-top:.15em; font:700 1.25em/1.35 var(--gp-title-font) }

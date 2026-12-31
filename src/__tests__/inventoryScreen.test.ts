@@ -77,6 +77,26 @@ describe('inventory screen', () => {
     expect(t.sent).toEqual([['with', at, 3035, 0, at, 3035, 0]]);
   });
 
+  it('keeps the field distinct from a backpack of the same kind and drops onto it as a whole', () => {
+    const containers = new ContainerManager();
+    containers.open({ containerId: 13, containerItemId: BAG, name: 'field', field: true, capacity: 30, hasParent: false, items: [{ id: BAG }] });
+    const t = setup({ containers });
+    expect(t.tab()).toBe('Backpack');
+    const field = () => t.screen.el.querySelectorAll('.inv-cell[data-place="13"]');
+    expect(field()).toHaveLength(1);
+    t.press('triangle');
+    expect(document.querySelector('.action-sheet')?.textContent).not.toContain('to On the ground');
+    choose('Move');
+    t.press('r1');
+    expect(t.tab()).toBe('On the ground');
+    t.press('activate');
+    expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 64, z: 0 }, GOLD, 0, { x: 0xffff, y: 77, z: 255 }, 40]);
+    containers.removeItem(13, 0);
+    expect(field()).toHaveLength(1);
+    expect(field()[0].querySelector('.inv-item')).toBeNull();
+    t.screen.close();
+  });
+
   it('opens the backpack, starts in it, and closes it again', () => {
     const t = setup({}, false);
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 0]]);

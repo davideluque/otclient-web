@@ -11,7 +11,7 @@ const kinds = {
   controller: { viewport: { width: 1280, height: 720 } },
 };
 
-for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
+for (const [i, [kind, use]] of Object.entries(kinds).entries()) test.describe(kind, () => {
   test.use(use);
   test('the fight and the open bags are there again after a lost connection', async ({ page }, info) => {
     test.setTimeout(120_000);
@@ -39,7 +39,8 @@ for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
     if (pad) await page.addInitScript(fakeController);
     await page.goto(`/play.html?autologin=0&telemetry=0&tv=0&gamepad=${Number(pad)}&proxy=ws://127.0.0.1:18090`);
     if (pad) { await page.waitForFunction(() => window.padPolls > 2); await tap(page, 9); }
-    await page.getByLabel('Account number', { exact: true }).fill('1');
+    // An account of its own: the character waits for whoever logs in with it next, also for a test beside this one.
+    await page.getByLabel('Account number', { exact: true }).fill('1296' + i);
     await page.getByLabel('Password', { exact: true }).fill('mock');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.getByRole('button', { name: /Trinity/ }).click();

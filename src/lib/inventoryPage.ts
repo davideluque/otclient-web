@@ -2,6 +2,7 @@ import './inventoryPage.css';
 import { amountControls } from './actionSheet';
 import { markBagCell, markWornCell } from './itemDrag';
 import { WORN_GRID } from './inventoryPane';
+import { ANY_SLOT } from './net/common/virtualPosition';
 import { paneSlot } from './openPanes';
 import { watchFade } from './ui/gamePanel';
 import { onPress, watchReleases, type Press } from './ui/holdPress';
@@ -21,6 +22,7 @@ export interface PageSection {
   id?: number;
   name: string;
   detail?: string;
+  field?: boolean;
   up?(): void;
   cells: (PageCell | null)[];
 }
@@ -118,6 +120,7 @@ export function createInventoryPage(parent: HTMLElement, close: () => void) {
     for (const section of sections) {
       const box = make('section', middle, section.kind);
       if (section.id !== undefined) box.dataset.containerId = String(section.id);
+      if (section.field && section.id !== undefined) markBagCell(box, section.id, ANY_SLOT);
       const label = make('div', box, 'heading');
       if (section.up) button(label, 'up', '‹', section.up).setAttribute('aria-label', 'Up');
       make('span', label, 'gp-label name', section.name);

@@ -90,6 +90,20 @@ function setup() {
 }
 
 describe('looting several kills', () => {
+  it('leaves a field alone when it takes the number of a body with the same contents', () => {
+    const t = setup();
+    t.kill(101, [SWORD]);
+    t.calm();
+    t.looting.loot(now);
+    t.answer();
+    expect(t.view.windows).toHaveLength(1);
+    t.containers.open({ containerId: 0, containerItemId: BODY, name: 'field', field: true, capacity: 30, hasParent: false, items: [{ id: SWORD }] });
+    t.frame();
+    expect(t.view.windows).toHaveLength(0);
+    expect(t.moves).toEqual([]);
+    expect(t.closed).toEqual([]);
+  });
+
   it('offers Loot only when it is calm, and not in the first moment after the fight', () => {
     const t = setup();
     expect(t.calm()).toMatchObject({ press: 'none', dpad: false });

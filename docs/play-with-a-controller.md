@@ -34,6 +34,8 @@ Set ✕, ○, □, △ and R1 in **Menu → Hotkeys**. An empty hotkey only show
 
 When **Pick up** appears, press **R3** (**RS**) to take the whole pile into your backpack. The button marks the item ahead, underfoot or beside you, including diagonals. To pick up food, bags or other portable items, hold the button and choose **Pick up**. If the battle list opens, press △ (**Y**) for the tile menu first.
 
+On servers that support it, choose **What lies here** on a tile with loose items. **On the ground** shows the top 30. Take some and open it again to see more.
+
 To move an item, choose **Move** in that menu. Hold the D-pad to move the ring across the visible map. Press ✕ (**A**) to put the item there, □ (**X**) to put it in your backpack if you can carry it or ○ (**B**) to cancel.
 
 To push another player, monster or NPC, hold R3 (**RS**), choose a name in the battle list and press □ (**X**) for the menu. Choose **Push**, aim at a marked tile with the D-pad and press ✕ (**A**) to push or ○ (**B**) to cancel.
@@ -82,6 +84,8 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 Configura ✕, ○, □, △ y R1 en **Menú → Hotkeys**. Un atajo vacío solo muestra una pista. Mantén L1, L2 o ambos para otros seis atajos por grupo, incluido R2.
 
 Cuando veas **Pick up**, pulsa **R3** (**RS**) para guardar toda la pila en la mochila. El botón marca el objeto que tienes delante, bajo los pies o a tu alrededor, también en diagonal. Para recoger comida, bolsas u otros objetos que puedas llevar, mantén pulsado el botón y elige **Pick up**. Si se abre la lista de combate, pulsa primero △ (**Y**) para ver el menú de la casilla.
+
+Si el servidor lo permite, elige **What lies here** en una casilla con objetos sueltos. **On the ground** muestra los 30 de arriba. Recoge algunos y vuelve a abrir la ventana para ver más.
 
 Para mover un objeto, elige **Move** en ese menú. Mantén pulsada la cruceta para mover el recuadro por la parte visible del mapa. Pulsa ✕ (**A**) para dejar el objeto ahí, □ (**X**) para guardarlo en la mochila si puedes llevarlo u ○ (**B**) para cancelar.
 

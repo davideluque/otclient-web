@@ -191,6 +191,13 @@ export function bindChat(
     sendPacket: send,
     parent,
     channelActions,
+    rejoin: channel => {
+      const id = toServer(channel.id);
+      if (joined.has(id)) return;
+      channel.joining = true;
+      // The player can already write here. A late answer must not take them back to this tab.
+      send(protocol.chat.buildOpenChannel(id));
+    },
     buttonName: opts.buttonName,
     drafts,
     // The first spells among the hotkeys that need no name.

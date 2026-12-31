@@ -81,7 +81,7 @@ async function room(panel) {
     if (box(input).height < 36) errors.push('short field');
     if (phone) near('phone field', box(input).height, 44);
     near('field gap', box(send).left - box(input).right, parseFloat(getComputedStyle(input.parentElement).paddingTop));
-    const parts = [head, list, ...panel.querySelectorAll('.chat-audience,.quick-chat-npc,.strip-mode,.gp-hints'), input, send];
+    const parts = [head, list, ...panel.querySelectorAll('.quick-chat-npc,.strip-mode,.gp-hints'), input, send];
     const visible = parts.filter(el => box(el).width && box(el).height);
     for (const [i, a] of visible.entries()) for (const b of visible.slice(i + 1)) {
       if (overlaps(box(a), box(b))) errors.push([a.className,b.className]);

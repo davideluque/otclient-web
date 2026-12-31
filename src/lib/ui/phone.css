@@ -168,7 +168,7 @@ html.phone-typing .battle-list.whole { visibility:hidden }
 }
 /* Below the world everything stands on the colour of the panels. */
 html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }
-/* The last two lines of the chat have their own place there: they cover nothing, so they stay. Only the button opens the chat: a thumb lands here by accident. */
+/* The last two lines of the chat have their own place there: they cover nothing, so they stay. Only the button and the words themselves open the chat: a thumb lands here by accident. */
 html:not(.tv-layout) .chat-glance-msg { -webkit-line-clamp:2 }
 html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding-top:max(var(--chat-pad),(var(--strip) - 2em*var(--chat-line) - var(--chat-gap))/2); padding-bottom:max(var(--chat-pad),(var(--strip) - 2em*var(--chat-line) - var(--chat-gap))/2); background:none; border:0; opacity:1; visibility:visible }
 html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }

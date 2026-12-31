@@ -6,8 +6,7 @@ import { newMessageNote } from '../ui/newMessage';
 import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
-import { createAudienceLine } from './audience';
-import { submitChatInput, tooFarToTell, type SendPacketFn } from './ChatUI';
+import { cannotSend, submitChatInput, type SendPacketFn, writeHint } from './ChatUI';
 
 /**
  * Full-screen chat interface — the second consumer of the ChatManager
@@ -97,11 +96,10 @@ function ensureStyles(): void {
     .phone-upright .full-chat-tabs.more-below { --bottom-fade: 10px; }
     .phone-upright .full-chat-tabs button { max-width: calc(100% - var(--tab-gap)); }
     .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
-    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row, .full-chat-card.naming .chat-audience { display: none; }
-    .full-chat .chat-audience { flex: none; padding: calc(6*var(--gp-u)) 0 0; color: var(--gp-soft); font-size: .85em; }
+    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row { display: none; }
     .full-chat-messages .msg .timestamp { font-size: .85em; }
     .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: var(--chat-pad); }
-    .full-chat .chat-audience, .full-chat-private { border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row, .full-chat-private { border-top: 1px solid var(--gp-divider); }
     .full-chat-input-row > * { min-height: max(var(--chat-control), 44*var(--gp-u)); }
     .full-chat-input-row .gp-key { margin-left: var(--chat-pad); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: var(--chat-pad); }
@@ -136,7 +134,7 @@ export function createFullChatView(
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="gp-new-place"></div>
       <div class="full-chat-input-row">
-        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
+        <input type="text" class="gp-field" aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
         <button type="button" class="gp-button" aria-label="Send">Send</button>
       </div>
       <div class="full-chat-private">
@@ -166,8 +164,6 @@ export function createFullChatView(
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
   const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
-  const reads = createAudienceLine(chatManager, protocol.chat);
-  (el.querySelector('.full-chat-input-row') as HTMLElement).before(reads.el);
   const actions = viewOpts.channelActions;
   const smallerBtn = el.querySelector('.full-chat-smaller') as HTMLButtonElement;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
@@ -273,7 +269,7 @@ export function createFullChatView(
 
   const renderTabs = (): void => {
     draft.show();
-    reads.draw();
+    inputEl.placeholder = writeHint(chatManager, 'Type a message…');
     const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
@@ -362,7 +358,7 @@ export function createFullChatView(
   };
 
   const handleSend = (): void => {
-    if (tooFarToTell(chatManager, protocol, inputEl.value)) return;
+    if (cannotSend(chatManager, inputEl.value)) return;
     const text = draft.take();
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
     draw();
@@ -442,7 +438,6 @@ export function createFullChatView(
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     destroy: () => {
       picker?.destroy();
-      reads.destroy();
       unsubscribe();
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);

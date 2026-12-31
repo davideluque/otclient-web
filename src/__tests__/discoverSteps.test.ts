@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openDiscover } from '../lib/discover/page';
+import { forgetFound, openDiscover, tellFound } from '../lib/discover/page';
 import { Discover, type Point } from '../lib/discover/state';
 import { discover } from '../lib/net/8.6/discover';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -26,7 +26,7 @@ beforeEach(() => {
   });
   state.receive('can discover-v1');
 });
-afterEach(() => { state.destroy(); vi.useRealTimers(); });
+afterEach(() => { forgetFound(); state.destroy(); vi.useRealTimers(); });
 const text = () => document.querySelector('.discover')!.textContent;
 const read = () => { state.load(); state.receive(page([seen(1)])); state.hint('s1', 3); sent.length = 0; };
 
@@ -125,4 +125,24 @@ it('gives up quietly when the server does not answer', () => {
   state.destroy();
   vi.advanceTimersByTime(600_000);
   expect(sent).toHaveLength(5);
+});
+
+it('shows two finds at one spot one after the other, and none of them over the page', () => {
+  const popup = () => document.querySelector('.gp-popup')?.textContent ?? '';
+  tellFound(seen(1), false, CALL);
+  tellFound(seen(2), false);
+  vi.advanceTimersByTime(11_900);
+  expect(popup()).toContain('Knot 1, untied');
+  expect(popup()).toContain(CALL);
+  vi.advanceTimersByTime(200);
+  expect(popup()).toContain('Knot 2, untied');
+  expect(popup()).not.toContain(CALL);
+  vi.advanceTimersByTime(6000);
+  expect(popup()).toBe('');
+  tellFound(seen(1), false, CALL);
+  tellFound(seen(2), false);
+  vi.advanceTimersByTime(100);
+  openDiscover(state);
+  vi.advanceTimersByTime(30_000);
+  expect(popup()).toBe('');
 });

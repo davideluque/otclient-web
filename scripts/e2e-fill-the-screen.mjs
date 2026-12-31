@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 import { openMenu } from './controller-flow.mjs';
+import {choose as chooseSetting} from './lib/settings.mjs';
 
 async function enter(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -28,9 +29,8 @@ async function choose(page, from, to) {
   await menu(page,'Settings');
   await page.getByRole('tab',{name:'Display'}).click();
   const world = page.getByRole('group',{name:'World',exact:true});
-  await expect(world.getByRole('button',{name:from})).toHaveAttribute('aria-pressed','true');
-  await world.getByRole('button',{name:to}).click();
-  await expect(world.getByRole('button',{name:to})).toHaveAttribute('aria-pressed','true');
+  await expect(world.locator('[aria-pressed=true]')).toHaveText(from);
+  await chooseSetting(world,to);
   await page.getByRole('button',{name:'Close settings'}).click();
 }
 

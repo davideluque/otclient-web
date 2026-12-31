@@ -116,8 +116,7 @@ test('the music volume in Settings is the volume of the audio element',async({pa
     await expect(playing).toHaveText(/^Now playing: .+ by /);
     await page.screenshot({path:info.outputPath('sound-' + width + '.png')});
   }
-  // On this narrow page the middle of the switch can already be "On".
-  await page.getByRole('switch',{name:'Play music',exact:true}).getByText('Off',{exact:true}).click();
+  await page.getByRole('switch',{name:'Play music',exact:true}).click();
   await expect(playing).toHaveText('No music');
 });
 

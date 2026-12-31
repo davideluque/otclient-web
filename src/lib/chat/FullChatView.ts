@@ -1,5 +1,6 @@
 import { keyBadge, onPadChange, padHas, padInput, padUsed, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
-import { buildMessageRow, makeSpan } from './chatDom';
+import { makeSpan } from './chatDom';
+import { createMessageMenu, type MessageMenuOptions } from './messageMenu';
 import { canCloseChannel, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import { newMessageNote } from '../ui/newMessage';
@@ -16,7 +17,7 @@ import { cannotSend, submitChatInput, type SendPacketFn, writeHint } from './Cha
  * Opened from the game menu; ✕ / backdrop-tap / Escape close.
  */
 
-export interface FullChatViewOptions {
+export interface FullChatViewOptions extends MessageMenuOptions {
   /** Text not sent yet; without it the view keeps its own. */
   drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
@@ -200,6 +201,19 @@ export function createFullChatView(
     if (typing) newBtn.focus();
     draw();
   };
+  const menu = createMessageMenu(el, chatManager, viewOpts, () => {
+    stopNaming();
+    if (padUsed()) inputEl.dispatchEvent(new CustomEvent('pad-write', { bubbles: true }));
+    else inputEl.focus();
+  });
+  menu.bind(messagesEl);
+  const messageRow = (msg: ChatMessage): HTMLElement => {
+    const row = menu.row(msg);
+    row.tabIndex = 0;
+    return row;
+  };
+  const focusedLine = () => document.activeElement instanceof HTMLElement && document.activeElement.parentElement === messagesEl
+    ? document.activeElement : null;
   /** The name goes where the message was; a controller gets its keyboard at once. */
   const askName = (): void => {
     if (!actions || picker || naming()) return;
@@ -249,6 +263,7 @@ export function createFullChatView(
       if (writing() && draft.hasEarlier()) line.push([['l2'], 'Earlier message']);
       if (drawnScrolls) line.push([['rstick'], 'Scroll']);
       const tab = focusedTab();
+      if (focusedLine()) line.push([['triangle'], 'Menu']);
       if (tab !== null && closable(tab)) line.push([['triangle'], 'Close channel']);
       if (actions) line.push([['square'], 'Private chat']);
     }
@@ -329,6 +344,10 @@ export function createFullChatView(
     else if (input === 'l2') { if (!repeat && writing()) draft.earlier(); }
     else if (input === 'square') askName();
     else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
+    else if (input === 'triangle' && !repeat) {
+      const line = focusedLine();
+      if (line) menu.open(line);
+    }
   });
 
   let drawn: number | null = null;
@@ -350,8 +369,8 @@ export function createFullChatView(
     const kept = gone < 0 ? 0 : rows.length - gone;
     if (kept && rows[rows.length - 1] === channel.messages[kept - 1]) {
       for (let i = 0; i < gone; i++) messagesEl.firstElementChild?.remove();
-      messagesEl.append(...channel.messages.slice(kept).map(msg => buildMessageRow(msg)));
-    } else messagesEl.replaceChildren(...channel.messages.map(msg => buildMessageRow(msg)));
+      messagesEl.append(...channel.messages.slice(kept).map(messageRow));
+    } else messagesEl.replaceChildren(...channel.messages.map(messageRow));
     rows = [...channel.messages];
     const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
     messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
@@ -383,7 +402,7 @@ export function createFullChatView(
     else close();
   };
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || menu.visible) return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     if (!e.repeat) goBack(); // Held, it closes one thing.
   };
@@ -400,6 +419,7 @@ export function createFullChatView(
     showPicker();
   };
   const hide = (): void => {
+    menu.close();
     if (picker) {
       picker.destroy();
       picker = null;
@@ -437,6 +457,7 @@ export function createFullChatView(
     get place() { return readingPlace(messagesEl, rows, READING_PX); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     destroy: () => {
+      menu.destroy();
       picker?.destroy();
       unsubscribe();
       unsubscribeChannels();

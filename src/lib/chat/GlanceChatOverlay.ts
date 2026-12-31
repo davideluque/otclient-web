@@ -2,7 +2,8 @@ import '../ui/gamePanel.css';
 import { createIcon } from '../ui/icon';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
 import type { ChatMessage } from '../net/common/types';
-import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
+import { isPersistentGlanceMessage } from './chatDom';
+import { createMessageMenu, type MessageMenuOptions } from './messageMenu';
 
 export interface GlanceChatOverlayHandle {
   readonly el: HTMLElement;
@@ -89,7 +90,7 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
-export interface GlanceChatOverlayOptions {
+export interface GlanceChatOverlayOptions extends MessageMenuOptions {
   chatManager: ChatManager;
   onOpenQuick: (msg?: ChatMessage) => void;
   /** The chat button: it closes the quick chat again. Without it the button only opens. */
@@ -106,6 +107,8 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
   stack.setAttribute('role', 'log');
   stack.setAttribute('aria-label', 'Recent chat messages');
   parent.appendChild(stack);
+  const lines = createMessageMenu(stack, opts.chatManager, opts, () => opts.onOpenQuick());
+  lines.bind(stack);
 
   const buttonEl = document.createElement('button');
   buttonEl.type = 'button';
@@ -157,7 +160,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     if (recent.length !== shown.length || recent.some((msg, i) => msg !== shown[i])) {
       shown = recent;
       stack.replaceChildren(...recent.map((msg, i) => {
-        const row = buildMessageRow(msg, 'chat-glance-msg');
+        const row = lines.row(msg, 'chat-glance-msg');
         row.onclick = () => opts.onOpenQuick(msg);
         if (isPersistentGlanceMessage(msg)) row.classList.add('persistent');
         else if (i < recent.length - 1) row.classList.add('faded');
@@ -182,6 +185,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     buttonEl,
     render,
     destroy: () => {
+      lines.destroy();
       clearTimeout(idleTimer);
       stack.remove();
       buttonEl.remove();

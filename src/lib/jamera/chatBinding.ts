@@ -2,6 +2,7 @@ import { debugConsole } from '../debugConsole';
 import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
+import type { MessageMenuOptions } from '../chat/messageMenu';
 import { createDrafts, type ChatDrafts } from '../chat/drafts';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
@@ -50,6 +51,7 @@ export interface ChatBindingHandle {
 }
 
 export interface ChatBindingOptions {
+  vip?: MessageMenuOptions['vip'];
   /**
    * Fired when the server's death announcement lands — a 0xB4 of kind
    * `eventAdvance` (7.6 MSG_EVENT_ADVANCE) with the exact text "You are dead." (game.cpp:3941).
@@ -186,6 +188,8 @@ export function bindChat(
   };
 
   const presentation = createChatPresentation({
+    vip: opts.vip,
+    tell: text => gameMessages.show('statusSmall', text),
     chatManager: manager,
     protocol,
     sendPacket: send,
@@ -224,7 +228,10 @@ export function bindChat(
     if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
     // An answer to this player alone comes from an NPC, also one that has just left the view.
     if (msg.toPlayer || msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
-    if (msg.position && opts.isSelf?.(msg.senderName)) { msg.own = true; msg.toNpc = talk.near.length > 0 && (!protocol.chat.buildSayToNpc || opensOrEnds(msg.text)); }
+    if (opts.isSelf?.(msg.senderName)) {
+      msg.own = true;
+      if (msg.position) msg.toNpc = talk.near.length > 0 && (!protocol.chat.buildSayToNpc || opensOrEnds(msg.text));
+    }
     if ((msg.messageType === 'monsterSay' || msg.messageType === 'monsterYell') && opts.isMonster?.(msg.senderName)) msg.onMapOnly = true;
     manager.handleMessage(msg);
     // The 7.6 server says everything aloud: there the answer is what comes after the greeting.

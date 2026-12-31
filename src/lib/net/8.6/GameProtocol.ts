@@ -68,7 +68,7 @@ import {
 import { manaOf } from '../common/spellMana';
 import { spells } from './spells';
 import { parsePlayerStats, parsePlayerIcons, parseCancelTarget } from './playerProtocol';
-import { parseContainerOpen } from './containersProtocol';
+import { browseField, parseContainerOpen } from './containersProtocol';
 import { parseTextWindow } from './textWindowProtocol';
 import { parseMagicEffect, parseDistanceShot } from './effectsProtocol';
 import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
@@ -120,6 +120,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly party: PartyProtocol;
   readonly shop: ShopProtocol;
   readonly lootNearby = lootNearby;
+  readonly browseField = browseField;
   readonly discover = discover;
   readonly frags = frags;
   readonly carriedItems = carriedItems;

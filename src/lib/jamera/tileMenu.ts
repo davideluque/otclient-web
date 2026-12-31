@@ -149,6 +149,10 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));
   const loot = tile.canPickUp && item && tile.creatureId === null && host.lootAction?.(item.thingId);
   if (loot) entries.push(...(ways.extra ?? []), loot);
+  const { browseField } = interactions;
+  if (browseField && !interactions.isArmed && (item || interactions.floorItem(position))) {
+    entries.push(entry(host, 'What lies here', () => browseField(position)));
+  }
   if (tile.canLook) {
     const inspect: ActionSheetAction = { deed: 'look', ...entry(host, 'Look', () =>
       tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)) };

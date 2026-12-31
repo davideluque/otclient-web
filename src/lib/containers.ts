@@ -17,6 +17,7 @@ export interface OpenContainer {
   itemId: number;
   name: string;
   capacity: number;
+  field?: boolean;
   /**
    * Whether it lies in another bag. For some servers the tile is around what lies on the floor, and they say yes to that
    * too: here it is no, as long as `onFloor` is certain.
@@ -33,6 +34,11 @@ export interface OpenContainer {
    * describes the same window again, for a bag inside it and on the way back up.
    */
   fromWornSlot?: boolean;
+}
+
+/** A field has no spare places to count. Leave a drop target when the last thing goes. */
+export function containerCells({ items, field, capacity }: OpenContainer): number {
+  return Math.max(items.length, field ? 1 : capacity);
 }
 
 /** What a client knows of its windows and no server says again: for the next session, when the character stayed in the game. */
@@ -61,7 +67,7 @@ export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
 const REPLACED_MS = 8000;
 
 function saysTheSame(window: OpenContainer, event: ContainerOpenEvent, hasParent: boolean): boolean {
-  return window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
+  return window.field === event.field && window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
     && window.hasParent === hasParent && window.items.length === event.items.length
     && window.items.every(({ id, count }, slot) => id === event.items[slot].id && count === event.items[slot].count);
 }
@@ -197,17 +203,22 @@ export class ContainerManager {
    * stay the same ones, so that what waits for one of them still finds it. Another bag may look the same.
    */
   open(event: ContainerOpenEvent, again = false): void {
+    if (event.field) {
+      // The server can even take the number of the hidden quiver for a field.
+      if (this.keptId === event.containerId) this.keptId = null;
+      event = { ...event, name: 'On the ground' };
+    }
     this.pendingOpenIds.delete(event.containerId);
-    const asked = this.asked.get(event.containerId);
+    const asked = event.field ? undefined : this.asked.get(event.containerId);
     // Answers come in order: a window described again before the close is answered still goes.
     if (asked) this.closingIds.delete(event.containerId);
     this.asked.delete(event.containerId);
-    const before = this.containers.get(event.containerId), from = before ?? (asked ? undefined : this.recalled(event));
+    const before = this.containers.get(event.containerId), from = before ?? (asked || event.field ? undefined : this.recalled(event));
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : from?.fromWornSlot;
     const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
     // Described `again` while another bag is awaited, it can be either of the two.
     let onFloor = awaited ? again ? undefined : other.onFloor.shift() : asked && asked.expiresAt > Date.now() ? asked.onFloor : from?.onFloor;
-    if (onFloor?.deep && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
+    if (event.field || onFloor?.deep && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
     if (onFloor?.deep === 0) onFloor = { ...onFloor, outermost: event.containerItemId };
     const hasParent = event.hasParent && onFloor?.deep !== 0;
     if (other && (!awaited || !other.onFloor.length)) this.others.delete(event.containerId);
@@ -224,7 +235,7 @@ export class ContainerManager {
       serverSaysParent: event.hasParent,
       ...(onFloor ? { onFloor } : {}),
       items: [...event.items],
-      ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
+      ...(event.field ? { field: true, fromWornSlot: false } : fromWornSlot === undefined ? {} : { fromWornSlot }),
     };
     this.containers.set(event.containerId, window);
     // Not the last answer yet, so this one goes too.

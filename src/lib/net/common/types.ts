@@ -588,6 +588,7 @@ export interface ContainerOpenEvent {
   containerItemId: number;
   name: string;
   capacity: number;
+  field?: boolean;
   /** True when it lies inside another container. An 8.60 server says so of the floor too: ContainerManager tells them apart. */
   hasParent: boolean;
   /** Slot order as sent: slot 0 first (most recently added). */
@@ -1087,6 +1088,8 @@ export interface GameProtocol {
   /** Its messages come along with the answer to `lootNearby`'s question. */
   readonly carriedItems?: CarriedItemsProtocol;
   readonly lootList?: LootListProtocol;
+  /** Ask to see the loose things on a tile. The server chooses the window. */
+  readonly browseField?: (position: WirePosition) => OutputPacket;
   /** Can ask about nearby loot. Only a positive reply enables it for this login. */
   readonly lootNearby?: {
     readonly opcode: number;

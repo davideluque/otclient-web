@@ -77,6 +77,8 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isQuiver?: (itemId: number) => boolean;
   /** Whether the inventory is one page: then open bodies are one low row (bodyRow.ts), and an empty one closes by itself. */
   onPhone?: () => boolean;
+  /** A controller needs the window number that came back from the server. */
+  onField?: (id: number, itemId: number) => void;
   /** Only a computer remembers the backpack window. */
   onComputer?: () => boolean;
   /** The bags that stand over the game on a phone, in this order, and what the button does that puts one beside the backpack. Null: none. */
@@ -114,8 +116,8 @@ export function bindContainers(
   /** The windows in the low row for a finger. */
   let low: ReadonlySet<number> = new Set();
   /** A body, or a bag in one. Where nobody knows what is around a bag, it stays where the window with its number was. */
-  const isLow = ({ id, itemId, hasParent, onFloor }: OpenContainer): boolean => opts.isBody?.(itemId) === true
-    || hasParent && (onFloor?.outermost === undefined ? low.has(id) : opts.isBody?.(onFloor.outermost) === true);
+  const isLow = ({ id, itemId, hasParent, onFloor, field }: OpenContainer): boolean => !field && (opts.isBody?.(itemId) === true
+    || hasParent && (onFloor?.outermost === undefined ? low.has(id) : opts.isBody?.(onFloor.outermost) === true));
   const emptied = new Map<OpenContainer, ReturnType<typeof setTimeout>>();
   const closeEmpty = (body: OpenContainer): void => {
     if (body.items.length || body.hasParent) {
@@ -236,16 +238,19 @@ export function bindContainers(
     const window = manager.get(slot.id), there = window?.items[slot.slot];
     return () => {
       if (!window || !isOpen(window)) return null;
-      const now = there ? window.items.indexOf(there) : ANY_SLOT;
+      const now = there && !window.field ? window.items.indexOf(there) : ANY_SLOT;
       return now < 0 ? null : containerSlotPosition(window.id, now);
     };
   };
-  const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
+  const isBody = (id: number) => {
+    const bag = manager.get(id);
+    return bag?.field ? false : opts.isBody?.(bag?.itemId ?? 0) ?? null;
+  };
   /** The server lets nothing into a locker or depot chest itself: things go into the chest's numbered boxes. */
   const refusesAll = ({ items }: OpenContainer) => items.some(({ id }) => /^depot (chest|box)\b/i.test(opts.nameOf?.(id) ?? ''));
   const bags = (inside?: number) => {
     const names = windowNames(drawn());
-    return manager.shown.filter(window => isBody(window.id) !== true && (window.id === inside || !isBackpack(window.id) && !refusesAll(window)))
+    return manager.shown.filter(window => !window.field && isBody(window.id) !== true && (window.id === inside || !isBackpack(window.id) && !refusesAll(window)))
       .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => isOpen(window) }));
   };
   /** Two of the same name are numbered, and the numbers move up when one closes. */
@@ -323,7 +328,10 @@ export function bindContainers(
     changed = true;
   };
   dispatcher.on(op.ContainerOpen, (p) => {
-    manager.open(protocol.containers.parseOpen(p), changed);
+    const event = protocol.containers.parseOpen(p);
+    const field = event.field && !manager.get(event.containerId)?.field;
+    manager.open(event, changed);
+    if (field) opts.onField?.(event.containerId, event.containerItemId);
   });
   dispatcher.on(op.ContainerClose, (p) => {
     const id = protocol.containers.parseClose(p);

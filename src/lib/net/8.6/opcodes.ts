@@ -9,6 +9,7 @@ export const ClientOp = {
   ...ClientOp76,
   Extended: 0x32,
   Loot: 0x8f,
+  BrowseField: 0xcb,
   // parseEnableSharedPartyExperience :3242 (dispatched at :1968)
   EnableSharedPartyExperience: 0xa8,
   // parsePlayerPurchase :3101, parsePlayerSale :3113, playerCloseShop :1833

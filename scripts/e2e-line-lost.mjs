@@ -11,7 +11,7 @@ const kinds = {
   controller: { viewport: { width: 1280, height: 720 } },
 };
 
-for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
+for (const [i, [kind, use]] of Object.entries(kinds).entries()) test.describe(kind, () => {
   test.use(use);
   test('the fight and the open bags are there again after a lost connection', async ({ page }, info) => {
     test.setTimeout(120_000);

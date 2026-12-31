@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fitGridRows } from '../lib/ui/gamePanel';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as GameProtocol860 } from '../lib/net/8.6/GameProtocol';
@@ -109,6 +110,55 @@ describe('bindContainers with a pane', () => {
     const cells = [...pane().querySelectorAll('.cell.filled')];
     expect(cells.map(cell => cell.querySelector('.count')?.textContent ?? '')).toEqual(['', '', '100', '']);
     expect(drawn.slice(-4), 'the picture still shows what is in the vial').toEqual([[VIAL_ID, 0], [VIAL_ID, 7], [STACKABLE_ID, 100], [STACKABLE_ID, 1]]);
+  });
+
+  it('shows only what lies on a field, even in the quiver window, with a place to drop onto', () => {
+    const { client, dispatcher } = makeClient(new GameProtocol860());
+    const { manager, bags, hold } = bindContainers(client, document.body);
+    expect(manager.askKept(BAG_ID)).toBe(15);
+    dispatcher.dispatch(openFrame(15, 'Browse Field', [{ id: BAG_ID }], { capacity: 30 }));
+    expect(manager.kept).toBeUndefined();
+    expect(manager.shown[0]).toMatchObject({ id: 15, field: true, name: 'On the ground', capacity: 30, fromWornSlot: false });
+    expect(pane().querySelector('.name')?.textContent).toBe('On the ground');
+    expect(pane().querySelectorAll('.cell')).toHaveLength(1);
+    expect(bags()).toEqual([]);
+    const drop = hold({ x: 0xffff, y: 79, z: 0 });
+    expect(drop()).toEqual({ x: 0xffff, y: 79, z: 255 });
+    manager.removeItem(15, 0);
+    expect(pane().querySelectorAll('.cell')).toHaveLength(1);
+    expect(pane().querySelector('.filled')).toBeNull();
+    expect(drop()?.z).toBe(255);
+    manager.addItem(15, { id: BAG_ID });
+    manager.addItem(15, { id: BAG_ID });
+    expect(pane().querySelectorAll('.cell')).toHaveLength(2);
+    dispatcher.dispatch(openFrame(15, 'Browse field', [], { capacity: 30 }));
+    expect(drop()).toBeNull();
+    expect(pane().querySelectorAll('.cell')).toHaveLength(30);
+  });
+
+  it('does not recognise a field by its name on a server without the request', () => {
+    const { client, dispatcher } = makeClient();
+    bindContainers(client, document.body);
+    dispatcher.dispatch(openFrame(7, 'Browse Field', [], { capacity: 30 }));
+    expect(pane().querySelectorAll('.cell')).toHaveLength(30);
+  });
+
+  it('fits whole rows with their gaps, measuring again when more room appears', () => {
+    const grid = document.createElement('div'), cell = grid.appendChild(document.createElement('div'));
+    vi.stubGlobal('getComputedStyle', () => ({ rowGap: '4px' })); // Unknown to the test's own page.
+    let height = 145;
+    Object.defineProperties(grid, { scrollHeight: { value: 396 }, clientHeight: { get: () => height } });
+    grid.getBoundingClientRect = () => ({ height }) as DOMRect;
+    cell.getBoundingClientRect = () => ({ height: 46 }) as DOMRect;
+    fitGridRows(grid);
+    expect(grid.style.maxHeight).toBe('96px');
+    height = 146;
+    fitGridRows(grid);
+    expect(grid.style.maxHeight).toBe('146px');
+    height = 396;
+    fitGridRows(grid);
+    expect(grid.style.maxHeight).toBe('');
+    vi.unstubAllGlobals();
   });
 
   it('keeps each bag where it was scrolled when something comes in', () => {

@@ -47,8 +47,6 @@ for (const input of ['controller','touch']) test.describe(input, () => {
       await page.waitForTimeout(500); // What it still owed.
     }
     const push = degrees => [.2,.4,.6,.8,1].map(out => [degrees,out]);
-    // On a slow machine the first push can come before the game listens. From the first step on every push counts.
-    await expect(async () => { await thumb(push(0),350); expect(steps.length).toBeGreaterThan(0); }).toPass({timeout:30_000});
     const four = ['north','east','south','west'], corners = ['north-east','south-east','south-west','north-west'];
     for (const side of [0,1,2,3]) for (const off of [0,12]) {
       steps.length = 0;

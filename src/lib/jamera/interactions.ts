@@ -82,6 +82,7 @@ export interface InteractionsHandle {
   canThrowTo(destination: WirePosition): boolean;
   /** The top movable item, including things too large to pick up. */
   floorItem(position: WirePosition): FloorItem | null;
+  browseField?(position: WirePosition): boolean;
   /** Moves what floorItem gave, if it is still the top item there. */
   moveFloorItem(item: FloorItem, destination: WirePosition): boolean;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
@@ -1489,8 +1490,14 @@ export function bindInteractions(
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerCancel);
 
+  const { browseField } = protocol;
   return {
     describeTile, useVerbOf, useTile, useAnswered, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    browseField: browseField && (position => {
+      if (aiming() || !floorItem(position)) return false;
+      letServerWalk(position);
+      return send(browseField(position));
+    }),
     get useWithArmed() { return armed?.kind === 'use'; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,

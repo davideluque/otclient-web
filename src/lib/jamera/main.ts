@@ -700,6 +700,7 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       onPhone: phoneInventory,
+      onField: (id, item) => { if (controller?.padUsed) controller.expectContainer(id, item, null); },
       onComputer: () => mouseComputer() && !padUsed() && !controller?.inventoryOpen,
       smallWindows: () => teardownInventory?.smallWindows() ?? null,
       isQuiver: id => quiver?.isQuiver(id) === true,
@@ -1664,12 +1665,12 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       if (!teardownContainers || !teardownInventory) return [];
       // An open body can contain another pile of the same potions. The hotkey cannot take those.
       const { shown, kept } = teardownContainers.manager;
-      const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
+      const list = shown.filter(bag => !bag.field && !bag.onFloor && !isBody(bag.itemId));
       return carriedThings({ list, kept }, teardownInventory.items);
     },
     openBags: () => {
       if (!teardownContainers) return 0;
-      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.onFloor);
+      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.field && !bag.onFloor);
       return bags.length + Number(!!kept && !bags.includes(kept));
     },
     use: item => {

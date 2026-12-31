@@ -210,7 +210,7 @@ export function createLooting(host: LootingHost) {
     const now = performance.now();
     const late = unwanted.filter(({ id }) => containers.get(id));
     unwanted = unwanted.filter(other => !late.includes(other));
-    for (const { id } of late) host.close(id);
+    for (const { id } of late) if (!containers.get(id)?.field) host.close(id);
     for (const window of windows) {
       if (!windows.includes(window)) continue;
       const current = window.id === null ? undefined : containers.get(window.id);
@@ -218,7 +218,7 @@ export function createLooting(host: LootingHost) {
       if (!current || current === window.open) continue;
       const before = window.open;
       // Another container took over this window number: it is not the body.
-      if (before && current.itemId !== before.itemId && !sameItems(before, current)) { remove(window, false); continue; }
+      if (current.field || before && current.itemId !== before.itemId && !sameItems(before, current)) { remove(window, false); continue; }
       window.open = current;
       dirty = true;
       if (!before) {

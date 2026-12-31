@@ -11,7 +11,7 @@ const kinds = {
   controller: { viewport: { width: 1280, height: 720 } },
 };
 
-for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
+for (const [i, [kind, use]] of Object.entries(kinds).entries()) test.describe(kind, () => {
   test.use(use);
   test('the fight and the open bags are there again after a lost connection', async ({ page }, info) => {
     test.setTimeout(120_000);
@@ -97,6 +97,7 @@ for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
     if (pad) {
       await tap(page, 17);
       await expect(names).toHaveText(['Equipment', 'Backpack']);
+      await page.waitForTimeout(400); // As above: a use that comes at once after another gets no answer.
       await tap(page, 15); await tap(page, 15); await tap(page, 0);
       await expect(names).toHaveText(['Equipment', 'Backpack', 'Bag']);
     } else await expect(windows).toHaveCount(2);

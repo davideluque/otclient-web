@@ -45,6 +45,13 @@ function reveal(v: unknown): v is Reveal {
     && positive(v.part) && positive(v.parts) && v.part <= v.parts;
 }
 
+/** A trail's next step and the line that calls there come together. A mistake there costs them, not the story. */
+function checkNext(v: { opened?: string; call?: string }): void {
+  if (string(v.opened) && v.opened && string(v.call) && v.call.trim() && [...v.call].length <= 130) return;
+  delete v.opened;
+  delete v.call;
+}
+
 /** One word for each warning, or none at all. */
 function checkMarks(v: { warnings?: string[]; marks?: string[] }): void {
   if (!strings(v.marks) || v.marks.length !== v.warnings?.length) delete v.marks;
@@ -80,6 +87,7 @@ export const discover: DiscoverProtocol = {
     if (!page) {
       if (!reveal(v)) return;
       if ('nudge' in v) checkMarks(v);
+      if ('story' in v) checkNext(v);
       return { reveal: v };
     }
     if (!object(v)) return;

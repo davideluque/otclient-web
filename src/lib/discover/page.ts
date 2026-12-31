@@ -3,7 +3,7 @@ import { openListWindow } from '../listWindow';
 import { keyBadge, padHas, padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
 import { pick } from './adventure';
 import { groupPlaces, type Discover, type Point } from './state';
-import { showPopup } from '../ui/popup';
+import { hidePopup, showPopup } from '../ui/popup';
 import { picture } from './pictures';
 import './page.css';
 
@@ -33,10 +33,10 @@ export function inSpanish(): boolean {
   try { return localStorage.getItem(language) === 'es'; } catch { return false; }
 }
 
-/** One quiet line; the story waits in the page. */
-export function tellFound(point: Point, spanish: boolean): void {
+/** One quiet line; the story waits in the page. What calls to the next step of a trail stands on its own. */
+export function tellFound(point: Point, spanish: boolean, call?: string): void {
   showPopup(spanish ? 'Su historia te espera en Descubrir.' : 'Its story is waiting in Discover.',
-    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + plainNpcText(point.title ?? ''), ms: 6000,
+    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + plainNpcText(point.title ?? ''), ms: call ? 12000 : 6000, more: call && plainNpcText(call),
       picture: picture((kinds.get(point.kind) ?? something)[2]) });
 }
 
@@ -55,6 +55,7 @@ const nearest = <T extends Place>(all: Iterable<T>, { x, y }: Place): T | undefi
 
 export function openDiscover(state: Discover, buttonName: () => PanelButtonName | null = () => null, player?: () => Place & { level: number | null }) {
   if (!state.offered) return;
+  hidePopup(); // What was found stands in here.
   let town: string | undefined, trail: string | undefined, choosing = false, discovered = false;
   /** Its first step finds the trail again when another language gives it another name. */
   let trailStart: string | undefined;
@@ -64,7 +65,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   /** What a pad, a remote or the arrow keys go through: the languages, then every place. */
   let stops: { id: string; el: HTMLElement }[] = [], at: string | undefined, whole = false;
   /** The list comes back at the player's place, and so does the keyboard. */
-  let stay = false, focus: string | undefined;
+  let stay = false, focus: string | undefined, shown: string | undefined;
   const both = () => state.langs.includes('en') && state.langs.includes('es');
   const t = (en: string, translated: string) => state.spanish ? translated : en;
 
@@ -194,7 +195,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   }
   /** One place. Returns its row when it is the open one. */
   function entry(parent: HTMLElement, p: Point): HTMLElement | undefined {
-    const { active, story } = state, selected = p.id === active;
+    const { active, story, call } = state, selected = p.id === active;
     const row = add(parent, 'div', '', p.been ? 'place been' : 'place');
     stops.push({ id: p.id, el: row });
     const main = add(row, 'button', '', 'hook');
@@ -233,6 +234,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     }
     if (!selected) return;
     if (story !== undefined) add(row, 'div', story, 'story');
+    if (call) add(row, 'div', call, 'call');
     if (p.been) message(row);
     const know = add(row, 'ul', '', marks.length ? 'marks' : '');
     warnings.forEach((warning, i) => show(add(know, 'li', warning), warningPictures.get(marks[i])));
@@ -250,7 +252,8 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   }
 
   function option(parent: HTMLElement, id: string, name: string, points: Point[], here = false) {
-    const been = points.filter(p => p.been).length, left = points.length - been;
+    // A trail's list holds only the steps that are open.
+    const been = points.filter(p => p.been).length, left = (id.startsWith(TRAIL) ? points[0].steps! : points.length) - been;
     const row = add(parent, 'div', '', 'town'), button = add(row, 'button');
     stops.push({ id, el: row });
     if (id === current()) button.setAttribute('aria-current', 'true');
@@ -280,6 +283,9 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       discovered = true;
       at = latest.id;
     }
+    // The same story again, with a list that came behind it: it stays where it is being read.
+    const read = state.story === shown ? stops.find(stop => stop.id === state.active)?.el.getBoundingClientRect().top : undefined;
+    shown = state.story;
     stops = [];
     el.lang = es ? 'es' : 'en';
     const title = t('Discover', 'Descubrir');
@@ -387,7 +393,8 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       }
     }
     // Only now: with rows still missing below, the browser puts the old place back afterwards.
-    open?.scrollIntoView({ block: open.offsetHeight > list.clientHeight ? 'start' : 'nearest' });
+    if (open && read !== undefined && state.story !== undefined) list.scrollTop += open.getBoundingClientRect().top - read;
+    else open?.scrollIntoView({ block: open.offsetHeight > list.clientHeight ? 'start' : 'nearest' });
     mark();
     if (focus !== undefined && !state.busy) {
       const stop = stops.find(stop => stop.id === focus)?.el;

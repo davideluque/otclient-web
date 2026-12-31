@@ -1,3 +1,4 @@
+import { CLOSE_SIGN } from '../ui/closeSign';
 import { parseHotkey } from '../hotkey';
 import { hotkeyItemName, hotkeyItemUse, itemAssigned } from '../items/hotkeyItems';
 import { repeatable, type KeyMap } from '../keyMap';
@@ -124,7 +125,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
         };
       }
       if (keyboard) {
-        const close = panel.button('×', closePage, head);
+        const close = panel.button(CLOSE_SIGN, closePage, head);
         close.className = 'gp-close';
         close.setAttribute('aria-label', 'Close');
         close.dataset.padBack = '';
@@ -146,7 +147,9 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
       presets: presets && { ...presetTabs(presets), edit: presetView },
       controller: controller && { ...controller, trouble: troubleView },
     });
-    const close = panel.touchButton('Close', closePage);
+    // With a controller its own button closes; without one the same cross as everywhere.
+    const close = panel.touchButton(touch ? CLOSE_SIGN : 'Close', closePage);
+    if (touch) { close.classList.add('gp-close'); close.setAttribute('aria-label', 'Close'); }
     close.dataset.padBack = '';
   }
   const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add() });

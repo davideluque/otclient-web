@@ -63,6 +63,7 @@ html.computer .pad-hotkeys > .gp-touch { order:8; align-self:flex-end; height:ca
 html.computer [data-pad-dialog].pad-hotkeys > .gp-hints { display:flex; min-height:calc(28*var(--gp-u)) }
 /* Without a controller there are no hints to share a row with: Close stands beside the title, as on a phone, and takes no height. */
 html.computer .pad-hotkeys.no-pad > .gp-touch { position:absolute; top:calc(14*var(--gp-u)); right:calc(18*var(--gp-u)); bottom:auto; margin:0 }
+html.computer .pad-hotkeys.no-pad > .gp-close { height:calc(36*var(--px)); padding:0; font-size:inherit }
 html.computer [data-pad-dialog].pad-hotkeys.no-pad > .gp-hints { display:none }
 .pad-presets { margin:0 0 calc(2*var(--gp-u)) calc(150*var(--gp-u)); flex-wrap:nowrap !important }
 .pad-presets button { flex:0 1 auto; min-height:calc(38*var(--gp-u)); padding:0 calc(16*var(--gp-u)); white-space:nowrap }
@@ -116,6 +117,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 /* On a phone Back and Close stand beside the title, not in a row of their own; upright the groups stand in two rows. */
 @media (pointer:coarse) {
   html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; bottom:auto; min-height:44px; margin:0; padding:0 16px }
+  html:not(.computer) .pad-editor > .gp-button.gp-close { padding:0 }
   html:not(.computer) .pad-editor > .gp-title { box-sizing:border-box; min-height:36px; padding-right:96px }
 }
 @media (max-width:560px) { .pad-editor > .gp-tabs:not(.pad-presets) button { flex:1 0 24% } }

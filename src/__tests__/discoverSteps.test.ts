@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+<<<<<<< HEAD
 import { forgetFound, openDiscover, tellFound } from '../lib/discover/page';
+=======
+import { openDiscover } from '../lib/discover/page';
+>>>>>>> origin/main
 import { Discover, type Point } from '../lib/discover/state';
 import { discover } from '../lib/net/8.6/discover';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -26,7 +30,11 @@ beforeEach(() => {
   });
   state.receive('can discover-v1');
 });
+<<<<<<< HEAD
 afterEach(() => { forgetFound(); state.destroy(); vi.useRealTimers(); });
+=======
+afterEach(() => { state.destroy(); vi.useRealTimers(); });
+>>>>>>> origin/main
 const text = () => document.querySelector('.discover')!.textContent;
 const read = () => { state.load(); state.receive(page([seen(1)])); state.hint('s1', 3); sent.length = 0; };
 
@@ -126,6 +134,7 @@ it('gives up quietly when the server does not answer', () => {
   vi.advanceTimersByTime(600_000);
   expect(sent).toHaveLength(5);
 });
+<<<<<<< HEAD
 
 it('shows two finds at one spot one after the other, and none of them over the page', () => {
   const popup = () => document.querySelector('.gp-popup')?.textContent ?? '';
@@ -146,3 +155,5 @@ it('shows two finds at one spot one after the other, and none of them over the p
   vi.advanceTimersByTime(30_000);
   expect(popup()).toBe('');
 });
+=======
+>>>>>>> origin/main

@@ -2,7 +2,7 @@ import { walkingStep } from '../keyboard';
 import { redrawOnReturn } from '../pageBack';
 import './mapScreen.css';
 import { chunkKey } from '../exploredMap';
-import { minimapIndexToRgb } from '../minimap';
+import { CLICK_SLACK, GROUND_FLOOR, LOWEST_FLOOR, floorName, minimapIndexToRgb } from '../minimap';
 import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { WirePosition } from '../net/common/types';
 import type { MapMemory } from './minimapBinding';
@@ -15,7 +15,6 @@ const SIDE = 256;
 /** Rows written at once: SIDE x STRIP stays below the 128 x 129 pixels from which Chromium 79 uses the graphics card. */
 const STRIP = 64;
 const UNSEEN = 255;
-const GROUND_FLOOR = 7, LOWEST_FLOOR = 15;
 /** Pixels a tile on a 720 high page. */
 const ZOOMS = [2, 3, 4, 6, 8, 12, 18];
 const FIRST_ZOOM = 3;
@@ -40,8 +39,6 @@ const STICK_PAUSE_MS = 250;
 const KEY_STEP = 48;
 /** Pictures of 256 by 256 tiles kept while the map is open. */
 const MAX_PICTURES = 48;
-/** A finger or mouse that moved less than this clicked. */
-const CLICK_SLACK = 6;
 const NOTE_MS = 2200;
 /** The size of a mark, and how near to the middle it is the one meant, in pixels on a 720 high page. */
 const MARK_SIZE = 26, MARK_REACH = 17;
@@ -62,10 +59,6 @@ export interface MapScreenHost {
 export interface MapScreen {
   readonly el: HTMLElement;
   close(): void;
-}
-
-function floorName(z: number): string {
-  return z === GROUND_FLOOR ? 'Ground floor' : z < GROUND_FLOOR ? 'Floor +' + (GROUND_FLOOR - z) : 'Floor −' + (z - GROUND_FLOOR);
 }
 
 /**

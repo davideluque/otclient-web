@@ -743,7 +743,13 @@ const login = mountLoginScreen(root, {
     teardownMinimap?.destroy();
     const mapWorld = exploredMapKey(server.url, character);
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld,
-      () => assetPipeline.floorChangeIds ?? undefined);
+      () => assetPipeline.floorChangeIds ?? undefined, {
+        openMap,
+        walkTo: async position => {
+          const why = await mapWalk?.start(position);
+          if (why) teardownChat?.showGameMessage('statusSmall', why);
+        },
+      });
     bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);

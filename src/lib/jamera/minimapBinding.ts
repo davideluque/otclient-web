@@ -1,6 +1,6 @@
 import { ExploredMap, MAX_RESIDENT_CHUNKS, bindMapStorage, chunkKey } from '../exploredMap';
 import type { WirePosition } from '../net/common/types';
-import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap';
+import { createMinimap, minimapIndexToRgb, type MinimapHandle, type MinimapOptions } from '../minimap';
 import { DatAttr, type ThingType } from '../dat';
 import type { GameWorld } from '../GameWorld';
 import { inSpan } from '../frameSpans';
@@ -56,6 +56,7 @@ export function bindMinimap(
   parent: HTMLElement = document.body,
   worldKey?: string,
   floorChangeIds: () => Set<number> | undefined = () => undefined,
+  actions: Pick<MinimapOptions, 'walkTo' | 'openMap'> = {},
 ): MinimapBindingHandle {
   const colorCache = new Map<number, number | null>();
   let visible = true;
@@ -84,13 +85,14 @@ export function bindMinimap(
   };
 
   const minimap = createMinimap({
+    ...actions,
     // Settings' "Show minimap" row reads `visible` back live, so the ✕
     // and the toggle stay in sync through the same flag.
     onClose: () => {
       visible = false;
       minimap.setVisible(false);
     },
-    getCenter: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
+    getCenter: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ, steps: world.selfSteps }),
     tileColor: (x, y, z) => {
       const value = explored.get(x,y,z);
       return value === null ? null : minimapIndexToRgb(value);
@@ -132,23 +134,26 @@ export function bindMinimap(
   window.addEventListener('pagehide',save);
   const timer = setInterval(() => inSpan('minimap', () => {
     capture();
-    if (storage && visible) {
-      const { radius } = minimap;
-      for (const x of [world.playerX-radius,world.playerX+radius]) for (const y of [world.playerY-radius,world.playerY+radius]) {
-        if (x >= 0 && y >= 0 && x <= 65535 && y <= 65535) void storage.load(chunkKey(x,y,world.playerZ));
-      }
-    }
+    const keep = new Set(viewed);
     // Repaint only when the picture can differ: the center moved or an explored colour
     // changed (a captured tile, a chunk loaded from storage, a forget). Each repaint is a
     // canvas upload, so an identical one every 400 ms is wasted work.
     if (visible) {
-      const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${explored.revision}:${datIndex() !== null}`;
+      const { center: { x, y, z }, radius } = minimap;
+      // Even at the widest zoom the four corners cover every chunk in the picture.
+      if (storage) for (const cx of [x-radius,x+radius]) for (const cy of [y-radius,y+radius]) {
+        if (cx < 0 || cy < 0 || cx > 65535 || cy > 65535) continue;
+        const part = chunkKey(cx,cy,z);
+        keep.add(part);
+        void storage.load(part);
+      }
+      const key = [x,y,z,world.playerX,world.playerY,world.playerZ,world.selfSteps,explored.revision,datIndex() !== null].join();
       if (key !== paintedKey) { paintedKey = key; minimap.refresh(); }
     }
     if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); void walkStorage?.flush(); }
     const here = chunkKey(world.playerX,world.playerY,world.playerZ), most = holding.size ? MAX_HELD_CHUNKS : MAX_RESIDENT_CHUNKS;
-    if (storage?.active) storage.release(explored.trim(most,here,viewed));
-    if (walkStorage?.active) walkStorage.release(walkable.trim(most,here,viewed));
+    if (storage?.active) storage.release(explored.trim(most,here,keep));
+    if (walkStorage?.active) walkStorage.release(walkable.trim(most,here,keep));
   }), REFRESH_MS);
 
   /** What the open map shows, wherever the player is. */

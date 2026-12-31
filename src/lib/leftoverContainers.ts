@@ -3,8 +3,6 @@ import { MAX_CONTAINER_ID, type ContainerManager } from './containers';
 /** 8.60 hangs up on a client that sends more than 25 messages in a second. */
 const AT_ONCE = 8;
 const EVERY_MS = 50;
-/** A server that describes the open windows after a login has sent them by then. Whether they were read is another question. */
-const DESCRIBED_MS = 300;
 /** Not every server may answer. */
 const SILENT_MS = 3000;
 
@@ -31,14 +29,14 @@ export function closeLeftoverContainers(manager: ContainerManager, sendClose: (i
     while (next < AT_ONCE) closeNext();
     timer = setTimeout(goOn, EVERY_MS);
   }
-  if (keep) timer = setTimeout(() => {
-    // Answers come in order: with this one, every window that the server described has been read, on a slow device too.
+  if (keep) {
+    // The windows come with the login, and answers in order: with this one all of them have been read, on a slow device too.
     probe = MAX_CONTAINER_ID;
     while (probe && (keep.has(probe) || manager.inUse(probe))) probe--;
     unanswered.add(probe);
     sendClose(probe);
     timer = setTimeout(begin, SILENT_MS);
-  }, DESCRIBED_MS); else start();
+  } else start();
   function begin(): void {
     clearTimeout(timer);
     probe = -1;

@@ -76,7 +76,7 @@ it('keeps the windows that the server describes at the start, with what the game
 
   const t = session();
   t.binding.closeLeftovers(true,known);
-  expect(t.closed).toEqual([]);
+  expect(t.closed).toEqual([15]);
   t.opened(id);
   t.manager.open({containerId:body,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
   vi.advanceTimersByTime(2000);

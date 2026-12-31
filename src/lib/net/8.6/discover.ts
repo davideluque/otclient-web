@@ -52,6 +52,12 @@ function checkMarks(v: { warnings?: string[]; marks?: string[] }): void {
 
 /** What only newer lists say. A mistake there costs that one thing, not the list. */
 function checkExtras(v: Point): void {
+  if (!string(v.when) || !v.when.trim() || [...v.when].length > 40) delete v.when;
+  if (!string(v.trail) || !v.trail.trim() || !positive(v.step) || !positive(v.steps) || v.step > v.steps) {
+    delete v.trail;
+    delete v.step;
+    delete v.steps;
+  }
   if (!optional(v.teaser)) delete v.teaser;
   if (v.locked !== true) delete v.locked;
   if (v.mission !== true) delete v.mission;

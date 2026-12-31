@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { groupPlaces } from '../lib/discover/state';
 import { bindCombatModes } from '../lib/jamera/combatModesBinding';
 import { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -155,6 +156,56 @@ it('reads the extras of newer lists, and a mistake there costs only itself', () 
   state.load();
   reply(page({ towns: [{ name: 'Mill Hill' }] }));
   expect(state.towns).toEqual(towns);
+});
+
+it('keeps up to 40 characters of opening times independently of trail steps', () => {
+  const { state, reply } = opened();
+  const step = { trail: '<The lamp>', step: 2, steps: 2 };
+  const limit = '🌙'.repeat(40);
+  reply(page({ points: [{ ...mill, ...step, when: limit }, { ...mystery, when: 'At night' }] }));
+  expect(state.points.get('m')).toMatchObject({ ...step, when: limit });
+  expect(state.points.get('p')!.when).toBe('At night');
+  for (const when of ['', '   ', null, 3, 'x'.repeat(41)]) {
+    state.load();
+    reply(page({ points: [{ ...mill, ...step, when }, mystery] }));
+    expect(state.status).toBe('ready');
+    expect(state.points.get('m')).toMatchObject(step);
+    expect(state.points.get('m')).not.toHaveProperty('when');
+  }
+});
+
+it('drops all three parts of a bad trail step without losing the time or the list', () => {
+  const { state, reply } = session();
+  reply(offer);
+  for (const bad of [{ trail: undefined }, { trail: 1 }, { trail: '' }, { step: undefined }, { steps: undefined },
+    { step: 0 }, { step: -1 }, { step: 1.5 }, { step: '1' }, { step: 3 }, { steps: 0 }, { steps: 2.5 }, { steps: 2 ** 53 }]) {
+    state.load();
+    const point = { ...mystery, when: 'At dawn' };
+    reply(page({ points: [mill, { ...point, trail: 'The wind', step: 1, steps: 2, ...bad }] }));
+    expect(state.status).toBe('ready');
+    expect(state.points.get('p')).toEqual(point);
+    expect(state.points.get('m')).toEqual(mill);
+  }
+});
+
+it('groups two trails at their first place in town and orders their steps across pages and towns', () => {
+  const { state, reply } = opened();
+  const wind = { ...mystery, trail: mill.town, steps: 4 };
+  const water = { ...mystery, trail: 'Ripple', steps: 2 };
+  reply(page({ total: 7, next: 'more', points: [
+    { ...wind, id: 'w4', step: 4, been: true, level: 3 }, mystery, { ...water, id: 'r2', step: 2 },
+  ] }), page({ total: 7, points: [
+    { ...wind, id: 'w1', step: 1, town: 'Pin Dock', been: true, level: 3 },
+    { ...water, id: 'r1', step: 1 }, { ...wind, id: 'w3', step: 3 },
+    { ...wind, id: 'w2', step: 2 },
+  ] }));
+  const { towns, trails, inTown } = groupPlaces(state.points.values());
+  expect(towns.get(mill.town)).toHaveLength(6);
+  expect(trails.get(mill.town)!.map(p => p.id)).toEqual(['w1', 'w2', 'w3', 'w4']);
+  expect(trails.get(mill.town)!.filter(p => p.been)).toHaveLength(2);
+  expect(inTown(mill.town, false).map(group => group.map(p => p.id))).toEqual([['w2', 'w3'], ['p'], ['r1', 'r2']]);
+  expect(inTown(mill.town, true).map(group => group.map(p => p.id))).toEqual([['w4']]);
+  expect(inTown('Pin Dock', false)).toEqual([]);
 });
 
 it('restarts on a changed revision or mismatched count at most twice', () => {

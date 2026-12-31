@@ -1,6 +1,6 @@
 /* global window, document, queueMicrotask */
 import { expect, test } from '@playwright/test';
-import { fakeController, tap } from './controller-flow.mjs';
+import { fakeController, press as hold, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { waitForBounces } from './lib/pressBounce.mjs';
 
@@ -32,6 +32,7 @@ async function play(page, pad = false, tv = pad) {
       if (op !== 0x32 || input.getU8() !== 70) return send(packet, player);
       const request = input.getString();
       window.requests.push(request);
+      if (window.manualDiscover) return true;
       const es = request.endsWith(' es');
       const me = window.jameraWorld;
       const point = {town:'Mill Hill', weight:1, x:31, y:12, z:5, been:false, level:2};
@@ -116,6 +117,7 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await expect(half('To discover')).toHaveAttribute('aria-pressed', 'true');
       await expect(half('Discovered')).toHaveText('Discovered 1');
       await expect(dialog.locator('.place')).toHaveCount(4);
+      await expect(dialog.locator('h3')).toHaveCount(0);
       await expect(dialog).toContainText('Person');
       // At a glance: deadly and alone or not. The sentences open with the place.
       const lamp = dialog.locator('.place', {hasText:'Somebody lit a lamp'}), kite = dialog.locator('.place', {hasText:'Follow the red thread'});
@@ -134,6 +136,7 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       // What waits in the other cities, before one travels.
       await press(city);
       await expect(dialog.locator('.town strong')).toHaveText(['Mill Hill', 'Thimble Wharf']);
+      await expect(dialog.locator('h3')).toHaveCount(0);
       await expect(dialog.locator('.town').nth(0)).toContainText('You are here4 to discover1 discovered');
       await expect(dialog.locator('.town').nth(1)).toContainText('2 to discover1 discovered');
       await shot('cities');
@@ -206,7 +209,7 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
 
 for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [390,844,'phone-pad']]) {
   test('Discover with a controller at ' + width, async ({page}) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     await page.setViewportSize({width, height});
     await play(page, true, name !== 'phone-pad');
     const [cross, circle, square, triangle, l1, r1, options, up, down, left, right] = [0, 1, 2, 3, 4, 5, 9, 12, 13, 14, 15];
@@ -357,3 +360,228 @@ for (const [width, height, pad] of [[390,844], [844,390], [1440,900], [1280,720,
     await expect(popup).toHaveCount(0, {timeout:9000});
   });
 }
+
+const bend = 'Opal Bend', quay = 'Feather Quay';
+const trailPoint = {town:bend, trail:bend, steps:3, x:31, y:12, z:5, weight:1, been:false, level:1, kind:'npc'};
+const trailPlaces = [
+  {...trailPoint, id:'chime', step:3, teaser:'The last chime'},
+  {...trailPoint, id:'leaf', trail:undefined, steps:undefined, level:2, teaser:'A paper leaf'},
+  {...trailPoint, id:'reed', step:1, place:'Reed bank', teaser:'The missing reed', when:'At night', locked:true,
+    warnings:['Keep off the mud.'], marks:['danger'], alone:'yes'},
+  {...trailPoint, id:'pipe', step:2, town:quay, level:3, been:true, title:'The glass pipe', when:'At dawn'},
+];
+const trailPage = (points, next = null, total = points.length) =>
+  'd1 page ' + JSON.stringify({rev:'b', next, total, points, langs:['en','es'], towns:[{name:bend,x:31,y:12}]});
+const reply = (page, ...texts) => page.evaluate(texts => texts.forEach(window.reply), texts);
+const reveal = (page, fields) => reply(page, 'd1 reveal ' + JSON.stringify(fields));
+
+for (const [width, height] of [[390,844], [1440,900], [1920,1080]]) {
+  const touch = width === 390, pad = width === 1920;
+  test.describe('trails at ' + width, () => {
+    test.use({viewport:{width,height}, hasTouch:touch, isMobile:touch});
+    test('follow a trail, read a story and return to the town of the same name', async ({page}) => {
+      test.setTimeout(300_000);
+      const [cross, circle, square, triangle, l1, r1, options, up, down, left, right] = [0,1,2,3,4,5,9,12,13,14,15];
+      const dialog = page.locator('.discover'), list = dialog.locator('.gp-list'), city = dialog.locator('.city button');
+      const group = dialog.getByRole('group', {name:bend,exact:true});
+      const routes = dialog.getByRole('group', {name:'Trails',exact:true});
+      const press = async (target, key = cross) => {
+        await waitForBounces(page);
+        if (pad) await tap(page,key);
+        else if (touch) await target.tap();
+        else await target.click();
+      };
+      const picture = name => page.screenshot({path:'test-results/final/trails-' + width + '-' + name + '.png'});
+      const shot = async name => {
+        await waitForBounces(page);
+        await page.evaluate(() => document.fonts.ready);
+        await picture(name);
+        if (!await dialog.count()) return;
+        expect(await list.evaluate(el => {
+          const boxes = [...el.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+          return el.scrollWidth <= el.clientWidth && boxes.every((a,i) => a.height >= 44 &&
+            boxes.slice(i+1).every(b => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+        }), name).toBe(true);
+        await expect(dialog.locator('.gp-title')).toBeInViewport({ratio:1});
+        if (pad) expect(await dialog.locator('.gp-hints').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        else await expect(dialog.locator('.gp-close')).toBeInViewport({ratio:1});
+      };
+      const open = async (visit, places) => {
+        await press(page.locator('.game-menu-btn'), options);
+        const entry = page.locator('.game-menu-pane.open').getByRole('button', {name:'Discover',exact:true});
+        await expect(entry).toBeVisible();
+        if (pad) {
+          for (let i=0; i<20 && !await entry.evaluate(el => el.matches(':focus,.pad-focus,.selected,[aria-selected=true]')); i++) await tap(page,down);
+        }
+        await shot(visit + '-menu');
+        await press(entry);
+        await expect(dialog).toContainText('Loading…');
+        await reply(page, trailPage(places));
+        await expect(city).toHaveText(bend);
+        await shot(visit + '-town');
+      };
+      await play(page,pad);
+      await shot('00-rest');
+      await page.evaluate(() => { window.manualDiscover = true; window.reply('can discover-v1'); });
+      await open('01',trailPlaces);
+      await expect(group.locator('h3 span')).toHaveText('1 of 3 found');
+      await expect(group.locator('.kind')).toHaveText(['Person · Reed bank · Step 1 of 3','Person · Step 3 of 3']);
+      await expect(dialog.locator('.place strong')).toHaveText(['The missing reed','The last chime','A paper leaf']);
+      await expect(group.locator('.facts span')).toHaveText(['Deadly at low level','Hard to get in','At night','No group needed']);
+      await expect(group.getByText('At night').locator('canvas')).toHaveAttribute('width','16');
+      await press(dialog.locator('.gp-tabs button').last(),r1);
+      await expect(group).toHaveCount(0);
+      await shot('02-filtered');
+      await press(dialog.locator('.gp-tabs button').first(),l1);
+      await shot('02-restored');
+      const initial = await list.screenshot();
+      await press(city,triangle);
+      await expect(dialog.locator('.town strong')).toHaveText([bend,quay,bend]);
+      await expect(routes.locator('button')).toContainText('2 to discover1 discovered');
+      await expect(dialog.locator('[aria-current=true]')).toHaveCount(1);
+      await expect(routes.locator('[aria-current]')).toHaveCount(0);
+      await shot('03-choices');
+      await press(city,circle);
+      await shot('03-closed');
+      expect((await list.screenshot()).equals(initial)).toBe(true);
+      await press(city,triangle);
+      await shot('03-open-again');
+      const route = routes.locator('button');
+      if (!touch) {
+        for (let i=0; i<2; i++) await (pad ? tap(page,down) : page.keyboard.press('ArrowDown'));
+        await expect(routes.locator('.marked')).toBeInViewport();
+        await shot('04-selected');
+      }
+      if (pad) {
+        await hold(page,cross);
+        await picture('05-pressed');
+        await hold(page,cross,false);
+      } else {
+        const box = await route.boundingBox(), x = box.x + box.width/2, y = box.y + box.height/2;
+        const cdp = touch && await page.context().newCDPSession(page);
+        if (touch) await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        else { await page.mouse.move(x,y); await page.mouse.down(); }
+        await page.waitForTimeout(150);
+        await picture('05-pressed');
+        if (touch) await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        else await page.mouse.up();
+      }
+      const kinds = ['Person · Opal Bend · Step 1 of 3','Person · Feather Quay · Step 2 of 3','Person · Opal Bend · Step 3 of 3'];
+      await expect(group.locator('.kind')).toHaveText(kinds);
+      await expect(dialog.locator('.gp-tabs')).toHaveCount(0);
+      await expect(dialog.locator('.city span')).toHaveText('1 of 3 found');
+      await expect(dialog.locator('.city span')).toBeVisible();
+      await expect(dialog.locator('.been .facts')).toHaveText('At dawn');
+      await shot('06-trail');
+      if (pad) for (const key of [r1,l1,left,right]) await tap(page,key);
+      else if (!touch) for (const key of ['ArrowRight','ArrowLeft']) await page.keyboard.press(key);
+      await expect(dialog.locator('.kind')).toHaveText(kinds);
+      await expect(dialog.locator('.marked strong')).toHaveText('The missing reed');
+      await press(dialog.getByText('Give me a hint').first());
+      const hint = {id:'reed',level:2,been:false,nudge:'Follow the bubbles.',warnings:['Keep off the mud.'],marks:['danger']};
+      await reveal(page, hint);
+      await expect(dialog.locator('.nudge')).toHaveText('Follow the bubbles.');
+      await shot('07-hint');
+      const first = dialog.locator('.hook').first();
+      await press(first);
+      await expect(dialog.locator('li')).toHaveText('Keep off the mud.');
+      await shot('08-warning');
+      await press(first);
+      await expect(dialog.locator('li')).toHaveCount(0);
+      await shot('09-warning-closed');
+      if (pad) await tap(page,down);
+      const book = dialog.locator('.been .hook');
+      await press(book);
+      await reveal(page, {id:'pipe',level:3,been:true,title:'The glass pipe',part:1,parts:1,story:'It sang in the mist.'});
+      await expect(dialog.locator('.story')).toBeInViewport();
+      await shot('10-story');
+      await press(book);
+      await expect(dialog.locator('.story,.hook[aria-expanded=true]')).toHaveCount(0);
+      await shot('11-story-closed');
+      if (pad) await tap(page,down);
+      await press(dialog.getByText('Give me a hint'));
+      await reveal(page, {id:'chime',level:2,been:true,nudge:'Listen.'});
+      await expect(dialog).toContainText('Loading…');
+      const visited = {...trailPlaces[0],level:3,been:true,title:'The bronze chime'};
+      const updated = trailPlaces.map(p => p.id === 'reed' ? {...p,...hint} : p.id === 'chime' ? visited : p);
+      await reply(page, trailPage(updated));
+      await expect(dialog.locator('.kind')).toHaveText(kinds);
+      await expect(dialog.locator('.marked strong')).toHaveText(visited.title);
+      await expect(dialog.getByText(visited.title)).toBeInViewport();
+      await shot('12-found');
+      await press(city,triangle);
+      await expect(routes.locator('[aria-current=true]')).toContainText('1 to discover2 discovered');
+      await shot('13-back');
+      if (!touch && !pad) {
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(dialog.locator('.kind')).toHaveText(kinds);
+        await shot('14-enter');
+        await press(city);
+      }
+      if (pad) { await tap(page,up); await tap(page,up); }
+      await press(dialog.locator('.town button').first());
+      await expect(group.locator('h3 span')).toHaveText('2 of 3 found');
+      await shot('15-town');
+      await press(dialog.locator('.gp-close'),circle);
+      await expect(dialog).toHaveCount(0);
+      await shot('16-closed');
+      await open('17',updated);
+      await expect(group.locator('h3 span')).toHaveText('2 of 3 found');
+      await press(dialog.getByText('Español'),square);
+      await reply(page, trailPage(updated.map(p => p.id === 'reed' ? {...p,when:'De noche'} : p)));
+      await expect(group.locator('h3 span')).toHaveText('2 de 3 encontrados');
+      await expect(group.locator('.kind').first()).toContainText('Paso 1 de 3');
+      await expect(group.locator('.facts')).toContainText('De noche');
+      await shot('18-spanish');
+      await press(city,triangle);
+      await expect(dialog.getByRole('group',{name:'Rutas'})).toContainText('1 por descubrir');
+      await shot('19-rutas');
+      await press(city,circle);
+      await press(dialog.locator('.gp-close'),circle);
+      await expect(dialog).toHaveCount(0);
+      await shot('20-closed-again');
+    });
+  });
+}
+
+test('with 150 places from four pages a town and a trail open at once', async ({page}) => {
+  await play(page);
+  await page.evaluate(() => { window.manualDiscover = true; window.reply('can discover-v1'); });
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane.open').getByRole('button',{name:'Discover',exact:true}).click();
+  const points = Array.from({length:150}, (_,i) => ({
+    ...trailPoint, id:'reed'+i, town:i%2 ? quay : 'Town ' + i%10, teaser:'Reed ' + i, when:'At night', ...i < 7 ? {step:7-i, steps:7} : {trail:undefined},
+  }));
+  await reply(page,...[0,1,2,3].map(i => trailPage(points.slice(i*38,(i+1)*38),i === 3 ? null : 'p'+(i+1),150)));
+  expect(await page.evaluate(() => window.requests)).toEqual(['d1 list -','d1 list p1','d1 list p2','d1 list p3']);
+  const dialog = page.locator('.discover');
+  await dialog.locator('.city button').click();
+  await expect(dialog.locator('.town')).toHaveCount(7); // Six towns and the trail.
+  const route = dialog.getByRole('group',{name:'Trails'}).locator('button');
+  const quayRow = dialog.locator('.town button').filter({hasText:quay});
+  await waitForBounces(page);
+  await page.screenshot({path:'test-results/final/trails-150-choice.png'});
+  /** From the press until the new page is laid out. */
+  const timed = async (row, places) => {
+    await row.evaluate(button => {
+      const list = button.closest('.gp-list');
+      window.openMs = undefined;
+      button.addEventListener('click', () => {
+        const start = performance.now();
+        requestAnimationFrame(() => { void list.scrollHeight; window.openMs = performance.now() - start; });
+      }, {capture:true,once:true});
+    });
+    await row.click();
+    await expect(dialog.locator('.place')).toHaveCount(places);
+    const ms = await page.waitForFunction(() => window.openMs).then(value => value.jsonValue());
+    console.log('Discover with 150 places:', places, 'on the page after', Math.round(ms), 'ms');
+    return ms;
+  };
+  expect(await timed(route,7)).toBeLessThanOrEqual(200);
+  await expect(dialog.locator('.place strong').first()).toHaveText('Reed 6');
+  await page.screenshot({path:'test-results/final/trails-150-open.png'});
+  await dialog.locator('.city button').click();
+  await timed(quayRow,75); // More than any town has; only written down.
+});

@@ -41,7 +41,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
     if (touch) await expect(lines).toContainText('Line 5');
     else await expect(chat).toBeVisible();
 
-    /** The middle of a tile that lies below the lines, and where that is on the map. */
+    /** The middle of a tile that lies below the lines, beside their words, and where that is on the map. */
     const below = () => page.waitForFunction(() => {
       const app = window.jameraPixi, world = window.jameraWorld;
       if (!app.stage.children.length) return null;
@@ -53,7 +53,7 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       for (const off of [0, -.3, .3]) for (let dy = 5; dy > -5; dy--) for (let dx = -2; dx > -8; dx--) {
         const x = at.x + dx * size, y = at.y + (dy + off) * size;
         const inside = r => x > r.left + 2 && x < r.right - 2 && y > r.top + 2 && y < r.bottom - 2;
-        if (inside(row) && !inside(covers) && world.getTile(world.playerX + dx, world.playerY + dy, world.playerZ)) return {x, y, tile:[world.playerX + dx, world.playerY + dy]};
+        if (inside(row) && !inside(covers) && !document.elementFromPoint(x,y)?.closest('.chat-glance-msg') && world.getTile(world.playerX + dx, world.playerY + dy, world.playerZ)) return {x, y, tile:[world.playerX + dx, world.playerY + dy]};
       }
       return null;
     }).then(handle => handle.jsonValue());

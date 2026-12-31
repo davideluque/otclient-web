@@ -66,7 +66,6 @@ function ensureStyles(): void {
       flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .chat-glance-msg .timestamp { display: none; }
-    .chat-glance-msg > * { padding: calc(4 * var(--px)) 0; }
     html:not(.pad-input) .chat-glance-msg > * { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
     .chat-fades:not(.phone-strip) .chat-glance-stack.idle .chat-glance-msg > * { pointer-events: none; }
     .chat-glance-msg:active { background: var(--gp-selected-fill); }

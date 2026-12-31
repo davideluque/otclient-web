@@ -20,6 +20,7 @@ describe('the chat below the game on a computer', () => {
 
   it('starts with three lines, leaves at least one, and gives the game at least 55 percent', () => {
     expect(stripHeight(900, 1)).toBe(203);
+    expect(stripHeight(720, 1)).toBe(174);
     expect(stripHeight(900, 1, 0)).toBe(145);
     expect(stripHeight(900, 1.5, 220)).toBe(330);
     expect(stripHeight(900, 1, 600)).toBe(405);

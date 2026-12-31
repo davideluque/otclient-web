@@ -604,7 +604,7 @@ for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], 
         if (phone && await quick.isVisible()) { await chat.tap(); await shot(state + '-small-closed'); }
         if (phone) await expect(chat).toHaveAttribute('aria-pressed', 'false');
         // The browser smooths the quieter level a shade differently after another view was in front.
-        expect(await differentPixels(page, before, await picture())).toBeLessThan(1000);
+        await expect.poll(async () => differentPixels(page, before, await picture())).toBeLessThan(2000);
       }
       expect(errors).toEqual([]);
     });

@@ -97,6 +97,7 @@ for (const [kind, use] of Object.entries(kinds)) test.describe(kind, () => {
     if (pad) {
       await tap(page, 17);
       await expect(names).toHaveText(['Equipment', 'Backpack']);
+      await page.waitForTimeout(400); // As above: a use that comes at once after another gets no answer.
       await tap(page, 15); await tap(page, 15); await tap(page, 0);
       await expect(names).toHaveText(['Equipment', 'Backpack', 'Bag']);
     } else await expect(windows).toHaveCount(2);

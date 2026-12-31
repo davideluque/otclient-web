@@ -351,3 +351,30 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBeNull();
   });
 });
+
+it('gives mapped combinations to shortcuts without a walk, turn, tap or stuck direction', () => {
+  const turns: Direction[] = [];
+  const keyboard = createKeyboard({
+    onTurn: dir => turns.push(dir),
+    hotkey: e => e.ctrlKey && e.code === 'KeyS' || e.altKey && e.code === 'KeyW',
+  });
+  const down = (code: string, init: KeyboardEventInit) => window.dispatchEvent(new KeyboardEvent('keydown', { code, ...init }));
+  try {
+    for (const [code, modifier] of [['KeyS','ctrlKey'],['KeyW','altKey']]) {
+      down(code, { [modifier]:true });
+      down(code, { repeat:true });
+      expect(keyboard.heldDirection).toBeNull();
+      release(code);
+      expect(keyboard.takeTaps()).toEqual([]);
+      press(code);
+      expect(keyboard.heldDirection).not.toBeNull();
+      down(code, { [modifier]:true, repeat:true });
+      expect(keyboard.heldDirection).toBeNull();
+      release(code);
+      expect(keyboard.takeTaps()).toEqual([]);
+    }
+    down('KeyQ', {altKey:true});
+    expect(keyboard.heldDirection).toBe(Diagonal.NorthWest);
+    expect(turns).toEqual([]);
+  } finally { keyboard.destroy(); }
+});

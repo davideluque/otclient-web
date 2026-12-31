@@ -1,3 +1,4 @@
+import { createKeyMap } from '../keyMap';
 import { parseHotkey } from '../hotkey';
 import { FIRST_SPELLS, type Vocation } from '../spells';
 import { firstBindings, hasPresets, VOCATION_LEVEL } from './bindings';
@@ -9,6 +10,7 @@ import { createPresets } from './presets';
 function createCharacterHotkeys() {
   const presets = createPresets();
   const { words, repeat } = presets;
+  const keys = createKeyMap(words, repeat, /Mac/.test(navigator.platform));
   let owner: HotkeyOwner | null = null;
   /** In this session: a beginner was seen, and the first spells of the vocation were given. Holds also where nothing can be saved. */
   let levelSeen = false, learned = false;
@@ -36,7 +38,7 @@ function createCharacterHotkeys() {
   }
   const hotkeys = {
     /** The ones in use, and with which of them the game repeats. The arrays stay the same ones. */
-    words, repeat, presets,
+    words, repeat, presets, keys,
     onLearned: null as (() => void) | null,
     get owner() { return owner; },
     enter(who: HotkeyOwner | null): void {
@@ -44,6 +46,7 @@ function createCharacterHotkeys() {
       levelSeen = learned = false;
       heard = null;
       presets.load(who?.id);
+      keys.load(who?.id);
     },
     /**
      * The first hotkeys (#909, #965): a beginner gets the two spells everybody can cast, and from level 8 on those of

@@ -9,37 +9,39 @@ import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
 import { paneSlot } from '../lib/openPanes';
 import { saveDeviceSetting } from '../lib/deviceSettings';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
+import { placeOf } from '../lib/keyMap';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
   it('uses physical codes and keeps modified keys, repeats and text editing available', () => {
-    expect(['F1','F2','F6','F7','Enter','F10','KeyX'].map(code => shortcutFor(code,false,false,false)))
+    expect(['F1','F2','F6','F7','Enter','F10','KeyX'].map(code => shortcutFor(code)))
       .toEqual([0,1,5,null,'chat','help',null]);
-    expect(shortcutFor('F1',true,false,false)).toBeNull();
-    expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
+    expect(shortcutFor('Ctrl+F1')).toBeNull();
+    expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code)))
       .toEqual([0,1,5,null,null,null]);
-    expect(['Digit1','Digit6','Digit7','F1','KeyR','Enter'].map(code => shortcutFor(code,false,false,false,true)))
+    expect(['Digit1','Digit6','Digit7','F1','KeyR','Enter'].map(code => shortcutFor('Shift+' + code)))
       .toEqual([6,11,null,null,null,'stay']);
-    expect([shortcutFor('KeyR',false,false,false), shortcutFor('KeyR',false,true,false), shortcutFor('KeyR',false,false,true)]).toEqual(['set',null,null]);
-    expect(shortcutFor('KeyR',true,false,false)).toBeNull(); // Ctrl or Cmd + R loads the page again.
-    expect(shortcutFor('KeyQ',false,false,false)).toBeNull(); // It walks.
-    expect(shortcutFor('Digit1',true,false,false,true)).toBeNull();
-    expect(shortcutFor('Digit1',true,false,false)).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
-    expect(shortcutFor('Enter',false,true,false)).toBeNull();
-    expect(shortcutFor('F10',false,false,true)).toBeNull();
+    expect([shortcutFor('KeyR'), shortcutFor('KeyR',true), shortcutFor('KeyR',false,true)]).toEqual(['action:next-set',null,null]);
+    expect(shortcutFor('Ctrl+KeyR')).toBeNull(); // Ctrl or Cmd + R loads the page again.
+    expect(shortcutFor('KeyQ')).toBeNull(); // It walks.
+    expect(shortcutFor('Ctrl+Shift+Digit1')).toBeNull();
+    expect(shortcutFor('Ctrl+Digit1')).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
+    expect(shortcutFor('Enter',true)).toBeNull();
+    expect(shortcutFor('F10',false,true)).toBeNull();
   });
 
   it('maps a bare Escape to stop and leaves modified or repeating Escape alone', () => {
-    expect(shortcutFor('Escape',false,false,false)).toBe('stop');
-    expect(shortcutFor('Escape',true,false,false)).toBeNull();
-    expect(shortcutFor('Escape',false,true,false)).toBeNull();
-    expect(shortcutFor('Escape',false,false,true)).toBeNull();
+    expect(shortcutFor('Escape')).toBe('stop');
+    expect(shortcutFor('Ctrl+Escape')).toBeNull();
+    expect(shortcutFor('Escape',true)).toBeNull();
+    expect(shortcutFor('Escape',false,true)).toBeNull();
   });
 });
 
 it('Alt + physical Q loots once, never walks on repeat or release, and leaves typing alone', () => {
-  const keys = createKeyboard(), loot = vi.fn();
-  const off = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, undefined, undefined, undefined, undefined, loot);
+  const keys = createKeyboard({ hotkey: e => !!characterHotkeys.keys.binding(placeOf(e)) }), loot = vi.fn();
+  const off = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, { press: loot });
   const field = document.body.appendChild(document.createElement('input'));
   const press = (target: HTMLElement, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyQ', key: 'œ', altKey: true, ...init });
@@ -59,6 +61,7 @@ it('Alt + physical Q loots once, never walks on repeat or release, and leaves ty
   expect(keys.heldDirection).toBe(Diagonal.NorthWest);
   up();
   expect(loot).toHaveBeenCalledTimes(1);
+  expect(loot).toHaveBeenCalledWith('action:loot-nearby', false);
   field.remove();
   off();
   keys.destroy();
@@ -66,7 +69,7 @@ it('Alt + physical Q loots once, never walks on repeat or release, and leaves ty
 
 describe('Space', () => {
   function start() {
-    const next = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, next);
+    const next = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, { press: binding => { if (binding === 'action:attack') next(); } });
     const send = (type: string, el: HTMLElement, init: KeyboardEventInit = {}) => {
       const event = new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, cancelable: true, ...init });
       el.dispatchEvent(event);
@@ -126,7 +129,9 @@ describe('Space', () => {
 });
 
 it('I and M open the inventory and the map, but not while somebody types or something else is open', () => {
-  const inventory = vi.fn(), map = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, undefined, inventory, map);
+  const inventory = vi.fn(), map = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, {
+    press(binding) { if (binding === 'action:inventory') inventory(); if (binding === 'action:map') map(); },
+  });
   const press = (el: HTMLElement, init: KeyboardEventInit = {}) => {
     for (const code of ['KeyI', 'KeyM']) el.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init }));
     return [inventory.mock.calls.length, map.mock.calls.length];
@@ -295,4 +300,78 @@ describe('Escape stop binding', () => {
     scope.remove();
     off();
   });
+});
+
+it('moves the menu rules and help with the action, and holds back a key outside the browser list', () => {
+  const { keys } = characterHotkeys;
+  const press = vi.fn(), off = bindDesktopShortcuts(vi.fn(), vi.fn(), undefined, { press });
+  const menu = document.body.appendChild(document.createElement('div'));
+  const down = (code: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { bubbles:true, cancelable:true, code, ...init });
+    document.body.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  try {
+    keys.assign('KeyR', '');
+    keys.assign('KeyI', 'exura');
+    keys.assign('Shift+KeyB', 'action:inventory');
+    keys.assign('Backquote', 'action:map');
+    keys.assign('KeyG', 'action:attack');
+    menu.className = 'game-menu-pane open';
+    down('KeyB', {shiftKey:true}); down('Backquote'); down('KeyG');
+    expect(press).not.toHaveBeenCalled();
+    down('KeyI');
+    expect(press).toHaveBeenCalledWith('exura', false);
+    menu.remove();
+    expect(down('Backquote')).toBe(true);
+    down('KeyB', {shiftKey:true}); down('KeyG');
+    expect(press.mock.calls.slice(1)).toEqual([['action:map',false],['action:inventory',false],['action:attack',false]]);
+    down('F10');
+    const help = document.querySelector('.keyboard-controls')!.textContent;
+    expect(help).toContain('Shift + B   Open and close your inventory');
+    expect(help).not.toContain('Next set of hotkeys');
+  } finally { menu.remove(); off(); keys.reset(); }
+});
+
+it('repeats a spell on a key or the current ring only at cooldown, until release, blur or a window', () => {
+  vi.useFakeTimers();
+  const { keys, words, repeat } = characterHotkeys;
+  const press = vi.fn(), ring = vi.fn();
+  const off = bindDesktopShortcuts(ring, vi.fn(), undefined, { press, set: () => 1, cooldown: () => 500 });
+  const send = (code: string, init: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable:true, ...init }));
+  const before = words[6], again = repeat[6];
+  const pane = document.createElement('div');
+  try {
+    keys.assign('Ctrl+KeyS', 'exura', true);
+    keys.assign('Shift+Digit1', 'exori', true);
+    send('KeyS', {ctrlKey:true});
+    send('KeyS', {ctrlKey:true, repeat:true});
+    send('Digit1');
+    vi.advanceTimersByTime(499);
+    expect(press.mock.calls).toEqual([['exura', false]]);
+    expect(ring.mock.calls).toEqual([[0]]);
+    vi.advanceTimersByTime(1);
+    expect(press.mock.calls.slice(1)).toEqual([['exura', true],['exori', true]]);
+    window.dispatchEvent(new KeyboardEvent('keyup', {code:'KeyS'}));
+    vi.advanceTimersByTime(100);
+    expect(press.mock.calls.slice(3)).toEqual([['exori', true]]);
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(200);
+    expect(press).toHaveBeenCalledTimes(4);
+    send('F1');
+    pane.dataset.padDialog = '';
+    document.body.appendChild(pane);
+    vi.advanceTimersByTime(100);
+    pane.remove();
+    vi.advanceTimersByTime(100);
+    expect(press).toHaveBeenCalledTimes(4);
+    send('F1');
+    send('MetaLeft', {metaKey:true});
+    vi.advanceTimersByTime(100);
+    expect(press).toHaveBeenCalledTimes(4);
+  } finally {
+    off(); keys.reset(); pane.remove();
+    words[6] = before; repeat[6] = again;
+    vi.useRealTimers();
+  }
 });

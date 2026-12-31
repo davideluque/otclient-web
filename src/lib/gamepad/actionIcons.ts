@@ -31,6 +31,8 @@ const signs: Record<string, Sign> = {
     over: all(line(11, 13, 26, 13, 1), line(11, 16.5, 26, 16.5, 1), line(11, 20, 20, 20, 1)), overLight: '#26345c', overDark: '#26345c' },
   'action:controls': { main: all(box(MID, 18, 10.5, 5.5), dot(9.5, 22, 4.5), dot(27.5, 22, 4.5)),
     over: all(line(10, 17, 15, 17, 1), line(12.5, 14.5, 12.5, 19.5, 1), dot(24, 15.5, 1.4), dot(26.5, 18.5, 1.4)), overLight: '#26345c', overDark: '#26345c' },
+  'action:next-set': { main: all(dot(11, 12, 3), dot(11, 25, 3), dot(19, MID, 3)),
+    over: all(line(25, 12, 31, MID, 1.7), line(31, MID, 25, 25, 1.7)) },
   'action:next-preset': { main: all(box(14, 12, 5.5, 2), box(14, MID, 5.5, 2), box(14, 25, 5.5, 2)),
     over: all(line(24, 11.5, 31, MID, 1.7), line(31, MID, 24, 25.5, 1.7)) },
   'action:inventory': { main: all(box(MID, 20.5, 9.5, 8.5), box(MID, 13, 7.5, 3), ring(MID, 9.5, 3.5, 1.2)),

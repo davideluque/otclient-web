@@ -34,7 +34,11 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   async function edit(index?: number, itemChoices?: string[]): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
-    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { index, tips: host.tips } });
+    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, itemChoices, touch: { keys: characterHotkeys.keys, index, tips: host.tips } });
+  }
+  function nextSet(): void {
+    const set = buttons.nextSet();
+    if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 });
   }
   const actions: Partial<Record<NamedAction, () => void>> = {
     next: () => host.combat()?.attackNextMonster(),
@@ -45,6 +49,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     'fighting-style': () => { if (host.modes) nextFightingStyle(host.modes); },
     'loot-nearby': () => host.modes?.lootNearby(),
     sheet: () => void edit(),
+    'next-set': nextSet,
     'next-preset': () => {
       presets.next();
       showPopup(presets.names().length > 1 ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.');
@@ -92,8 +97,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   window.addEventListener('storage', otherTab);
   return {
     el: buttons.el, edit, key: buttons.key, release: buttons.release, firstSet: buttons.firstSet,
-    /** R lies beside E: who pressed it by accident has to see at once that another set is on. */
-    nextSet(): void { const set = buttons.nextSet(); if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 }); },
+    nextSet, press, get set() { return buttons.set; },
     destroy(): void {
       gone = true;
       clearInterval(timer);

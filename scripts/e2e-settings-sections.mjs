@@ -183,6 +183,7 @@ for (const pad of [false, true]) {
     } else {
       await page.locator('.game-menu-btn').click();
       await page.locator('.game-menu-pane').getByRole('button',{name:'Hotkeys',exact:true}).click();
+      await page.getByRole('tab',{name:'Ring',exact:true}).click();
     }
     await expect(hotkeys).toBeVisible();
     await page.locator('.pad-spot').nth(2).click();

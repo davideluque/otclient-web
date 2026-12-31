@@ -393,7 +393,7 @@ describe('the chat on a computer', () => {
   it('keeps the mode on a click on a tab, and the recipient beside the sign with or without a draft', () => {
     const { manager, field, sign, write } = controls();
     expect(field.placeholder).toBe('');
-    expect(sign.nextElementSibling?.textContent).toBe('Nearby · everyone can read this');
+    expect(sign.nextElementSibling?.textContent).toBe('Nearby');
     manager.openPrivateChannel('Player');
     const tab = (which: string) => {
       const button = one(`.quick-chat-tabs button:${which}-child`);
@@ -403,12 +403,12 @@ describe('the chat on a computer', () => {
     tab('last');
     expect(document.activeElement).not.toBe(field); // Who only looks at a tab still walks with W.
     expect(sign.textContent).toBe('Hotkeys on · Enter to chat');
-    expect(sign.nextElementSibling?.textContent).toBe('To Player · private');
+    expect(sign.nextElementSibling?.textContent).toBe('To Player');
     sign.click();
     tab('first'); tab('last');
     expect(document.activeElement).toBe(field);
     write('hello');
-    expect(sign.nextElementSibling?.textContent).toBe('To Player · private');
+    expect(sign.nextElementSibling?.textContent).toBe('To Player');
     sign.click();
     expect(document.activeElement).not.toBe(field);
   });

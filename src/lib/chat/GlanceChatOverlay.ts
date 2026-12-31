@@ -42,7 +42,7 @@ function ensureStyles(): void {
   style.textContent = `
     /* Plain lines on a soft shade in the corner (#693, #808), a few rows high. The lines fill it from
        the bottom, and the first that does not fit whole wraps to a next column, out of sight.
-       They only show something: a press goes to the tile below them (#1131). */
+       A press on the words opens their chat (#1087). Beside them it goes to the tile below (#1131). */
     .chat-glance-stack {
       -webkit-tap-highlight-color: transparent; pointer-events: none;
       position: fixed; z-index: 19; display: flex; flex-direction: column-reverse; /* The newest line comes first. */ user-select: none;
@@ -66,6 +66,9 @@ function ensureStyles(): void {
       flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .chat-glance-msg .timestamp { display: none; }
+    html:not(.pad-input) .chat-glance-msg > * { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+    .chat-fades:not(.phone-strip) .chat-glance-stack.idle .chat-glance-msg > * { pointer-events: none; }
+    .chat-glance-msg:active { background: var(--gp-selected-fill); }
     .chat-open-btn {
       position: fixed; z-index: 19;
       width: calc(44*var(--px)); height: calc(44*var(--px)); min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
@@ -88,7 +91,7 @@ function ensureStyles(): void {
 
 export interface GlanceChatOverlayOptions {
   chatManager: ChatManager;
-  onOpenQuick: () => void;
+  onOpenQuick: (msg?: ChatMessage) => void;
   /** The chat button: it closes the quick chat again. Without it the button only opens. */
   onToggle?: () => void;
   parent?: HTMLElement;
@@ -135,7 +138,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     };
     add(channel.messages);
     add(opts.chatManager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages, msg => isDefault || age(msg) < newsAge);
-    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => !msg.toNpc);
+    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => !msg.toNpc && !found.includes(msg));
     return found.reverse().sort(asHeard);
   };
   const latest = (channel: Channel): ChatMessage[] => newest(channel, STAY_MAX).slice(-STAY_MAX);
@@ -155,6 +158,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
       shown = recent;
       stack.replaceChildren(...recent.map((msg, i) => {
         const row = buildMessageRow(msg, 'chat-glance-msg');
+        row.onclick = () => opts.onOpenQuick(msg);
         if (isPersistentGlanceMessage(msg)) row.classList.add('persistent');
         else if (i < recent.length - 1) row.classList.add('faded');
         return row;

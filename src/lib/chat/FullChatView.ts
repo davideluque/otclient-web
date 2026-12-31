@@ -7,7 +7,7 @@ import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readin
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { createAudienceLine } from './audience';
-import { submitChatInput, tooFarToTell, type SendPacketFn } from './ChatUI';
+import { cannotSend, submitChatInput, type SendPacketFn } from './ChatUI';
 
 /**
  * Full-screen chat interface — the second consumer of the ChatManager
@@ -98,12 +98,14 @@ function ensureStyles(): void {
     .phone-upright .full-chat-tabs button { padding: 0 8px; max-width: calc(100% - var(--tab-gap)); }
     .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
     .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row, .full-chat-card.naming .chat-audience { display: none; }
-    .full-chat .chat-audience { flex: none; padding: calc(6*var(--gp-u)) 0 0; color: var(--gp-soft); font-size: .85em; }
+    .full-chat .chat-audience { flex: none; align-self: center; min-height: 0; max-width: 40%; padding: 0 calc(8*var(--px)) 0 0; white-space: normal; overflow-wrap: anywhere; color: var(--gp-soft); font-size: .85em; }
+    .pad-input .full-chat-input-row { flex-wrap: wrap; }
+    .pad-input .full-chat .chat-audience { flex-basis: 100%; max-width: none; padding: 0 0 calc(6*var(--gp-u)); }
     .full-chat-messages { flex-grow: 1; padding: calc(6*var(--gp-u)) 0; }
     .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
     .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); }
-    .full-chat .chat-audience, .full-chat-private { border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row, .full-chat-private { border-top: 1px solid var(--gp-divider); }
     .full-chat-input-row > * { min-height: max(44*var(--px), 44*var(--gp-u)); }
     .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: calc(8*var(--px)); }
@@ -167,9 +169,9 @@ export function createFullChatView(
   const newBtn = el.querySelector('.full-chat-new') as HTMLButtonElement;
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
-  const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
-  const reads = createAudienceLine(chatManager, protocol.chat);
-  (el.querySelector('.full-chat-input-row') as HTMLElement).before(reads.el);
+  const reads = createAudienceLine(chatManager, protocol.chat, inputEl);
+  const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts(), reads.draw);
+  (el.querySelector('.full-chat-input-row') as HTMLElement).prepend(reads.el);
   const actions = viewOpts.channelActions;
   const smallerBtn = el.querySelector('.full-chat-smaller') as HTMLButtonElement;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
@@ -260,7 +262,7 @@ export function createFullChatView(
     }
     showHints(hints, name, [...line, [['circle'], 'Back']]);
   };
-  const stopPad = onPadChange(() => { if (isOpen()) draw(); });
+  const stopPad = onPadChange(() => { if (isOpen()) { reads.draw(); draw(); } });
   el.addEventListener('focusin', draw);
 
   /** Counts on the tabs, without making them again for every message. */
@@ -364,7 +366,7 @@ export function createFullChatView(
   };
 
   const handleSend = (): void => {
-    if (tooFarToTell(chatManager, protocol, inputEl.value)) return;
+    if (cannotSend(chatManager, inputEl.value)) return;
     const text = draft.take();
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
     draw();

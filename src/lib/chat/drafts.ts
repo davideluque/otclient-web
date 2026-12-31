@@ -86,7 +86,7 @@ export function forgetSent(): void { last?.drafts.forgetSent(); }
  * Shows the open tab's draft in `field` and keeps what is written there with that tab. Shift + Up and Down go through
  * the messages sent before, as in Tibia; a button at the end of the field does it for a finger.
  */
-export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts: ChatDrafts) {
+export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts: ChatDrafts, changed: () => void) {
   let shown: Channel | undefined;
   /** The half-written text that came back when an earlier message was sent, and until when it cannot follow it. */
   let returned = { text: '', until: 0 };
@@ -103,8 +103,9 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
   const fill = (): void => {
     field.value = drafts.get(shown);
     button.hidden = !drafts.hasSent(shown);
+    changed();
   };
-  field.addEventListener('input', () => drafts.set(shown, field.value));
+  field.addEventListener('input', () => { drafts.set(shown, field.value); changed(); });
   /** `again`: also when the tab is the same, because another view may have written in it. */
   const show = (again = false): void => {
     if (shown === manager.activeChannel && !again) return;
@@ -139,7 +140,14 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
      * the half-written text is in the field again, and must not go out by itself.
      */
     sendWith(sendButton: HTMLElement, send: (event?: KeyboardEvent) => void): void {
-      sendButton.addEventListener('click', () => send());
+      let pressed: Channel | undefined;
+      sendButton.addEventListener('pointerdown', () => { pressed = shown; });
+      sendButton.addEventListener('click', event => {
+        // The server can close a tab between pressing and releasing Send.
+        const moved = pressed && pressed !== shown;
+        pressed = undefined;
+        if (!event.detail || !moved) send();
+      });
       for (const el of [field, sendButton]) el.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         if (event.repeat) event.preventDefault(); // It would click the button again.

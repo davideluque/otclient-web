@@ -30,7 +30,8 @@
 .strip.folded .quick-chat-head-actions > :not(.quick-chat-close) { display:none }
 .strip.folded .quick-chat-head { height:100% }
 .strip.folded .strip-last, .strip.folded .strip-unread { display:block; align-self:center; padding:0 calc(12*var(--gp-u)) }
-.strip.folded .strip-last { flex:1; min-width:0 }
-.strip-message { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.strip.folded .strip-last { display:flex; align-self:stretch; align-items:center; flex:1; min-width:0; cursor:pointer }
+.strip-message { width:fit-content; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.strip-message:active { background:var(--gp-selected-fill) }
 .strip-message .timestamp { margin-right:.4em; color:var(--gp-soft) }
 .strip-message .sender { color:var(--gp-gold); font-weight:700 }

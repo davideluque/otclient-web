@@ -107,8 +107,12 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
 
 /** Calls back when a pad is picked up or put down, or its buttons get other names or are other ones. */
 export function onPadChange(changed: () => void): () => void {
-  const observer = new MutationObserver(changed);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
+  const root = document.documentElement;
+  // Taking away a class that is not there is reported too. Drawing the panel again then would swallow the press on a button.
+  const observer = new MutationObserver(records => {
+    if (records.some(({ attributeName, oldValue }) => oldValue !== root.getAttribute(attributeName!))) changed();
+  });
+  observer.observe(root, { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
   document.addEventListener('pad-input-changed', changed);
   return () => { observer.disconnect(); document.removeEventListener('pad-input-changed', changed); };
 }

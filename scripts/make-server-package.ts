@@ -5,7 +5,7 @@
 // in: no game files, no .env.local, no address. A check at the end makes sure.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +23,17 @@ export function packageProblems(folder: string): string[] {
     if (/(^|\/)assets\/\d+\//.test(name)) problems.push('in the folder of the game files');
     return problems.map((problem) => `${name}: ${problem}`);
   });
+}
+
+/** The TV's folder gets the browser's own file wherever both have the same, such as the music: the package and the server's disk then hold it once. */
+export function shareFiles(web: string, tv: string): void {
+  for (const entry of readdirSync(tv, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name), same = join(web, relative(tv, file));
+    if (!existsSync(same) || !readFileSync(file).equals(readFileSync(same))) continue;
+    rmSync(file);
+    linkSync(same, file);
+  }
 }
 
 function makePackage(root: string): void {
@@ -59,6 +70,9 @@ function makePackage(root: string): void {
       // The list of 7.6 file names. Game files come from the server's own folder.
       rmSync(join(content, to, 'assets/760'), { recursive: true, force: true });
     }
+    // Only for looking into the TV's build at home (npm run tv:inspect).
+    for (const name of readdirSync(join(content, 'tv/assets'))) if (name.endsWith('.map')) rmSync(join(content, 'tv/assets', name));
+    shareFiles(join(content, 'web'), join(content, 'tv'));
     cpSync(join(source, 'platforms/server'), join(content, 'server'), { recursive: true });
     copyFileSync(join(source, 'scripts/check-asset-dir.ts'), join(content, 'server/check-asset-dir.ts'));
     writeFileSync(join(content, 'VERSION.txt'), `${version}\n`);

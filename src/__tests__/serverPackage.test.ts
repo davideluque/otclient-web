@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { packageProblems } from '../../scripts/make-server-package';
+import { packageProblems, shareFiles } from '../../scripts/make-server-package';
 
 describe('content of the server package', () => {
   let folder: string;
@@ -39,5 +40,22 @@ describe('content of the server package', () => {
   it('refuses a link, which could bring in a file from elsewhere', () => {
     symlinkSync('/etc/hostname', join(folder, 'page.html'));
     expect(packageProblems(folder)).toEqual(['page.html: a link or a special file']);
+  });
+
+  it('holds what both builds share only once, and unpacks to two whole folders', () => {
+    const inside = (name: string) => join(folder, name), number = (name: string) => statSync(inside(name)).ino;
+    put('a/web/audio/town.mp3', 'la la la');
+    put('a/tv/audio/town.mp3', 'la la la');
+    put('a/web/play.html', 'browser');
+    put('a/tv/play.html', 'tv');
+    put('a/tv/only.js', 'tv');
+    shareFiles(inside('a/web'), inside('a/tv'));
+    expect(packageProblems(folder)).toEqual([]);
+    mkdirSync(inside('b'));
+    execFileSync('tar', ['-czf', inside('p.tar.gz'), '-C', inside('a'), '.']);
+    execFileSync('tar', ['-xzf', inside('p.tar.gz'), '-C', inside('b')]);
+    expect(number('b/tv/audio/town.mp3')).toBe(number('b/web/audio/town.mp3'));
+    expect(['web/audio/town.mp3', 'tv/audio/town.mp3', 'web/play.html', 'tv/play.html', 'tv/only.js'].map(name => readFileSync(inside('b/' + name), 'utf8')))
+      .toEqual(['la la la', 'la la la', 'browser', 'tv', 'tv']);
   });
 });

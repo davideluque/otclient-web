@@ -6,6 +6,8 @@ import { setWorldTextCovered, setWorldTextUnit, setWorldTextZoom } from '../rend
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
 import { chatStrip, fillsWorld, shareComputerScreen, STRIP_EVENT } from '../ui/chatStrip';
+import { createDesktopColumns } from '../ui/desktopColumns';
+import { desktopPlan, publishPlan, sidePanels } from '../ui/desktopPlan';
 import { KEYBOARD_PX, PHONE_CHAT_EVENT, isUprightPhone, phoneChatOpen, publishPhoneScreen, sharePhoneScreen } from '../ui/phoneScreen';
 
 /**
@@ -139,6 +141,8 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   /** The height of the page without a keyboard, for each width: upright and sideways. */
   const heights = new Map<number, number>();
 
+  const columns = createDesktopColumns();
+
   const apply = (): void => {
     const viewport = window.visualViewport;
     const width = viewport?.width ?? window.innerWidth;
@@ -150,14 +154,20 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     const strip = chatStrip();
     const u = strip ? unit.getBoundingClientRect().width / 100 || 1 : 1;
     const computer = strip && shareComputerScreen(visible, u, strip);
-    document.documentElement.classList.toggle('low-world', !!computer && computer.worldBottom < 555 * u);
+    const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size')) || 1;
+    const plan = strip && computer && sidePanels() ? desktopPlan(width, visible, size, strip, computer.tile) : null;
+    publishPlan(plan, offset, top);
+    columns.arrange();
+    document.documentElement.classList.toggle('low-world', !plan && !!computer && computer.worldBottom < 555 * u);
     // Use the controller's cover zoom, but leave wood on either side before losing the eighth row.
     const fill = fillsWorld();
     document.documentElement.classList.toggle('fill-world', fill);
     const limit = computer?.tile ?? (fill ? visible / 8 : Infinity);
-    const w = Math.min(width, LANDSCAPE_PLAY_TILES_X * limit);
-    const left = offset + (width - w) / 2;
-    const free = readPlayArea(w, computer?.worldBottom ?? visible);
+    const w = plan?.world.width ?? Math.min(width, LANDSCAPE_PLAY_TILES_X * limit);
+    const left = offset + (plan?.world.x ?? (width - w) / 2);
+    const above = top + (plan?.world.y ?? 0);
+    const height = plan?.world.height ?? computer?.worldBottom ?? visible;
+    const free = readPlayArea(w, height);
     // Zoomed in, the visible part says nothing about a keyboard.
     let whole = viewport && viewport.scale > 1.01 ? visible : Math.max(visible, window.innerHeight);
     // Some browsers make the whole page lower for the keyboard. The world must not shrink with it.
@@ -168,9 +178,9 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
       ? sharePhoneScreen({ width: w, height: whole, visible, insetTop: free.y, insetBottom: visible - free.y - free.height, chatOpen: phoneChatOpen() }) : null;
     publishPhoneScreen(phone, top, free.y);
     // The canvas ends where the world does; the player stands in the middle of the play area.
-    const h = phone?.worldBottom ?? computer?.worldBottom ?? visible;
+    const h = phone?.worldBottom ?? height;
     const style = document.documentElement.style;
-    if (phone || computer || fill) style.setProperty('--world-bottom', (top + h) + 'px');
+    if (phone || computer || fill) style.setProperty('--world-bottom', (above + h) + 'px');
     else style.removeProperty('--world-bottom');
     const area = phone ? { ...free, y: 2 * phone.playerY - h, height: 2 * (h - phone.playerY) } : free;
     if (area.width < 1 || area.height < 1) return;
@@ -187,7 +197,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     // noise so a stable viewport cannot trigger endless layout work.
     const positionChanged = !Number.isFinite(currentLeft) || !Number.isFinite(currentTop)
       || Math.abs(left - currentLeft) > 0.01
-      || Math.abs(top - currentTop) > 0.01;
+      || Math.abs(above - currentTop) > 0.01;
     // visualViewport.resize fires liberally (URL-bar reveal, pinch) and
     // the cold-start path applies twice by design — skip the renderer
     // churn and the downstream recenters when nothing actually changed.
@@ -197,9 +207,9 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     playAreas.set(app, { area, extent: visibleTileExtent(w, h, area, zoom) });
     // Fixed text follows the same tile as the camera, including the phone's reduced world and keyboard offset.
     style.setProperty('--player-x', (left + area.x + area.width / 2) + 'px');
-    style.setProperty('--player-y', (top + area.y + area.height / 2) + 'px');
+    style.setProperty('--player-y', (above + area.y + area.height / 2) + 'px');
     style.setProperty('--world-tile', (zoom * TILE_SIZE) + 'px');
-    style.setProperty('--play-bottom', (top + area.y + area.height) + 'px');
+    style.setProperty('--play-bottom', (above + area.y + area.height) + 'px');
     if (ratioChanged) {
       app.renderer.resize(w, h, ratio);
       // From 1920x1080 at 2 to 3840x2160 at 1 the canvas has as many pixels as before, and Pixi keeps the old size.
@@ -217,7 +227,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     // rectangle instead of leaving it at layout (0, 0), which makes the
     // centered scene appear cropped / zoomed after the login overlay hides.
     app.canvas.style.left = `${left}px`;
-    app.canvas.style.top = `${top}px`;
+    app.canvas.style.top = `${above}px`;
     app.stage.scale.set(zoom);
     setWorldTextZoom(zoom, app.renderer.resolution);
     window.dispatchEvent(new Event(VIEWPORT_EVENT));
@@ -290,6 +300,8 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
 
   return () => {
     playAreas.delete(app);
+    columns.destroy();
+    publishPlan(null);
     document.documentElement.classList.remove('low-world', 'fill-world');
     for (const name of ['--player-x', '--player-y', '--world-tile', '--play-bottom', '--world-bottom']) document.documentElement.style.removeProperty(name);
     if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);

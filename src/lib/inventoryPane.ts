@@ -12,7 +12,7 @@
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { markWornCell } from './itemDrag';
-import { paneSlot } from './openPanes';
+import { dockedOr, paneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress } from './ui/mousePress';
 import type { MousePress } from './ui/mouseRules';
@@ -23,6 +23,9 @@ export const INVENTORY_SLOTS = [
 ] as const;
 
 export type InventorySlotName = (typeof INVENTORY_SLOTS)[number];
+
+/** The word in an empty place. The long names do not fit in it. */
+const slotWord = (slot: InventorySlotName): string => ({ necklace: 'neck', backpack: 'bag' } as Partial<Record<InventorySlotName, string>>)[slot] ?? slot;
 
 /** Wire slot byte (1-based, creature.h) → slot name. */
 export function slotName(wireSlot: number): InventorySlotName | null {
@@ -118,7 +121,7 @@ export function createInventoryPane(
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close inventory');
   closeBtn.addEventListener('click', () => opts.onClose?.());
-  const slot = paneSlot(() => opts.onClose?.(), 'inventory');
+  const slot = paneSlot(() => opts.onClose?.(), dockedOr('inventory'));
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 
@@ -134,7 +137,7 @@ export function createInventoryPane(
     cell.style.gridRow = String(Math.floor(index / 3) + 2);
     const label = document.createElement('span');
     label.className = 'label';
-    label.textContent = name;
+    label.textContent = slotWord(name);
     const count = document.createElement('span');
     count.className = 'count';
     cell.append(label, count);
@@ -169,7 +172,7 @@ export function createInventoryPane(
       s.cell.querySelector('canvas')?.remove();
       if (itemId === null) {
         s.cell.classList.remove('filled');
-        s.label.textContent = slot;
+        s.label.textContent = slotWord(slot);
         s.count.textContent = '';
       } else {
         s.cell.classList.add('filled');

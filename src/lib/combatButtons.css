@@ -12,6 +12,9 @@
 .combat-buttons button:active { filter:brightness(1.3) }
 .combat-buttons button.selected { outline:3px solid var(--gp-selected); outline-offset:2px }
 
+/* The three fighting styles in one button, where there is room for it: the action bar between the side panels. */
+html:not(.framed) .combat-buttons .style { display:none }
+
 /* A finger needs its 44 pixels, whatever the size of the rest. */
 html:not(.tv-layout) .combat-buttons { --side:44px }
 body > .combat-buttons { position:fixed; z-index:24; left:var(--glance-left); bottom:calc(64*var(--gp-u) + var(--chat-height,0px) + 8px) }

@@ -18,7 +18,7 @@ import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { ANY_SLOT } from './net/common/virtualPosition';
 import { markBagCell } from './itemDrag';
-import { closeWholeBattle, paneSlot, type PaneSlot } from './openPanes';
+import { closeWholeBattle, dockedOr, paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress } from './ui/mousePress';
 import type { MousePress } from './ui/mouseRules';
@@ -185,6 +185,7 @@ export function createContainerPane(
   };
 
   const cleanup: (() => void)[] = [];
+  const shut = new Set<string>();
   let front = 0, seen = -1;
   /** Up and down a finger scrolls, sideways it drags (itemDrag.ts). Without anything to scroll it drags every way. */
   const measure = (): void => {
@@ -237,6 +238,14 @@ export function createContainerPane(
     const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
     cleanup.push(makeDraggable(el, head, 'bags'));
+    // In a column of the computer the title folds the window, so there is room for another one.
+    const key = win.dataset.bag!;
+    win.classList.toggle('shut', shut.has(key) && !!el.closest('.side'));
+    head.addEventListener('click', event => {
+      if (!el.closest('.side') || event.target instanceof Element && event.target.closest('button')) return;
+      if (!shut.delete(key)) shut.add(key);
+      win.classList.toggle('shut', shut.has(key));
+    });
     const grid = document.createElement('div');
     grid.className = onPhone ? 'grid gp-list' : 'grid';
     grid.addEventListener('scroll', () => updateFade(grid), { passive: true });
@@ -262,7 +271,7 @@ export function createContainerPane(
     for (const [id, slot] of open) if (!ids.includes(id)) { slot.set(false); open.delete(id); }
     for (const id of ids) {
       if (open.has(id)) continue;
-      const slot = paneSlot(() => opts.onClose?.(id), () => inPlaceOfBattle(id) ? 'inventory' : undefined);
+      const slot = paneSlot(() => opts.onClose?.(id), () => dockedOr(inPlaceOfBattle(id) ? 'inventory' : undefined)());
       slot.set(true);
       open.set(id, slot);
       front = id;

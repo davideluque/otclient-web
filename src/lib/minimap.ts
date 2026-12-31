@@ -301,7 +301,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
 
   function setVisible(visible: boolean) {
     if (!visible) { tools.hidden = true; drag = null; }
-    el.style.display = visible ? 'block' : 'none';
+    el.style.display = visible ? '' : 'none';
     document.documentElement.classList.toggle('no-minimap', !visible);
   }
 

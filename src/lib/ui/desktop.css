@@ -1,0 +1,159 @@
+/* The computer with mouse and keyboard (#1338): one frame around everything, nothing loose on the world.
+   ui/desktopPlan.ts says where the world, the bar, the chat and the two columns stand; this file says how they look.
+   Every distance is one of three: --side-gap between and inside the panels, 12 units between two parts, 6 between squares. */
+html.framed { --panel-line:0 0 0 2px var(--gp-frame),0 0 0 3px var(--gp-outline),var(--gp-shadow) }
+/* Letters, Settings and other pages open over the world and the action bar; the chat stays in view below them. */
+html.framed.computer:not(.pad-input) {
+  --strip-space:calc(100vh - var(--chat-y)); --above-strip:calc(var(--chat-y) - var(--side-gap));
+  --below-status:var(--side-gap); --under-bars:var(--side-gap);
+}
+html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
+.framed body > canvas { border-radius:2px; box-shadow:var(--panel-line) }
+
+.side { position:fixed; z-index:30; top:var(--right-y); height:var(--right-h); box-sizing:border-box; border-radius:4px; background:var(--gp-surface); box-shadow:var(--panel-line);
+  --gp-u:var(--side-u); --px:var(--side-u); --hud-u:var(--side-u); --cross-u:calc(.8*var(--side-u)); --chip-u:calc(.66*var(--side-u)); --gap:calc(12*var(--side-u)); --square:calc(6*var(--side-u));
+  color:var(--gp-text); font:500 calc(16*var(--gp-u))/1.3 var(--gp-font); font-feature-settings:"lnum","tnum"; user-select:none; -webkit-user-select:none }
+.side-right { left:var(--right-x); width:var(--right-w) }
+.side-left { left:var(--left-x); width:var(--left-w) }
+.side-scroll { display:flex; flex-direction:column; box-sizing:border-box; height:100%; padding:0 var(--gap) }
+.side-part { flex:none }
+.side-self { display:flex; flex-direction:column }
+.side .status-bar { order:1 }
+/* A window's own line and air: closed it takes both along. */
+.side .minimap, .side .hud, .side .container-pane .window, .framed .side .skill-pane, .side .trade-pane { box-sizing:border-box; width:auto; padding:var(--gap) 0; border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none }
+.side-left .side-scroll > :last-child > :last-child, .side-left .container-pane .window:last-child { border-bottom:0 }
+
+.side-top { display:flex; align-items:center; padding:var(--gap) 0; border-bottom:1px solid var(--gp-divider) }
+.framed .side .game-menu-btn { position:static; display:flex; flex:1; align-items:center; justify-content:center; width:auto; height:calc(38*var(--gp-u)); padding:0 calc(14*var(--gp-u)); border:1px solid var(--gp-frame); font:700 calc(16*var(--gp-u))/1 var(--gp-font) }
+.side .game-menu-btn::after { content:"Menu"; margin-left:calc(10*var(--gp-u)) }
+.side .game-menu-btn .button-icon { flex:none; margin:0; width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)) }
+/* Only text in the corner of the world: a click there reaches the game (#1343). */
+.framed .game-metrics.simple { top:calc(var(--world-y) + var(--side-gap))!important; left:auto!important; right:calc(100vw - var(--world-x) - var(--world-w) + var(--side-gap))!important; transform:none!important; font-size:calc(14*var(--side-u))!important;
+  text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000,-1px 1px #000,1px -1px #000,-1px -1px #000,0 0 4px #000 }
+
+.framed .side .minimap { position:relative; top:0!important; right:0!important; display:flex; --map:calc(152*var(--gp-u)); --map-high:min(var(--map),calc(50vh - 240px)) }
+.side .minimap-picture { flex:none; width:var(--map); height:var(--map-high); box-shadow:0 0 0 1px var(--gp-frame) }
+.side .minimap .close-btn { display:none }
+.side .minimap canvas { margin-top:calc((var(--map-high) - var(--map))/2) }
+.framed .side .minimap-tools { position:static; display:flex; flex:1; width:auto; margin-left:calc(8*var(--gp-u)); background:none }
+.framed .side .minimap-tools .gp-button { margin:0; font-size:calc(14*var(--gp-u)) }
+.framed .side .minimap-tools .gp-button + .gp-button { margin-top:calc(4*var(--gp-u)) }
+
+/* A low window: more creatures in the battle list instead of a high map. */
+@media (max-height:719px) {
+  .side { --gap:calc(9*var(--side-u)) }
+  .framed .side .minimap { --map:calc(132*var(--gp-u)) }
+  .framed .side .minimap-tools { display:grid; grid-template-columns:1fr 1fr; grid-gap:calc(4*var(--gp-u)) }
+  .framed .side .minimap-tools .gp-button.gp-button { margin:0 }
+}
+
+.framed .side .hud { position:relative; top:0; left:0; display:grid; height:auto; text-shadow:none }
+.side .hud::before { display:none }
+.framed .side .hud-bars { grid-area:1 / 1 }
+.framed .side .hud .hud-bar { position:relative; top:0; left:0; width:auto; height:calc(24*var(--gp-u)) }
+.framed .side .hud .hud-bar + .hud-bar { margin-top:var(--square) }
+.side .hud .track { box-shadow:0 0 0 1px var(--gp-frame) }
+.framed .side .hud .num, .framed .side .hud .hud-level { font:700 calc(15*var(--gp-u))/calc(24*var(--gp-u)) var(--gp-font); text-shadow:0 0 3px #000,0 1px 2px #000 }
+.framed .side .hud .num { top:0; right:calc(8*var(--gp-u)); left:calc(8*var(--gp-u)); transform:none; text-align:right }
+.side .hud .num small { font-size:1em; color:inherit }
+.side .hud .hp .num::before { content:"Health"; float:left }
+.side .hud .mp .num::before { content:"Mana"; float:left }
+.framed .side .hud .hud-level { position:relative; z-index:1; grid-area:1 / 1; align-self:end; display:flex; width:auto; height:auto; padding-left:calc(8*var(--gp-u)); pointer-events:none }
+.framed .side .hud .hud-level::after { order:-1; margin-right:.3em; font:inherit }
+.framed .side .hud .hud-facts { position:static; display:flex; flex-wrap:wrap; justify-content:space-between; margin-top:calc(10*var(--gp-u)); font-size:calc(15*var(--gp-u)); line-height:1.3; color:var(--gp-soft) }
+.side .hud .hud-facts span + span { margin-left:0 }
+.side .hud .hud-heart { width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)); margin-left:calc(6*var(--gp-u)) }
+.side .hud.low .hp .track { box-shadow:0 0 0 2px #e2493d }
+/* The conditions have their row also without any: nothing below them moves in a fight. */
+.framed .side .status-bar { position:static; max-width:none; overflow:hidden; align-items:center; box-sizing:border-box; height:calc(42*var(--gp-u)); padding:0 1px; border-bottom:1px solid var(--gp-divider) }
+.side .status-bar .chip { flex:0 1 calc(34*var(--chip-u) + 2px); justify-content:center; min-width:calc(24*var(--chip-u) + 2px); padding:0; border-width:1px; box-shadow:none }
+.side .status-bar .chip.named { flex-basis:auto; padding:0 calc(5*var(--chip-u)) }
+/* Close enough that eleven at once still have room. */
+.side .status-bar .chip.on ~ .chip.on { margin-left:calc(5*var(--chip-u)) }
+
+.side-worn { display:flex; justify-content:center; padding:var(--gap) 0; border-bottom:1px solid var(--gp-divider) }
+.framed .side .inventory-pane { position:static; transform:none; margin-top:calc(-1*var(--square)); padding:0; border:0; background:none; font-weight:500;
+  grid-template-columns:repeat(3,calc(44*var(--gp-u))); grid-template-rows:0 repeat(4,calc(44*var(--gp-u))); grid-gap:var(--square) }
+.side .inventory-pane .drag-handle { display:none }
+.side .inventory-pane .slot { overflow:hidden; font-size:max(11px,calc(11*var(--gp-u))); line-height:1 }
+.side .inventory-pane .slot .count, .side .container-pane .cell .count { font-size:calc(13*var(--gp-u)); font-weight:700; text-shadow:0 0 3px #000,0 1px 2px #000 }
+
+.side-around { flex:1 0 calc(96*var(--gp-u)); display:flex; min-height:0 }
+.framed .side .side-around .battle-list { position:static; flex:1; width:auto; height:auto; max-height:none; min-width:0; margin:0 calc(-7*var(--gp-u))!important; padding:var(--gap) calc(7*var(--gp-u)); border:0; background:none; font-size:calc(16*var(--gp-u)) }
+.framed .side .battle-list .entry { padding:calc(5*var(--gp-u)) calc(6*var(--gp-u)) }
+/* One kind of title for every window in a column. */
+.framed .side .battle-list .drag-handle, .framed .side .container-pane .head, .framed .side .skill-pane .head { display:flex; align-items:center; justify-content:flex-start; margin:0; padding:0 0 calc(8*var(--gp-u)); border:0; color:var(--gp-gold); cursor:default!important }
+.side .battle-list .spacer { display:none }
+.framed .side .battle-title { flex:1; justify-content:flex-start }
+.side .battle-list .entries { margin:0 calc(-7*var(--gp-u)) }
+.side .battle-title, .side .container-pane .head .name, .side .skill-pane h3 { font:700 calc(17*var(--gp-u))/1.3 var(--gp-title-font) }
+.side .skill-pane h3 { flex:1 }
+.framed .side .battle-list .drag-handle button, .framed .side .container-pane .head button, .framed .side .skill-pane .head button { flex:none; width:calc(26*var(--gp-u)); height:calc(26*var(--gp-u)); padding:0; background:none; border:0; color:var(--gp-soft); font-size:calc(14*var(--gp-u)) }
+.side .drag-handle button:hover, .side .head button:hover { color:#fff }
+
+.framed .side .container-pane { position:static; display:block; scroll-snap-type:none; max-height:none; overflow:visible; font-weight:500 }
+.framed .side .container-pane > * + * { margin-top:0 }
+.framed .side .container-pane .window { max-height:none }
+/* All its rows, always: a height measured before the bag got here (fitGridRows) would put the next one over it. */
+.framed .side .container-pane .grid.grid { min-height:0; max-height:none!important; padding:0; overflow:visible; scroll-snap-type:none }
+.framed .side .container-pane .head { cursor:pointer!important }
+.framed .side .container-pane .grid { grid-template-columns:repeat(4,calc(46*var(--gp-u))); grid-auto-rows:calc(46*var(--gp-u)); grid-gap:var(--square) }
+.side .container-pane .window.shut .grid, .side .container-pane .window.shut .note { display:none }
+.framed .side .container-pane .window.shut .head { padding-bottom:0 }
+.side .container-pane .note { max-width:none; font-size:calc(14*var(--gp-u)) }
+
+.framed .side .trade-pane, .framed .side .shop-pane { position:static; z-index:auto; transform:none; width:auto; max-height:none; font:500 calc(16*var(--gp-u))/1.3 var(--gp-font) }
+.side .shop-pane .gp-title, .side .trade-pane .gp-title { font:700 calc(17*var(--gp-u))/1.5 var(--gp-title-font); cursor:default!important }
+.framed .side .trade-pane .trade-offers { grid-template-columns:1fr; grid-gap:var(--gap) }
+.framed .side .trade-pane .trade-grid { grid-template-columns:repeat(4,calc(46*var(--gp-u))); grid-gap:var(--square); max-height:calc(98*var(--gp-u)); --trade-cell:calc(46*var(--gp-u)) }
+.side .trade-actions .gp-button { flex:1 }
+/* A shop as wide as a bag: the name, and below it price and amount. */
+.side .shop-pane { padding:var(--gap) 0; border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none }
+.side .shop-pane .gp-head { flex-wrap:wrap }
+.side .shop-pane .gp-title { flex:1 0 78% }
+.side .shop-pane .gp-close { width:calc(26*var(--gp-u)); height:calc(26*var(--gp-u)); margin:0; background:none; border:0; color:var(--gp-soft) }
+.side .shop-pane .gp-amount { order:1; margin:0 var(--gap) 0 0 }
+.side .shop-pane .gp-list { flex:none; height:min(calc(290*var(--gp-u)),34vh) }
+.side .shop-pane .gp-row { display:grid; grid-template-columns:calc(46*var(--gp-u)) 1fr auto; grid-template-rows:auto auto; align-content:center; height:auto; min-height:calc(52*var(--gp-u)); padding:calc(6*var(--gp-u)) calc(4*var(--gp-u)) }
+.side .shop-pane .gp-item { grid-area:1 / 1 / 3 / 2; width:calc(38*var(--gp-u)); height:calc(38*var(--gp-u)); margin:0 }
+.side .shop-pane .label { grid-area:1 / 2 / 2 / 4 }
+.side .shop-pane .price { grid-area:2 / 2; min-width:0; margin:0; text-align:left }
+.side .shop-pane .owned { grid-area:2 / 3; width:auto; margin:0 }
+.side .shop-pane .weight { display:none }
+.side .shop-pane .gp-stepper { grid-area:3 / 1 / 4 / 4; margin:calc(6*var(--gp-u)) 0 0 }
+.side .shop-pane .total { display:block; margin-top:calc(8*var(--gp-u)) }
+.side .shop-pane .total b { margin-left:.5em }
+.side .shop-pane .total .gp-button { width:100%; margin:calc(8*var(--gp-u)) 0 0 }
+
+.framed .side .skill-pane { position:static; max-height:none; font-size:calc(15*var(--gp-u)) }
+.framed .side .skill-pane .skill-scroll { display:block; overflow:visible; -webkit-mask-image:none }
+
+/* The shade covers the whole window; only the chat stays light. The menu opens where its button is. */
+html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat), html.framed.computer:not(.pad-input) .game-menu-backdrop,
+html.framed.computer:not(.pad-input) .settings-pane, html.framed.computer:not(.pad-input) .action-sheet-backdrop { bottom:0 }
+html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat) { padding-bottom:calc(var(--strip-space) + var(--side-gap)) }
+/* The list of all keys needs all the height there is above the chat, not only that around the character. */
+html.framed.computer:not(.pad-input) .keyboard-controls { top:calc((var(--above-strip) + var(--side-gap))/2)!important; left:calc(var(--world-x) + var(--world-w)/2)!important; max-height:calc(var(--above-strip) - var(--side-gap)) }
+html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-y); right:calc(100vw - var(--right-x) - var(--right-w)); max-height:calc(var(--above-strip) - var(--right-y)) }
+
+.framed .quick-chat.strip { --gp-u:var(--side-u); top:var(--chat-y); right:auto; bottom:auto; left:var(--chat-x); width:var(--chat-w); height:var(--chat-h); border:0; border-radius:4px; box-shadow:var(--panel-line) }
+/* Large, the chat takes the place of the world, the bar and the small chat: health and map stay in view beside it. */
+html.framed.computer:not(.pad-input) .full-chat { top:var(--world-y); right:auto; bottom:auto; left:var(--world-x); width:var(--world-w); height:calc(var(--chat-y) + var(--chat-h) - var(--world-y)); padding:0; background:none }
+html.framed.computer:not(.pad-input) .full-chat .full-chat-card { width:100%; max-width:none; height:100%; max-height:none; margin:0; padding-bottom:calc(10*var(--gp-u)) }
+.framed .touch-hotkeys, .framed .loot-row { bottom:calc(100vh - var(--world-bottom) + 12px)!important }
+.framed .touch-hotkeys { right:calc(100vw - var(--world-x) - var(--world-w) + 12px)!important }
+.framed .loot-row { right:calc(100vw - var(--world-x) - var(--world-w) + 12px); left:calc(var(--world-x) + 12px) }
+/* The corner of the world, clear of the fighting buttons and the action bar. */
+html.framed.computer.in-game:not(.pad-input):not(.chat-full):not(.touch-input) .gp-panel.gp-popup {
+  right:calc(100vw - var(--world-x) - var(--world-w) + 12px); bottom:calc(100vh - var(--world-bottom) + 12px);
+  max-width:min(440*var(--gp-u),var(--world-w) - 24px) }
+html.framed.computer.in-game:not(.pad-input):not(.chat-full):not(.touch-input) .gp-panel.gp-popup.gp-letter { max-height:calc(var(--world-bottom) - var(--below-player) - 12px) }
+html.framed.computer:not(.pad-input) .use-with-hint.choose-item { bottom:calc(100vh - var(--world-bottom) + 12px) }
+
+/* A letter is read, not played beside: in a low window it may stand over the chat. */
+@media (max-height:719px) {
+  html.framed.computer:not(.pad-input) .text-window.gp-shade { --card-room:calc(100vh - 32px); align-items:center; z-index:90; padding:16px }
+}
+
+/* The menu of a chat line opens over the chat. */
+html.framed.computer:not(.pad-input) .action-sheet-backdrop { z-index:142 }

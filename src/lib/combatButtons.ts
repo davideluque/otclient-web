@@ -26,9 +26,11 @@ export const fightingStyles = [
   [3, 'Full defense', 'You block more but deal less damage.', shield],
 ] as const;
 
+const nextStyle = ({ modes }: CombatModesBindingHandle) => fightingStyles[modes.state.fightMode % fightingStyles.length];
+
 /** From one style to the next, and says which one it is now. */
 export function nextFightingStyle(binding: CombatModesBindingHandle): void {
-  const [fightMode, name] = fightingStyles[binding.modes.state.fightMode % fightingStyles.length];
+  const [fightMode, name] = nextStyle(binding);
   binding.update({ fightMode });
   showPopup('Fighting style: ' + name, { ms: 1500 });
 }
@@ -58,6 +60,8 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
     b.innerHTML = icon;
     return b;
   }) : [];
+  // One button for the three: only the column of the computer shows it.
+  const style = withStyles ? null : button('style', () => binding.update({ fightMode: nextStyle(binding)[0] }));
   const follow = button('chase', () => toggleCombatMode(binding, 'chase'));
   const safe = button('secure', () => toggleCombatMode(binding, 'secure'));
   const summary = withStyles ? document.createElement('small') : null;
@@ -70,6 +74,12 @@ export function createCombatButtons(binding: CombatModesBindingHandle, withStyle
   }
   function update(state: CombatModesState) {
     choices.forEach((b, i) => b.setAttribute('aria-pressed', String(state.fightMode === fightingStyles[i][0])));
+    if (style) {
+      const [, name, hint, icon] = fightingStyles[state.fightMode - 1];
+      style.title = `Fighting style: ${name}. ${hint} Click for ${nextStyle(binding)[1]}.`;
+      style.setAttribute('aria-label', 'Fighting style: ' + name);
+      style.innerHTML = icon;
+    }
     if (summary) summary.textContent = fightingStyles[state.fightMode - 1][1] + (state.chase ? ' · Chase' : ' · Stand')
       + (state.secure ? ' · Secure mode on' : ' · Secure mode off');
     draw(follow, 'chase', state.chase, state.chase ? 'You follow your target.' : 'You do not follow your target.', state.chase ? chase : stand);

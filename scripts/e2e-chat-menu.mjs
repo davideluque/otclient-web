@@ -1,4 +1,5 @@
 /* global window, document, navigator */
+import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { press, select, tap } from './controller-flow.mjs';
 import { enter860, login860 } from './lib/chat.mjs';
@@ -87,10 +88,17 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
           const boxes = [...parts].map(part => part.getBoundingClientRect()).filter(r => r.width && r.height);
           return boxes.every((a, i) => boxes.slice(i + 1).every(b => a.right <= b.left || a.left >= b.right || a.top >= b.bottom || a.bottom <= b.top));
         })).toBe(true);
-        const before = await picture();
+        // The first picture without the world can still show an edge a shade differently: take one that stays.
+        let before = await picture();
+        await expect.poll(async () => { const last = before; before = await picture(); return differentPixels(page, last, before); }, {timeout:20_000}).toBe(0);
         await open(target, name);
         await dismiss(name);
-        await expect.poll(async () => differentPixels(page, before, await picture()), {timeout:20_000}).toBeLessThan(20);
+        let after = before;
+        try { await expect.poll(async () => differentPixels(page, before, after = await picture()), {timeout:20_000}).toBeLessThan(20); }
+        catch (error) {
+          for (const [when, body] of [['before', before], ['after', after]]) writeFileSync('test-results/final/chat-menu/' + width + '-' + name + '-' + when + '.png', body);
+          throw error;
+        }
         await open(target, name + '-again');
       }
       async function action(label) {

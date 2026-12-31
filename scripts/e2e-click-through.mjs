@@ -5,7 +5,7 @@ import { dragAssets } from './mock-assets.mjs';
 
 const STACK = 114, OPCODES = {walk:0x64, move:0x78, step:0x65};
 /** What one can press. Everything else over the game only shows something. */
-const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.touch-hotkeys li,.touch-hotkeys button,.inventory-page,.inventory-pane,.container-pane,.joystick,.combat-pad,.combat-buttons button';
+const PRESSABLE = '.minimap,.game-menu-btn,.menu-quick-btn,.chat-open-btn,.chat-glance-msg > *,.touch-hotkeys li,.touch-hotkeys button,.inventory-page,.inventory-pane,.container-pane,.joystick,.combat-pad,.combat-buttons button';
 
 for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () => {
   test.use(touch ? {viewport:{width:844,height:390},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
@@ -159,9 +159,9 @@ for (const touch of [false, true]) test.describe(touch ? 'touch' : 'mouse', () =
       await button.tap();
       await expect(chat).toBeHidden();
       const box = await lines.boundingBox();
-      await page.touchscreen.tap(box.x + 40, box.y + 20);
+      await page.touchscreen.tap(box.x + box.width - 4, box.y + 20);
       await page.waitForTimeout(400);
-      await expect(chat).toBeHidden(); // Only the button opens it.
+      await expect(chat).toBeHidden(); // Only the button and the words open it.
     } else {
       await page.keyboard.press('Enter');
       await expect(chat.locator('input')).toBeFocused();

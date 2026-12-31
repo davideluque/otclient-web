@@ -368,7 +368,7 @@ export function bindContainers(
         manager.recall(null);
         reopen = wasOpen('backpack') && !!opts.onComputer?.();
         restoreBackpack();
-      }, keep);
+      }, keep ? new Set(known?.windows.keys()) : undefined);
     },
     leaveOut(ids) {
       if (ids.size === elsewhere.size && [...ids].every(id => elsewhere.has(id))) return;

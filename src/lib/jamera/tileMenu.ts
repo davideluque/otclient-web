@@ -7,10 +7,12 @@ import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtu
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { withShortWays } from '../ui/mouseRules';
 import type { CombatBindingHandle } from './combatBinding';
+import { grabCreature, pushPosition, type Push } from './push';
 import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, type TileActions } from './interactions';
 
 export interface TileMenuHost {
   lootAction?(id: number): ActionSheetAction | undefined;
+  push?(from: Push): void;
   world: GameWorld;
   interactions: InteractionsHandle;
   combat: Pick<CombatBindingHandle, 'targetId' | 'attackTarget' | 'followTarget' | 'attackNeeds' | 'fight'>;
@@ -72,6 +74,13 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
   }
   if (creature && people?.isNpc(id)) person('Talk', () => people.talk({ id, name: creature.name }));
   entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
+  const from = grabCreature(world, id);
+  // With a loose thing under them, the server takes that instead.
+  if (from && !host.interactions.floorItem(from.position)) entries.push(entry(host, 'Push', () => {
+    if (!pushPosition(world, from)) return false;
+    (host.push ?? host.interactions.armPush)(from);
+    return true;
+  }));
   if (party && creature) {
     for (const { label, onSelect } of partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)))) {
       person(label, onSelect);
@@ -124,10 +133,10 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   const people = tile.creatureId !== null ? creatureEntries(host, tile.creatureId) : [];
   if (ways.talk) people.unshift(ways.talk);
   if (!ways.pickupFirst) entries.push(...people);
-  const item = tile.canPickUp ? interactions.floorItem(position) : null;
+  const item = tile.canMove || tile.canPickUp ? interactions.floorItem(position) : null;
   if (item) {
     const { move } = ways;
-    entries.push(entry(host, 'Pick up', () => interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))));
+    if (tile.canPickUp) entries.push(entry(host, 'Pick up', () => interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))));
     if (move) entries.push(entry(host, 'Move', () => {
       if (interactions.floorItem(position)?.item !== item.item) return false;
       move(item);
@@ -138,7 +147,7 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   if (tile.canUseWith) entries.push(entry(host, 'Use with…', () => !!useWith && interactions.armTileUseWith(position, useWith)));
   if (tile.canRotate) entries.push(entry(host, 'Rotate', () => !!rotate && interactions.rotateTile(position, rotate)));
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));
-  const loot = item && tile.creatureId === null && host.lootAction?.(item.thingId);
+  const loot = tile.canPickUp && item && tile.creatureId === null && host.lootAction?.(item.thingId);
   if (loot) entries.push(...(ways.extra ?? []), loot);
   const { browseField } = interactions;
   if (browseField && !interactions.isArmed && (item || interactions.floorItem(position, true))) {

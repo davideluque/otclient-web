@@ -40,7 +40,7 @@ import { parseVipState, parseVipLogin, parseVipLogout } from './vipProtocol';
 import { parseTextWindow, parseHouseWindow } from './textWindowProtocol';
 import { parseInventorySet, parseInventoryClear } from './inventoryProtocol';
 import { parseTradeOffer } from './tradeProtocol';
-import { groundUseStack, hotkeySource, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket, buildUseItemOnCreaturePacket, buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket } from './actionsProtocol';
+import { groundUseStack, hotkeySource, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildPushPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket, buildUseItemOnCreaturePacket, buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket } from './actionsProtocol';
 import {
   parseContainerOpen,
   parseContainerClose,
@@ -238,6 +238,7 @@ export class GameProtocol implements GameProtocolSpec {
       buildRotateItem: buildRotateItemPacket,
       buildCancelMove: buildCancelMovePacket,
       buildMoveThing: buildMoveThingPacket,
+      buildPush: buildPushPacket,
       buildRequestTrade: buildRequestTradePacket,
       buildLookInTrade: buildLookInTradePacket,
       buildAcceptTrade: buildAcceptTradePacket,

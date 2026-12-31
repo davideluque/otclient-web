@@ -54,6 +54,10 @@ export function buildMoveThingPacket(
   return out;
 }
 
+export function buildPushPacket(from: WirePosition, stackPos: number, to: WirePosition): OutputPacket {
+  return buildMoveThingPacket(from, 0x63, stackPos, to, 1);
+}
+
 /**
  * 0x83 — use `from` on `to` (rope on a rope spot, shovel on a stone
  * pile, rune on a creature's tile). Layout per the server's

@@ -31,7 +31,7 @@ function setup(itemId: number, attr: number, fixed = false, protocol: GameProtoc
   vi.spyOn(world, 'getCreature').mockImplementation(id =>
     id === creature.id ? {...creature, ...pos} as WorldCreature : undefined);
   // Something fixed lies below a creature, something loose above it.
-  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true],...(fixed ? [[DatAttr.OnBottom,true]] as [DatAttr,true][] : [])])} as ThingType]]);
+  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true],[DatAttr.Pickupable,true],...(fixed ? [[DatAttr.OnBottom,true]] as [DatAttr,true][] : [])])} as ThingType]]);
   world.setDatIndex(datIndex);
   const sent: number[][] = [];
   const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;

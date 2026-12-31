@@ -548,6 +548,7 @@ export interface ActionsProtocol {
    * `from` byte-for-byte.
    */
   buildMoveThing(from: WirePosition, spriteId: number, fromStackPos: number, to: WirePosition, count: number): OutputPacket;
+  buildPush(from: WirePosition, stackPos: number, to: WirePosition): OutputPacket;
   /**
    * UseItemEx — use `from` on `to` (rope, shovel, runes). Both ends are
    * full pos + spriteId + stackpos triples; either may be a virtual

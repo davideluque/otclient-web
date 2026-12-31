@@ -20,6 +20,8 @@ html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
 .action-bar button + button { margin-left:var(--bar-gap) }
 /* No gap between two squares where a press goes to the world. */
 .action-bar button::before { content:""; position:absolute; top:calc(-.2*var(--side)); bottom:calc(-.2*var(--side)); left:calc(-.5*var(--bar-gap)); right:calc(-.5*var(--bar-gap)) }
+/* Without a frame around it the world begins right beside the squares. */
+.fill-world .action-bar button::before { top:-2px; bottom:-2px }
 .action-bar button + .new-group { margin-left:var(--bar-group) }
 .action-bar button > * { pointer-events:none }
 .action-bar .said { display:none }

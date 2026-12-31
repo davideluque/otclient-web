@@ -65,19 +65,108 @@ describe('the zoom of the minimap', () => {
     expect(map.radius).toBeGreaterThan(first);
   });
 
-  it("leaves the browser's own zoom and turns to the side alone", () => {
+  it('counts Ctrl and Cmd turns separately from zoom and prevents page zoom', () => {
     const map = make(), first = map.radius;
-    for (const [deltaX, deltaY, ctrlKey] of [[0, -300, true], [300, 0, false]] as const) {
-      const event = new WheelEvent('wheel', { deltaX, deltaY, cancelable: true, bubbles: true });
-      Object.defineProperty(event, 'ctrlKey', { value: ctrlKey }); // happy-dom drops it.
+    const change = (deltaY: number, key = 'ctrlKey') => {
+      const event = new WheelEvent('wheel', { deltaY, cancelable: true });
+      Object.defineProperty(event, key, { value: true }); // happy-dom drops it.
       map.el.dispatchEvent(event);
-      expect([event.defaultPrevented, map.radius]).toEqual([false, first]);
-    }
+      expect(event.defaultPrevented).toBe(true);
+      return map.center.z;
+    };
+    turn(map.el, -50);
+    for (let i = 0; i < 9; i++) expect(change(-10)).toBe(7);
+    expect(change(-10)).toBe(6);
+    expect(change(200, 'metaKey')).toBe(8);
+    expect(change(1000)).toBe(15);
+    expect(change(-2000)).toBe(0);
+    expect(map.radius).toBe(first);
+    turn(map.el, -50);
+    expect(map.radius).toBeLessThan(first);
+    expect(turn(map.el, 0).defaultPrevented).toBe(false);
   });
 
   it('starts as usual when what was saved is no zoom it has', () => {
     localStorage.setItem('otclient.minimap.radius', '9999');
     expect(make().radius).toBe(28);
+  });
+});
+
+describe('pointing at the small map', () => {
+  const elementFromPoint = document.elementFromPoint;
+  afterEach(() => { localStorage.clear(); document.elementFromPoint = elementFromPoint; });
+  function make() {
+    const me = { x: 100, y: 200, z: 7 }, walkTo = vi.fn(), openMap = vi.fn();
+    const map = createMinimap({ getCenter: () => me, tileColor: () => null, walkTo, openMap });
+    const canvas = map.el.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    document.elementFromPoint = () => canvas;
+    canvas.getBoundingClientRect = () => new DOMRect(30, 40, 164, 164);
+    const point = (type: string, dx = 0, dy = 0, pointerType = 'mouse', button = 0) => {
+      canvas.dispatchEvent(new PointerEvent(type, { pointerType, pointerId: 1, clientX: 112 + dx, clientY: 122 + dy, button }));
+    };
+    const tool = (label: string) => map.el.querySelector<HTMLButtonElement>('[title="' + label + '"]')!.click();
+    return { map, canvas, me, point, tool, walkTo, openMap };
+  }
+
+  it('clicks the zoomed and dragged picture on its own floor, even before a step is painted', () => {
+    const { map, me, point, tool, walkTo } = make();
+    tool('Zoom in'); // 41 tiles, four pixels each.
+    point('pointerdown');
+    point('pointermove', 12, -8);
+    point('pointerup', 12, -8);
+    expect(walkTo).not.toHaveBeenCalled();
+    tool('Floor up');
+    expect(map.center).toEqual({ x: 97, y: 202, z: 6 });
+    me.x++;
+    point('pointerdown', 5, -4, 'pen');
+    point('pointerup', 8, -4, 'pen');
+    expect(walkTo).toHaveBeenCalledWith({ x: 99, y: 201, z: 6 });
+    map.refresh();
+    expect(map.center).toEqual(me);
+    expect(map.el.querySelector<HTMLElement>('.minimap-floor')!.hidden).toBe(true);
+    point('pointerdown'); point('pointerup');
+    expect(walkTo).toHaveBeenLastCalledWith(me);
+  });
+
+  it('returns on a floor change, a teleport or Back to me', () => {
+    const { map, me, point, tool } = make();
+    for (const back of [() => me.z++, () => me.y += 300, () => tool('Back to me')]) {
+      point('pointerdown'); point('pointerup', 6);
+      expect(map.center.x).toBeLessThan(me.x);
+      back();
+      map.refresh();
+      expect(map.center).toEqual(me);
+    }
+  });
+
+  it('keeps the cross on the player and drops a drag in progress at the first step', () => {
+    const { map, me, point, walkTo } = make();
+    const cross = map.el.querySelector<HTMLElement>('.minimap-cross')!;
+    point('pointerdown'); point('pointermove', 20);
+    expect(parseFloat(cross.style.left)).toBeGreaterThan(50);
+    point('pointermove', 100);
+    expect(cross.hidden).toBe(true);
+    me.y++;
+    map.refresh();
+    point('pointerup', 100);
+    expect(map.center).toEqual(me);
+    expect(cross.hidden).toBe(false);
+    expect(cross.style.left).toBe('50%');
+    expect(walkTo).not.toHaveBeenCalled();
+  });
+
+  it('opens only for a touch tap and ignores cancelled presses and the right button', () => {
+    const { canvas, point, walkTo, openMap } = make();
+    const finger = (type: string, x = 0) => point(type, x, 0, 'touch');
+    finger('pointerdown'); finger('pointermove', 6); finger('pointerup');
+    finger('pointerdown'); finger('pointercancel'); finger('pointerup');
+    point('pointerdown', 0, 0, 'mouse', 2); point('pointerup', 0, 0, 'mouse', 2);
+    expect(canvas.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, bubbles: true }))).toBe(false);
+    expect(openMap).not.toHaveBeenCalled();
+    finger('pointerdown'); finger('pointerup', 5);
+    expect(openMap).toHaveBeenCalledOnce();
+    expect(walkTo).not.toHaveBeenCalled();
   });
 });
 

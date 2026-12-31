@@ -132,11 +132,14 @@ html.phone-typing .battle-list.whole { visibility:hidden }
 @media (orientation:landscape) and (max-width:619px) {
   html:not(.tv-layout) .battle-list.whole { max-height:calc(100vh - var(--panel-bottom) - 56px) }
 }
+@media (orientation:portrait) and (pointer:fine) {
+  html:not(.tv-layout) { --map-tools:calc(var(--map)/5) }
+}
 @media (orientation:portrait) {
   /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
   /* An iPhone moves the page up for its keyboard (--page-top): the bars and the map stay with the world. */
   html:not(.tv-layout) { --hud-top:calc(var(--page-top,0px) + max(var(--game-inset-top,0px),var(--edge)));
-    --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px);
+    --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - var(--map-tools,0px) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + var(--map-tools,0px) + 8px);
     --corner-left:max(var(--game-inset-left),8px); --above-joystick:calc(var(--game-inset-bottom) + 160px);
     --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - var(--corner-right)); --glance-bottom:calc(var(--game-inset-bottom) + 212px); --glance-lines:2 }
   html:not(.tv-layout):not(.pad-input) { --glance-width:calc(100vw - var(--glance-left) - var(--corner-right) - 54px) } /* The pencil has the end of the lines. */

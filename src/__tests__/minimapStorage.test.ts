@@ -4,7 +4,7 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLUSH_MS, bindMinimap } from '../lib/jamera/minimapBinding';
 import { DatAttr, type ThingType } from '../lib/dat';
-import { ExploredMap, bindMapStorage, chunkKey } from '../lib/exploredMap';
+import { ExploredMap, MAX_RESIDENT_CHUNKS, bindMapStorage, chunkKey } from '../lib/exploredMap';
 import type { GameWorld } from '../lib/GameWorld';
 
 const ground = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
@@ -95,6 +95,42 @@ describe('explored map storage', () => {
 });
 
 describe('explored map storage round trip', () => {
+  it('loads the floor in view and keeps both maps on screen when trimming', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    const saved = new ExploredMap(), storage = bindMapStorage('w', saved);
+    saved.set(260, 20, 6, 24);
+    saved.set(10, 20, 3, 24);
+    const nearby = Array.from({ length: MAX_RESIDENT_CHUNKS }, (_, i) => {
+      const x = (i % 8) * 256, y = Math.floor(i / 8) * 256;
+      saved.set(x, y, 7, 24);
+      return chunkKey(x, y, 7);
+    });
+    await storage.flush();
+    storage.close();
+
+    const world = makeWorld();
+    world.playerX = 250;
+    const binding = bindMinimap(world, () => datIndex, document.body, 'w');
+    const { minimap, memory } = binding;
+    minimap.el.querySelector<HTMLButtonElement>('[title="Floor up"]')!.click();
+    vi.advanceTimersByTime(400);
+    await vi.waitFor(() => expect(memory.seen(260, 20, 6)).toBe(true));
+    const large = chunkKey(10, 20, 3);
+    memory.view(new Set([large]));
+    await memory.need([...nearby, large]);
+    vi.advanceTimersByTime(400);
+    expect(memory.seen(260, 20, 6)).toBe(true);
+    expect(memory.seen(10, 20, 3)).toBe(true);
+    expect(nearby.some(key => !memory.chunk(key))).toBe(true);
+    world.playerX++;
+    vi.advanceTimersByTime(400);
+    expect(minimap.center.z).toBe(7);
+    binding.destroy();
+  });
+
   it('repaints colours loaded from storage although no tile or position changed', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });

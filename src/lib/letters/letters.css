@@ -28,7 +28,6 @@ html:not(.tv-layout) .gp-letter > img { width:60px }
 
 /* The popup's corner, clear of the last lines of chat even when they have no strip of their own. */
 .gp-panel.gp-popup.gp-hint-line { z-index:37; display:block; font-weight:500; background:rgba(28,20,14,.9); pointer-events:none }
-html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup.gp-hint-line { bottom:calc(var(--strip-space) + 12*var(--gp-u)) }
 .phone-upright.in-game .gp-panel.gp-popup.gp-hint-line { top:min(calc(var(--world-bottom) - 58px),calc(var(--chat-bottom) - 130px)); max-width:calc(100vw - var(--corner-right) - var(--corner-left)) }
 @media (orientation:landscape) {
   .in-game:not(.tv-layout) .gp-panel.gp-popup.gp-hint-line { --beside:var(--beside-keys); --low:82px; padding:4px 8px }

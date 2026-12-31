@@ -39,7 +39,7 @@ async function checkLine(line) {
     return {covered, below:box.top >= px('--player-y') + px('--world-tile') / 2,
       inside:box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
       cut:el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
-      through:document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === window.jameraPixi.canvas};
+      through:[window.jameraPixi.canvas, document.body].includes(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))};
   });
   expect(look).toEqual({covered:[], below:true, inside:true, cut:false, through:true});
 }

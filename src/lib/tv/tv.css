@@ -83,7 +83,7 @@ html.tv-layout.chat-full .status-bar {z-index:141}
 .tv-layout .quick-chat.landscape {--above:calc(max(var(--game-inset-bottom,0px),20*var(--gp-u)) + 44*var(--gp-u));--low:max(var(--above),var(--keyboard,0px) + 8px);
   top:auto;left:var(--glance-left);bottom:var(--low);width:calc(400*var(--px));min-width:0;max-width:none;max-height:calc(100vh - var(--under-bars) - var(--low));padding:0;border-width:2px}
 /* Eight lines. */
-.tv-layout .quick-chat.landscape .quick-chat-messages {flex:0 1 calc(164*var(--px))}
+.tv-layout .quick-chat.landscape .quick-chat-messages {flex:0 1 calc(8em*var(--chat-line) + 7*var(--chat-gap))}
 
 /* With mouse and keyboard the canvas, the controls and the windows end at the strip. Only the full chat covers it. */
 html.computer:not(.pad-input) {

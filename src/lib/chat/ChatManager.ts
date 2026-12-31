@@ -13,6 +13,8 @@ export interface Channel {
   unread: number;
   /** Set on private-conversation tabs: the other player's name. */
   privateWith?: string;
+  /** Reopened from a line, still waiting for the server to confirm the join. */
+  joining?: boolean;
 }
 
 export interface SpeechBubble {
@@ -82,7 +84,7 @@ export function canCloseChannel(id: number): boolean {
   return !isLocalChannel(id) || id === NPC_CHANNEL_ID;
 }
 
-/** Sender shown on the player's own lines in a private tab. */
+/** Fallback until the host knows the character's name. */
 export const OWN_PRIVATE_SENDER = 'You';
 
 export class ChatManager {
@@ -227,8 +229,10 @@ export class ChatManager {
     const activates = activate && this._activeChannelId !== id;
     if (activates) this.activate(id);
     if (existing) {
-      if (existing.name !== name || activates) {
-        existing.name = name;
+      if (existing.name !== name || activates || existing.joining) {
+        // A different name has a different draft, even if the server reused the id.
+        if (existing.name !== name) this.channels.set(id, { ...existing, name, joining: false });
+        else existing.joining = false;
         this.notifyChannelsChanged();
       }
       return;
@@ -262,6 +266,21 @@ export class ChatManager {
     return id;
   }
 
+  /** The folded strip can outlive a tab. Bring back its line with it. */
+  openLine(msg: ChatMessage): void {
+    const tab = msg.replyTo;
+    if (!tab) return;
+    // After closing NPCs, the next words from an NPC may have landed in Default.
+    if (msg.fromNpc || tab.id === NPC_CHANNEL_ID) {
+      this.npcTabClosed = false;
+      this.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
+    } else if (tab.privateWith !== undefined) this.openPrivateChannel(tab.privateWith, true);
+    else if (this.channels.has(tab.id)) this.setActiveChannel(tab.id);
+    else this.addChannel(tab.id, tab.name, true);
+    const channel = this.activeChannel;
+    if (channel && !channel.messages.length) channel.messages.push(msg);
+  }
+
   /**
    * Whether `id` is a channel the server knows: not one of the client's
    * own tabs, or a private conversation. Only these are left with a
@@ -289,8 +308,15 @@ export class ChatManager {
     this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, ...this.quiet ? { inPreview: false } : null });
   }
 
+  ownSender?: () => { name?: string; level?: number | null };
+
   private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
-    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line };
+    const sender = this.ownSender?.();
+    const msg: ChatMessage = {
+      senderName: sender?.name || OWN_PRIVATE_SENDER,
+      ...(sender?.name && sender.level ? { level: sender.level } : null),
+      timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line,
+    };
     this.appendMessage(channel, msg);
     if (msg.inPreview !== false) this.latest = msg;
     for (const listener of this.messageListeners) listener(msg);
@@ -437,6 +463,8 @@ export class ChatManager {
   }
 
   private appendMessage(channel: Channel, msg: ChatMessage): void {
+    // Private messages and words to NPCs go into Default first, then into their own tab.
+    msg.replyTo = { id: channel.id, name: channel.name, privateWith: channel.privateWith };
     channel.messages.push(msg);
     if (channel.messages.length > MAX_MESSAGES_PER_CHANNEL) {
       channel.messages.shift();

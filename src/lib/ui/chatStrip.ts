@@ -1,11 +1,12 @@
 import { deviceSetting } from '../deviceSettings';
 import { ownJoystick } from '../playStyle';
 
-/** Heights in units of the interface. The edge, tabs and field take 8 + 36 + 40 (chatStrip.css). */
-const FRAME = 84;
-const LINE = 22;
-const START = FRAME + 3 * LINE;
-const MIN_ROWS = 7.5;
+/** Tabs and field have a minimum size, as does the padding around the field and the list (chatStrip.css). */
+const control = (unit: number): number => 40 * Math.max(1, unit);
+/** The edge to pull at, so many lines of 17px at 1.45 with a gap between them, tabs, field and padding. */
+const withLines = (lines: number, unit: number): number =>
+  Math.ceil((8 + 25 * lines + 4 * (lines - 1)) * unit + 2 * control(unit) + 4 * 8 * Math.max(1, unit));
+const MIN_ROWS = 7;
 const KEY = 'otclient.chat.strip';
 
 export const mouseComputer = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
@@ -37,15 +38,17 @@ export function saveStrip(choice: StripChoice): void {
 export const shortWindow = (height: number): boolean => height < 630;
 export const folds = (height: number, choice: StripChoice): boolean => choice.folded ?? shortWindow(height);
 
-export function stripHeight(height: number, unit: number, wanted = START): number {
-  return Math.min(Math.floor(height * .45), Math.max(Math.ceil((FRAME + LINE) * unit), Math.round(wanted * unit)));
+/** Starts with three lines. Pulled down it keeps one. */
+export function stripHeight(height: number, unit: number, wanted?: number): number {
+  const lines = wanted === undefined ? withLines(3, unit) : Math.max(withLines(1, unit), Math.round(wanted * unit));
+  return Math.min(Math.floor(height * .45), lines);
 }
 
 /** Only the starting height decides the tile size. The canvas itself stops at the last available column. */
 export function shareComputerScreen(height: number, unit: number, choice: StripChoice) {
   const room = height - stripHeight(height, unit);
   const tile = [128, 96].find(step => room >= MIN_ROWS * step) ?? 64;
-  const strip = folds(height, choice) ? Math.ceil(36 * unit) : stripHeight(height, unit, choice.height);
+  const strip = folds(height, choice) ? Math.ceil(control(unit)) : stripHeight(height, unit, choice.height);
   return { tile, worldBottom: height - strip };
 }
 

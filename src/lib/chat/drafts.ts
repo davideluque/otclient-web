@@ -139,7 +139,14 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
      * the half-written text is in the field again, and must not go out by itself.
      */
     sendWith(sendButton: HTMLElement, send: (event?: KeyboardEvent) => void): void {
-      sendButton.addEventListener('click', () => send());
+      let pressed: Channel | undefined;
+      sendButton.addEventListener('pointerdown', () => { pressed = shown; });
+      sendButton.addEventListener('click', event => {
+        // The server can close a tab between pressing and releasing Send.
+        const moved = pressed && pressed !== shown;
+        pressed = undefined;
+        if (!event.detail || !moved) send();
+      });
       for (const el of [field, sendButton]) el.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         if (event.repeat) event.preventDefault(); // It would click the button again.

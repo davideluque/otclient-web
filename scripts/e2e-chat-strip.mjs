@@ -1,4 +1,4 @@
-import { expectThreeLines } from './lib/chat.mjs';
+import { expectLines } from './lib/chat.mjs';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 import { saveHotkeys } from './controller-flow.mjs';
@@ -112,7 +112,7 @@ for (const [width,height,column,tile] of [[1920,1080,253,96],[1440,900,232,64]])
       return area;
     };
     const first = await clear();
-    await expectThreeLines(log);
+    await expectLines(log, 3);
     await shot('01-rest');
 
     // Empty grass two columns left of the player. The last row may only be partly visible.

@@ -33,7 +33,6 @@ export function inSpanish(): boolean {
   try { return localStorage.getItem(language) === 'es'; } catch { return false; }
 }
 
-<<<<<<< HEAD
 let free = 0;
 const waiting = new Set<ReturnType<typeof setTimeout>>();
 /** One quiet line; the story waits in the page. What calls to the next step of a trail stands on its own.
@@ -54,13 +53,6 @@ export function forgetFound(): void {
   waiting.forEach(clearTimeout);
   waiting.clear();
   free = 0;
-=======
-/** One quiet line; the story waits in the page. What calls to the next step of a trail stands on its own. */
-export function tellFound(point: Point, spanish: boolean, call?: string): void {
-  showPopup(spanish ? 'Su historia te espera en Descubrir.' : 'Its story is waiting in Discover.',
-    { title: (spanish ? 'Has encontrado: ' : 'You found: ') + plainNpcText(point.title ?? ''), ms: call ? 12000 : 6000, more: call && plainNpcText(call),
-      picture: picture((kinds.get(point.kind) ?? something)[2]) });
->>>>>>> origin/main
 }
 
 /** Its words always stand beside it. */
@@ -78,10 +70,7 @@ const nearest = <T extends Place>(all: Iterable<T>, { x, y }: Place): T | undefi
 
 export function openDiscover(state: Discover, buttonName: () => PanelButtonName | null = () => null, player?: () => Place & { level: number | null }) {
   if (!state.offered) return;
-<<<<<<< HEAD
   forgetFound();
-=======
->>>>>>> origin/main
   hidePopup(); // What was found stands in here.
   let town: string | undefined, trail: string | undefined, choosing = false, discovered = false;
   /** Its first step finds the trail again when another language gives it another name. */

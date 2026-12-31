@@ -17,6 +17,8 @@
 .discover .languages button[aria-pressed=true] { color:var(--gp-text); border-color:var(--gp-gold) }
 .discover .languages button + button { margin-left:.5em }
 .discover .gp-tabs { margin:1em 0 .4em }
+.discover .adventure { padding:.6em 0 }
+.discover .adventure .gp-button { margin:0 }
 .discover .gp-tabs button { min-height:48px }
 .discover .gp-tabs button span { margin-left:.35em; color:var(--gp-gold) }
 .discover .town { border-top:1px solid var(--gp-divider) }

@@ -79,9 +79,12 @@ it('keeps the windows that the server describes at the start, with what the game
   expect(t.closed).toEqual([]);
   t.opened(id);
   t.manager.open({containerId:body,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
-  t.manager.open({containerId:5,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
   vi.advanceTimersByTime(2000);
-  expect(t.closed).toEqual(Array.from({length:16},(_,n) => n).filter(n => ![id,body,5].includes(n)));
+  expect(t.closed,'only a question until the server answers').toEqual([15]);
+  t.manager.open({containerId:5,containerItemId:2,name:'body',capacity:8,hasParent:true,items:[]});
+  t.answer(15);
+  vi.advanceTimersByTime(2000);
+  expect(t.closed.slice(1)).toEqual(Array.from({length:16},(_,n) => n).filter(n => ![id,body,5].includes(n)));
   expect(t.manager.get(id)?.fromWornSlot).toBe(true);
   expect(t.manager.get(body)).toMatchObject({hasParent:false,onFloor:{deep:0,tile:{x:100,y:100,z:7},outermost:2}});
   expect(t.manager.get(5)).toMatchObject({hasParent:true});

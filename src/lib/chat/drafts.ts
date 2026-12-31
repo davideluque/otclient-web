@@ -86,7 +86,7 @@ export function forgetSent(): void { last?.drafts.forgetSent(); }
  * Shows the open tab's draft in `field` and keeps what is written there with that tab. Shift + Up and Down go through
  * the messages sent before, as in Tibia; a button at the end of the field does it for a finger.
  */
-export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts: ChatDrafts, changed: () => void) {
+export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts: ChatDrafts) {
   let shown: Channel | undefined;
   /** The half-written text that came back when an earlier message was sent, and until when it cannot follow it. */
   let returned = { text: '', until: 0 };
@@ -103,9 +103,8 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
   const fill = (): void => {
     field.value = drafts.get(shown);
     button.hidden = !drafts.hasSent(shown);
-    changed();
   };
-  field.addEventListener('input', () => { drafts.set(shown, field.value); changed(); });
+  field.addEventListener('input', () => drafts.set(shown, field.value));
   /** `again`: also when the tab is the same, because another view may have written in it. */
   const show = (again = false): void => {
     if (shown === manager.activeChannel && !again) return;

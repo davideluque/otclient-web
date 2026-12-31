@@ -628,10 +628,13 @@ const login = mountLoginScreen(root, {
       },
     });
     teardownChat?.destroy();
+    teardownVip?.destroy();
+    teardownVip = bindVip(client);
     world.npcHears = client.getProtocol().chat.npcHears;
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
+      vip: teardownVip,
       before: chatBefore,
       onDeathMessage: onDeath,
       onSmallStatus: text => { teardownInteractions?.pushes.end(); controller?.refuseLoot(text); teardownContainers?.refused(); },
@@ -639,6 +642,7 @@ const login = mountLoginScreen(root, {
       onUseAnswer: cannotUse => teardownInteractions?.useAnswered(cannotUse) ?? false,
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && world.isNpc(c.id)),
+      ownSender: () => ({ name: character?.name, level: teardownStats?.level }),
       isSelf: name => name === character?.name,
       // A player or NPC of the same name keeps its lines in the chat.
       isMonster: name => {
@@ -657,7 +661,7 @@ const login = mountLoginScreen(root, {
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
-    teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg); });
+    teardownChat.manager.subscribe(msg => { if (msg.position && msg.senderName === character?.name) teardownCombat?.said(msg); });
     teardownChat.manager.talk.subscribe(() => { if (teardownChat?.manager.talk.partners.length) letters.did('talk'); });
     teardownInventory?.destroy();
     // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
@@ -774,8 +778,6 @@ const login = mountLoginScreen(root, {
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(wasOpen('battle'));
-    teardownVip?.destroy();
-    teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
     questLog?.destroy();
@@ -1539,7 +1541,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
-            listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
+            listener => teardownChat?.manager.subscribe(msg => { if (!msg.own) listener(msg); }) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
             names => teardownChat?.manager.setQuietSpeakers(names),

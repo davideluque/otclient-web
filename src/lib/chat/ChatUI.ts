@@ -210,6 +210,9 @@ export function submitChatInput(
   }
 }
 
+/** The empty field says why it cannot send yet; who reads a line is told by the tab. */
+export const writeHint = ({ activeChannel }: ChatManager, usual = ''): string => activeChannel?.joining ? `Joining ${activeChannel.name}…` : usual;
+
 /** Check before taking the draft, also where speech to NPCs goes out aloud. */
 export function cannotSend({ activeChannel, talk }: ChatManager, text: string): boolean {
   if (!activeChannel || activeChannel.joining) return true;
@@ -298,8 +301,8 @@ export function parseCommand(
   return protocol.chat.buildChannelMessage(channelId, text);
 }
 
-/** A slash command can override the tab. The field and the packet must agree about its recipient. */
-export function speechCommand(text: string): { recipientName: string; message: string } | { yell: boolean; message: string } | null {
+/** A slash command can override the tab. */
+function speechCommand(text: string): { recipientName: string; message: string } | { yell: boolean; message: string } | null {
   if (text.startsWith('/yell ')) return { yell: true, message: text.slice(6) };
   const whisper = text.startsWith('/whisper ');
   if (!whisper && !text.startsWith('/w ')) return null;

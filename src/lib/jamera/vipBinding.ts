@@ -10,6 +10,7 @@ import type { GameClient } from '../net/common/GameClient';
  */
 export interface VipBindingHandle {
   readonly list: VipListHandle;
+  add(name: string): void;
   /** Everybody on the list. */
   people(): { name: string; online: boolean }[];
   destroy(): void;
@@ -27,8 +28,9 @@ export function bindVip(client: GameClient, parent: HTMLElement = document.body)
     }
   };
 
+  const add = (name: string) => send(protocol.actions.buildAddVip(name));
   const list = createVipList({
-    onAdd: (name) => send(protocol.actions.buildAddVip(name)),
+    onAdd: add,
     onRemove: (guid) => {
       send(protocol.actions.buildRemoveVip(guid));
       // The server confirms removals silently — drop it locally too.
@@ -63,6 +65,7 @@ export function bindVip(client: GameClient, parent: HTMLElement = document.body)
 
   return {
     list,
+    add,
     people: () => [...entries.values()],
     destroy: () => {
       dispatcher.off(op.VipState);

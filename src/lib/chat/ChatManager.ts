@@ -1,4 +1,5 @@
 import type { ChatChannelInfo, ChatMessage, SpeakKind } from '../net/common/types';
+import { isIgnored } from '../deviceSettings';
 import { plainNpcText } from './npcKeywords';
 import type { NpcChatContext } from './npcContext';
 import { NpcTalk } from './npcTalk';
@@ -62,6 +63,18 @@ export const NPC_CHANNEL_ID = 0x7ffe0002;
  */
 export const PLAYTEST_CHANNEL_ID = 0xfff0;
 
+/** Only speech from another player offers player actions or can be ignored. */
+export function otherPlayer(msg: ChatMessage): boolean {
+  if (!msg.senderName || msg.system || msg.own || msg.fromNpc || msg.toPlayer || msg.onMapOnly || msg.channelId === PLAYTEST_CHANNEL_ID) return false;
+  switch (msg.messageType) {
+    case 'say': case 'whisper': case 'yell':
+    case 'channel': case 'channelRed': case 'channelOrange': case 'channelRedAnonymous':
+    case 'privateFrom': case 'privateRed':
+      return true;
+    default: return false;
+  }
+}
+
 /**
  * Private-conversation tabs are client-local: the server has no channel id
  * for them. Their ids start above the U16 wire range so they never collide
@@ -84,7 +97,7 @@ export function canCloseChannel(id: number): boolean {
   return !isLocalChannel(id) || id === NPC_CHANNEL_ID;
 }
 
-/** Sender shown on the player's own lines in a private tab. */
+/** Fallback until the host knows the character's name. */
 export const OWN_PRIVATE_SENDER = 'You';
 
 export class ChatManager {
@@ -308,14 +321,21 @@ export class ChatManager {
     this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, ...this.quiet ? { inPreview: false } : null });
   }
 
+  ownSender?: () => { name?: string; level?: number | null };
+
   private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
-    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line };
+    const sender = this.ownSender?.();
+    const msg: ChatMessage = {
+      senderName: sender?.name || OWN_PRIVATE_SENDER,
+      ...(sender?.name && sender.level ? { level: sender.level } : null),
+      timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line,
+    };
     this.appendMessage(channel, msg);
     if (msg.inPreview !== false) this.latest = msg;
     for (const listener of this.messageListeners) listener(msg);
   }
 
-  private findPrivateChannel(name: string): Channel | undefined {
+  findPrivateChannel(name: string): Channel | undefined {
     const wanted = name.toLowerCase();
     for (const channel of this.channels.values()) {
       if (channel.privateWith?.toLowerCase() === wanted) return channel;
@@ -381,6 +401,7 @@ export class ChatManager {
   }
 
   handleMessage(msg: ChatMessage): void {
+    if (otherPlayer(msg) && isIgnored(msg.senderName)) return;
     if (this.isDuplicateSpeech(msg)) return;
     msg.order = ++this.lastOrder;
     const quiet = !!msg.position && !!this.quiet?.includes(msg.senderName);

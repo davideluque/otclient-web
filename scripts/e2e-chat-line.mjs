@@ -36,7 +36,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
     await expect(page.locator('.login-backdrop')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
 
-    const chat = page.locator('.quick-chat'), field = chat.locator('input'), audience = chat.locator('.chat-audience');
+    const chat = page.locator('.quick-chat'), field = chat.locator('input');
     const preview = page.locator(touch ? '.chat-glance-stack' : '.strip-last');
     const row = preview.locator(touch ? '.chat-glance-msg .text' : '.strip-message').first(); // Over the world only the words can be pressed.
     const close = touch && height > width ? page.locator('.chat-open-btn') : chat.locator('.quick-chat-close');
@@ -47,7 +47,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
       return page.screenshot({ style: hideMetricValues, path: info.outputPath('final', String(++step).padStart(2, '0') + '-' + name + '.png') });
     }
 
-    async function open(name, target, tab, destination, draft = '') {
+    async function open(name, target, tab, draft = '', hint = '') {
       await expect(target).toBeVisible();
       await shot(name + '-rest');
       const box = await target.boundingBox();
@@ -59,20 +59,18 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
       if (finger) await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       else if (touch) await page.touchscreen.tap(x, y);
       else { await page.mouse.move(x, y); await page.mouse.down(); }
-      await shot(name + '-pressed', true);
+      if (!finger) await shot(name + '-pressed', true); // A picture takes so long that a finger would hold the line for its menu.
       if (finger) await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       else if (!touch) await page.mouse.up();
       await expect(field).toBeFocused();
       await expect(chat.locator('.quick-chat-tabs .active')).toHaveText(tab);
-      await expect(audience).toHaveText(destination);
+      await expect(field).toHaveAttribute('placeholder', hint);
       await expect(field).toHaveValue(draft);
       await shot(name + '-open');
       expect(actions.slice(before)).toEqual([]);
       expect(await chat.evaluate(chat => {
-        const [label, input, send] = ['.chat-audience', 'input', '.quick-chat-input-row button'].map(s => chat.querySelector(s));
-        const [a, b, c] = [label, input, send].map(el => el.getBoundingClientRect());
-        return label.scrollWidth <= label.clientWidth && label.scrollHeight <= label.clientHeight &&
-          a.right <= b.left && b.right <= c.left && a.bottom > b.top && a.top < b.bottom && b.width > 60;
+        const [a, b] = ['input', '.quick-chat-input-row button'].map(s => chat.querySelector(s).getBoundingClientRect());
+        return a.right <= b.left && a.width > 60;
       })).toBe(true);
     }
 
@@ -96,29 +94,27 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
     await expect(page.locator('.game-message-overlay .answer')).toHaveCount(0);
     incoming(0xb4, 0x14, ...string('The gates are open.'));
     await expect(row).toContainText('The gates');
-    await open('server', row, 'Server Log', 'Nearby');
+    await open('server', row, 'Server Log');
     const first = await hide('server');
-    await open('again', row, 'Server Log', 'Nearby');
+    await open('again', row, 'Server Log');
     const second = await hide('again');
     expect(await differentPixels(page, first, second)).toBeLessThan(30);
 
     await say('Meet here');
     await expect(row).toContainText('Meet here');
     if (!touch) {
-      await open('empty', preview, 'Server Log', 'Nearby');
+      await open('empty', preview, 'Server Log');
       await hide('empty');
     }
-    await open('nearby', row, 'Default', 'Nearby');
+    await open('nearby', row, 'Default');
     await page.keyboard.type('half a sentence');
-    await expect(audience).toBeVisible();
     await shot('nearby-writing');
     await hide('nearby');
 
     incoming(0xaa, ...string('Anna'), 4, ...string('Coming?'));
     await expect(row).toContainText('Coming?');
-    await open('private', row, 'Anna', 'To Anna');
+    await open('private', row, 'Anna');
     await page.keyboard.type('just for you');
-    await expect(audience).toHaveText('To Anna');
     await shot('private-writing');
     await hide('private');
     if (touch) {
@@ -133,18 +129,18 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
     }
     await say('Meet at the bridge');
     await expect(row).toContainText('Meet at the bridge');
-    await open('draft', row, 'Default', 'Nearby', 'half a sentence');
+    await open('draft', row, 'Default', 'half a sentence');
     await hide('draft');
 
     await say('fixture npc');
     await page.waitForFunction(() => window.jameraChat.manager.talk.near.length);
     await say('hi');
     await expect(row).toContainText('Hello, Trinity');
-    await open('npc', row, 'NPCs', 'To NPC · aloud');
+    await open('npc', row, 'NPCs');
     await hide('npc');
     await say('job');
     await expect(row).toContainText('job');
-    await open('to-npc', row, 'NPCs', 'To NPC · aloud');
+    await open('to-npc', row, 'NPCs');
     await page.keyboard.type('balance');
     await shot('npc-writing');
     await say('no');
@@ -170,18 +166,18 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) test.describe(
       if (!touch && name === 'Party') {
         incoming(0xb3, id, 0);
         await page.waitForFunction(id => !window.jameraChat.manager.getChannel(id), id);
-        await open('rejoin', row, name, 'Joining Party…');
+        await open('rejoin', row, name, '', 'Joining Party…');
         await page.keyboard.type('wait for me');
         const before = actions.length;
         await click(chat.locator('.quick-chat-input-row button'));
         await expect(field).toHaveValue('wait for me');
         await shot('waiting');
         incoming(0xac, id, 0, ...string(name));
-        await expect(audience).toHaveText(name);
+        await expect(field).toHaveAttribute('placeholder', '');
         await expect(field).toHaveValue('wait for me');
         await shot('joined');
         expect(actions).toHaveLength(before);
-      } else await open(name, row, name, name);
+      } else await open(name, row, name);
       await hide(name);
     }
 

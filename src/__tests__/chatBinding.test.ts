@@ -675,6 +675,30 @@ describe('bindChat', () => {
     expect(glanceText()).not.toContain('There is not enough room.');
   });
 
+  it('recognises own words without a map position and only offers copying on right click', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client, document.body, { isSelf: name => name === 'Ada' });
+    const out = new OutputPacket();
+    out.addU8(0xaa);
+    out.addString('Ada');
+    out.addU8(0x05);
+    out.addU16(4);
+    out.addString('Hello');
+    dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    expect(binding.manager.getChannel(4)?.unread).toBe(0);
+    binding.manager.setActiveChannel(4);
+    binding.presentation.openQuick();
+    const text = document.querySelector('.quick-chat-messages .text')!;
+    const mouse = { button: 2, bubbles: true, cancelable: true };
+    text.dispatchEvent(new PointerEvent('pointerdown', { ...mouse, pointerType: 'mouse' }));
+    expect(text.dispatchEvent(new MouseEvent('contextmenu', mouse))).toBe(false);
+    text.dispatchEvent(new MouseEvent('mouseup', mouse));
+    expect([...document.querySelectorAll('.action-sheet .gp-list button')].map(button => button.textContent))
+      .toEqual(['Copy name', 'Copy message']);
+    binding.destroy();
+    expect(document.querySelector('.action-sheet')).toBeNull();
+  });
+
   it('keeps messages for channels opened by the server', () => {
     const { client, dispatcher } = makeClient();
     registerWireSkips(dispatcher, client.getProtocol());

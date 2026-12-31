@@ -24,6 +24,31 @@ export function deviceSetting(setting: Setting): boolean {
 
 export function resetDeviceSettingCache(setting: Setting): void { cache.delete(setting); }
 
+const ignoredKey = 'otclient.settings.device.ignoredPlayers';
+const ignored = new Map<string, string>();
+const ignoredListeners = new Set<() => void>();
+try {
+  const names: unknown = JSON.parse(localStorage.getItem(ignoredKey) ?? '[]');
+  if (Array.isArray(names)) for (const name of names) {
+    if (typeof name === 'string' && name) ignored.set(name.toLowerCase(), name);
+  }
+} catch { /* Storage is optional. */ }
+
+export const ignoredPlayers = (): string[] => [...ignored.values()];
+export const isIgnored = (name: string): boolean => ignored.has(name.toLowerCase());
+
+export function onIgnoredPlayersChanged(listener: () => void): () => void {
+  ignoredListeners.add(listener);
+  return () => ignoredListeners.delete(listener);
+}
+
+export function ignorePlayer(name: string, ignore: boolean): void {
+  if (ignore) ignored.set(name.toLowerCase(), name);
+  else ignored.delete(name.toLowerCase());
+  try { localStorage.setItem(ignoredKey, JSON.stringify(ignoredPlayers())); } catch { /* Session only. */ }
+  for (const listener of ignoredListeners) listener();
+}
+
 /**
  * Whether this launch shows the metrics readout. `metrics=1` or `metrics=0`
  * in the address decides for this launch only and is never saved; without

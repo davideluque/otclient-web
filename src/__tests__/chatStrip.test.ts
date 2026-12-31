@@ -12,18 +12,19 @@ describe('the chat below the game on a computer', () => {
     }
   });
 
-  it('steps up at exactly seven and a half rows above three lines', () => {
-    expect(shareComputerScreen(869, 1, {}).tile).toBe(64);
-    expect(shareComputerScreen(870, 1, {}).tile).toBe(96);
-    expect(shareComputerScreen(1110, 1, {}).tile).toBe(128);
+  it('steps up at exactly seven rows above three lines', () => {
+    expect(shareComputerScreen(874, 1, {}).tile).toBe(64);
+    expect(shareComputerScreen(875, 1, {}).tile).toBe(96);
+    expect(shareComputerScreen(1099, 1, {}).tile).toBe(128);
   });
 
   it('starts with three lines, leaves at least one, and gives the game at least 55 percent', () => {
-    expect(stripHeight(900, 1)).toBe(150);
-    expect(stripHeight(900, 1, 0)).toBe(106);
-    expect(stripHeight(900, 1.5, 200)).toBe(300);
+    expect(stripHeight(900, 1)).toBe(203);
+    expect(stripHeight(720, 1)).toBe(174);
+    expect(stripHeight(900, 1, 0)).toBe(145);
+    expect(stripHeight(900, 1.5, 220)).toBe(330);
     expect(stripHeight(900, 1, 600)).toBe(405);
-    expect(shareComputerScreen(900, 1, { height: 300, folded: true }).worldBottom).toBe(864);
+    expect(shareComputerScreen(900, 1, { height: 300, folded: true }).worldBottom).toBe(860);
   });
 
   it('folds below 630 unless opened by hand', () => {

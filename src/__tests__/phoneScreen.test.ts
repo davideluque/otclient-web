@@ -51,6 +51,11 @@ describe('an upright phone', () => {
       });
     });
   }
+  it('leaves room for two preview lines, their gap and both edges', () => {
+    const { chatBottom, worldBottom } = share(360, 740, 0, 0);
+    expect(chatBottom - worldBottom - 2).toBeGreaterThanOrEqual(2 * 14 * 1.45 + 4 + 2 * 8);
+  });
+
   it('has room for four in the battle list, and for three on a small phone or beside the open chat', () => {
     const rows = ([, w, h, top, bottom]: typeof PHONES[number], open: boolean) => battleRows(share(w, h, top, bottom, open).worldBottom, top, open);
     expect(PHONES.map(phone => [phone[0], rows(phone, false), rows(phone, true)])).toEqual([

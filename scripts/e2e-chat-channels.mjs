@@ -1,4 +1,5 @@
-/* global URL, window, localStorage, sessionStorage, document, getComputedStyle, getSelection, Event */
+/* global window, localStorage, sessionStorage, document, getComputedStyle, getSelection, Event */
+import { login860 } from './lib/chat.mjs';
 import { differentPixels } from './lib/pictures.mjs';
 import { expect, test } from '@playwright/test';
 import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
@@ -8,7 +9,6 @@ import { mockAssets } from './mock-assets.mjs';
 // private conversations (0x9A → 0xAD), echo channel talk into the channel
 // and answer a private message from its receiver ("echo: …").
 const PROXY_76 = 'ws://127.0.0.1:18090';
-const PROXY_860 = 'ws://127.0.0.1:28090';
 
 function watchErrors(page) {
   const errors = [];
@@ -29,28 +29,6 @@ async function login76(page, query = '') {
 async function enter76(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await page.getByRole('button', { name: /Trinity/ }).click();
-  await expect(page.locator('.hud')).toBeVisible();
-}
-
-async function login860(page, tv = false) {
-  if (tv) await page.addInitScript(fakeController);
-  await page.route('**/assets/860/*', (route) => {
-    const name = new URL(route.request().url()).pathname.split('/').pop();
-    if (name === 'manifest.json') {
-      return route.fulfill({ json: { files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } } });
-    }
-    const body = mockAssets[name];
-    return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
-  });
-  await page.goto(`/play.html?version=860&tv=${Number(tv)}&autologin=0&telemetry=0&proxy=${PROXY_860}`);
-  if (tv) {
-    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
-    await tap(page, 9);
-  }
-  await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
-  await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
   await expect(page.locator('.hud')).toBeVisible();
@@ -92,7 +70,7 @@ async function privateConversation(page, level = '') {
   await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Bob');
   await say(page, 'psst');
   const messages = page.locator('.full-chat-messages');
-  await expect(messages).toContainText('You: psst');
+  await expect(messages).toContainText('Trinity [8]: psst');
   // The receiver's answer lands in the same tab.
   await expect(messages).toContainText(`Bob${level}: echo: psst`);
 }
@@ -245,7 +223,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await expect(active).toHaveText('b');
     await expect(message).toHaveValue('thanks Follow me, please');
     await tap(page, 7);
-    await expect(page.locator('.full-chat-messages')).toContainText('You: thanks Follow me, please');
+    await expect(page.locator('.full-chat-messages')).toContainText('Trinity [8]: thanks Follow me, please');
     await expect(message).toHaveValue('');
     // The keyboard sends as well.
     await select(page, '.full-chat', 'Message');
@@ -255,7 +233,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await press(page, 6, false);
     await tap(page, 7);
     await expect(page.locator('.pad-keyboard')).toHaveCount(0);
-    await expect(page.locator('.full-chat-messages')).toContainText('You: ok');
+    await expect(page.locator('.full-chat-messages')).toContainText('Trinity [8]: ok');
     // L2 brings back what was sent in this tab, and after the oldest one the field as it was (#1004).
     await expect(hints).toContainText('L2Earlier message');
     await tap(page, 6);

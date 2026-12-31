@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { audience } from '../lib/chat/audience';
 import { ChatManager, DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
 import { submitChatInput } from '../lib/chat/ChatUI';
 import { ANSWER_MS, isGreeting, NpcTalk, opensOrEnds } from '../lib/chat/npcTalk';
@@ -156,42 +155,5 @@ describe('who the player talks with', () => {
     expect(['hi', ' Hello ', 'HI!', 'hail king'].map(isGreeting)).toEqual([true, true, true, true]);
     expect(['high', 'hi all', 'bye', ''].map(isGreeting)).toEqual([false, false, false, false]);
     expect(['bye', 'farewell', 'hi', 'goodbye all'].map(opensOrEnds)).toEqual([true, true, true, false]);
-  });
-});
-
-it('shows who hears NPC speech and a second greeting while writing', () => {
-  const { manager, protocol, openNpcs } = chat('860-canary');
-  manager.talk.answered('Naji');
-  expect(audience(manager, protocol.chat, 'hi')).toBe('To NPC');
-  expect(audience(manager, protocol.chat, 'hi all')).toBe('Nearby');
-  openNpcs();
-  expect(audience(manager, protocol.chat)).toBe('To NPC');
-  expect(audience(manager, chat('760').protocol.chat)).toBe('To NPC · aloud');
-});
-
-describe('the words beside the field with a controller', () => {
-  beforeEach(() => document.documentElement.classList.add('pad-input'));
-  afterEach(() => document.documentElement.classList.remove('pad-input'));
-
-  it('name everybody who will read the line', () => {
-    const { manager, protocol, place, openNpcs } = chat('860-canary', ['Naji', 'Benjamin']);
-    const words = () => audience(manager, protocol.chat);
-    expect(words()).toBe('Nearby · everyone can read this');
-    openNpcs();
-    expect(words()).toBe('To Naji and Benjamin · private');
-    manager.talk.answered('Naji'); // Benjamin hears it all the same.
-    expect(words()).toBe('To Naji and Benjamin · private');
-    place.near = ['Naji'];
-    expect(words()).toBe('To Naji · private');
-    place.near = [];
-    expect(words()).toBe('No NPC is close enough');
-    place.near = ['Ann', 'Ben', 'Cid'];
-    expect(words()).toBe('To the NPCs near you · private');
-  });
-
-  it('say that the 7.6 server lets everybody hear a talk', () => {
-    const { manager, protocol, openNpcs } = chat('760');
-    openNpcs();
-    expect(audience(manager, protocol.chat)).toBe('Nearby · everyone can read this');
   });
 });

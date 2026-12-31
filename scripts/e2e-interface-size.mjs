@@ -4,6 +4,7 @@ import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
 import {choose as chooseSetting} from './lib/settings.mjs';
+import { noPanels } from './lib/sidePanels.mjs';
 
 const CROSS = 0, CIRCLE = 1, OPTIONS = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
 const address = '/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
@@ -60,7 +61,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
   test('interface size ' + size + ' at ' + width + ': the bars and map stay put when the input changes', async ({page}, info) => {
     const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
     await page.setViewportSize({width,height});
-    await open(page,{'otclient.display.size':size});
+    await open(page,{'otclient.display.size':size, ...noPanels});
     await expect.poll(() => uiSize(page)).toBe(size);
     await expect(page.locator('html.tv-layout')).toHaveCount(1);
     const login = await places(page,onLogin);

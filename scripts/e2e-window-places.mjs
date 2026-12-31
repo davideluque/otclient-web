@@ -2,6 +2,7 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {openMenu, saveHotkeys} from './controller-flow.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 async function enter(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -12,6 +13,7 @@ async function enter(page) {
   await expect(page.locator('.quick-chat.strip')).toBeVisible();
 }
 async function open(page, width, height) {
+  await withoutPanels(page);
   await page.setViewportSize({width,height});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file, r => r.fulfill({body}));
   await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');

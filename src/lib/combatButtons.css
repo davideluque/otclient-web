@@ -14,6 +14,7 @@
 
 /* The three fighting styles in one button, where there is room for it: the action bar between the side panels. */
 html:not(.framed) .combat-buttons .style { display:none }
+html:not(.framed) .combat-buttons .style + button { margin-left:0 }
 
 /* A finger needs its 44 pixels, whatever the size of the rest. */
 html:not(.tv-layout) .combat-buttons { --side:44px }

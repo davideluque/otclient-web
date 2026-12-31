@@ -2,6 +2,7 @@ import { expectLines } from './lib/chat.mjs';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 import { saveHotkeys } from './controller-flow.mjs';
+import { withoutPanels } from './lib/sidePanels.mjs';
 
 const playing = 'Hotkeys on · Enter to chat', writing = 'Chat on · Esc for hotkeys';
 
@@ -16,6 +17,7 @@ async function enter(page) {
 }
 
 async function start(page, width, height) {
+  await withoutPanels(page);
   await page.setViewportSize({width,height});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file, route => route.fulfill({body}));
   await page.goto('/play.html?tv=0&autologin=0&telemetry=0');

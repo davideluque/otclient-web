@@ -28,7 +28,7 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side .game-menu-btn::after { content:"Menu"; margin-left:calc(10*var(--gp-u)) }
 .side .game-menu-btn .button-icon { flex:none; margin:0; width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)) }
 /* Only text in the corner of the world: a click there reaches the game (#1343). */
-.framed .game-metrics.simple { top:calc(var(--world-y) + var(--side-gap))!important; left:auto!important; right:calc(100vw - var(--world-x) - var(--world-w) + var(--side-gap))!important; transform:none!important; font-size:calc(14*var(--side-u))!important;
+html.framed.tv-layout.in-game .game-metrics.simple { top:calc(var(--world-y) + var(--side-gap))!important; left:auto!important; right:calc(100vw - var(--world-x) - var(--world-w) + var(--side-gap))!important; transform:none!important; font-size:calc(14*var(--side-u))!important;
   text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000,-1px 1px #000,1px -1px #000,-1px -1px #000,0 0 4px #000 }
 
 .framed .side .minimap { position:relative; top:0!important; right:0!important; display:flex; --map:calc(152*var(--gp-u)); --map-high:min(var(--map),calc(50vh - 240px)) }
@@ -71,8 +71,7 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 /* Close enough that eleven at once still have room. */
 .side .status-bar .chip.on ~ .chip.on { margin-left:calc(5*var(--chip-u)) }
 
-.side-worn { display:flex; justify-content:center; padding:var(--gap) 0; border-bottom:1px solid var(--gp-divider) }
-.framed .side .inventory-pane { position:static; transform:none; margin-top:calc(-1*var(--square)); padding:0; border:0; background:none; font-weight:500;
+.framed .side .inventory-pane { position:static; transform:none; width:auto; justify-content:center; padding:calc(var(--gap) - var(--square)) 0 var(--gap); border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none; font-weight:500;
   grid-template-columns:repeat(3,calc(44*var(--gp-u))); grid-template-rows:0 repeat(4,calc(44*var(--gp-u))); grid-gap:var(--square) }
 .side .inventory-pane .drag-handle { display:none }
 .side .inventory-pane .slot { overflow:hidden; font-size:max(11px,calc(11*var(--gp-u))); line-height:1 }

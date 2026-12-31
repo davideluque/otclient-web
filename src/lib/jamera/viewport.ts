@@ -283,6 +283,9 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
       if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT));
     }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }
+  // On a very wide screen Medium and Large have the same unit, but not the same side panels.
+  const sizes = new MutationObserver(() => requestAnimationFrame(apply));
+  sizes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-size'] });
 
   apply();
   // Cold-start fixes: iOS (Safari and installed PWAs) can report a
@@ -309,6 +312,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
     window.removeEventListener('pointerdown', onFirstTouch);
     screenQuery?.removeEventListener('change', screenChanged);
     units?.disconnect();
+    sizes.disconnect();
     unit.remove();
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);

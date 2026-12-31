@@ -42,7 +42,9 @@ async function room(panel) {
       if (!Number.isFinite(got) || Math.abs(got - wanted) > tolerance) errors.push([label, got, wanted]);
     };
     near('line height', line, 1.45 * size);
-    if (parseFloat(css.paddingTop) < 8 * scale - .1 || parseFloat(css.paddingBottom) < 8 * scale - .1) errors.push('list padding');
+    // The strip hides scrolled text behind a clear border at the top, in whole pixels.
+    const air = strip ? parseFloat(css.borderTopWidth) + 1 : parseFloat(css.paddingTop);
+    if (air < 8 * scale - .1 || parseFloat(css.paddingBottom) < 8 * scale - .1) errors.push('list padding');
     const rows = [...list.children].filter(row => box(row).left < bounds.right).sort((a,b) => box(a).top - box(b).top);
     if (!rows.length) errors.push('empty list');
     for (const [i, row] of rows.entries()) {

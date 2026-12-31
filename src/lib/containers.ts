@@ -35,6 +35,14 @@ export interface OpenContainer {
   fromWornSlot?: boolean;
 }
 
+/** What a client knows of its windows and no server says again: for the next session, when the character stayed in the game. */
+type KnownWindow = Pick<OpenContainer, 'itemId' | 'name' | 'fromWornSlot' | 'onFloor'>;
+export interface KnownWindows {
+  windows: ReadonlyMap<number, KnownWindow>;
+  /** The one in the background, and whether the player looks into it. */
+  kept: { id: number; shown: boolean } | null;
+}
+
 /** What stands above each window, by its number: those that share a name are counted, so that a menu can name one of them. */
 export function windowNames(windows: readonly OpenContainer[]): Map<number, string> {
   return new Map(windows.map(({ id, name }) => {
@@ -80,6 +88,7 @@ export class ContainerManager {
   private keptItem = 0;
   private keptShown = false;
   private keptListeners = new Set<() => void>();
+  private known: KnownWindows | null = null;
 
   /** Open windows sorted by id — stable pane order across updates. Without the one in the background. */
   get list(): OpenContainer[] {
@@ -98,6 +107,24 @@ export class ContainerManager {
 
   get(id: number): OpenContainer | undefined {
     return this.containers.get(id);
+  }
+
+  /** For the manager of the next session, before this one is cleared. */
+  get whatIsKnown(): KnownWindows {
+    return { windows: new Map(this.containers), kept: this.keptId === null ? null : { id: this.keptId, shown: this.keptShown } };
+  }
+
+  /** The windows of the session before, until the server has described those that are still open. */
+  recall(known: KnownWindows | null): void {
+    this.known = known;
+  }
+
+  /** The same window in the session before, and only once: a later one with its number is another. */
+  private recalled({ containerId: id, containerItemId, name }: ContainerOpenEvent): KnownWindow | undefined {
+    const { known } = this, was = known?.windows.get(id);
+    if (!known || !was || this.containers.has(id) || was.itemId !== containerItemId || was.name !== name) return undefined;
+    if (known.kept?.id === id) { this.keptId = id; this.keptItem = was.itemId; this.keptShown = known.kept.shown; }
+    return was;
   }
 
   /** The window kept open in the background, shown or not (the quiver's). */
@@ -175,11 +202,11 @@ export class ContainerManager {
     // Answers come in order: a window described again before the close is answered still goes.
     if (asked) this.closingIds.delete(event.containerId);
     this.asked.delete(event.containerId);
-    const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
-    const before = this.containers.get(event.containerId);
+    const before = this.containers.get(event.containerId), from = before ?? (asked ? undefined : this.recalled(event));
+    const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : from?.fromWornSlot;
     const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
     // Described `again` while another bag is awaited, it can be either of the two.
-    let onFloor = awaited ? again ? undefined : other.onFloor.shift() : asked && asked.expiresAt > Date.now() ? asked.onFloor : before?.onFloor;
+    let onFloor = awaited ? again ? undefined : other.onFloor.shift() : asked && asked.expiresAt > Date.now() ? asked.onFloor : from?.onFloor;
     if (onFloor?.deep && !event.hasParent) onFloor = undefined; // It is not where it was opened any more.
     if (onFloor?.deep === 0) onFloor = { ...onFloor, outermost: event.containerItemId };
     const hasParent = event.hasParent && onFloor?.deep !== 0;

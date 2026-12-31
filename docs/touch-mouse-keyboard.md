@@ -21,6 +21,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Open a body or a bag on the floor | Tap it | Click it |
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
 | Look, also at a thing in a bag or on you | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
+| Push another player, monster or NPC | Drag to a neighbouring tile, or hold, choose **Push** and tap a marked tile | Drag to a neighbouring tile, or right-click, choose **Push** and click a marked tile |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, also into a bag or onto you, or right-click it, then **Move** and click the place |
 | Loot nearby bodies on your tile and the eight around it, on servers that allow it | Tap the open bag with the arrow beside the combat buttons | Click the bag or press **Alt + Q** (**Option + Q** on Mac) |
 | Choose what the bag takes, where offered in **Settings → Gameplay → What to loot** | Hold the loot bag | Right-click the loot bag |
@@ -74,6 +75,8 @@ Your equipment, backpack and one other bag share a page of their own as well, fo
 Tap a thing to select it. Use the slider or **−** and **+** to choose how many to move. **Drop** puts them under you. Hold **Drop** to choose a tile, or hold **Use** on a healing item to use it on yourself. When you aim, the page steps aside. Tap the **✕** on the hint to return to the same selection.
 
 Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
+
+When something loose lies under someone’s feet, a drag takes that. Move it away first, then you can push them. A dashed gold frame shows who is waiting to be pushed.
 
 A thing you drag is moved only if it is still the same thing when its turn comes, and the bag still the same bag. If not, or if you let go where nothing can lie, it stays where it is and a line at the bottom says so.
 

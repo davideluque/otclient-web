@@ -3,6 +3,7 @@ import { lettersRead } from './letters-read.mjs';
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
+import {choose as chooseSetting} from './lib/settings.mjs';
 
 const CROSS = 0, CIRCLE = 1, OPTIONS = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
 const address = '/play.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
@@ -214,7 +215,7 @@ test('the cog on the login page works with the controller, and the game keeps wh
     return name && list ? Math.abs(Math.round(name.style.fontSize * name.scale.y * stage.scale.y - Math.min(most,parseFloat(getComputedStyle(list).fontSize)))) : null;
   });
   await expect.poll(names).toBe(0);
-  await size.getByRole('button',{name:'Small'}).click();
+  await chooseSetting(size,'Small');
   await expect.poll(() => uiSize(page)).toBe('small');
   await expect.poll(names).toBe(0);
   await settings.getByRole('tab',{name:'Sound'}).click();

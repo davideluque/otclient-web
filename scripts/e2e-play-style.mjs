@@ -79,8 +79,8 @@ for (const [name, options, inputs] of [
       await settings.getByRole('tab',{name:'Gameplay'}).click();
       // One choice is in view, with a step to either side. Each step counts at once.
       const row = settings.locator('.settings-row',{hasText:'How are you playing?'}), chosen = row.locator('.settings-choice button[aria-pressed=true]');
-      const step = row.locator('.settings-step').last(); // In the controller's look only the selected row has steps; a click on the value goes on, too.
-      for (let i = 0; i < 5 && await chosen.textContent() !== choice; i++) await (await step.count() ? step : chosen).click();
+      const step = row.locator('.settings-step').last();
+      for (let i = 0; i < 5 && await chosen.textContent() !== choice; i++) await step.click();
       await expect(chosen).toHaveText(choice);
       await page.evaluate(() => document.querySelector('[aria-label="Close settings"]').click()); // Hidden in the controller's look.
       await expect(settings).toHaveCount(0);

@@ -133,6 +133,26 @@ for (const [width, height] of [[390,844], [320,568], [844,390], [1440,900]]) {
       await expect(dialog).not.toContainText('zz');
       await shot('list');
 
+      // Somebody at level 8 is not sent to where it is deadly. The next press brings the other one, at the same place.
+      const adventure = dialog.locator('.adventure button'), picked = dialog.locator('.place').first();
+      await expect(adventure).toHaveText('I feel adventurous');
+      const names = [];
+      for (const name of ['adventure', 'something-else']) {
+        await press(adventure);
+        await expect(adventure).toHaveText('Something else');
+        await expect(picked.locator('.hook')).toHaveAttribute('aria-expanded', 'true');
+        await expect(picked.locator('strong')).toBeInViewport({ratio:1});
+        await expect(picked).toContainText('Go there to read the story.');
+        await expect(dialog.locator('.place')).toHaveCount(4);
+        names.push(await picked.locator('strong').textContent());
+        await shot(name);
+      }
+      expect(names.sort()).toEqual(['Follow the red thread up to the roof.', 'Listen for the bells.']);
+      await press(picked.locator('.hook'));
+      await press(half('To discover'));
+      await expect(adventure).toHaveText('I feel adventurous');
+      await expect(picked.locator('strong')).toHaveText('A light far down');
+
       // What waits in the other cities, before one travels.
       await press(city);
       await expect(dialog.locator('.town strong')).toHaveText(['Mill Hill', 'Thimble Wharf']);
@@ -297,9 +317,18 @@ for (const [width, height, name] of [[1920,1080,'tv'], [1280,720,'tv-small'], [3
     await expect(dialog.locator('.place strong')).toHaveText('The seven oars');
     await tap(page, left);
     await tap(page, up);
+    await marked('I feel adventurous');
+    await hints('Choose');
+    await tap(page, cross);
+    await marked('Something else');
+    await expect(dialog.locator('.place').first().locator('.hook')).toHaveAttribute('aria-expanded', 'true');
+    await shot('adventure');
+    await tap(page, cross);
+    await marked('Something else');
+    await tap(page, up);
     await marked('English');
     await tap(page, up);
-    await marked('Thimble Wharf');
+    await expect(dialog.locator('.marked button')).toHaveAttribute('aria-expanded', 'false'); // The city: the last one picked may be in another.
     expect(await list.evaluate(el => el.scrollTop)).toBe(0);
     await tap(page, cross);
     await expect(dialog.locator('.town')).toHaveCount(2);

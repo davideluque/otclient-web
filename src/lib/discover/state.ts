@@ -2,6 +2,8 @@ import type { OutputPacket } from '../net/common/OutputPacket';
 
 export interface Point {
   id: string; town: string; kind: string; x: number; y: number; z: number; level: 1 | 2 | 3; been: boolean;
+  /** 1 for the places most worth a walk, then 2 and 3. */
+  weight?: number;
   /** A name that hints, for before the visit; the real one comes after it. */
   teaser?: string;
   /** Where in or near the town. */

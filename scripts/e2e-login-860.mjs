@@ -144,7 +144,7 @@ async function play(page) {
 
 test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({ page }) => {
   const say = await play(page);
-  const row = page.locator('body > .combat-buttons');
+  const row = page.locator('.action-bar .combat-buttons');
   const loot = row.getByRole('button', { name: 'Loot nearby', exact: true });
   const chase = row.locator('.chase'), hand = row.locator('.secure');
   await expect(hand).toBeVisible();

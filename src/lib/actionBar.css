@@ -1,13 +1,15 @@
 html.computer:not(.pad-input):not(.touch-input) .touch-hotkeys { display:none }
 html.computer.in-game:not(.pad-input):not(.touch-input) .gp-panel.gp-popup { --beside:calc(20*var(--gp-u)) }
 .action-bar { display:none }
+/* Twelve squares, two switches and as much room at both sides as the button for looting takes. */
+html.computer:not(.pad-input) { --bar-side:min(calc(36*var(--gp-u)),calc((100vw - 182px) / 16)); --above-bar:calc(var(--strip-space) + var(--bar-side) + 40px) }
 html.computer:not(.pad-input):not(.sorting) .action-bar {
-  --side:var(--bar-slot,calc(36*var(--gp-u)));
-  --height:var(--bar-h,calc(var(--side) + 12px));
+  --side:var(--bar-side);
+  --height:var(--bar-h,calc(var(--side) + 20px));
   position:fixed; z-index:29; box-sizing:border-box; display:flex; align-items:center; justify-content:center;
-  top:var(--bar-y,calc(var(--world-bottom,100vh) - var(--height))); height:var(--height);
+  top:var(--bar-y,calc(var(--world-bottom,100vh) - var(--height) - 8px)); height:var(--height);
   left:calc(var(--bar-x,0px) + var(--bar-w,100vw) / 2); transform:translateX(-50%); width:var(--bar-w,max-content);
-  padding:0 6px; background:var(--gp-surface); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px));
+  padding:0 8px; background:var(--gp-surface); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px));
   color:var(--gp-text); font:800 max(13px,calc(.44*var(--side)))/1.1 var(--gp-font); font-feature-settings:"lnum","tnum";
   pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
 html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
@@ -15,6 +17,8 @@ html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
 .action-bar button { position:relative; flex:none; width:var(--side); height:var(--side); padding:0; border:0; border-radius:4px;
   color:inherit; font:inherit; background:var(--gp-sunken); pointer-events:auto; cursor:pointer; touch-action:none }
 .action-bar button + button { margin-left:6px }
+/* No gap between two squares where a press goes to the world. */
+.action-bar button::before { content:""; position:absolute; top:-6px; bottom:-6px; left:-3px; right:-3px }
 .action-bar button + .new-group { margin-left:20px }
 .action-bar button > * { pointer-events:none }
 .action-bar .said { display:none }
@@ -37,3 +41,7 @@ html.computer.fill-world:not(.pad-input):not(.sorting) .action-bar {
 .action-bar [data-fresh=true] .pad-glow { animation:pad-fresh .6s ease-out }
 .action-bar [data-pressed=true] .pad-glow { opacity:1; animation:none; background:#ffffff47; box-shadow:0 0 0 2px var(--gp-selected) }
 .action-bar [data-pressed=true] .pad-key { background:white; color:var(--gp-sunken) }
+.action-bar .combat-buttons { --side:inherit; position:relative; margin-left:20px }
+.action-bar .combat-buttons button { width:var(--side); height:var(--side); padding:3px; border:1px solid var(--gp-key-edge); box-shadow:none }
+/* It comes and goes: beside the bar, so that no square ever moves. */
+.action-bar .loot-nearby { position:absolute; left:100%; top:0; margin-left:20px }

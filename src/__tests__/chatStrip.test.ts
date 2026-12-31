@@ -5,6 +5,7 @@ import { tabArrows } from '../lib/chat/stripTabs';
 describe('the chat below the game on a computer', () => {
   it.each([
     [1920, 1080, 96], [1440, 900, 96], [1100, 620, 64], [1440, 780, 64], [2560, 1440, 128],
+    [1512, 860, 96], [1512, 982, 96], [1366, 768, 64], [1728, 1117, 96], [3440, 1440, 128],
   ])('keeps the tile size at %i by %i however the strip is pulled or folded', (width, height, tile) => {
     const unit = Math.max(.89, width / 1420); // Medium in gamePanel.css.
     for (const choice of [{}, { folded: true }, { height: 20 }, { height: 1000, folded: false }]) {
@@ -12,9 +13,10 @@ describe('the chat below the game on a computer', () => {
     }
   });
 
-  it('steps up at exactly seven rows above three lines', () => {
-    expect(shareComputerScreen(874, 1, {}).tile).toBe(64);
-    expect(shareComputerScreen(875, 1, {}).tile).toBe(96);
+  it('steps up once the rows fit above three lines', () => {
+    expect(shareComputerScreen(836, 1, {}).tile).toBe(64);
+    expect(shareComputerScreen(837, 1, {}).tile).toBe(96);
+    expect(shareComputerScreen(1098, 1, {}).tile).toBe(96);
     expect(shareComputerScreen(1099, 1, {}).tile).toBe(128);
   });
 

@@ -54,20 +54,22 @@ async function play(page, device) {
 async function fits(bar) {
   expect(await bar.evaluate(el => {
     const issues = [], frame = el.getBoundingClientRect();
-    const beside = '.quick-chat.open,.battle-list,.minimap,.touch-hotkeys,.container-pane .window,.inventory-pane,body > .combat-buttons button';
+    const beside = '.quick-chat.open,.battle-list,.minimap,.touch-hotkeys,.container-pane .window,.inventory-pane';
     for (const other of document.querySelectorAll(beside)) {
       const b = other.getBoundingClientRect();
       if (b.width && b.height && b.left < frame.right && b.right > frame.left && b.top < frame.bottom - .5 && b.bottom > frame.top)
         issues.push(other.className);
     }
-    const buttons = [...el.querySelectorAll('button')];
+    const buttons = [...el.querySelectorAll('button')].filter(button => button.getClientRects().length);
     const boxes = buttons.map(button => button.getBoundingClientRect());
     for (const [i,button] of buttons.entries()) {
-      const b = boxes[i], key = button.querySelector('.pad-key'), k = key.getBoundingClientRect();
+      const b = boxes[i], key = button.querySelector('.pad-key');
       if (b.left < frame.left || b.right > frame.right || b.top < frame.top || b.bottom > frame.bottom ||
         b.top !== boxes[0].top || b.width !== b.height || !button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
         issues.push('square ' + i);
-      if (i && Math.round(b.left - boxes[i-1].right) !== (i === 6 ? 20 : 6)) issues.push('gap ' + i);
+      if (i && Math.round(b.left - boxes[i-1].right) !== (i === 6 || i === 12 ? 20 : 6)) issues.push('gap ' + i);
+      if (!key) continue;
+      const k = key.getBoundingClientRect();
       if (parseFloat(getComputedStyle(key).fontSize) < 13 || k.left < b.left || k.right > b.right || k.bottom > b.bottom ||
         key.scrollWidth > key.clientWidth + 1 || key.scrollHeight > key.clientHeight + 1) issues.push('label ' + i);
     }
@@ -90,7 +92,8 @@ test.describe('computer with a touchscreen', () => {
     const heal = key('Digit1'), shift = key('Shift+Digit1');
     await expect(html).toHaveClass(/computer/);
     await expect(ring).toBeHidden();
-    await expect(bar.getByRole('button')).toHaveCount(12);
+    await expect(bar.getByRole('button')).toHaveCount(14);
+    await expect(page.locator('body > .combat-buttons')).toHaveCount(0);
     await expect(bar.locator('.pad-key')).toHaveText(['1','2','3','4','5','6','⇧1','⇧2','⇧3','⇧4','⇧5','⇧6']);
     await expect(heal).toHaveAttribute('title','1: Light Healing');
     await expect(shift).toHaveAccessibleName('Shift + 1: Intense Healing');
@@ -169,6 +172,17 @@ test.describe('computer with a touchscreen', () => {
     await page.keyboard.press('Shift');
     await expect(ring).toBeHidden();
     await shot('keyboard-again');
+    expect(await bar.boundingBox()).toEqual(frame);
+
+    const chase = bar.locator('.chase'), secure = bar.locator('.secure');
+    for (const [button,name] of [[chase,'chase'],[secure,'secure']]) {
+      const before = await button.getAttribute('aria-pressed');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed',String(before !== 'true'));
+      await shot(name);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed',before);
+    }
     expect(await bar.boundingBox()).toEqual(frame);
 
     await page.locator('.game-menu-btn').click();

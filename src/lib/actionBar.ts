@@ -52,6 +52,10 @@ export function createActionBar({ places, keys, set, press, edit, cooldown, stat
     return { slot, place, button };
   });
 
+  // Follow, secure mode and looting stand at its end; without a bar they float (combatButtons.ts).
+  const fighting = document.querySelector('body > .combat-buttons');
+  if (fighting) el.append(fighting);
+
   function update(repeat = false): void {
     const now = performance.now(), layer = set(), down = [...held.values()];
     for (const { slot, place, button } of slots) {
@@ -86,6 +90,11 @@ export function createActionBar({ places, keys, set, press, edit, cooldown, stat
       const match = slots.find(one => one.place === place);
       if (match) pressTap(match.button);
     },
-    destroy() { stop(); el.remove(); },
+    destroy() {
+      stop();
+      const fighting = el.querySelector('.combat-buttons');
+      if (fighting) document.body.append(fighting);
+      el.remove();
+    },
   };
 }

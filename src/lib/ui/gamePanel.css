@@ -54,6 +54,8 @@ html.computer { --game-inset-top:0px; --game-inset-right:0px; --game-inset-botto
 .gp-amount b { color:var(--gp-gold) }
 .gp-close { align-self:center; margin-left:calc(16*var(--gp-u)); width:calc(36*var(--px)); height:calc(36*var(--px)); padding:0;
   background:var(--gp-raised); border:1px solid var(--gp-frame); border-radius:3px }
+/* For a finger. */
+html:not(.tv-layout) .gp-close { width:44px; height:44px }
 .pad-input .gp-close { display:none }
 html.computer.pad-input .gp-close { display:block; visibility:hidden }
 

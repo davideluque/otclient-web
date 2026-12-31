@@ -52,7 +52,7 @@ function ensureStyles(): void {
     .inventory-pane {
       position: fixed; top: 50%; right: calc(12*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
       display: grid; grid-template-columns: repeat(3, calc(46*var(--px)));
-      grid-template-rows: calc(22*var(--px)) repeat(4, calc(46*var(--px))); gap: calc(4*var(--px));
+      grid-template-rows: calc(28*var(--px)) repeat(4, calc(46*var(--px))); gap: calc(4*var(--px));
       padding: calc(10*var(--px)); background: var(--gp-surface);
       border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px));
       font-family: var(--gp-font); font-weight: 700; z-index: 30; user-select: none;
@@ -64,9 +64,9 @@ function ensureStyles(): void {
     }
     .inventory-pane .drag-handle button {
       background: none; border: none; color: var(--gp-text); font-size: 0.85rem;
-      padding: 0 2px; cursor: pointer; line-height: 1;
+      width: calc(28*var(--px)); height: calc(28*var(--px)); padding: 0; cursor: pointer; line-height: 1;
     }
-    .inventory-pane .drag-handle .spacer { width: calc(14*var(--px)); }
+    .inventory-pane .drag-handle .spacer { width: calc(28*var(--px)); }
     .inventory-pane .slot {
       background: var(--gp-sunken); border: 1px solid var(--gp-divider);
       border-radius: 3px; position: relative;

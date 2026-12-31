@@ -1,3 +1,4 @@
+import { CLOSE_SIGN } from './ui/closeSign';
 import {
   keepInView, keyBadge, namedText, onPadChange, padHas, padInput, showHints, showNamedText, updateFade, watchFade,
   type Hint, type PadInput, type PadInputDetail, type PanelButtonName,
@@ -81,7 +82,7 @@ export function settingsFrame(title: string, back: string) {
   el.setAttribute('aria-label',title);
   const panel = element('div','gp-panel settings-panel');
   const head = element('header','gp-head settings-head');
-  const closeButton = button('gp-close','×');
+  const closeButton = button('gp-close',CLOSE_SIGN);
   closeButton.setAttribute('aria-label',back);
   head.append(element('h1','gp-title',title),closeButton);
   panel.append(head);

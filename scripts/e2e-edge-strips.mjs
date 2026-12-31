@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { fakeController } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
+test.describe.configure({ mode: 'parallel' }); // Ten minutes in a row, and each test has a page of its own.
+
 // #691: while a predicted step waits for the server, the camera is ahead of
 // the confirmed position the server's 18×14 window is centred on. Every
 // frame, every tile on screen must be inside that window and painted.

@@ -850,6 +850,15 @@ const login = mountLoginScreen(root, {
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
+      ...(tvMode ? [] : [
+      {
+        kind: 'toggle' as const,
+        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Keep the screen awake',
+        hint: 'While you play, if your browser allows it.',
+        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
+        set: (on: boolean) => screenWakeLock?.setEnabled(on),
+      }
+      ]),
       {
         kind: 'choice', section: 'Display', group: 'Screen', label: 'Button names', defaultValue: 0, visible: () => controller?.hasDevice ?? false,
         hint: 'Automatic uses the names on your controller.',
@@ -949,15 +958,6 @@ const login = mountLoginScreen(root, {
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
-      ...(tvMode ? [] : [
-      {
-        kind: 'toggle' as const,
-        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Keep the screen awake',
-        hint: 'While you play, if your browser allows it.',
-        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
-        set: (on: boolean) => screenWakeLock?.setEnabled(on),
-      }
-      ]),
       {
         kind: 'toggle',
         section: 'Display' as const, group: 'Map and chat', defaultValue:true, label: 'Minimap', obvious: true,

@@ -519,15 +519,13 @@ for (const [width, height, tv = false] of [[1280, 720], [390, 844], [360, 640], 
           await toggle.scrollIntoViewIfNeeded();
         }
         await expect(toggle).toHaveAttribute('aria-checked', String(!on));
-        await separate(toggle.locator('span'));
         await shot('display');
         if (tv) await press(page, 0);
         else {
-          const choice = toggle.locator(on ? '.on' : '.off');
-          const box = await choice.boundingBox();
+          const box = await toggle.boundingBox();
           const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-          else if (phone) await choice.tap();
+          else if (phone) await toggle.tap();
           else { await page.mouse.move(point.x, point.y); await page.mouse.down(); }
         }
         await shot('pressed');

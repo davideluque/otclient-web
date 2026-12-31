@@ -127,13 +127,11 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   /** Steps taken by the press still held. */
   let held = 0;
   const nav = new Map<SettingsSection,HTMLButtonElement>();
-  /** Too many options to stand side by side: one is in view, with a step to either side. */
-  const isLong = (entry: SettingsEntry) => entry.kind === 'choice' && entry.options.length > 4;
   const visible = (entry: SettingsEntry) => !entry.visible || entry.visible();
   const active = () => entries.filter(entry => entry.section === section && visible(entry));
   const isOpen = () => el.classList.contains('open');
   const name = () => opts.buttonName?.() ?? null;
-  const controls = new Map<SettingsEntry, {row: HTMLElement; value: HTMLElement | null; target: HTMLElement; focus(): void; sync(): void}>();
+  const controls = new Map<SettingsEntry, {row: HTMLElement; target: HTMLElement; focus(): void; sync(): void}>();
 
   function current(): SettingsEntry | undefined {
     const shown = active(), chosen = selected.get(section);
@@ -166,21 +164,9 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       tabs.scrollLeft += at.left + at.width / 2 - from.left - from.width / 2;
     }
     const chosen = current();
-    for (const step of list.querySelectorAll('.settings-step')) step.remove();
-    for (const [entry, {row, value, target}] of controls) {
-      const steps = entry.kind !== 'toggle' && (pad ? entry === chosen : isLong(entry)); // On and off both stand there.
+    for (const [entry, {row, target}] of controls) {
       row.classList.toggle('selected', entry === chosen);
       if (entry === chosen) target.setAttribute('aria-describedby', help.id); else target.removeAttribute('aria-describedby');
-      if (!steps || !value) continue;
-      for (const by of [-1, 1] as const) {
-        const step = button('settings-step ' + (by < 0 ? 'less' : 'more'),'');
-        step.tabIndex = -1;
-        step.setAttribute('aria-label', by < 0 ? 'Previous' : 'Next');
-        step.textContent = by < 0 ? '‹' : '›';
-        step.addEventListener('mousedown', event => event.preventDefault()); // A new focus draws the steps again, and the click would miss.
-        step.addEventListener('click', () => change(entry, by, false));
-        if (by < 0) value.prepend(step); else value.append(step);
-      }
     }
     explain(chosen);
     const line: Hint[] = [];
@@ -290,7 +276,6 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     const row = element('div','gp-row settings-row ' + entry.kind);
     const label = element('span','gp-label');
     let target: HTMLElement;
-    let value: HTMLElement | null = null;
     let update = () => {};
     if (entry.kind === 'action') {
       const item = button('','');
@@ -305,18 +290,11 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       row.appendChild(item);
       target = item;
     } else {
-      value = element('span','settings-value');
+      const value = element('span','settings-value');
       if (entry.kind === 'toggle') {
         const toggle = button('settings-switch','');
         toggle.setAttribute('role','switch');
-        const off = element('span','off','Off'), on = element('span','on','On');
-        toggle.append(off,on);
-        toggle.addEventListener('click', event => {
-          // A pointer means the one it is on; a key turns it over.
-          const to = event.target === on ? true : event.target === off ? false : !entry.get();
-          if (to !== entry.get()) entry.set(to);
-          refresh();
-        });
+        toggle.addEventListener('click', () => { entry.set(!entry.get()); refresh(); });
         update = () => toggle.setAttribute('aria-checked',String(entry.get()));
         target = toggle;
       } else if (entry.kind === 'slider') {
@@ -334,13 +312,13 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         target = slider;
         value.append(slider,amount);
       } else {
-        const choice = element('div','settings-choice' + (isLong(entry) ? ' long' : ''));
+        const choice = element('div','settings-choice');
         choice.setAttribute('role','group');
         const options = entry.options.map(option => {
           const item = button('',option.label);
           item.addEventListener('click', event => {
-            // With a controller, and in a long list, only the chosen option is in view: a pointer on it asks for the next one.
-            if (event.detail > 0 && (padInput() || isLong(entry)) && option.value === entry.get()) { change(entry, 1, false); return; }
+            // Only the chosen option is in view: a pointer on it asks for the next one.
+            if (event.detail > 0 && option.value === entry.get()) { change(entry, 1, false); return; }
             entry.set(option.value);
             refresh();
           });
@@ -355,6 +333,14 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         target = choice;
       }
       if (!target.parentElement) value.appendChild(target);
+      if (entry.kind !== 'toggle') for (const by of [-1, 1] as const) {
+        const step = button('settings-step ' + (by < 0 ? 'less' : 'more'), by < 0 ? '‹' : '›');
+        step.tabIndex = -1;
+        step.setAttribute('aria-label', by < 0 ? 'Previous' : 'Next');
+        step.addEventListener('mousedown', event => event.preventDefault()); // The focus stays on the value.
+        step.addEventListener('click', () => change(entry, by, false));
+        if (by < 0) value.prepend(step); else value.append(step);
+      }
       row.append(label,value);
     }
     list.appendChild(row);
@@ -369,7 +355,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       if (entry.kind === 'action') target.click(); else controls.get(entry)?.focus();
     });
     controls.set(entry,{
-      row, value, target,
+      row, target,
       focus() {
         (target.querySelector<HTMLElement>('[aria-pressed=true]') ?? target).focus({preventScroll:true});
       },

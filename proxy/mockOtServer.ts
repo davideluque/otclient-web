@@ -442,12 +442,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
 
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
-  let shownWindow = false;
   function layoutFixture(text: string): boolean {
     if (process.env.TV_LAYOUT_FIXTURES !== '1' && process.env.MOCK_PACING_FIXTURE !== '1') return false;
     const w = new FrameWriter();
     switch (text) {
-      case 'fixture container': shownWindow = true; w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
+      case 'fixture container': w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
       // Jamera shop extension, Protocol76::sendShopWindow at 95e873b.
       case 'fixture shop':
         w.u8(0x7a).str('Merchant').u16(1).u16(GROUND_ID).u16(GROUND_ID).u8(0).str('Herbs').u32(4).u32(1);
@@ -632,9 +631,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (payload[1] === nestedWindow) nestedWindow = null;
         if (carriedFixture && payload[1] === backpackWindow) backpackWindow = null;
-        // The client also closes windows that are not open, at login: no answer to those.
-        if (carriedFixture || shownWindow) send(new FrameWriter().u8(0x6f).u8(payload[1]));
-        shownWindow = false;
+        send(new FrameWriter().u8(0x6f).u8(payload[1]));
         break;
       case 0x96: { // say → echo back as creature speech
         // Channel talk (0x05: U16 channel, text) echoes into that channel as

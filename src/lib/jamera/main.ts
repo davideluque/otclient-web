@@ -607,7 +607,7 @@ const login = mountLoginScreen(root, {
     teardownCombatModes.lootList?.subscribe(() => settingsPane?.refresh());
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
-    teardownCombat.goOn(fightBefore);
+    teardownCombat.goOn(fightBefore, () => teardownStatus?.bar.inFight ?? false);
     teardownCombat.onTarget?.(() => { if (teardownCombat?.targetId) letters.did('attack'); });
     hotkeyOwner = character ? {
       id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),

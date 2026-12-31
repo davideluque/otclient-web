@@ -18,7 +18,7 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
     getCreature: () => ({direction, z:7, health:100}), canSee: () => true, getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
-  const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true, containersOn: () => [], cancelArmed() {}, tooLate() {} } as unknown as InteractionsHandle;
+  const interactions = { floorItem: () => null, describeTile: () => ({inReach:true, ...tile}), useTile: () => true, containersOn: () => [], cancelArmed() {}, tooLate() {} } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {nextMonster: () => null, attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
   function frame(now: number, held = false) {
@@ -149,7 +149,8 @@ it.each([[42, true], [43, true]])('offers Follow for any creature id %i on the t
   const {controls} = setup({creatureId:id}, () => false, undefined, followTarget);
   controls.options();
   expect(sheetLabels()).toContain('Follow');
-  document.querySelector<HTMLButtonElement>('.action-sheet .gp-list button:last-child')!.click();
+  expect(sheetLabels()).toContain('Push');
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Follow')!.click();
   expect(followTarget).toHaveBeenCalledWith(id);
   controls.destroy();
 });
@@ -200,7 +201,7 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   return {controls, world, tiles, frame, at, moveFloorItem, useTile, lookAtTile, openThing, tooLate, attackTarget, combat};
 }
 
-const rope: FloorItem = {position:{x:101,y:100,z:7}, thingId:50, item:{id:50}, stackPos:1, count:1};
+const rope: FloorItem = {canPickUp:true,position:{x:101,y:100,z:7}, thingId:50, item:{id:50}, stackPos:1, count:1};
 const gold: FloorItem = {...rope, thingId:51, item:{id:51, count:37}, count:37};
 
 it('takes the top item once and waits for a later press to take the whole pile below', () => {

@@ -2,7 +2,7 @@
 import type { Application } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatAttr, ThingCategory, type DatFile, type ThingType } from '../lib/dat';
-import { GameWorld } from '../lib/GameWorld';
+import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindDragItems } from '../lib/jamera/dragItems';
 import { bindInteractions } from '../lib/jamera/interactions';
@@ -13,11 +13,13 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlags';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
-import type { MapTile, MapTileItem } from '../lib/net/common/types';
+import type { MapCreature, MapTile, MapTileItem } from '../lib/net/common/types';
 
 const GROUND = 100, BODY = 101, BAG = 200, SWORD = 300, VIAL = 301, GOLD = 302, HAND = 6, BACKPACK = 3;
-const kinds = new Map<number, [DatAttr, true | number][]>([[GROUND, [[DatAttr.Ground, 150]]], [BODY, []], [BAG, [[DatAttr.Container, true]]], [SWORD, []],
-  [VIAL, [[DatAttr.FluidContainer, true]]], [GOLD, [[DatAttr.Stackable, true]]]]);
+const TOP = 102, WALL = 103;
+const kinds = new Map<number, [DatAttr, true | number][]>([[GROUND, [[DatAttr.Ground, 150]]], [BODY, [[DatAttr.Container, true]]], [TOP, [[DatAttr.OnTop, true]]],
+  [WALL, [[DatAttr.NotMoveable, true], [DatAttr.NotWalkable, true]]], [BAG, [[DatAttr.Container, true]]], [SWORD, []],
+  [VIAL, [[DatAttr.FluidContainer, true]]], [GOLD, [[DatAttr.Stackable, true], [DatAttr.Pickupable, true]]]]);
 const datIndex = new Map([...kinds].map(([id, attrs]) => [id, { id, category: ThingCategory.Item, attrs: new Map(attrs) } as unknown as ThingType]));
 
 const stops: (() => void)[] = [];
@@ -37,7 +39,8 @@ function start(version = '760') {
   world.setDatIndex(datIndex);
   const canvas = document.body.appendChild(document.createElement('canvas'));
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
-  const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex, { moveableIds: new Set([BAG, SWORD, VIAL, GOLD]) });
+  const onCannotThrow = vi.fn();
+  const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex, { onCannotThrow, moveableIds: new Set([BAG, SWORD, VIAL, GOLD]) });
   const onRefused = vi.fn(), onLost = vi.fn(), inventory = bindInventory(client, document.body, { move: (item, send) => bags.move(item, send) });
   const bags = bindContainers(client, document.body, { worn: () => inventory.items, isBody: id => id === BODY, onLost, useVerb: () => 'Use' });
   inventory.subscribeItems(() => bags.followMoves());
@@ -63,7 +66,7 @@ function start(version = '760') {
   const drag = (from: Spot, to: Spot, keys?: PointerEventInit) => { grab(from); drop(to, keys); };
   /** Something new comes into an open bag, in front of all that lies there. */
   const comes = (window: number, id: number, ...count: number[]) => { say(0x70, window, id & 255, id >> 8, ...count); };
-  return { protocol, sent, manager, bags, comes, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
+  return { world, onCannotThrow, protocol, sent, manager, bags, comes, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
 }
 const at = (x: number, y: number, z: number) => [x & 255, x >> 8, y & 255, y >> 8, z];
 const inBag = (id: number, slot: number) => at(0xffff, 0x40 | id, slot), onYou = (slot: number) => at(0xffff, slot, 0), onFloor = (x: number) => at(x, 200, 7);
@@ -489,4 +492,106 @@ describe('a finger', () => {
     finger('pointerup', cell(0, 5));
     expect(sent).toEqual([]);
   });
+});
+
+function withCreature(version = '760') {
+  const game = start(version), { world, tiles, floor } = game;
+  const rat = { id: 42, name: 'Rat', x: 101, y: 200, z: 7, health: 100 } as WorldCreature;
+  const creature = { id: rat.id } as MapCreature;
+  vi.spyOn(world, 'getCreature').mockImplementation(id => id === rat.id ? rat : undefined);
+  const source = floor(101, { id: TOP });
+  source.things.push({ kind: 'creature', creature });
+  source.creatures.push(creature);
+  tiles.set(101, source);
+  return { ...game, rat, source };
+}
+
+it.each(['760', '761', '860', '860-canary'])('pushes at the current wire stack position without waiting for a bag move, %s', version => {
+  const { sent, cell, tile, drag, grab, drop, source } = withCreature(version);
+  drag(cell(1, 2), cell(0, 5), ALL);
+  grab(tile(101));
+  expect(document.querySelector('.world-item-drag')).toBeNull();
+  expect(document.documentElement.classList.contains('push-dragging')).toBe(true);
+  source.things.splice(2, 0, { kind: 'creature', creature: { id: 23 } as MapCreature });
+  drop(tile(100));
+  expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, inBag(0, ANY), 1),
+    [0x78, ...onFloor(101), 0x63, 0, 3, ...onFloor(100), 1]]);
+  expect(document.documentElement.classList.contains('push-dragging')).toBe(false);
+  expect(document.querySelector('.push-pending')).not.toBeNull();
+});
+
+it('takes the top movable thing below a creature, including an uncarryable body absent from the OTB', () => {
+  const { interactions, sent, tile, drag, source } = withCreature();
+  for (const id of [BODY, SWORD]) {
+    const item = { id };
+    source.things.push({ kind: 'item', item });
+    source.items.push(item);
+  }
+  expect(interactions.describeTile(source)).toMatchObject({ canPickUp: false, canMove: true });
+  drag(tile(101), tile(100), ALL);
+  expect(sent).toEqual([move(onFloor(101), BODY, 3, onFloor(100), 1)]);
+});
+
+it('takes the creature when a fixed thing lies on what is loose, as the server does', () => {
+  const { interactions, sent, tile, drag, source } = withCreature();
+  for (const id of [WALL, SWORD]) {
+    const item = { id };
+    source.things.push({ kind: 'item', item });
+    source.items.push(item);
+  }
+  expect(interactions.floorItem({ x: 101, y: 200, z: 7 })).toBeNull();
+  drag(tile(101), tile(100));
+  expect(sent).toEqual([move(onFloor(101), 0x63, 2, onFloor(100), 1)]);
+});
+
+it('does nothing on the same tile, on yourself, or when the grabbed creature walked away', () => {
+  const { sent, world, rat, tile, drag, grab, drop, onLost } = withCreature();
+  drag(tile(101), tile(101));
+  grab(tile(101));
+  rat.x++;
+  drop(tile(100));
+  expect(onLost).toHaveBeenCalledOnce();
+  rat.x--;
+  world.playerCreatureId = rat.id;
+  drag(tile(101), tile(100));
+  expect(sent).toEqual([]);
+});
+
+it('leaves a distant destination to the server for a creature, but checks walls and missing ground for things', () => {
+  const { sent, tiles, floor, drag, tile, onCannotThrow, interactions } = withCreature();
+  drag(tile(101), tile(104));
+  expect(sent).toEqual([move(onFloor(101), 0x63, 2, onFloor(104), 1)]);
+  tiles.set(101, floor(101, { id: BODY }));
+  tiles.set(100, floor(100, { id: WALL }));
+  drag(tile(101), tile(100), ALL);
+  drag(tile(101), tile(103), ALL);
+  interactions.moveFloorItem(interactions.floorItem({ x: 101, y: 200, z: 7 })!, { x: 100, y: 200, z: 7 });
+  expect(onCannotThrow).toHaveBeenCalledTimes(3);
+  expect(sent).toHaveLength(1);
+});
+
+it('waits until the player gets beside the creature before counting three seconds', () => {
+  const { world, tile, drag, interactions, rat } = withCreature();
+  const mark = () => document.querySelector('.push-pending');
+  world.playerX = 97;
+  drag(tile(104), tile(103));
+  vi.advanceTimersByTime(5000);
+  expect(mark()).not.toBeNull();
+  world.playerX = 100;
+  vi.advanceTimersByTime(2999);
+  expect(mark()).not.toBeNull();
+  vi.advanceTimersByTime(101);
+  expect(mark()).toBeNull();
+  drag(tile(101), tile(100));
+  expect(mark()).not.toBeNull();
+  interactions.pushes.end();
+  expect(mark()).toBeNull();
+  drag(tile(101), tile(100));
+  vi.advanceTimersByTime(2000);
+  drag(tile(101), tile(100));
+  vi.advanceTimersByTime(1500);
+  expect(document.querySelectorAll('.push-pending')).toHaveLength(1);
+  rat.x++;
+  vi.advanceTimersByTime(100);
+  expect(mark()).toBeNull();
 });

@@ -489,6 +489,23 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         else useWorldItem(payload);
         break;
       case 0x78:
+        if (payload.length === 15 && payload.readUInt16LE(6) === 0x63) {
+          const x = payload.readUInt16LE(1), y = payload.readUInt16LE(3), z = payload[5];
+          const tx = payload.readUInt16LE(9), ty = payload.readUInt16LE(11);
+          const far = Math.max(Math.abs(x - tx), Math.abs(y - ty)) > 1;
+          // The other player at spawn refuses to be pushed.
+          const reply = far || x === SPAWN.x && y === SPAWN.y - 1
+            ? new FrameWriter().u8(0xb4).u8(0x17).str(far ? 'Destination is out of reach.' : 'You cannot move this object.')
+            : new FrameWriter().u8(0x6d).pos(x,y,z).u8(payload[8]).pos(tx,ty,payload[13]);
+          setTimeout(() => { if (!socket.destroyed) send(reply); }, 300);
+          break;
+        }
+        if (payload.length === 15 && payload.readUInt16LE(6) === corpseItem && payload.readUInt16LE(1) === 99
+          && payload.readUInt16LE(3) === 100 && payload[8] === 1 && payload.readUInt16LE(9) !== 0xffff) {
+          send(new FrameWriter().u8(0x6c).pos(99,100,7).u8(1)
+            .u8(0x6a).pos(payload.readUInt16LE(9),payload.readUInt16LE(11),payload[13]).u16(corpseItem));
+          break;
+        }
         if (bags) { bags.move(payload); break; }
         if (moveLoot(payload)) break;
         if (worldFixture && payload.length === 15 && payload[14] === 1 && payload.readUInt16LE(1) === 100 && payload.readUInt16LE(3) === 100
@@ -739,6 +756,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture kill' || text === 'fixture kill full') {
           killRat(text === 'fixture kill' ? Infinity : 1);
+          break;
+        }
+        if (text === 'fixture push') {
+          const w = new FrameWriter().u8(0x6a).pos(99,100,7).u16(corpseItem);
+          if (process.env.MOCK_OCCLUSION_FIXTURE === '1') w.u8(0x6c).pos(101,102,7).u8(1);
+          send(w);
           break;
         }
         if (text === 'fixture npc') {

@@ -61,7 +61,7 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
 
   const under = inspect(self);
   const front = facing[direction] === undefined ? under : inspect(facingTile(self, direction));
-  const something = (choice: TileChoice) => choice.verb || pickup(choice) || hold(choice);
+  const something = (choice: TileChoice) => choice.verb || choice.tile.canMove || pickup(choice) || hold(choice);
   const menu = under.verb === 'Climb' || !something(front) && something(under) ? under : front;
   const other = menu === under ? front : under;
   function finish(choice: TileChoice): InteractionAim {

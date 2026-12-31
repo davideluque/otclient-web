@@ -9,8 +9,8 @@ import type { FloorItem, InteractionsHandle } from '../lib/jamera/interactions';
 
 afterEach(() => { document.body.replaceChildren(); });
 
-function setup() {
-  const item: FloorItem = { position: { x: 101, y: 100, z: 7 }, thingId: 50, stackPos: 1, count: 3, item: { id: 50, count: 3 } };
+function setup(canPickUp = true) {
+  const item: FloorItem = { canPickUp, position: { x: 101, y: 100, z: 7 }, thingId: 50, stackPos: 1, count: 3, item: { id: 50, count: 3 } };
   const lying: { now: FloorItem | null } = { now: item };
   const root = new Container();
   const moveFloorItem = vi.fn(() => true), onClose = vi.fn();
@@ -66,6 +66,16 @@ describe('Move from the tile menu (#807)', () => {
     expect(u.aim.el.isConnected).toBe(false);
   });
 
+  it('offers no backpack shortcut for a large object', () => {
+    const t = setup(false);
+    expect(t.hints()).not.toContain('backpack');
+    t.press('square');
+    expect(t.moveFloorItem).not.toHaveBeenCalled();
+    t.press('right');
+    t.press('activate');
+    expect(t.moveFloorItem).toHaveBeenCalledExactlyOnceWith(t.item, { x: 102, y: 100, z: 7 });
+  });
+
   it('goes away when somebody else takes the thing', () => {
     const t = setup();
     t.aim.update();
@@ -74,6 +84,33 @@ describe('Move from the tile menu (#807)', () => {
     t.aim.update();
     expect(t.aim.el.isConnected).toBe(false);
   });
+});
+
+it('starts away from the player, stays on free neighbours and clears the ring after Push or Cancel', () => {
+  const root = new Container(), push = vi.fn(() => true), mark = vi.fn();
+  const from = { creatureId: 2, position: { x: 101, y: 100, z: 7 }, name: 'Rat' };
+  const world = { playerX: 100, playerY: 100, playerZ: 7 } as GameWorld;
+  const targets = () => [99, 100].map(y => ({ x: 102, y, z: 7 }));
+  const interactions = { pushes: { aim: mark, targets, push } } as unknown as InteractionsHandle;
+  for (const end of ['back', 'activate']) {
+    const aim = openMoveAim(root, world, interactions, from, {
+      itemName: from.name, reach: () => ({ left: 3, right: 3, top: 3, bottom: 3 }), onClose: vi.fn(),
+    });
+    const press = (input: string) => aim.el.dispatchEvent(new CustomEvent('pad-input', { detail: { input } }));
+    expect(mark).toHaveBeenLastCalledWith(from);
+    expect(aim.el.textContent).not.toContain('backpack');
+    const ring = root.children[0];
+    expect([ring.x, ring.y]).toEqual([102 * TILE_SIZE, 100 * TILE_SIZE]);
+    press('up');
+    press('up');
+    press('left');
+    expect([ring.x, ring.y]).toEqual([102 * TILE_SIZE, 99 * TILE_SIZE]);
+    press(end);
+    expect(root.children).toHaveLength(0);
+    expect(mark).toHaveBeenLastCalledWith(null);
+    if (end === 'back') expect(push).not.toHaveBeenCalled();
+  }
+  expect(push).toHaveBeenCalledExactlyOnceWith(from, targets()[0]);
 });
 
 describe('aiming from the inventory', () => {

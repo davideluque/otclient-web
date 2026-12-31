@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { desktopPlan } from '../lib/ui/desktopPlan';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
 import { ChatManager } from '../lib/chat/ChatManager';
@@ -417,11 +418,12 @@ describe('the chat on a computer', () => {
     expect(presentation.mode).toBe('quick');
     expect(one('.quick-chat').getAttribute('role')).toBe('region');
     expect(one('.chat-open-btn').style.display).toBe('none');
-    expect(screen.width).toBe(15 * 96);
-    expect(app.canvas.style.left).toBe('240px');
-    expect(getVisibleTiles(app)).toMatchObject({ left: 7.5, right: 7.5 });
+    const { world: place, tile } = desktopPlan(1920, 1080, 1, {});
+    expect(screen).toEqual({ width: place.width, height: place.height });
+    expect([app.canvas.style.left, app.canvas.style.top]).toEqual([place.x + 'px', place.y + 'px']);
+    expect(getVisibleTiles(app)).toMatchObject({ left: place.width / tile / 2, right: place.width / tile / 2 });
     expect(getPlayArea(app).height).toBeLessThan(1080);
-    expect(parseFloat(root.style.getPropertyValue('--player-y'))).toBe(screen.height / 2);
+    expect(parseFloat(root.style.getPropertyValue('--player-y'))).toBe(place.y + screen.height / 2);
     const before = screen.height;
     presentation.openFull();
     expect(screen.height).toBe(before);

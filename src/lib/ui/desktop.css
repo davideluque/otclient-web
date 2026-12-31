@@ -32,13 +32,21 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side .game-menu-btn .button-icon { width:calc(18*var(--gp-u)); height:calc(18*var(--gp-u)) }
 .framed .side .game-metrics { position:static; flex:1; width:auto; margin:0 0 0 var(--gap); padding:0; background:none; border:0; box-shadow:none; text-align:right; color:var(--gp-soft); font:500 calc(14*var(--gp-u))/1.35 var(--gp-font)!important }
 
-.framed .side .minimap { position:relative; top:0!important; right:0!important; display:flex; --map:calc(152*var(--gp-u)); --map-high:min(var(--map),20vh) }
+.framed .side .minimap { position:relative; top:0!important; right:0!important; display:flex; --map:calc(152*var(--gp-u)); --map-high:min(var(--map),calc(50vh - 240px)) }
 .side .minimap-picture { flex:none; width:var(--map); height:var(--map-high); box-shadow:0 0 0 1px var(--gp-frame) }
 .side .minimap .close-btn { display:none }
 .side .minimap canvas { margin-top:calc((var(--map-high) - var(--map))/2) }
 .framed .side .minimap-tools { position:static; display:flex; flex:1; width:auto; margin-left:calc(8*var(--gp-u)); background:none }
 .framed .side .minimap-tools .gp-button { margin:0; font-size:calc(14*var(--gp-u)) }
 .framed .side .minimap-tools .gp-button + .gp-button { margin-top:calc(4*var(--gp-u)) }
+
+/* A low window: more creatures in the battle list instead of a high map. */
+@media (max-height:719px) {
+  .side { --gap:calc(9*var(--side-u)) }
+  .framed .side .minimap { --map:calc(132*var(--gp-u)) }
+  .framed .side .minimap-tools { display:grid; grid-template-columns:1fr 1fr; grid-gap:calc(4*var(--gp-u)) }
+  .framed .side .minimap-tools .gp-button.gp-button { margin:0 }
+}
 
 .framed .side .hud { position:relative; top:0; left:0; display:grid; height:auto; text-shadow:none }
 .side .hud::before { display:none }
@@ -76,12 +84,13 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .side .inventory-pane:not(.open) + .combat-buttons button + button, .side .combat-buttons:first-child button + button { margin:0 0 0 var(--square) }
 
 .side-around { flex:1 0 calc(96*var(--gp-u)); display:flex; min-height:0 }
-.framed .side .battle-list { position:static; flex:1; width:auto; height:auto; max-height:none; min-width:0; margin:0!important; padding:var(--gap) 0; border:0; background:none; font-size:calc(16*var(--gp-u)) }
+.framed .side .side-around .battle-list { position:static; flex:1; width:auto; height:auto; max-height:none; min-width:0; margin:0!important; padding:var(--gap) 0; border:0; background:none; font-size:calc(16*var(--gp-u)) }
 .framed .side .battle-list .entry { padding:calc(5*var(--gp-u)) calc(6*var(--gp-u)) }
 /* One kind of title for every window in a column. */
 .framed .side .battle-list .drag-handle, .framed .side .container-pane .head, .framed .side .skill-pane .head { display:flex; align-items:center; justify-content:flex-start; margin:0; padding:0 0 calc(8*var(--gp-u)); border:0; color:var(--gp-gold); cursor:default!important }
 .side .battle-list .spacer { display:none }
-.side .battle-title { flex:1; justify-content:flex-start }
+.framed .side .battle-title { flex:1; justify-content:flex-start }
+.side .battle-list .entries { margin:0 calc(-7*var(--gp-u)) }
 .side .battle-title, .side .container-pane .head .name, .side .skill-pane h3 { font:700 calc(17*var(--gp-u))/1.3 var(--gp-title-font) }
 .side .skill-pane h3 { flex:1 }
 .framed .side .battle-list .drag-handle button, .framed .side .container-pane .head button, .framed .side .skill-pane .head button { flex:none; width:calc(26*var(--gp-u)); height:calc(26*var(--gp-u)); padding:0; background:none; border:0; color:var(--gp-soft); font-size:calc(14*var(--gp-u)) }
@@ -97,8 +106,37 @@ html.framed.tv-layout.in-game body { background:#000 url('/side-wood.png') }
 .framed .side .container-pane .window.shut .head { padding-bottom:0 }
 .side .container-pane .note { max-width:none; font-size:calc(14*var(--gp-u)) }
 
+.framed .side .trade-pane, .framed .side .shop-pane { position:static; z-index:auto; transform:none; width:auto; max-height:none; font:500 calc(16*var(--gp-u))/1.3 var(--gp-font) }
+.side .shop-pane .gp-title, .side .trade-pane .gp-title { font:700 calc(17*var(--gp-u))/1.5 var(--gp-title-font); cursor:default!important }
+.framed .side .trade-pane .trade-offers { grid-template-columns:1fr; grid-gap:var(--gap) }
+.framed .side .trade-pane .trade-grid { grid-template-columns:repeat(4,calc(46*var(--gp-u))); grid-gap:var(--square); max-height:calc(98*var(--gp-u)); --trade-cell:calc(46*var(--gp-u)) }
+.side .trade-actions .gp-button { flex:1 }
+/* A shop as wide as a bag: the name, and below it price and amount. */
+.side .shop-pane { padding:var(--gap) 0; border:0; border-bottom:1px solid var(--gp-divider); border-radius:0; background:none; box-shadow:none }
+.side .shop-pane .gp-head { flex-wrap:wrap }
+.side .shop-pane .gp-title { flex:1 0 60% }
+.side .shop-pane .gp-close { width:calc(26*var(--gp-u)); height:calc(26*var(--gp-u)); margin:0; background:none; border:0; color:var(--gp-soft) }
+.side .shop-pane .gp-amount { order:1; margin:0 var(--gap) 0 0 }
+.side .shop-pane .gp-list { flex:none; height:min(calc(290*var(--gp-u)),34vh) }
+.side .shop-pane .gp-row { display:grid; grid-template-columns:calc(46*var(--gp-u)) 1fr auto; grid-template-rows:auto auto; align-content:center; height:auto; min-height:calc(52*var(--gp-u)); padding:calc(6*var(--gp-u)) calc(4*var(--gp-u)) }
+.side .shop-pane .gp-item { grid-area:1 / 1 / 3 / 2; width:calc(38*var(--gp-u)); height:calc(38*var(--gp-u)); margin:0 }
+.side .shop-pane .label { grid-area:1 / 2 / 2 / 4 }
+.side .shop-pane .price { grid-area:2 / 2; min-width:0; margin:0; text-align:left }
+.side .shop-pane .owned { grid-area:2 / 3; width:auto; margin:0 }
+.side .shop-pane .weight { display:none }
+.side .shop-pane .gp-stepper { grid-area:3 / 1 / 4 / 4; margin:calc(6*var(--gp-u)) 0 0 }
+.side .shop-pane .total { display:block; margin-top:calc(8*var(--gp-u)) }
+.side .shop-pane .total b { margin-left:.5em }
+.side .shop-pane .total .gp-button { width:100%; margin:calc(8*var(--gp-u)) 0 0 }
+
 .framed .side .skill-pane { position:static; max-height:none; font-size:calc(15*var(--gp-u)) }
 .framed .side .skill-pane .skill-scroll { display:block; overflow:visible; -webkit-mask-image:none }
+
+/* The shade covers the whole window; only the chat stays light. The menu opens where its button is. */
+html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat), html.framed.computer:not(.pad-input) .game-menu-backdrop,
+html.framed.computer:not(.pad-input) .settings-pane, html.framed.computer:not(.pad-input) .action-sheet-backdrop { bottom:0 }
+html.framed.computer:not(.pad-input) .gp-shade:not(.full-chat) { padding-bottom:calc(var(--strip-space) + var(--side-gap)) }
+html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-y); right:calc(100vw - var(--right-x) - var(--right-w)); max-height:calc(var(--above-strip) - var(--right-y)) }
 
 .framed .quick-chat.strip { --gp-u:var(--side-u); top:var(--chat-y); right:auto; bottom:auto; left:var(--chat-x); width:var(--chat-w); height:var(--chat-h); border:0; border-radius:4px; box-shadow:var(--panel-line) }
 .framed .touch-hotkeys, .framed .loot-row { bottom:calc(100vh - var(--world-bottom) + 12px)!important }

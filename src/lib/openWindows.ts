@@ -10,7 +10,7 @@ try {
   chosen = Array.isArray(saved);
   if (chosen) for (const name of names) if (saved.includes(name)) open.add(name);
 } catch { /* Storage is optional. */ }
-const starts = (): boolean => !chosen && document.documentElement.matches('.computer:not(.pad-input)');
+const starts = (): boolean => !chosen && typeof document !== 'undefined' && document.documentElement.matches('.computer:not(.pad-input)');
 
 export const wasOpen = (name: WindowName): boolean => starts() ? START.includes(name) : open.has(name);
 

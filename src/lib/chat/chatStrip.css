@@ -11,7 +11,8 @@
 .strip .strip-arrow:not([hidden]) { display:block; visibility:hidden; position:relative; flex:none; width:calc(32*var(--gp-u)); font-size:1.5em }
 .strip-arrow.dot::after { content:""; position:absolute; right:0; top:10%; width:calc(8*var(--gp-u)); height:calc(8*var(--gp-u)); border-radius:50%; background:var(--gp-gold) }
 .strip .quick-chat-tabs button { max-width:100%; overflow:hidden; text-overflow:ellipsis }
-.strip .quick-chat-messages { user-select:text; -webkit-user-select:text }
+/* The air above the first line is a border: a line that has scrolled away is not seen through it. */
+.strip .quick-chat-messages.quick-chat-messages { padding-top:0; border-top:var(--chat-pad) solid transparent; user-select:text; -webkit-user-select:text }
 .quick-chat.strip .strip-mode { flex:none; align-self:center; margin-left:var(--chat-pad); padding:0 var(--chat-pad); height:var(--chat-control); white-space:nowrap;
   font-size:max(var(--readable),.9em); background:var(--gp-raised); color:var(--gp-text); border:1px solid var(--gp-frame); border-radius:3px;
   min-width:11.8em } /* Both texts fit: the field beside it stays where it is. */

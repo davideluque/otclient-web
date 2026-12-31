@@ -32,7 +32,7 @@ export function desktopPlan(width: number, height: number, size: number, chat: S
   const free = (strip: number): number => height - 4 * gap - bar - strip;
   // Pulling at the chat's edge never changes the size of the figures, only how much of the world is seen.
   const usual = free(stripHeight(height, unit));
-  const tile = [128, 96].find(step => usual >= 7.9 * step && room >= 13 * step) ?? 64;
+  const tile = [128, 96].find(step => usual >= 7.5 * step && room >= 13 * step) ?? 64;
   const w = Math.min(room, COLUMNS_SHOWN * tile);
   const h = Math.min(ROWS_SHOWN * tile, free(folds(height, chat) ? foldedHeight(unit) : stripHeight(height, unit, chat.height)));
   // A very wide window has the frame in its middle.

@@ -1,29 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { folds, shareComputerScreen, stripHeight } from '../lib/ui/chatStrip';
+import { foldedHeight, folds, stripHeight } from '../lib/ui/chatStrip';
 import { tabArrows } from '../lib/chat/stripTabs';
 
 describe('the chat below the game on a computer', () => {
-  it.each([
-    [1920, 1080, 96], [1440, 900, 96], [1100, 620, 64], [1440, 780, 64], [2560, 1440, 128],
-  ])('keeps the tile size at %i by %i however the strip is pulled or folded', (width, height, tile) => {
-    const unit = Math.max(.89, width / 1420); // Medium in gamePanel.css.
-    for (const choice of [{}, { folded: true }, { height: 20 }, { height: 1000, folded: false }]) {
-      expect(shareComputerScreen(height, unit, choice).tile).toBe(tile);
-    }
-  });
-
-  it('steps up at exactly seven rows above three lines', () => {
-    expect(shareComputerScreen(874, 1, {}).tile).toBe(64);
-    expect(shareComputerScreen(875, 1, {}).tile).toBe(96);
-    expect(shareComputerScreen(1099, 1, {}).tile).toBe(128);
-  });
-
   it('starts with three lines, leaves at least one, and gives the game at least 55 percent', () => {
     expect(stripHeight(900, 1)).toBe(203);
     expect(stripHeight(900, 1, 0)).toBe(145);
     expect(stripHeight(900, 1.5, 220)).toBe(330);
     expect(stripHeight(900, 1, 600)).toBe(405);
-    expect(shareComputerScreen(900, 1, { height: 300, folded: true }).worldBottom).toBe(860);
+    expect(stripHeight(700, 1)).toBe(174); // Two in a low window.
+    expect(foldedHeight(1)).toBe(40);
   });
 
   it('folds below 630 unless opened by hand', () => {

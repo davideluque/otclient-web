@@ -12,8 +12,10 @@ const PLACES: readonly (readonly [side: 'left' | 'right', group: string, windows
   ['right', 'self', ['.hud', '.status-bar']],
   ['right', 'worn', ['.inventory-pane', '.combat-buttons']],
   ['right', 'around', ['.battle-list']],
+  // First: whoever trades looks there, with the bags right below.
+  ['left', 'deal', ['.shop-pane', '.trade-pane']],
   ['left', 'bags', ['.container-pane']],
-  ['left', 'more', ['.trade-pane', '.skill-pane']],
+  ['left', 'more', ['.skill-pane']],
 ];
 
 export interface DesktopColumns { arrange(): void; destroy(): void }

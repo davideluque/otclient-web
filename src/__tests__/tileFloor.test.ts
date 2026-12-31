@@ -57,6 +57,17 @@ describe('TileFloor', () => {
     floor.destroy();
   });
 
+  it('shades what lies under a roof, now and when the setting changes', () => {
+    const floor = new TileFloor(types, () => Texture.WHITE, undefined, undefined, x => x === 10);
+    const tints = () => floor.container.children.map(child => child.tint);
+    floor.shadeRoofed(0xcccccc);
+    floor.update([tile(10, 5), tile(11, 5)]);
+    expect(tints()).toEqual([0xcccccc, 0xffffff]);
+    floor.shadeRoofed(0xffffff);
+    expect(tints()).toEqual([0xffffff, 0xffffff]);
+    floor.destroy();
+  });
+
   it('reports which tiles it draws, skipping covered ones', () => {
     const floor = new TileFloor(types, () => Texture.WHITE);
     floor.update([tile(10, 5), tile(11, 5)], new Set([tilePositionKey(11, 5)]));

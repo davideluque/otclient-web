@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import {afterEach, expect, it} from 'vitest';
-import {NIGHT_AMBIENT, computeAmbient, computePlayerAmbient, levelTint, loadLightMode, resetBrightnessCache, saveLevelsBelow, saveLightMode, saveBrightness} from '../lib/lighting';
+import {NIGHT_AMBIENT, computeAmbient, computePlayerAmbient, indoorShade, levelTint, levelsBelow, loadLightMode, resetBrightnessCache, roofTint, saveLightMode, saveBrightness} from '../lib/lighting';
 
 afterEach(() => { localStorage.clear(); resetBrightnessCache(); });
 
@@ -63,7 +63,19 @@ it('makes the levels below a little darker, never the own level or one above, an
   expect([6, 7, 8, 9].map(z => levelTint(z, 7))).toEqual([0xffffff, 0xffffff, 0xcccccc, 0xcccccc]);
   saveLightMode('fixed');
   expect(levelTint(8, 7)).toBe(0xffffff);
-  saveLevelsBelow(50);
+  levelsBelow.set(50);
   resetBrightnessCache(); // As after the page is loaded again.
-  expect(levelTint(8, 7)).toBe(0x7f7f7f);
+  expect(levelTint(8, 7)).toBe(0x808080);
+});
+
+it('shades the rooms a little, at full strength as much as Tibia does, and not unasked with a fixed light', () => {
+  expect(roofTint()).toBe(0xcccccc);
+  indoorShade.set(100);
+  expect(roofTint()).toBe(0x999999);
+  indoorShade.set(0);
+  expect(roofTint()).toBe(0xffffff);
+  localStorage.clear();
+  resetBrightnessCache();
+  saveLightMode('fixed');
+  expect(roofTint()).toBe(0xffffff);
 });

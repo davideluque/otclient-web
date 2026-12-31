@@ -79,7 +79,7 @@ import { carriedThings } from './carriedThings';
 import { bindDragItems } from './dragItems';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
-import { FIXED_BRIGHTNESS, levelsBelowDefault, loadLevelsBelow, NIGHT_BRIGHTNESS, loadBrightness, loadLightMode, saveBrightness, saveLevelsBelow, saveLightMode } from '../lighting';
+import { FIXED_BRIGHTNESS, NIGHT_BRIGHTNESS, indoorShade, levelsBelow, loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
@@ -934,15 +934,15 @@ const login = mountLoginScreen(root, {
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
-      {
-        kind: 'slider', section: 'Display', group: 'Lighting', get defaultValue() { return levelsBelowDefault(); }, label: 'Levels below you',
-        hint: 'How bright they are. A little darker, and you see at once which level is yours.',
-        min: 0, max: 100, step: 5, unit: '%', get: loadLevelsBelow,
-        set: (pct) => {
-          saveLevelsBelow(pct);
+      ...([['Levels below you', 'How bright they are. A little darker, and you see at once which level is yours.', levelsBelow],
+        ['Shade inside houses', 'How dark it is under a roof, also by day.', indoorShade]] as const).map(([label, hint, share]) => ({
+        kind: 'slider' as const, section: 'Display' as const, group: 'Lighting', get defaultValue() { return share.standard(); }, label, hint,
+        min: 0, max: 100, step: 5, unit: '%', get: share.get,
+        set: (pct: number) => {
+          share.set(pct);
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
-      },
+      })),
       ...(tvMode ? [] : [
       {
         kind: 'toggle' as const,

@@ -101,36 +101,45 @@ export function saveBrightness(pct: number): void {
   } catch { /* storage blocked — session-only via the cache */ }
 }
 
-const BELOW_KEY = 'otclient.levelsBelow';
-/** How bright the levels below the character are, in per cent, for whoever never chose it: the "level separator" of Tibia. */
-export const LEVELS_BELOW = 80;
-let belowCache: number | null | undefined;
-
-/** With a fixed light nothing gets darker unasked. */
-export const levelsBelowDefault = (): number => loadLightMode() === 'follow' ? LEVELS_BELOW : 100;
-
-export function loadLevelsBelow(): number {
-  if (belowCache === undefined) {
-    belowCache = null;
-    try {
-      const saved = Number(localStorage.getItem(BELOW_KEY) ?? NaN);
-      if (saved >= 0 && saved <= 100) belowCache = saved;
-    } catch { /* storage blocked */ }
-  }
-  return belowCache ?? levelsBelowDefault();
+/** A percentage that starts at another value while the light follows the game: with a fixed light nothing gets darker unasked. */
+function share(key: string, following: number, fixed: number) {
+  let cache: number | null | undefined;
+  const standard = (): number => loadLightMode() === 'follow' ? following : fixed;
+  return {
+    standard,
+    get(): number {
+      if (cache === undefined) {
+        cache = null;
+        try {
+          const saved = Number(localStorage.getItem(key) ?? NaN);
+          if (saved >= 0 && saved <= 100) cache = saved;
+        } catch { /* storage blocked */ }
+      }
+      return cache ?? standard();
+    },
+    set(pct: number): void {
+      cache = Math.max(0, Math.min(100, Math.round(pct)));
+      try { localStorage.setItem(key, String(cache)); } catch { /* session only */ }
+    },
+    forget(): void { cache = undefined; },
+  };
 }
+/** How bright the levels below the character are: the "level separator" of Tibia. */
+export const levelsBelow = share('otclient.levelsBelow', 80, 100);
+/** How strong the shade under a roof is: the "indoor effect" of Tibia. */
+export const indoorShade = share('otclient.indoorShade', 50, 0);
+/** At full strength. Measured in pictures of Tibia, away from the lamps. */
+const DARKEST_ROOM = .4;
 
-export function saveLevelsBelow(pct: number): void {
-  belowCache = Math.max(0, Math.min(100, Math.round(pct)));
-  try { localStorage.setItem(BELOW_KEY, String(belowCache)); } catch { /* session only */ }
-}
-
-/** The grey a level is multiplied with. A tint costs nothing to paint, a dark veil over the screen would. */
-export const levelTint = (z: number, playerZ: number): number => z > playerZ ? Math.round(loadLevelsBelow() * 2.55) * 0x10101 : 0xffffff;
+// A tint costs nothing to paint, a dark layer over the picture would.
+const grey = (brightness: number): number => Math.round(brightness * 255) * 0x10101;
+export const levelTint = (z: number, playerZ: number): number => z > playerZ ? grey(levelsBelow.get() / 100) : 0xffffff;
+export const roofTint = (): number => grey(1 - DARKEST_ROOM * indoorShade.get() / 100);
 
 /** Test hook: drop the in-memory cache so loadBrightness re-reads storage. */
 export function resetBrightnessCache(): void {
-  belowCache = undefined;
+  levelsBelow.forget();
+  indoorShade.forget();
   brightnessCache = undefined;
   modeCache = null;
 }

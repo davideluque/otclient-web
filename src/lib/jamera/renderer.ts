@@ -2,12 +2,12 @@ import { Container, RenderTexture, type Sprite, type Texture } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
-  creatureLightSource, levelTint, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
+  creatureLightSource, levelTint, roofTint, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import { spriteIndex, readPixelDisplacement, refreshSprites } from '../tileRenderer';
 import { PicturePages } from '../render/picturePages';
 import { visibleTilesBelow } from '../render/floorOcclusion';
-import { firstVisibleFloorForGlide } from '../render/floorVisibility';
+import { SEA_FLOOR, firstVisibleFloorForGlide } from '../render/floorVisibility';
 import {
   drawnFloorsBelow, drawnFloorsAbove, dirtyFloors, dirtyFloorsWithBelowOcclusion,
   floorLayerOffset, glideEndpoints, coveringRevisionKey,
@@ -252,6 +252,7 @@ export function bindRenderer(
       floor = new TileFloor(
         atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
         stream && ((x, y) => tilePriority(x, y, z)),
+        z <= SEA_FLOOR ? (x, y) => atlas.datIndex.get(world.getTile(x, y, z - 1)?.items[0]?.id ?? 0)?.attrs.has(DatAttr.Ground) ?? false : undefined,
       );
       floor.container.zIndex = -z;
       floorsRoot.addChild(floor.container);
@@ -703,7 +704,7 @@ export function bindRenderer(
       stream?.sceneDrawn();
     }
 
-    for (const [z, floor] of floors) floor.container.tint = levelTint(z, world.playerZ);
+    for (const [z, floor] of floors) { floor.container.tint = levelTint(z, world.playerZ); floor.shadeRoofed(roofTint()); }
 
     // ── Light overlay: server world light × brightness preference ──
     const ambientColor = computePlayerAmbient(world.worldLight.level, world.worldLight.color, loadLightMode(), loadBrightness());

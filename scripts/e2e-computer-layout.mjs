@@ -5,13 +5,13 @@ import { mockAssets } from './mock-assets.mjs';
 import { openMenu } from './controller-flow.mjs';
 import { waitForBounces } from './lib/pressBounce.mjs';
 
-async function enter(page) {
+async function enter(page, chat = '.quick-chat.strip') {
   await page.getByLabel('Account number', { exact: true }).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('mock');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
   await page.waitForFunction(() => window.jameraWorld?.tileRevision && window.jameraPixi?.stage.children.length);
-  await expect(page.locator('.quick-chat.strip')).toBeVisible();
+  await expect(page.locator(chat)).toBeVisible();
 }
 async function start(page, width, height) {
   await page.setViewportSize({ width, height });
@@ -122,7 +122,7 @@ test('the columns come and go with the window, the controller and the setting', 
   await expect(page.locator('.settings-panel').getByRole('button', { name: /Put all windows back/ })).toHaveCount(0);
   await page.evaluate(() => localStorage.setItem('otclient.settings.device.fillWorld', 'true'));
   await page.reload();
-  await enter(page);
+  await enter(page, '.chat-open-btn');
   await expect(side).toHaveCount(0);
   for (const name of ['.game-menu-btn', '.minimap', '.hud']) await expect(page.locator(name)).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('body > canvas')).width)).toBe('1920px');

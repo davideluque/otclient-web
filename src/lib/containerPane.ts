@@ -11,7 +11,8 @@
 import './smallBags.css';
 import { VIEWPORT_EVENT } from './jamera/viewport';
 import { createIcon } from './ui/icon';
-import { windowNames, type OpenContainer } from './containers';
+import { fitGridRows, updateFade } from './ui/gamePanel';
+import { containerCells, windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
@@ -63,18 +64,27 @@ function ensureStyles(): void {
   style.textContent = `
     .container-pane {
       position: fixed; top: 35%; left: calc(12*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); z-index: 30;
-      display: flex; flex-direction: column;
+      --cell: calc(46*var(--px));
+      display: flex; flex-direction: column; scroll-snap-type: y mandatory;
       max-height: 55vh; overflow-y: auto;
       font-family: var(--gp-font); font-weight: 700; user-select: none;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .container-pane > * + * { margin-top: calc(8*var(--px)); }
+    /* In a long column each pair takes one page, even beside a short field. */
+    .container-pane.crowded {
+      display: grid; grid-auto-rows: calc(27.5vh - 4*var(--px)); grid-row-gap: calc(8*var(--px)); align-items: start;
+    }
+    .container-pane.crowded > * + * { margin-top: 0; }
     .container-pane .window {
+      display: flex; flex: none; flex-direction: column; box-sizing: border-box; scroll-snap-align: start;
+      max-height: var(--window-room, 55vh);
       background: var(--gp-surface); border: 1px solid var(--gp-frame);
       border-radius: calc(4*var(--px)); padding: calc(8*var(--px));
     }
+    .container-pane .window:not(:only-child) { --window-room: calc(27.5vh - 4*var(--px)); }
     .container-pane .head {
-      display: flex; align-items: center;
+      display: flex; flex: none; align-items: center;
       color: var(--gp-gold); font-size: 0.9rem; padding-bottom: calc(6*var(--px));
     }
     .container-pane .head > * + * { margin-left: calc(6*var(--px)); }
@@ -88,16 +98,22 @@ function ensureStyles(): void {
       width: calc(26*var(--px)); height: calc(26*var(--px)); padding: 0; cursor: pointer;
     }
     .container-pane .grid {
-      display: grid; grid-template-columns: repeat(${GRID_COLUMNS}, calc(46*var(--px)));
-      grid-auto-rows: calc(46*var(--px)); gap: calc(4*var(--px));
+      display: grid; grid-template-columns: repeat(${GRID_COLUMNS}, var(--cell));
+      grid-auto-rows: var(--cell); gap: calc(4*var(--px)); overflow-x: hidden; overflow-y: auto;
+      scroll-snap-type: y mandatory; min-height: var(--cell);
     }
+    .container-pane:not(.small) .grid.many { min-height: calc(2*var(--cell) + 4*var(--px)); }
+    .container-pane:not(.small) .grid.scrolls { padding-right: calc(12*var(--px)); }
+    .container-pane:not(.small) .grid::-webkit-scrollbar { width: calc(10*var(--px)); }
+    .container-pane:not(.small) .grid::-webkit-scrollbar-thumb { background: var(--gp-soft); }
     .container-pane .cell {
+      scroll-snap-align: start;
       background: var(--gp-sunken); border: 1px solid var(--gp-divider);
       border-radius: 3px; position: relative; padding: 0;
       display: flex; align-items: center; justify-content: center;
       color: var(--gp-text); font-size: max(var(--readable), .6rem); text-align: center;
     }
-    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: var(--gp-soft); font-size: max(var(--readable), .7rem); }
+    .container-pane .note { flex: none; max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: var(--gp-soft); font-size: max(var(--readable), .7rem); }
     .container-pane .cell.filled {
       border-color: var(--gp-frame); cursor: pointer;
     }
@@ -172,7 +188,15 @@ export function createContainerPane(
   let front = 0, seen = -1;
   /** Up and down a finger scrolls, sideways it drags (itemDrag.ts). Without anything to scroll it drags every way. */
   const measure = (): void => {
-    for (const grid of el.querySelectorAll('.grid')) grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight + 1);
+    // If even two rows and the heading need more than half the height, put the bags side by side.
+    el.classList.remove('one-row');
+    if (!el.classList.contains('small') && [...el.children].some(win => win.scrollHeight > win.clientHeight + 1)) el.classList.add('one-row');
+    const grids = el.querySelectorAll<HTMLElement>('.grid');
+    for (const grid of grids) {
+      fitGridRows(grid);
+      grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight + 1);
+      updateFade(grid);
+    }
     // No half of a button beside a window: they are all back when it closes.
     const switches = document.querySelector('body > .combat-buttons');
     if (!switches) return;
@@ -186,7 +210,7 @@ export function createContainerPane(
   window.addEventListener(VIEWPORT_EVENT, placed);
   const renderWindow = (container: OpenContainer, title: string, onPhone?: SmallWindows): HTMLElement => {
     const win = document.createElement('div');
-    win.className = 'window';
+    win.className = container.field ? 'window field' : 'window';
     win.dataset.containerId = String(container.id);
     win.dataset.bag = [container.id, container.itemId, container.name, container.hasParent].join();
     const head = document.createElement('div');
@@ -195,8 +219,8 @@ export function createContainerPane(
     name.className = 'name';
     name.textContent = title;
     head.appendChild(name);
-    if (onPhone) {
-      markBagCell(win, container.id, ANY_SLOT); // Beside a cell, too, it goes into this bag.
+    if (onPhone || container.field) markBagCell(win, container.id, ANY_SLOT);
+    if (onPhone && !container.field) {
       const thumb = opts.renderThumb?.(container.itemId);
       if (thumb) { thumb.classList.add('thumb'); head.prepend(thumb); }
     }
@@ -214,10 +238,10 @@ export function createContainerPane(
     close.classList.add('gp-touch'); // A controller in use hides it.
     cleanup.push(makeDraggable(el, head, 'bags'));
     const grid = document.createElement('div');
-    grid.className = 'grid';
-    // A container can overfill past its nominal capacity (server-side
-    // moves); render every item, then pad with dimmed empties.
-    const cells = Math.max(container.capacity, container.items.length);
+    grid.className = onPhone ? 'grid gp-list' : 'grid';
+    grid.addEventListener('scroll', () => updateFade(grid), { passive: true });
+    const cells = containerCells(container);
+    grid.classList.toggle('many', cells > GRID_COLUMNS);
     for (let slot = 0; slot < cells; slot++) {
       grid.appendChild(createBagCell(container, slot, opts, cleanup));
     }
@@ -255,6 +279,7 @@ export function createContainerPane(
       shown = containers;
       noteOpen([...containers].map(container => container.id));
       el.classList.toggle('small', !!onPhone);
+      el.classList.toggle('crowded', !onPhone && containers.length > 2);
       const sorted = onPhone ? containers : [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
@@ -263,10 +288,13 @@ export function createContainerPane(
       const titles = names ?? windowNames(sorted);
       el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name, onPhone)));
       el.style.display = sorted.length > 0 ? '' : 'none';
-      el.scrollTop = scrollTop;
-      // On a computer each bag scrolls by itself.
-      for (const win of el.querySelectorAll<HTMLElement>('.window')) win.querySelector('.grid')!.scrollTop = scrolled.get(win.dataset.bag) ?? 0;
       measure();
+      el.scrollTop = scrollTop;
+      for (const win of el.querySelectorAll<HTMLElement>('.window')) {
+        const grid = win.querySelector<HTMLElement>('.grid')!;
+        grid.scrollTop = scrolled.get(win.dataset.bag) ?? 0;
+        updateFade(grid);
+      }
       if (front !== seen) el.querySelector('[data-container-id="' + front + '"]')?.scrollIntoView({ block: 'nearest' });
       seen = front;
     },

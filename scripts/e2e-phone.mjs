@@ -299,9 +299,9 @@ test('a new player sees the last chat lines, and they stay; a tap on a channel o
     await active.tap();
     await expect(chat).toBeHidden();
     await expect(chat.locator('input')).not.toBeFocused();
-    await page.touchscreen.tap(...await lines.boundingBox().then(box => [box.x + 40,box.y + 20]));
+    await page.touchscreen.tap(...await lines.boundingBox().then(box => [box.x + box.width - 4,box.y + 20]));
     await page.waitForTimeout(300);
-    await expect(chat).toBeHidden(); // Only the button opens it.
+    await expect(chat).toBeHidden(); // Only the button and the words open it.
   }
 });
 
@@ -390,7 +390,7 @@ test('a tap on a coloured word of an NPC says it, and leaves the chat as it is',
   expect(await page.evaluate(() => window.__words)).toEqual(['trade','mission','trade']);
 });
 
-test('a tap on the last chat lines opens nothing, a double tap does not zoom, and only what is switched on shines',async({page}, info) => {
+test('a tap beside the words of the last chat lines opens nothing, a double tap does not zoom, and only what is switched on shines',async({page}, info) => {
   // Without the rule for the whole page: an iPhone ignores it, so the parts have to say it themselves.
   await page.route('**/play.html*',async route => {
     const answer = await route.fetch();
@@ -405,7 +405,7 @@ test('a tap on the last chat lines opens nothing, a double tap does not zoom, an
   await page.waitForTimeout(400);
   const client = await page.context().newCDPSession(page), box = await lines.boundingBox();
   const twice = (x,y) => client.send('Input.synthesizeTapGesture',{x:Math.round(x),y:Math.round(y),tapCount:2,duration:40,gestureSourceType:'touch'});
-  await twice(box.x + 60,box.y + 20);
+  await twice(box.x + box.width - 4,box.y + 20);
   await page.waitForTimeout(500);
   await expect(chat).toBeHidden();
   await page.screenshot({path:info.outputPath('upright.png')});

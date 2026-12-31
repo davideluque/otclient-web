@@ -57,6 +57,7 @@ function ensureStyles(): void {
     }
     /* The look is ui/gamePanel.css: a sheet at the bottom of a phone, a box in the middle of a TV. */
     .action-sheet.gp-panel {
+      overflow-wrap: break-word; overflow-wrap: anywhere;
       left: 0; right: 0; bottom: 0; max-height: 90vh; border-width: 2px 0 0; border-radius: calc(4*var(--px)) calc(4*var(--px)) 0 0;
       padding: calc(10*var(--px)) calc(10*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(10*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
     }

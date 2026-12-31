@@ -1,13 +1,13 @@
 import { keyBadge, onPadChange, padHas, padInput, padUsed, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
-import { buildMessageRow, makeSpan } from './chatDom';
+import { makeSpan } from './chatDom';
+import { createMessageMenu, type MessageMenuOptions } from './messageMenu';
 import { canCloseChannel, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import { newMessageNote } from '../ui/newMessage';
 import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
-import { createAudienceLine } from './audience';
-import { submitChatInput, tooFarToTell, type SendPacketFn } from './ChatUI';
+import { cannotSend, submitChatInput, type SendPacketFn, writeHint } from './ChatUI';
 
 /**
  * Full-screen chat interface — the second consumer of the ChatManager
@@ -17,7 +17,7 @@ import { submitChatInput, tooFarToTell, type SendPacketFn } from './ChatUI';
  * Opened from the game menu; ✕ / backdrop-tap / Escape close.
  */
 
-export interface FullChatViewOptions {
+export interface FullChatViewOptions extends MessageMenuOptions {
   /** Text not sent yet; without it the view keeps its own. */
   drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
@@ -62,8 +62,8 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .full-chat .full-chat-card { width: calc(1000*var(--gp-u)); height: 100%; }
-    .full-chat .gp-tabs { --tab-gap: calc(6*var(--gp-u)); --tab-height: calc(48*var(--gp-u)); margin: 0; padding-top: 1px; }
+    .full-chat .full-chat-card { width: calc(1000*var(--gp-u)); height: 100%; padding: var(--chat-pad); }
+    .full-chat .gp-tabs { --tab-gap: calc(6*var(--gp-u)); --tab-height: calc(44*var(--gp-u) + var(--tab-gap)); margin: 0; padding-top: 1px; }
     /* Raised, and the open one pressed in with a yellow line. */
     .full-chat .gp-tabs button { box-sizing: border-box; height: calc(var(--tab-height) - var(--tab-gap)); min-height: 0; margin: 0 var(--tab-gap) var(--tab-gap) 0;
       background: var(--gp-raised); border: 1px solid var(--gp-frame); border-bottom: calc(3*var(--gp-u)) solid var(--gp-outline); border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
@@ -83,7 +83,7 @@ function ensureStyles(): void {
     /* Two rows of tabs at most. More scroll up and down, which a mouse wheel can do too. */
     .full-chat-tabs { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; max-height: calc(2*var(--tab-height)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
     .full-chat-tabs::-webkit-scrollbar { display: none; }
-    .full-chat-tabs button { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
+    .full-chat-tabs button { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 var(--chat-tab-side); }
     .full-chat-tabs span { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .full-chat-tabs button[data-unread] { color: var(--gp-text); }
     .full-chat-tabs button[data-unread]::after { content: attr(data-unread); box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
@@ -95,20 +95,17 @@ function ensureStyles(): void {
     }
     .phone-upright .full-chat-tabs.more-above { --top-fade: 10px; }
     .phone-upright .full-chat-tabs.more-below { --bottom-fade: 10px; }
-    .phone-upright .full-chat-tabs button { padding: 0 8px; max-width: calc(100% - var(--tab-gap)); }
+    .phone-upright .full-chat-tabs button { max-width: calc(100% - var(--tab-gap)); }
     .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
-    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row, .full-chat-card.naming .chat-audience { display: none; }
-    .full-chat .chat-audience { flex: none; padding: calc(6*var(--gp-u)) 0 0; color: var(--gp-soft); font-size: .85em; }
-    .full-chat-messages { flex-grow: 1; padding: calc(6*var(--gp-u)) 0; }
-    .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
-    .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); }
-    .full-chat .chat-audience, .full-chat-private { border-top: 1px solid var(--gp-divider); }
-    .full-chat-input-row > * { min-height: max(44*var(--px), 44*var(--gp-u)); }
-    .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
-    .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: calc(8*var(--px)); }
-    .full-chat-input-row input { padding-right: max(44*var(--px), 44*var(--gp-u)); }
-    .full-chat-input-row .chat-earlier { margin-right: calc(8*var(--px)); margin-left: calc(-8*var(--px) - var(--earlier)); }
+    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row { display: none; }
+    .full-chat-messages .msg .timestamp { font-size: .85em; }
+    .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: var(--chat-pad); }
+    .full-chat-input-row, .full-chat-private { border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row > * { min-height: max(var(--chat-control), 44*var(--gp-u)); }
+    .full-chat-input-row .gp-key { margin-left: var(--chat-pad); vertical-align: middle; }
+    .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: var(--chat-pad); }
+    .full-chat-input-row input { padding-right: max(var(--chat-control), 44*var(--gp-u)); }
+    .full-chat-input-row .chat-earlier { margin-right: var(--chat-pad); margin-left: calc(-1*var(--chat-pad) - var(--earlier)); }
     /* The server's answer, for example that nobody has this name. */
     .full-chat.open ~ .game-message-overlay { z-index: 61; }
   `;
@@ -138,7 +135,7 @@ export function createFullChatView(
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="gp-new-place"></div>
       <div class="full-chat-input-row">
-        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
+        <input type="text" class="gp-field" aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
         <button type="button" class="gp-button" aria-label="Send">Send</button>
       </div>
       <div class="full-chat-private">
@@ -168,8 +165,6 @@ export function createFullChatView(
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
   const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
-  const reads = createAudienceLine(chatManager, protocol.chat);
-  (el.querySelector('.full-chat-input-row') as HTMLElement).before(reads.el);
   const actions = viewOpts.channelActions;
   const smallerBtn = el.querySelector('.full-chat-smaller') as HTMLButtonElement;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
@@ -206,6 +201,19 @@ export function createFullChatView(
     if (typing) newBtn.focus();
     draw();
   };
+  const menu = createMessageMenu(el, chatManager, viewOpts, () => {
+    stopNaming();
+    if (padUsed()) inputEl.dispatchEvent(new CustomEvent('pad-write', { bubbles: true }));
+    else inputEl.focus();
+  });
+  menu.bind(messagesEl);
+  const messageRow = (msg: ChatMessage): HTMLElement => {
+    const row = menu.row(msg);
+    row.tabIndex = 0;
+    return row;
+  };
+  const focusedLine = () => document.activeElement instanceof HTMLElement && document.activeElement.parentElement === messagesEl
+    ? document.activeElement : null;
   /** The name goes where the message was; a controller gets its keyboard at once. */
   const askName = (): void => {
     if (!actions || picker || naming()) return;
@@ -255,6 +263,7 @@ export function createFullChatView(
       if (writing() && draft.hasEarlier()) line.push([['l2'], 'Earlier message']);
       if (drawnScrolls) line.push([['rstick'], 'Scroll']);
       const tab = focusedTab();
+      if (focusedLine()) line.push([['triangle'], 'Menu']);
       if (tab !== null && closable(tab)) line.push([['triangle'], 'Close channel']);
       if (actions) line.push([['square'], 'Private chat']);
     }
@@ -275,7 +284,7 @@ export function createFullChatView(
 
   const renderTabs = (): void => {
     draft.show();
-    reads.draw();
+    inputEl.placeholder = writeHint(chatManager, 'Type a message…');
     const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
@@ -335,6 +344,10 @@ export function createFullChatView(
     else if (input === 'l2') { if (!repeat && writing()) draft.earlier(); }
     else if (input === 'square') askName();
     else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
+    else if (input === 'triangle' && !repeat) {
+      const line = focusedLine();
+      if (line) menu.open(line);
+    }
   });
 
   let drawn: number | null = null;
@@ -356,15 +369,15 @@ export function createFullChatView(
     const kept = gone < 0 ? 0 : rows.length - gone;
     if (kept && rows[rows.length - 1] === channel.messages[kept - 1]) {
       for (let i = 0; i < gone; i++) messagesEl.firstElementChild?.remove();
-      messagesEl.append(...channel.messages.slice(kept).map(msg => buildMessageRow(msg)));
-    } else messagesEl.replaceChildren(...channel.messages.map(msg => buildMessageRow(msg)));
+      messagesEl.append(...channel.messages.slice(kept).map(messageRow));
+    } else messagesEl.replaceChildren(...channel.messages.map(messageRow));
     rows = [...channel.messages];
     const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
     messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
   };
 
   const handleSend = (): void => {
-    if (tooFarToTell(chatManager, protocol, inputEl.value)) return;
+    if (cannotSend(chatManager, inputEl.value)) return;
     const text = draft.take();
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
     draw();
@@ -389,7 +402,7 @@ export function createFullChatView(
     else close();
   };
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || menu.visible) return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     if (!e.repeat) goBack(); // Held, it closes one thing.
   };
@@ -406,6 +419,7 @@ export function createFullChatView(
     showPicker();
   };
   const hide = (): void => {
+    menu.close();
     if (picker) {
       picker.destroy();
       picker = null;
@@ -443,8 +457,8 @@ export function createFullChatView(
     get place() { return readingPlace(messagesEl, rows, READING_PX); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },
     destroy: () => {
+      menu.destroy();
       picker?.destroy();
-      reads.destroy();
       unsubscribe();
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);

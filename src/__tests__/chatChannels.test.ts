@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { ChannelListRequests } from '../lib/chat/channelListRequests';
 import { ChatManager, DEFAULT_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, OWN_PRIVATE_SENDER } from '../lib/chat/ChatManager';
+import { chatLevelsSetting } from '../lib/chat/chatDom';
 import { parseCommand } from '../lib/chat/ChatUI';
 import { GameProtocol as GameProtocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as GameProtocol86 } from '../lib/net/8.6/GameProtocol';
@@ -130,6 +131,35 @@ describe('ChatManager private tabs', () => {
     expect(chat.getChannel(id)?.messages).toMatchObject([{ senderName: OWN_PRIVATE_SENDER, text: 'hello' }]);
   });
 
+  it('takes the current name and level for private and NPC lines without speaking on the map', () => {
+    const chat = new ChatManager();
+    const id = chat.openPrivateChannel('Bob');
+    let level: number | null = null;
+    chat.ownSender = () => ({ name: 'Trinity', level });
+    chat.recordOwnPrivateMessage('Bob', 'hello');
+    level = 8;
+    chat.recordOwnPrivateMessage('Bob', 'hi');
+    level = 9;
+    chat.recordOwnToNpc('hi');
+    const tab = chat.getChannel(id)!;
+    expect(tab.messages[0].level).toBeUndefined();
+    expect(tab.messages).toMatchObject([
+      { senderName: 'Trinity', own: true },
+      { senderName: 'Trinity', level: 8, own: true },
+    ]);
+    expect(chat.latest).toMatchObject({ senderName: 'Trinity', level: 9, own: true });
+    expect(chat.latest?.position).toBeUndefined();
+    expect(tab.unread).toBe(0);
+    expect(chat.unreadCount).toBe(0);
+    expect(chat.speechBubbles).toHaveLength(0);
+    chat.handleMessage({ senderName: 'Trinity', messageType: 'say', text: 'hi', timestamp: Date.now(), position: { x: 1, y: 1, z: 7 } });
+    expect(chat.speechBubbles).toHaveLength(1);
+    chat.ownSender = () => ({ level: 9 });
+    chat.recordOwnToNpc('bye');
+    expect(chat.latest?.senderName).toBe('You');
+    expect(chat.latest?.level).toBeUndefined();
+  });
+
   it('switches to a server channel before notifying when asked to', () => {
     const chat = new ChatManager();
     let seen = -1;
@@ -163,6 +193,116 @@ function makeClient(protocol: GameProtocol) {
 }
 
 afterEach(() => document.body.replaceChildren());
+
+describe('replying from the folded chat (#1087)', () => {
+  const field = () => document.querySelector<HTMLInputElement>('.quick-chat input')!;
+  const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+  const write = (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new Event('input'));
+  };
+  const tab = () => document.querySelector('.quick-chat-tabs .active')!.textContent;
+  function start() {
+    document.documentElement.classList.add('computer', 'tv-layout');
+    const protocol = new GameProtocol76(), { client, dispatcher, sent } = makeClient(protocol);
+    const binding = bindChat(client);
+    binding.presentation.setMode('glance');
+    sent.length = 0;
+    return { ...binding, protocol, dispatcher, sent };
+  }
+  afterEach(() => document.documentElement.classList.remove('computer', 'tv-layout'));
+
+  function reopenParty() {
+    const chat = start(), { manager } = chat;
+    manager.addChannel(6, 'Party');
+    manager.handleMessage({ senderName: 'Ann', messageType: 'channel', channelId: 6, text: 'Ready?', timestamp: Date.now() });
+    manager.removeChannel(6);
+    click('.strip-message');
+    return chat;
+  }
+
+  it.each([[0, GUILD_CHANNEL_TAB_ID], [6, 6]])('waits for the server to reopen channel %i, and sends only on another press', (id, tabId) => {
+    const { manager, presentation, dispatcher, sent, protocol, destroy } = start();
+    const joined = () => dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(id); o.addString('Friends'); }));
+    joined();
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xaa); o.addString('Ann'); o.addU8(5); o.addU16(id); o.addString('Ready?'); }));
+    manager.setActiveChannel(tabId);
+    presentation.openFull();
+    click('.full-chat-tab-close');
+    expect(sent.pop()).toEqual(bytes(protocol.chat.buildCloseChannel(id)));
+    presentation.fullView.close();
+    presentation.setMode('glance');
+    click('.strip-message .text');
+    expect(manager.activeChannelId).toBe(tabId);
+    expect(document.activeElement).toBe(field());
+    expect(field().placeholder).toBe('Joining Friends…');
+    write('meet here');
+    click('.quick-chat-input-row button');
+    expect(field().value).toBe('meet here');
+    expect(sent).toEqual([bytes(protocol.chat.buildOpenChannel(id))]);
+    joined();
+    expect(sent).toHaveLength(1);
+    expect(field().placeholder).toBe('');
+    click('.quick-chat-input-row button');
+    expect(sent[1]).toEqual(bytes(protocol.chat.buildChannelMessage(id, 'meet here')));
+    destroy();
+  });
+
+  it('does not send an old draft to a new channel with the same id', () => {
+    const { dispatcher, sent, destroy } = reopenParty();
+    write('for the party');
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(6); o.addString('Trade'); }));
+    expect(tab()).toBe('Trade');
+    expect(field().value).toBe('');
+    click('.quick-chat-input-row button');
+    expect(sent).toEqual([[0x98, 6, 0]]);
+    destroy();
+  });
+
+  it('keeps waiting in full chat and leaves a new conversation in front when the join arrives', () => {
+    const { manager, dispatcher, presentation, sent, protocol, destroy } = reopenParty();
+    write('meet here');
+    presentation.openFull();
+    click('.full-chat-input-row button');
+    const input = document.querySelector<HTMLInputElement>('.full-chat-input-row input')!;
+    expect(input.value).toBe('meet here');
+    manager.openPrivateChannel('Ann', true);
+    input.value = 'psst';
+    input.dispatchEvent(new Event('input'));
+    dispatcher.dispatch(serverPacket(o => { o.addU8(0xac); o.addU16(6); o.addString('Party'); }));
+    expect(manager.activeChannel?.privateWith).toBe('Ann');
+    expect(input.placeholder).toBe('Type a message…');
+    click('.full-chat-input-row button');
+    expect(sent).toEqual([bytes(protocol.chat.buildOpenChannel(6)), bytes(protocol.chat.buildPrivateMessage('Ann', 'psst'))]);
+    destroy();
+  });
+
+  it('reopens the other player by name even on my own line, and never sends the next tab’s draft', () => {
+    const { manager, presentation, protocol, sent, destroy } = start();
+    presentation.openQuick(true);
+    write('half written');
+    const old = manager.openPrivateChannel('Ann', true);
+    manager.recordOwnPrivateMessage('Ann', 'hello');
+    write('only for Ann');
+    manager.removeChannel(old);
+    presentation.setMode('glance');
+    click('.strip-message .sender');
+    expect(manager.activeChannelId).not.toBe(old);
+    expect(tab()).toBe('Ann');
+    expect(field().value).toBe('only for Ann');
+    const send = document.querySelector<HTMLElement>('.quick-chat-input-row button')!;
+    send.dispatchEvent(new PointerEvent('pointerdown'));
+    manager.removeChannel(manager.activeChannelId);
+    send.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(sent).toEqual([]);
+    expect(field().value).toBe('half written');
+    presentation.setMode('glance');
+    click('.strip-message');
+    send.click();
+    expect(sent).toEqual([bytes(protocol.chat.buildPrivateMessage('Ann', 'only for Ann'))]);
+    destroy();
+  });
+});
 
 describe.each(versions)('%s channel picker', (_name, make) => {
   it('lists channels, joins the picked one and leaves it from its tab', () => {
@@ -202,7 +342,7 @@ describe.each(versions)('%s channel picker', (_name, make) => {
   it('opens a private conversation by name and talks in it', () => {
     const protocol = make();
     const { client, dispatcher, sent, channelLists } = makeClient(protocol);
-    const binding = bindChat(client, document.body, { channelLists });
+    const binding = bindChat(client, document.body, { channelLists, ownSender: () => ({ name: 'Trinity', level: 8 }) });
     binding.presentation.openFull();
 
     (document.querySelector('.full-chat-new') as HTMLButtonElement).click();
@@ -219,10 +359,18 @@ describe.each(versions)('%s channel picker', (_name, make) => {
     input.value = 'hello';
     (document.querySelector('.full-chat-input-row button') as HTMLButtonElement).click();
     expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildPrivateMessage('Bob', 'hello')));
-    expect(binding.manager.activeChannel?.messages.at(-1)).toMatchObject({ senderName: OWN_PRIVATE_SENDER, text: 'hello' });
+    const own = document.querySelector<HTMLElement>('.full-chat-messages .mine')!;
+    expect(own.textContent).toContain('Trinity [8]: hello');
+    const level = own.querySelector<HTMLElement>('.sender-level')!;
+    chatLevelsSetting.set(false);
+    expect(level.hidden).toBe(true);
+    chatLevelsSetting.set(true);
+    expect(level.hidden).toBe(false);
+    const before = sent.length;
+    own.click();
+    expect(sent.length).toBe(before);
 
     // Leaving a private tab sends nothing: the server has no channel for it.
-    const before = sent.length;
     (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
     expect(sent.length).toBe(before);
     expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);

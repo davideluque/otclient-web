@@ -4,6 +4,7 @@
  */
 import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
+import { ignoredPlayers, ignorePlayer, onIgnoredPlayersChanged } from './deviceSettings';
 
 export interface VipEntry {
   guid: number;
@@ -58,7 +59,10 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
   el.innerHTML = `
     <div class="card gp-panel gp-card">
       <div class="head gp-head"><h2 class="gp-title">VIP</h2><button type="button" class="gp-close" aria-label="Close">✕</button></div>
-      <div class="rows gp-list"></div>
+      <div class="gp-list">
+        <div class="rows"></div>
+        <div class="ignored"></div>
+      </div>
       <div class="add-row">
         <input type="text" class="gp-field" placeholder="Add player by name..." autocomplete="off" maxlength="32" />
         <button type="button" class="gp-button">Add</button>
@@ -72,7 +76,33 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
   const stopDragging = makeDraggable(card, head, 'friends');
 
   const rowsEl = el.querySelector('.rows') as HTMLElement;
-  const stopFade = watchFade(rowsEl);
+  const stopFade = watchFade(el.querySelector<HTMLElement>('.gp-list')!);
+  const ignored = el.querySelector<HTMLElement>('.ignored')!;
+  const showIgnored = (): void => {
+    const names = ignoredPlayers();
+    ignored.replaceChildren();
+    if (!names.length) return;
+    const title = document.createElement('h3');
+    title.className = 'gp-title';
+    title.textContent = 'Ignored players';
+    ignored.append(title);
+    for (const player of names) {
+      const row = document.createElement('div'), name = document.createElement('span'), stop = document.createElement('button');
+      row.className = 'row';
+      name.className = 'name';
+      name.textContent = player;
+      stop.type = 'button';
+      stop.className = 'gp-button';
+      stop.textContent = 'Stop ignoring';
+      stop.setAttribute('aria-label', 'Stop ignoring ' + player);
+      stop.onclick = () => ignorePlayer(player, false);
+      row.append(name, stop);
+      ignored.append(row);
+    }
+  };
+  // The strip stays usable while this window is open.
+  const stopIgnored = onIgnoredPlayersChanged(showIgnored);
+  showIgnored();
   const inputEl = el.querySelector('.add-row input') as HTMLInputElement;
   const addBtn = el.querySelector('.add-row button') as HTMLButtonElement;
 
@@ -119,7 +149,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
 
   const onKeyDown = (e: KeyboardEvent): void => {
     // The Hotkeys page can be opened over this list with a hotkey: that one goes first. And one press closes one thing.
-    if (e.key !== 'Escape' || e.repeat || document.querySelector('[data-pad-dialog]')) return;
+    if (e.key !== 'Escape' || e.repeat || document.querySelector('[data-pad-dialog],.action-sheet-backdrop')) return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     close();
   };
@@ -144,6 +174,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
     open,
     close,
     destroy: () => {
+      stopIgnored();
       document.removeEventListener('keydown', onKeyDown);
       stopFade();
       stopDragging();

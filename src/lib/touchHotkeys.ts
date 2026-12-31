@@ -3,7 +3,8 @@ import { slotButtons } from './gamepad/buttonNames';
 import { LAYER_COUNT } from './gamepad/bindings';
 import { hotkeyName } from './gamepad/hotkeyArt';
 import { createHotkeySlots, part, showEmptyHotkeyHint, type HudState } from './gamepad/hotkeySlots';
-import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
+import { ringIndex } from './keyMap';
+import { touchName, touchNumber } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
 import { pointerKey, watchRelease } from './pressHold';
 import { paneOpen } from './openPanes';
@@ -224,7 +225,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   }
   update();
   return {
-    el, update, nextSet,
+    el, update, nextSet, get set() { return set; },
     /** The controller begins with the first set and holds a button for the others: whoever changes to it or back finds the same hotkeys. */
     firstSet(): void {
       set = 0;
@@ -234,7 +235,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     release,
     /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */
     key(number: number): void {
-      const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
+      const index = ringIndex(number, set), binding = words[index];
       if (!binding) return showEmptyHotkeyHint();
       options.press(binding, false);
       update();

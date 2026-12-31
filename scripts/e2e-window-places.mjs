@@ -38,7 +38,7 @@ for (const [width, height] of [[1920,1080],[1440,900]]) test('each window opens 
     const parts = [['the character',{left:x - tile / 2,right:x + tile / 2,top:y - tile,bottom:y + tile / 2}], ...others.flatMap(name => boxes(name).map(box => [name,box]))];
     return boxes(window).flatMap(a => parts.filter(([,b]) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([name]) => name));
   }, [window, others]);
-  const FIXED = ['.hud-bar','.hud-level','.quick-chat.strip'], BESIDE = [...FIXED,'.minimap','.battle-list','.touch-hotkeys','body > .combat-buttons'];
+  const FIXED = ['.hud-bar','.hud-level','.quick-chat.strip'], BESIDE = [...FIXED,'.minimap','.battle-list','.action-bar','body > .combat-buttons'];
 
   await menu(page,'Battle');
   for (const [name, selector, show] of [

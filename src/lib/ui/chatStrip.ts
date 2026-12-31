@@ -1,11 +1,15 @@
 import { deviceSetting } from '../deviceSettings';
 import { ownJoystick } from '../playStyle';
 
-/** Heights in units of the interface. The edge, tabs and field take 8 + 36 + 40 (chatStrip.css). */
-const FRAME = 84;
-const LINE = 22;
-const START = FRAME + 3 * LINE;
-const MIN_ROWS = 7.5;
+/** In units of the interface, as in chatStrip.css: tabs and field, and the padding around the field and the list. */
+const CONTROL = 40, PAD = 8;
+/** The edge to pull at, so many lines of 17px at 1.45 with a gap between them, tabs, field and padding. */
+const withLines = (lines: number, unit: number): number =>
+  Math.ceil((8 + 25 * lines + 4 * (lines - 1) + 2 * CONTROL + 4 * PAD) * unit);
+/** In a low window, or a very wide one with its large letters, the world needs the room more than a third line. */
+const startLines = (height: number, unit: number): number => height < 768 || withLines(3, unit) > height * .3 ? 2 : 3;
+/** Squares of 128 or 96 pixels, and the rows that must fit. The smaller ones fill a laptop's window, which is worth a little of a row. */
+const TILES = [[128, 7], [96, 6.6]];
 const KEY = 'otclient.chat.strip';
 
 export const mouseComputer = (): boolean => document.documentElement.matches('.computer:not(.pad-input)');
@@ -37,15 +41,17 @@ export function saveStrip(choice: StripChoice): void {
 export const shortWindow = (height: number): boolean => height < 630;
 export const folds = (height: number, choice: StripChoice): boolean => choice.folded ?? shortWindow(height);
 
-export function stripHeight(height: number, unit: number, wanted = START): number {
-  return Math.min(Math.floor(height * .45), Math.max(Math.ceil((FRAME + LINE) * unit), Math.round(wanted * unit)));
+/** Pulled down it keeps one line. */
+export function stripHeight(height: number, unit: number, wanted?: number): number {
+  const lines = wanted === undefined ? withLines(startLines(height, unit), unit) : Math.max(withLines(1, unit), Math.round(wanted * unit));
+  return Math.min(Math.floor(height * .45), lines);
 }
 
 /** Only the starting height decides the tile size. The canvas itself stops at the last available column. */
 export function shareComputerScreen(height: number, unit: number, choice: StripChoice) {
   const room = height - stripHeight(height, unit);
-  const tile = [128, 96].find(step => room >= MIN_ROWS * step) ?? 64;
-  const strip = folds(height, choice) ? Math.ceil(36 * unit) : stripHeight(height, unit, choice.height);
+  const tile = TILES.find(([size, rows]) => room >= rows * size)?.[0] ?? 64;
+  const strip = folds(height, choice) ? Math.ceil(CONTROL * unit) : stripHeight(height, unit, choice.height);
   return { tile, worldBottom: height - strip };
 }
 

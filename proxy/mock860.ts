@@ -500,8 +500,8 @@ function gameSession(socket: net.Socket): void {
           break;
         }
         // An item's bytes are the same as in 7.6, so the bags are too; a new thing on a tile also has its place.
-        if (text === 'fixture inventory') {
-          bags = mockBags(send, () => new FrameWriter(), () => player, true);
+        if (text === 'fixture inventory' || text === 'fixture field') {
+          bags = mockBags(send, () => new FrameWriter(), () => player, true, text === 'fixture field' ? 'field' : 'inventory');
           break;
         }
         // sendCreatureSay :4317 — plain clients get statement id 0 there; a
@@ -514,6 +514,8 @@ function gameSession(socket: net.Socket): void {
       case 0x78: bags?.move(payload); break;
       case 0x82: bags?.use(payload); break;
       case 0x87: bags?.close(payload[1]); break;
+      case 0x88: bags?.up(payload[1]); break;
+      case 0xcb: if (reader.left === 5) bags?.browse(reader.u16(), reader.u16(), reader.u8()); break;
       // parseUseItemEx: names what was used and where, for a test that cannot read the encrypted packet.
       case 0x83: {
         reader.bytes(5); // from

@@ -1,5 +1,6 @@
 import { parseHotkey } from '../hotkey';
 import { hotkeyItemName, hotkeyItemUse, itemAssigned } from '../items/hotkeyItems';
+import { repeatable, type KeyMap } from '../keyMap';
 import { gestureLabel, gestureNames, slotGesture, type Gesture, type GestureBindings } from './gestures';
 import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
@@ -7,9 +8,10 @@ import { dialog, selectAndBack } from './focus';
 import { hotkeyName } from './hotkeyArt';
 import { drawHotkeyPicker } from './hotkeyPicker';
 import type { HotkeyOwner } from './hotkeyOwner';
-import { drawHotkeysPage, repeatable, stickDirections, type Edge, type PageChoice } from './hotkeysPage';
+import { drawHotkeysPage, stickDirections, type Edge, type PageChoice } from './hotkeysPage';
+import { drawKeyboardPage } from './keyboardPage';
 import { lootButtons, type LootButton } from './mapping';
-import { MAX_PRESET_NAME, type Presets } from './presets';
+import { MAX_PRESET_NAME, MAX_PRESETS, type Presets } from './presets';
 
 /** Prefer a tap or press, then a hotkey, then a hold. */
 export function buttonFor(binding: string, words: readonly string[], gestures: GestureBindings): string | undefined {
@@ -34,7 +36,7 @@ export interface BindingsOptions {
   presets?: Presets;
   controller?: ControllerSettings;
   /** Opened with a finger or the mouse: the round buttons on the screen instead of a controller. `index`: starts at the choice for this one. */
-  touch?: { index?: number; tips?(): void };
+  touch?: { keys?: KeyMap; index?: number; place?: string; set?: number; tips?(): void };
 }
 /** What belongs to the controller itself (#966). */
 export interface ControllerSettings {
@@ -54,11 +56,17 @@ export interface ControllerSettings {
 export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller, touch, itemChoices }: BindingsOptions = {}) {
   const panel = dialog('Hotkeys', touch ? null : undefined);
   panel.el.classList.add('pad-editor');
+  const keys = document.documentElement.matches('.computer:not(.pad-input)') && touch?.keys;
+  const last = 'otclient.hotkeysPage';
+  let keyboard = !!keys;
+  try { if (keys && !touch?.place && !itemChoices && localStorage.getItem(last) === 'ring') keyboard = false; } catch { /* Start on the keyboard. */ }
   let leave: (() => void) | null = null;
+  panel.onClose(() => leave?.());
   const clear = () => {
     leave?.();
     leave = null;
-    panel.el.classList.remove('pad-hotkeys');
+    panel.el.classList.remove('pad-hotkeys', 'key-editor', 'no-pad');
+    panel.el.prepend(panel.heading);
     panel.setHints(selectAndBack);
     panel.el.querySelectorAll('div,button,p:not(.gp-hints)').forEach(el => el.remove());
   };
@@ -91,6 +99,39 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     view = grid;
     clear();
     panel.heading.textContent = 'Hotkeys';
+    const closePage = () => {
+      panel.close();
+      if (returnTo?.isConnected) returnTo.focus();
+    };
+    if (keys) {
+      const head = panel.el.appendChild(document.createElement('div'));
+      head.className = 'key-head';
+      const tabs = document.createElement('div');
+      tabs.className = 'gp-tabs';
+      tabs.setAttribute('role', 'tablist');
+      head.append(panel.heading, tabs);
+      for (const name of ['Ring', 'Keyboard']) {
+        const tab = tabs.appendChild(document.createElement('button'));
+        tab.type = 'button';
+        tab.textContent = name;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(keyboard === (name === 'Keyboard')));
+        tab.onclick = () => {
+          if (keyboard === (name === 'Keyboard')) return;
+          keyboard = !keyboard;
+          try { localStorage.setItem(last, keyboard ? 'keyboard' : 'ring'); } catch { /* Session only. */ }
+          grid();
+        };
+      }
+      if (keyboard) {
+        const close = panel.button('×', closePage, head);
+        close.className = 'gp-close';
+        close.setAttribute('aria-label', 'Close');
+        close.dataset.padBack = '';
+        leave = drawKeyboardPage(panel, { keys, owner, change, presets, edit: presetView, itemChoices, place: touch?.place, set: touch?.set });
+        return;
+      }
+    }
     panel.el.classList.add('pad-hotkeys');
     panel.el.classList.toggle('no-pad', !!touch);
     selectedGesture = null;
@@ -105,10 +146,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
       presets: presets && { ...presetTabs(presets), edit: presetView },
       controller: controller && { ...controller, trouble: troubleView },
     });
-    const close = panel.touchButton('Close', () => {
-      panel.close();
-      if (returnTo?.isConnected) returnTo.focus();
-    });
+    const close = panel.touchButton('Close', closePage);
     close.dataset.padBack = '';
   }
   const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add() });
@@ -121,6 +159,10 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     panel.touchButton('Back', grid).dataset.padBack = '';
     const form = panel.el.appendChild(document.createElement('div'));
     form.className = 'pad-actions';
+    if (keyboard) {
+      if (presets.names().length > 1) panel.button('Next preset', () => { presets.next(); grid(); }, form);
+      if (presets.names().length < MAX_PRESETS) panel.button('New preset', () => { presets.add(); presetView(); }, form);
+    }
     const field = form.appendChild(document.createElement('input'));
     field.type = 'text';
     field.className = 'gp-field';
@@ -217,7 +259,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
       return;
     }
     if (current) panel.button('Clear', () => assign(''));
-    leave = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign });
+    leave = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign }).destroy;
   }
   if (touch?.index === undefined) grid(); else picker();
   // Another pad family redraws the slot or stick view with its names at once.

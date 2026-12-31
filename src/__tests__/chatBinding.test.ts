@@ -111,6 +111,52 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
     return { binding, dispatcher, sent, lines, says: (name: string, text: string) => npcSays(dispatcher, text, name), walkAway: () => { near = false; } };
   }
 
+  it('opens the conversation of the tapped line, including a private tab closed since it came', () => {
+    const t = setup(), { manager, presentation } = t.binding;
+    const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+    const close = () => presentation.setMode('glance');
+    const field = document.querySelector<HTMLInputElement>('.quick-chat input')!;
+    t.says('Ann', 'here');
+    manager.handleMessage({ senderName: 'Bob', messageType: 'privateFrom', text: 'where?', timestamp: Date.now() });
+    manager.removeChannel(manager.channelList.find(tab => tab.privateWith === 'Bob')!.id);
+    click('.chat-glance-msg.private .sender');
+    expect(document.activeElement).toBe(field);
+    expect(manager.activeChannel?.privateWith).toBe('Bob');
+    field.value = 'in the';
+    field.dispatchEvent(new Event('input'));
+    close();
+    textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
+    click('.chat-glance-msg.system');
+    expect(manager.activeChannelId).toBe(SERVER_LOG_CHANNEL_ID);
+    expect(field.value).toBe('');
+    close();
+    click('.chat-glance-msg:last-child');
+    expect(manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    close();
+    click('.chat-glance-msg.private');
+    expect(field.value).toBe('in the');
+    t.binding.destroy();
+  });
+
+  it.each(['quick', 'full'])('keeps the draft in %s chat when the NPC walks away, even where NPCs hear public speech', size => {
+    const t = setup(), { manager, presentation } = t.binding;
+    t.says('Trinity', 'hi');
+    manager.removeChannel(NPC_CHANNEL_ID);
+    document.querySelector<HTMLElement>('.chat-glance-msg')!.click();
+    expect(manager.activeChannelId).toBe(NPC_CHANNEL_ID);
+    if (size === 'full') presentation.openFull();
+    const field = document.querySelector<HTMLInputElement>(`.${size}-chat-input-row input`)!;
+    field.value = 'balance';
+    field.dispatchEvent(new Event('input'));
+    t.walkAway();
+    t.sent.length = 0;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(t.sent).toEqual([]);
+    expect(noticeText()).toBe('No NPC is close enough.');
+    expect(field.value).toBe('balance');
+    t.binding.destroy();
+  });
+
   it('sorts players, NPCs and the server, and still shows all of them at the bottom left', () => {
     const t = setup();
     expect(t.binding.manager.channelList.map(c => c.name)).toEqual(['Default', 'Server Log']);
@@ -627,6 +673,30 @@ describe('bindChat', () => {
     textMessage(dispatcher, TextMessageClass.StatusSmall, 'There is not enough room.');
     expect(onSmallStatus).toHaveBeenCalledWith('There is not enough room.');
     expect(glanceText()).not.toContain('There is not enough room.');
+  });
+
+  it('recognises own words without a map position and only offers copying on right click', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client, document.body, { isSelf: name => name === 'Ada' });
+    const out = new OutputPacket();
+    out.addU8(0xaa);
+    out.addString('Ada');
+    out.addU8(0x05);
+    out.addU16(4);
+    out.addString('Hello');
+    dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    expect(binding.manager.getChannel(4)?.unread).toBe(0);
+    binding.manager.setActiveChannel(4);
+    binding.presentation.openQuick();
+    const text = document.querySelector('.quick-chat-messages .text')!;
+    const mouse = { button: 2, bubbles: true, cancelable: true };
+    text.dispatchEvent(new PointerEvent('pointerdown', { ...mouse, pointerType: 'mouse' }));
+    expect(text.dispatchEvent(new MouseEvent('contextmenu', mouse))).toBe(false);
+    text.dispatchEvent(new MouseEvent('mouseup', mouse));
+    expect([...document.querySelectorAll('.action-sheet .gp-list button')].map(button => button.textContent))
+      .toEqual(['Copy name', 'Copy message']);
+    binding.destroy();
+    expect(document.querySelector('.action-sheet')).toBeNull();
   });
 
   it('keeps messages for channels opened by the server', () => {

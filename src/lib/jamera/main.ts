@@ -62,6 +62,7 @@ import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, loadHotkeyPages, type TouchHotkeysBinding } from './touchHotkeysBinding';
+import { placeOf } from '../keyMap';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { LOOK_AT_SELF, loadVocation, vocationIn, type HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
@@ -621,16 +622,19 @@ const login = mountLoginScreen(root, {
     touchHotkeys = bindTouchHotkeys({
       tips: letters.again, combat: () => teardownCombat, modes: teardownCombatModes, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
-        inventory: () => teardownInventory?.toggle(), map: () => openMap(),
+        inventory: toggleInventory, map: openMap,
         'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
         'full-chat': () => teardownChat?.presentation.openFull(), 'quick-chat': () => teardownChat?.presentation.openQuick(true),
       },
     });
     teardownChat?.destroy();
+    teardownVip?.destroy();
+    teardownVip = bindVip(client);
     world.npcHears = client.getProtocol().chat.npcHears;
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
+      vip: teardownVip,
       before: chatBefore,
       onDeathMessage: onDeath,
       onSmallStatus: text => { teardownInteractions?.pushes.end(); controller?.refuseLoot(text); teardownContainers?.refused(); },
@@ -638,6 +642,7 @@ const login = mountLoginScreen(root, {
       onUseAnswer: cannotUse => teardownInteractions?.useAnswered(cannotUse) ?? false,
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && world.isNpc(c.id)),
+      ownSender: () => ({ name: character?.name, level: teardownStats?.level }),
       isSelf: name => name === character?.name,
       // A player or NPC of the same name keeps its lines in the chat.
       isMonster: name => {
@@ -656,7 +661,7 @@ const login = mountLoginScreen(root, {
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
-    teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg); });
+    teardownChat.manager.subscribe(msg => { if (msg.position && msg.senderName === character?.name) teardownCombat?.said(msg); });
     teardownChat.manager.talk.subscribe(() => { if (teardownChat?.manager.talk.partners.length) letters.did('talk'); });
     teardownInventory?.destroy();
     // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
@@ -699,6 +704,7 @@ const login = mountLoginScreen(root, {
       worn: () => teardownInventory?.items ?? new Map(),
       isBody,
       onPhone: phoneInventory,
+      onField: (id, item) => { if (controller?.padUsed) controller.expectContainer(id, item, null); },
       onComputer: () => mouseComputer() && !padUsed() && !controller?.inventoryOpen,
       smallWindows: () => teardownInventory?.smallWindows() ?? null,
       isQuiver: id => quiver?.isQuiver(id) === true,
@@ -772,8 +778,6 @@ const login = mountLoginScreen(root, {
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(wasOpen('battle'));
-    teardownVip?.destroy();
-    teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
     questLog?.destroy();
@@ -850,6 +854,15 @@ const login = mountLoginScreen(root, {
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
+      ...(tvMode ? [] : [
+      {
+        kind: 'toggle' as const,
+        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Keep the screen awake',
+        hint: 'While you play, if your browser allows it.',
+        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
+        set: (on: boolean) => screenWakeLock?.setEnabled(on),
+      }
+      ]),
       {
         kind: 'choice', section: 'Display', group: 'Screen', label: 'Button names', defaultValue: 0, visible: () => controller?.hasDevice ?? false,
         hint: 'Automatic uses the names on your controller.',
@@ -958,15 +971,6 @@ const login = mountLoginScreen(root, {
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       })),
-      ...(tvMode ? [] : [
-      {
-        kind: 'toggle' as const,
-        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Keep the screen awake',
-        hint: 'While you play, if your browser allows it.',
-        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
-        set: (on: boolean) => screenWakeLock?.setEnabled(on),
-      }
-      ]),
       {
         kind: 'toggle',
         section: 'Display' as const, group: 'Map and chat', defaultValue:true, label: 'Minimap', obvious: true,
@@ -1017,7 +1021,7 @@ const login = mountLoginScreen(root, {
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Frags', group: 'character', visible: () => !!frags?.offered, onSelect: () => frags?.open(world, () => controller?.buttonName ?? null) },
-      { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null, () => ({ x: world.playerX, y: world.playerY })) },
+      { label: 'Discover', group: 'character', visible: () => !!discover?.offered, onSelect: () => discover && openDiscover(discover, () => controller?.buttonName ?? null, () => ({ x: world.playerX, y: world.playerY, level: teardownStats?.level ?? null })) },
       { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setOpen(!teardownBattle.visible);
@@ -1546,7 +1550,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
-            listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
+            listener => teardownChat?.manager.subscribe(msg => { if (!msg.own) listener(msg); }) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
             names => teardownChat?.manager.setQuietSpeakers(names),
@@ -1672,12 +1676,12 @@ function bindHotkeyItems(client: GameClient, world: GameWorld): void {
       if (!teardownContainers || !teardownInventory) return [];
       // An open body can contain another pile of the same potions. The hotkey cannot take those.
       const { shown, kept } = teardownContainers.manager;
-      const list = shown.filter(bag => !bag.onFloor && !isBody(bag.itemId));
+      const list = shown.filter(bag => !bag.field && !bag.onFloor && !isBody(bag.itemId));
       return carriedThings({ list, kept }, teardownInventory.items);
     },
     openBags: () => {
       if (!teardownContainers) return 0;
-      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.onFloor);
+      const { shown, kept } = teardownContainers.manager, bags = shown.filter(bag => !bag.field && !bag.onFloor);
       return bags.length + Number(!!kept && !bags.includes(kept));
     },
     use: item => {
@@ -1845,6 +1849,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
 
   const keyboard = createKeyboard({
     blocked: takesKeys,
+    hotkey: event => !!characterHotkeys.keys.binding(placeOf(event)),
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
@@ -1854,9 +1859,11 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       if (chat?.talk.partners.length) tellNpc(chat, client.getProtocol(), packet => client.send(packet), 'bye');
       else teardownCombat?.stopAll();
     },
-    () => touchHotkeys?.nextSet(),
-    () => teardownCombat?.attackNextMonster(),
-    toggleInventory, openMap, () => teardownCombatModes?.lootNearby());
+    {
+      press: (binding, held) => touchHotkeys?.press(binding, held),
+      set: () => touchHotkeys?.set ?? 0,
+      cooldown: binding => teardownCombat?.cooldownUntil(binding) ?? 0,
+    });
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the

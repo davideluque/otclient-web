@@ -617,6 +617,9 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x80:
         if (process.env.TV_LAYOUT_FIXTURES === '1' || process.env.MOCK_PACING_FIXTURE === '1') send(new FrameWriter().u8(0x7f));
         break;
+      case 0xcb:
+        if (payload.length === 6) bags?.browse(payload.readUInt16LE(1), payload.readUInt16LE(3), payload[5]);
+        break;
       case 0x88:
         if (bags) { bags.up(payload[1]); break; }
         if (tileIsParent && payload[1] === nestedWindow) { openLoot(nestedWindow, false); nestedWindow = null; }
@@ -756,7 +759,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (text === 'fixture attack') { send(new FrameWriter().u8(0x86).u32(0x40000001).u8(0)); break; }
         if (text === 'fixture depot') { fixtureWindow(10, 'Depot', [bagId], false, GROUND_ID); break; }
         if (text === 'fixture inventory' || text === 'fixture inventory page') {
-          bags = mockBags(send, () => new FrameWriter(), () => player, false, text === 'fixture inventory page');
+          bags = mockBags(send, () => new FrameWriter(), () => player, false, text === 'fixture inventory page' ? 'sorting' : 'inventory');
           break;
         }
         if (text === 'fixture kill' || text === 'fixture kill full') {

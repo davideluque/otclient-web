@@ -1,0 +1,59 @@
+.key-head, .key-line, .key-bar, .key-foot { display:flex; flex:none; align-items:center }
+.key-head .gp-tabs, .key-line .gp-tabs { flex-wrap:nowrap; margin:0 }
+.key-head .gp-tabs { margin-left:auto }
+.key-head .gp-tabs button, .key-line .gp-tabs button { flex:none; padding:0 .8em; white-space:nowrap; font-weight:500 }
+.key-head .gp-tabs button[aria-selected=true], .key-editor .gp-tabs button[aria-selected=true] { font-weight:700 }
+.pad-editor .key-head .gp-title { margin:0; line-height:1.4 }
+.no-pad .key-head { margin:0 calc(102*var(--gp-u)) calc(5*var(--gp-u)) 0 }
+
+/* In a low window the drawing shrinks with the available height. */
+html.computer [data-pad-dialog].key-editor {
+  --gp-u:min(var(--size,1)*max(100vw / 1420,.89px),100vw / 1136,100vh / 790);
+  --between:min(7px,1vh); --gp-fade:1em;
+  z-index:142; top:50%; width:min(1090*var(--gp-u),97vw); max-width:97vw;
+  height:min(826*var(--gp-u),96vh); max-height:96vh; overflow:hidden; font-weight:500;
+}
+html.computer .key-editor ~ .pad-names { z-index:143 }
+.key-editor .gp-button { min-height:calc(42*var(--gp-u)); padding:0 calc(16*var(--gp-u)) }
+.key-editor .gp-close { width:calc(36*var(--gp-u)); height:calc(36*var(--gp-u)) }
+.key-line { margin:calc(4*var(--gp-u)) 0 calc(10*var(--gp-u)) }
+.key-line span { margin-left:auto; padding-left:.6em; color:var(--gp-soft); font-size:.9em; text-align:right }
+.key-board { flex:none }
+.key-board > div { display:flex }
+.key-board > div + div { margin-top:var(--between) }
+.key-board button { position:relative; flex:1 1 0; box-sizing:border-box; min-width:0; height:calc(47*var(--gp-u)); padding:0; overflow:hidden;
+  border:1px solid var(--gp-key-edge); border-bottom-width:3px; border-radius:4px; background:var(--gp-raised); line-height:1 }
+.key-board button + button { margin-left:var(--between) }
+.key-board button b { position:absolute; left:0; top:0; padding:calc(2*var(--gp-u)) calc(5*var(--gp-u)); font-size:max(min(16px,2.25vh),18*var(--gp-u)) }
+.key-board button small { position:absolute; bottom:calc(3*var(--gp-u)); left:0; right:0; color:var(--gp-soft); white-space:nowrap; font-size:max(min(12px,1.7vh),13*var(--gp-u)) }
+.key-art img { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover }
+.key-art .pad-item[data-left]::after { top:auto; bottom:0; font-size:calc(14*var(--gp-u)) }
+.key-art + b { background:rgba(18,12,8,.88); border-radius:0 0 4px 0 }
+.key-art .pad-tag { display:none }
+.key-board .game-key { background:var(--gp-sunken) }
+.key-board button[aria-disabled=true] { color:var(--gp-soft); cursor:default }
+.key-board button:disabled { background:transparent; color:var(--gp-key-edge); border:1px solid var(--gp-divider) }
+.key-board button.modifier { border-color:var(--gp-selected); background:var(--gp-selected-fill); color:var(--gp-text) }
+.key-board button[aria-pressed=true] { border-color:var(--gp-selected); box-shadow:0 0 0 2px var(--gp-selected-fill),0 0 0 4px var(--gp-selected) }
+.key-board button:focus { outline:2px solid var(--gp-selected); outline-offset:-3px }
+.key-board button:active { background:var(--gp-selected-fill) }
+.key-note { flex:none; height:calc(30*var(--gp-u)); font-size:.8em; line-height:calc(30*var(--gp-u)); color:var(--gp-soft) }
+.key-bar { padding:calc(7*var(--gp-u)) calc(12*var(--gp-u)); border:2px solid var(--gp-frame); border-radius:3px; background:var(--gp-raised) }
+.key-bar .gp-key { height:auto; line-height:1.2; padding:.3em .65em; font-size:.95em }
+.key-bar div { flex:1; min-width:0; margin:0 .7em; line-height:1.15 }
+.key-bar b, .key-bar small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.key-bar small { color:var(--gp-soft) }
+.key-bar .settings-switch { position:relative; --box:calc(25*var(--gp-u)); --arrow:var(--box); width:auto; margin-right:1em }
+.key-bar .settings-switch::before { margin-right:.45em }
+.key-bar .settings-switch[aria-checked=true]::after { left:calc(.32*var(--box)); right:auto }
+.key-bar .settings-switch:disabled { opacity:.5; cursor:default }
+.key-editor .pad-choices { align-content:start; margin-top:calc(4*var(--gp-u)); overflow-wrap:anywhere }
+.key-editor .pad-choice { height:auto; min-height:calc(56*var(--gp-u)); margin:0; padding:calc(4*var(--gp-u)) calc(8*var(--gp-u)); background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); font-weight:700 }
+.key-editor .pad-choice small { font-weight:500 }
+.key-editor .pad-choice[data-current] { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
+.key-editor.no-choice > .gp-tabs, .key-editor.no-choice .pad-choices { visibility:hidden }
+.key-uses { margin-top:.5em }
+.key-uses .gp-button { margin-right:.5em }
+.key-foot { margin-top:auto; padding-top:calc(8*var(--gp-u)); border-top:1px solid var(--gp-divider); color:var(--gp-soft) }
+.key-foot span { margin-right:.7em; color:var(--gp-text) }
+.key-foot button:last-child { margin-left:auto }

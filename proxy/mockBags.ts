@@ -15,32 +15,39 @@ const USE_COOLDOWN_MS = 200;
  * and a use inside the cooldown of the one before gets no answer at all.
  * `sendsStack`: the server names the stack position of a thing it adds to a tile (8.60).
  */
-export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }, sendsStack = false, sorting = false) {
+export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }, sendsStack = false, fixture: 'inventory' | 'sorting' | 'field' = 'inventory') {
   const nested: Item[] = [{ id: LOOSE, count: 1 }];
   const inner: Item[] = [];
-  const capacity = (list: Item[]) => sorting ? 20 : list === nested ? 30 : 8; // The inner bag needs scrolling.
+  const body: Item[] = [];
+  const floor: Item[] = [], under: Item[] = [];
+  const field = (list: Item[]) => list === floor || list === under;
+  const capacity = (list: Item[]) => field(list) || list === body || list === nested && fixture !== 'sorting' ? 30 : fixture === 'inventory' ? 8 : 20;
   const pack: Item[] = [{ id: STACK, count: 40 }, { id: FOOD, count: 1 }, { id: BAG, count: 1, inside: nested }];
-  if (sorting) {
+  if (fixture === 'field') {
+    for (const list of [nested, body]) while (list.length < 29) list.push({ id: LOOSE, count: 1 });
+    pack.push({ id: 118, count: 1, inside: body });
+  } else if (fixture === 'sorting') {
     pack[0].count = 87;
     nested.push({ id: BAG, count: 1, inside: inner });
   }
   const worn = new Map<number, Item>([[3, { id: BAG, count: 1, inside: pack }]]);
   const windows = new Map<number, Item[]>();
   let usedAt = -Infinity;
-  /** One tile east of where the player stood: ground at stack position 0. */
-  const start = player();
-  const tile = { x: start.x + 1, y: start.y, z: start.z };
-  const floor: Item[] = [], under: Item[] = [];
+  const start = { ...player() };
+  // The field fixture lies straight ahead of the player.
+  const tile = fixture === 'field' ? { ...start, y: start.y + 1 } : { ...start, x: start.x + 1 };
   const write = (w: FrameWriter, item: Item) => { w.u16(item.id); if (item.id === STACK) w.u8(item.count); return w; };
   const each = (list: Item[], run: (id: number) => void) => { for (const [id, open] of windows) if (open === list) run(id); };
 
   function show(id: number, list: Item[], name: string): void {
     windows.set(id, list);
-    const w = frame().u8(0x6e).u8(id).u16(BAG).str(name).u8(capacity(list)).u8(Number(list !== pack)).u8(list.length);
-    for (const item of list) write(w, item);
+    const items = field(list) ? list.slice(0, 30) : list;
+    const w = frame().u8(0x6e).u8(id).u16(list === body ? 118 : BAG).str(name).u8(capacity(list)).u8(Number(list !== pack && !field(list))).u8(items.length);
+    for (const item of items) write(w, item);
     send(w);
   }
-  const nameOf = (list: Item[]) => list === pack ? 'backpack' : list === inner ? 'inner bag' : 'bag';
+  const nameOf = (list: Item[]) => field(list) ? 'Browse Field' : list === pack ? 'backpack' : list === body ? 'Dead rat'
+    : list === inner ? 'inner bag' : fixture === 'field' ? 'Depot' : 'bag';
   function insert(list: Item[], item: Item): void {
     list.unshift(item);
     each(list, id => send(write(frame().u8(0x70).u8(id), item)));
@@ -50,7 +57,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
     send(item ? write(frame().u8(0x78).u8(slot), item) : frame().u8(0x79).u8(slot));
   }
   function dropOn(item: Item, list = floor): void {
-    list.unshift(item);
+    insert(list, item);
     const at = list === under ? start : tile;
     const w = frame().u8(0x6a).pos(at.x, at.y, at.z);
     send(write(sendsStack ? w.u8(list === under ? 2 : 1) : w, item));
@@ -73,6 +80,13 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       for (const item of [...floor].reverse()) send(write(frame().u8(0x6a).pos(tile.x, tile.y, tile.z), item));
       for (const [id, list] of windows) show(id, list, nameOf(list));
     },
+    browse(x: number, y: number, z: number): void {
+      const list = x === tile.x && y === tile.y ? floor : x === start.x && y === start.y ? under : null;
+      if (!list || z !== start.z) return;
+      const id = 7 + (x % 3) * 3 + y % 3;
+      if (windows.get(id) === list) this.close(id);
+      else show(id, list, nameOf(list));
+    },
     use(p: Buffer): void {
       const at = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);
       const item = at && ('slot' in at ? worn.get(at.slot!) : at.list![at.index!]);
@@ -89,7 +103,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
     },
     up(id: number): void {
       if (windows.get(id) === inner) show(id, nested, 'bag');
-      else if (windows.get(id) === nested) show(id, pack, 'backpack');
+      else if (windows.get(id) === nested || windows.get(id) === body) show(id, pack, 'backpack');
     },
     close(id: number): void { windows.delete(id); send(frame().u8(0x6f).u8(id)); },
     move(p: Buffer): void {
@@ -112,6 +126,7 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       else if (from.list === floor || from.list === under) {
         const here = from.list === under ? start : tile, at = from.index! + (from.list === under ? 2 : 1);
         if (moved === item) from.list.splice(from.index!, 1);
+        each(from.list, id => send(moved === item ? frame().u8(0x72).u8(id).u8(from.index!) : write(frame().u8(0x71).u8(id).u8(from.index!), item)));
         send(moved === item ? frame().u8(0x6c).pos(here.x, here.y, here.z).u8(at) : write(frame().u8(0x6b).pos(here.x, here.y, here.z).u8(at), item));
       } else {
         const { list, index } = from as { list: Item[]; index: number };

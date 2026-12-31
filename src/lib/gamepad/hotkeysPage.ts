@@ -1,7 +1,7 @@
-import { oncePerPress, parseHotkey } from '../hotkey';
+import { parseHotkey } from '../hotkey';
 import { hotkeyItemUse } from '../items/hotkeyItems';
 import { keyBadge, watchFade, type Hint, type PadInputDetail } from '../ui/gamePanel';
-import { namedAction } from './actions';
+import { repeatable } from '../keyMap';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
 import type { dialog } from './focus';
 import { HOLD_CHOICES } from '../holdTime';
@@ -39,9 +39,6 @@ const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
   ? [...coveredSlots.map(button => ({ button, gesture: button })), { button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
   : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'l1Touchpad' as const }] : []]
   : set === 2 ? [{ button: 'create', gesture: 'l2Create' }] : [];
-
-/** Can repeat while the button is held. */
-export const repeatable = (binding: string) => !!binding && !namedAction(binding) && !oncePerPress(parseHotkey(binding));
 
 /**
  * The Hotkeys page (#966): the controller with a line from each button to what it does, and beside it the chosen one.

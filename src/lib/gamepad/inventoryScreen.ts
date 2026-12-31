@@ -2,7 +2,7 @@ import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from 
 import { WORN_GRID } from '../inventoryPane';
 import { createCombatButtons } from '../combatButtons';
 import type { CombatModesBindingHandle } from '../jamera/combatModesBinding';
-import type { ContainerManager, OpenContainer } from '../containers';
+import { containerCells, type ContainerManager, type OpenContainer } from '../containers';
 import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -10,7 +10,7 @@ import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK
 import { hotkeyAction } from '../items/hotkeyItems';
 import { itemAmount } from '../items/itemAmount';
 import { helpsYou, itemTitle, wearSlot, type ItemKinds } from '../items/itemVerb';
-import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
+import { fitGridRows, keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import type { DropAim } from './useWithAim';
 import { buttonName, onFamilyChange } from './buttonNames';
 
@@ -145,7 +145,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     if (place === 'worn') return WORN_GRID.length;
     const container = containers.get(place);
     if (!container) return place === pack ? capacities.get(wornPack?.id ?? 0) ?? 20 : 0;
-    return Math.max(container.capacity, container.items.length);
+    return containerCells(container);
   };
   /** The item at a spot and how the server addresses it. */
   function itemAt({ place, index }: Spot): Found | null {
@@ -173,7 +173,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
   const countOf = (item: Readonly<MapTileItem>) => itemAmount(item, host.isStackable);
   function destination(place: Exclude<Place, 'combat'>, index: number): WirePosition {
     if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
-    return containerSlotPosition(place, index === UP ? UP_SLOT : index);
+    return containerSlotPosition(place, index === UP ? UP_SLOT : containers.get(place)?.field ? ANY_SLOT : index);
   }
   /** Arrows in the worn quiver, when that is what lies here. */
   function ammunition(spot: Spot): number | null {
@@ -385,7 +385,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
         if (host.equipment.get(PLAYER_BACKPACK_SLOT) === backpack) move(ref, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count);
       });
       for (const bag of containers.shown) {
-        if (bag.id === spot.place || bag.id === pack || inside.get(bag.id)?.bag === item) continue;
+        if (bag.field || bag.id === spot.place || bag.id === pack || inside.get(bag.id)?.bag === item) continue;
         moveInto(placeName(bag.id), () => {
           if (containers.shown.includes(bag) && !containers.isReplaced(bag)) move(ref, containerSlotPosition(bag.id, ANY_SLOT), count);
         });
@@ -560,8 +560,10 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     tab.setAttribute('aria-pressed', String(place === cursor.place));
     tab.addEventListener('click', () => { moveTo({ place, index: firstIn(place) }); body.focus(); });
     const container: OpenContainer | undefined = typeof place === 'number' ? containers.get(place) : undefined;
-    if (container) make('span', 'inv-count', title).textContent = container.items.length + ' / ' + container.capacity;
+    if (container && !container.field) make('span', 'inv-count', title).textContent = container.items.length + ' / ' + container.capacity;
     const grid = make('div', 'inv-grid gp-list', box);
+    grid.dataset.section = String(place);
+    grid.addEventListener('scroll', () => updateFade(grid), { passive: true });
     grid.style.gridTemplateColumns = 'repeat(' + (place === 'worn' ? WORN_COLUMNS : CONTAINER_COLUMNS) + ', auto)';
     for (let index = hasUp(place) ? UP : 0; index < sizeOf(place); index++) grid.appendChild(cell({ place, index }));
   }
@@ -575,6 +577,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     const openPackWindow = pack === null ? undefined : containers.get(pack);
     if (openPackWindow) capacities.set(openPackWindow.itemId, openPackWindow.capacity);
     shoulders.replaceChildren(keyBadge(buttonName('l1')), ' Section ', keyBadge(buttonName('r1')));
+    const scrolled = new Map([...body.querySelectorAll<HTMLElement>('.inv-grid')].map(grid => [grid.dataset.section, grid.scrollTop]));
     body.replaceChildren();
     for (const place of all) if (place !== 'combat') section(place);
     if (combat) {
@@ -592,8 +595,12 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     capacity.replaceChildren('Capacity ', strong);
     drawInfo();
     for (const grid of body.querySelectorAll<HTMLElement>('.inv-grid')) {
+      fitGridRows(grid);
+      grid.scrollTop = scrolled.get(grid.dataset.section) ?? 0;
       const chosen = grid.querySelector<HTMLElement>('.selected');
-      if (chosen && grid.scrollHeight > grid.clientHeight) keepInView(grid, chosen); else updateFade(grid);
+      const list = grid.getBoundingClientRect(), at = chosen?.getBoundingClientRect();
+      if (chosen && at && (at.top < list.top - 1 || at.bottom > list.bottom + 1)) keepInView(grid, chosen);
+      else updateFade(grid);
     }
   }
 
@@ -641,7 +648,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     };
     if (carried) {
       const home = carried.from.place === cursor.place && carried.from.index === cursor.index;
-      const bag = found && host.isContainer(found.item.id);
+      const bag = found && host.isContainer(found.item.id) && !(typeof cursor.place === 'number' && containers.get(cursor.place)?.field);
       add('cross', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'worn' ? 'Wear' : 'Put here');
       add('circle', 'Cancel', 'Close');
     } else {
@@ -668,6 +675,11 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
       opening.delete(id);
       if (follow) cursor = { place: id, index: 0 };
     }
+    for (const { id, field } of containers.shown) if (field) {
+      mine.delete(id);
+      inside.delete(id);
+      if (pack === id) pack = null;
+    }
     for (const [id, from] of inside) if (!containers.get(from.place) || containers.isClosing(from.place) || !containers.get(id) && !opening.has(id)) inside.delete(id);
     if (pack !== null && (containers.isClosing(pack) || !containers.get(pack) && !opening.has(pack))) pack = null;
     for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
@@ -679,6 +691,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     if (closed) return;
     closed = true;
     if (stopDrop) stopDrop();
+    size?.disconnect();
     stopContainers(); stopKept(); stopWorn(); stopNames();
     stopModes?.(); combat?.destroy();
     sheet?.close();
@@ -701,6 +714,8 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     host.closed?.();
   }
 
+  const size = typeof ResizeObserver === 'function' ? new ResizeObserver(render) : null;
+  size?.observe(body);
   const stopContainers = containers.subscribe(windowsChanged);
   const stopKept = containers.subscribeKept(render); // The arrows in the quiver.
   const stopWorn = host.subscribeEquipment(() => {
@@ -728,9 +743,9 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt, again 
     } else openAt(cursor, false);
     if (pack !== null) cursor = { place: pack, index: 0 };
   }
-  if (again) for (const { id, onFloor } of containers.shown) {
+  if (again) for (const { id, onFloor, field } of containers.shown) {
     opened.add(id);
-    if (!onFloor) mine.add(id);
+    if (!field && !onFloor) mine.add(id);
   }
   if (start && windows().includes(start.place)) {
     cursor = { place: start.place, index: start.index };

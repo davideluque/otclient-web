@@ -1,5 +1,5 @@
-import type { ChatManager, ChatPresentationMode } from './ChatManager';
-import type { GameProtocol } from '../net/common/types';
+import type { Channel, ChatManager, ChatPresentationMode } from './ChatManager';
+import type { ChatMessage, GameProtocol } from '../net/common/types';
 import type { NpcChatContext } from './npcContext';
 import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
@@ -8,6 +8,7 @@ import type { ReadingPlace } from './readingPlace';
 import { sayNpcWords, type SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
+import type { MessageMenuOptions } from './messageMenu';
 import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { folds, hasChatStrip, loadStrip, saveStrip, shortWindow, showStrip } from '../ui/chatStrip';
@@ -21,7 +22,7 @@ function rememberUpright(open: boolean): void {
   try { localStorage.setItem(UPRIGHT_KEY, open ? 'open' : 'hidden'); } catch { /* Session only. */ }
 }
 
-export interface ChatPresentationOptions {
+export interface ChatPresentationOptions extends MessageMenuOptions {
   chatManager: ChatManager;
   protocol: GameProtocol;
   sendPacket: SendPacketFn;
@@ -29,6 +30,7 @@ export interface ChatPresentationOptions {
   parent?: HTMLElement;
   /** Channel list, joining and leaving; without it chat keeps its fixed tabs. */
   channelActions?: ChatChannelActions;
+  rejoin?: (channel: Channel) => void;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
   /** Text not sent yet, kept for longer than this chat (see draftsFor). */
@@ -148,14 +150,24 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     fullView.openChannels();
   };
 
+  const openLine = (msg?: ChatMessage): void => {
+    if (msg) chatManager.openLine(msg);
+    const channel = chatManager.activeChannel;
+    if (msg && channel && chatManager.isServerChannel(channel.id)) opts.rejoin?.(channel);
+    choose('quick');
+    quick.focusInput();
+  };
+
   const glance = createGlanceChatOverlay({
+    vip: opts.vip, tell: opts.tell,
     chatManager,
-    onOpenQuick: () => choose('quick'),
+    onOpenQuick: openLine,
     onToggle: () => choose(chatManager.presentationMode === 'quick' ? 'glance' : 'quick'),
     parent: opts.parent,
   });
 
   const quick = createQuickChatView({
+    vip: opts.vip, tell: opts.tell,
     chatManager,
     protocol,
     sendPacket,
@@ -176,6 +188,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       if (done) saveStrip(choice);
     },
     onStartWriting: () => openQuick(true),
+    onOpenLine: openLine,
     onFinishWriting: () => { if (hasChatStrip() && folded()) setMode('glance'); },
     onExpand: openFull,
     onChannels: opts.channelActions ? openChannels : undefined,
@@ -183,6 +196,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   });
 
   const fullView = createFullChatView(chatManager, protocol, sendPacket, opts.parent ?? document.body, {
+    vip: opts.vip, tell: opts.tell,
     drafts,
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,

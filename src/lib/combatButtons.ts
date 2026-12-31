@@ -110,7 +110,7 @@ export function showCombatButtons(binding: CombatModesBindingHandle, world: Game
     take.hidden = true;
   }
   updateLoot();
-  document.body.appendChild(pair.el);
+  (document.querySelector('.action-bar') ?? document.body).appendChild(pair.el);
   const chat = [...document.querySelectorAll<HTMLElement>('.chat-glance-stack,.quick-chat')];
   const place = () => pair.el.style.setProperty('--chat-height', Math.max(0, ...chat.map(el => el.offsetHeight)) + 'px');
   const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;

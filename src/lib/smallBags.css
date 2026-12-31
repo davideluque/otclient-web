@@ -1,20 +1,20 @@
 /* The bags of a phone over the game (#1237): one window, or two side by side with room to drag between them. They never lie on the
-   character, the joystick, the attack ring, the row of the bodies or each other. Upright the right one lies on the two switches of the
+   character, the joystick, the attack ring, the row of the bodies or each other. --side: the room beside the cells, less on the smallest phones. Upright the right one lies on the two switches of the
    fight as long as it is open. --cols and --cell: as many columns as leave a finger room. */
-.container-pane.small { --gaps:calc(3px*(var(--cols) - 1)); position:static; display:block; max-height:none; overflow:visible }
-.container-pane.small .window { position:fixed; z-index:30; bottom:var(--low); display:flex; flex-direction:column; box-sizing:border-box; width:calc(var(--cols)*var(--cell) + var(--gaps) + 12px);
-  max-height:var(--high); margin:0; padding:0 4px 4px; border:2px solid var(--gp-frame); box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow);
+.container-pane.small { --side:8px; --gap:4px; --gaps:calc(var(--gap)*(var(--cols) - 1)); --sides:calc(2*var(--side) + 4px); position:static; display:block; max-height:none; overflow:visible }
+.container-pane.small .window { position:fixed; z-index:30; bottom:var(--low); display:flex; flex-direction:column; box-sizing:border-box; width:calc(var(--cols)*var(--cell) + var(--gaps) + var(--sides));
+  max-height:var(--high); margin:0; padding:0 var(--side) var(--side); border:2px solid var(--gp-frame); box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow);
   user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent }
 .container-pane.small .head { flex:none; height:42px; margin-bottom:2px; padding:0 }
 .container-pane.small .head > * + * { margin-left:0 }
-.container-pane.small .head .name { padding-left:4px; font-family:var(--gp-title-font); font-size:15px; line-height:16px; max-height:32px; white-space:normal }
+.container-pane.small .head .name { padding-left:2px; font-family:var(--gp-title-font); font-size:15px; line-height:16px; max-height:32px; white-space:normal }
 .container-pane.small .head .up + .thumb + .name, .container-pane.small .head .up + .name { padding-left:0 }
 .container-pane.small .head button { flex:none; width:38px; height:42px; background:none; border:0; font-size:18px; touch-action:manipulation }
 .container-pane.small .head button:active { background:var(--gp-selected-fill) }
 .container-pane.small .head .up { font-size:26px }
-.container-pane.small .head button:last-child { margin-right:-3px }
+.container-pane.small .head button:last-child { margin-right:calc(1px - var(--side)) }
 .container-pane.small .thumb { display:none; flex:none; width:28px; height:28px; margin:0 auto; image-rendering:pixelated }
-.container-pane.small .grid { display:grid; grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:3px; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
+.container-pane.small .grid { --gp-fade:14px; display:grid; grid-template-columns:repeat(var(--cols),var(--cell)); grid-auto-rows:var(--cell); gap:var(--gap); min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none }
 .container-pane.small .grid::-webkit-scrollbar { display:none }
 .container-pane.small .cell { border-width:2px; touch-action:none }
 /* The page lets no finger pan a canvas, and the picture of a thing is one. */
@@ -25,8 +25,9 @@
 .container-pane.small .item-drop-cell { outline:0; border-color:var(--gp-selected); background:var(--gp-selected-fill) }
 html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-buttons { visibility:hidden }
 
+@media (orientation:portrait) and (max-width:359px), (orientation:landscape) and (max-width:699px) { .container-pane.small { --side:4px; --gap:3px } }
 @media (orientation:portrait) {
-  .container-pane.small { --cols:3; --cell:min(48px,((100vw - 18px)/2 - 12px - var(--gaps))/var(--cols)); --low:calc(var(--above-joystick) + 52px);
+  .container-pane.small { --cols:3; --cell:min(48px,((100vw - 18px)/2 - var(--sides) - var(--gaps))/var(--cols)); --low:calc(var(--above-joystick) + 52px);
     --high:calc(100vh - var(--low) - var(--player-y) - 1.4*var(--world-tile)) }
   .container-pane.small .window { left:6px }
   .container-pane.small .window + .window { left:auto; right:6px }
@@ -36,14 +37,14 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 @media (orientation:portrait) and (min-width:410px) { .container-pane.small { --cols:4 } }
 /* No height left between the character and the row of the bodies: beside the character, from below the bars. */
 @media (orientation:portrait) and (max-height:719px) {
-  html.body-open .container-pane.small { --cols:2; --cell:min(48px,(var(--player-x) - .75*var(--world-tile) - 10px - 15px)/2); --high:calc(100vh - var(--low) - var(--below-map) - 6px) }
+  html.body-open .container-pane.small { --cols:2; --cell:min(48px,(var(--player-x) - .75*var(--world-tile) - 10px - var(--sides) - var(--gaps))/2); --high:calc(100vh - var(--low) - var(--below-map) - 6px) }
 }
 @media (orientation:landscape) {
   /* Left: from the joystick to the character. Right: from there to the hotkeys. */
   .container-pane.small { --cols:4; --start:calc(var(--player-x) + .5*var(--world-tile) + 5px);
     /* The pencil goes away while a bag is open and leaves its room. */
     --room:min(var(--bag-end) - var(--game-inset-left) - 148px,100vw - var(--beside-keys) + var(--pencil-room,0px) - var(--start));
-    --cell:min(48px,(var(--room) - 12px - var(--gaps))/var(--cols)); --low:calc(var(--game-inset-bottom) + var(--bags-bottom)); --high:calc(100vh - var(--low) - 84px) }
+    --cell:min(48px,(var(--room) - var(--sides) - var(--gaps))/var(--cols)); --low:calc(var(--game-inset-bottom) + var(--bags-bottom)); --high:calc(100vh - var(--low) - 84px) }
   .container-pane.small .window { right:calc(100vw - var(--bag-end)) }
   .container-pane.small .window + .window { right:auto; left:var(--start); bottom:calc(var(--low) + 60px); max-height:calc(100vh - var(--low) - 120px) }
   html.body-open .container-pane.small .window + .window { bottom:var(--low); max-height:calc(100vh - var(--low) - 60px) }
@@ -53,7 +54,8 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 /* Two columns have no room for a name, and three have none beside three buttons. */
 @media (orientation:landscape) and (max-width:699px) {
   .container-pane.small .thumb { display:block }
-  .container-pane.small .head .name { display:none }
+  .container-pane.small .window:not(.field) .head .name { display:none }
+  .container-pane.small .field .head .name { font-size:12px; padding-left:0 }
   .container-pane.small .head button { width:30px }
   .container-pane.small .three-buttons .thumb { display:none }
   .container-pane.small .three-buttons .head button { width:28px }
@@ -65,7 +67,8 @@ html.phone-typing .container-pane.small, html.bag-on-switches body > .combat-but
 }
 @media (orientation:portrait) and (max-height:719px) {
   html.body-open .container-pane.small .thumb { display:block }
-  html.body-open .container-pane.small .head .name { display:none }
+  html.body-open .container-pane.small .window:not(.field) .head .name { display:none }
+  html.body-open .container-pane.small .field .head .name { font-size:12px; padding-left:0 }
   html.body-open .container-pane.small .head button { width:30px }
   html.body-open .container-pane.small .three-buttons .thumb { display:none }
   html.body-open .container-pane.small .three-buttons .head button { width:28px }

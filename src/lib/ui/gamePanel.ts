@@ -107,8 +107,12 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
 
 /** Calls back when a pad is picked up or put down, or its buttons get other names or are other ones. */
 export function onPadChange(changed: () => void): () => void {
-  const observer = new MutationObserver(changed);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
+  const root = document.documentElement;
+  // Taking away a class that is not there is reported too. Drawing the panel again then would swallow the press on a button.
+  const observer = new MutationObserver(records => {
+    if (records.some(({ attributeName, oldValue }) => oldValue !== root.getAttribute(attributeName!))) changed();
+  });
+  observer.observe(root, { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
   document.addEventListener('pad-input-changed', changed);
   return () => { observer.disconnect(); document.removeEventListener('pad-input-changed', changed); };
 }
@@ -130,6 +134,18 @@ export function watchFade(list: HTMLElement, changed?: () => void): () => void {
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
   size?.observe(list);
   return () => { list.removeEventListener('scroll', update); list.removeEventListener('input', update); rows.disconnect(); size?.disconnect(); };
+}
+
+/** Round a scrolling grid down to complete rows, including the gaps between them. */
+export function fitGridRows(grid: HTMLElement): void {
+  const top = grid.scrollTop;
+  grid.style.maxHeight = '';
+  const height = grid.firstElementChild?.getBoundingClientRect().height;
+  if (!height || grid.scrollHeight <= grid.clientHeight + 1) return;
+  const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+  const rows = Math.max(1, Math.floor((grid.getBoundingClientRect().height + gap + .5) / (height + gap)));
+  grid.style.maxHeight = rows * (height + gap) - gap + 'px';
+  grid.scrollTop = top;
 }
 
 /** Where a list may stop: on a phone, which has room for few rows, never in the middle of one (--whole-rows in ui/phone.css). */

@@ -1,9 +1,9 @@
 .strip-edge, .strip-arrow, .strip-last, .strip-unread { display:none }
 /* Beside the game, clear of the shade cast by its panels, like the HUD. */
-.quick-chat.strip { --px:var(--gp-u); top:var(--world-bottom); bottom:0; left:0; right:0; overflow:hidden; z-index:141;
-  font-size:calc(17*var(--gp-u)); line-height:calc(22*var(--gp-u)) }
-/* The last row has the mode, audience and field side by side. Keep the heights in step with ui/chatStrip.ts. */
-.quick-chat.strip.open { display:grid; grid-template-columns:auto auto auto minmax(0,1fr); grid-template-rows:calc(8*var(--gp-u)) calc(36*var(--gp-u)) 1fr 0 calc(40*var(--gp-u)) }
+.quick-chat.strip { --px:var(--gp-u); --chat-control:calc(40*var(--gp-u)); --chat-pad:calc(8*var(--gp-u)); --chat-side:calc(12*var(--gp-u)); --chat-tab-side:calc(14*var(--gp-u)); top:var(--world-bottom); bottom:0; left:0; right:0; overflow:hidden; z-index:141;
+  font-size:calc(17*var(--gp-u)); line-height:var(--chat-line) }
+/* The last row has the mode and the field side by side. Keep the heights in step with ui/chatStrip.ts. */
+.quick-chat.strip.open { display:grid; grid-template-columns:auto auto minmax(0,1fr); grid-template-rows:calc(8*var(--gp-u)) var(--chat-control) 1fr 0 calc(var(--chat-control) + 2*var(--chat-pad)) }
 .strip .strip-edge, .strip .quick-chat-head, .strip .quick-chat-messages, .strip .gp-new-place { grid-column:1 / -1 }
 .strip .strip-edge { display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--gp-raised) }
 .strip-edge::after { content:""; width:calc(60*var(--gp-u)); height:calc(3*var(--gp-u)); border-radius:2px; background:var(--gp-soft) }
@@ -11,26 +11,24 @@
 .strip .strip-arrow:not([hidden]) { display:block; visibility:hidden; position:relative; flex:none; width:calc(32*var(--gp-u)); font-size:1.5em }
 .strip-arrow.dot::after { content:""; position:absolute; right:0; top:10%; width:calc(8*var(--gp-u)); height:calc(8*var(--gp-u)); border-radius:50%; background:var(--gp-gold) }
 .strip .quick-chat-tabs button { max-width:100%; overflow:hidden; text-overflow:ellipsis }
-.strip .quick-chat-messages { padding:0 calc(12*var(--gp-u)); user-select:text; -webkit-user-select:text }
-.strip .quick-chat-messages .msg { margin:0 }
-.strip .quick-chat-messages .timestamp { line-height:1 }
-.quick-chat.strip .strip-mode { flex:none; align-self:center; margin-left:calc(8*var(--gp-u)); padding:0 calc(8*var(--gp-u)); height:calc(30*var(--gp-u)); white-space:nowrap;
+.strip .quick-chat-messages { user-select:text; -webkit-user-select:text }
+.quick-chat.strip .strip-mode { flex:none; align-self:center; margin-left:var(--chat-pad); padding:0 var(--chat-pad); height:var(--chat-control); white-space:nowrap;
   font-size:max(var(--readable),.9em); background:var(--gp-raised); color:var(--gp-text); border:1px solid var(--gp-frame); border-radius:3px;
   min-width:11.8em } /* Both texts fit: the field beside it stays where it is. */
 .quick-chat.strip .strip-mode.writing { color:var(--gp-gold); border-color:var(--gp-gold) }
-.strip .chat-audience { align-self:center; padding-top:0; max-width:32vw; white-space:normal; overflow-wrap:anywhere; line-height:1.2 }
 .strip .quick-chat-npc { flex-wrap:nowrap; max-width:28vw; overflow-x:auto; padding:0; border:0; align-items:center; white-space:nowrap }
 .strip .quick-chat-npc > * { margin-top:0 }
 .strip .quick-chat-npc button { padding:0 calc(8*var(--gp-u)) }
-.strip .quick-chat-input-row { grid-column:4; padding:calc(4*var(--gp-u)) calc(8*var(--gp-u)) }
+.strip .quick-chat-input-row { grid-column:3 }
 .strip .quick-chat-close, .strip .strip-unread { color:var(--gp-gold) }
 
 .quick-chat.strip.folded.open { display:flex }
 .strip.folded > :not(.quick-chat-head), .strip.folded .quick-chat-tabs, .strip.folded .strip-arrow,
 .strip.folded .quick-chat-head-actions > :not(.quick-chat-close) { display:none }
 .strip.folded .quick-chat-head { height:100% }
-.strip.folded .strip-last, .strip.folded .strip-unread { display:block; align-self:center; padding:0 calc(12*var(--gp-u)) }
-.strip.folded .strip-last { flex:1; min-width:0 }
-.strip-message { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.strip-message .timestamp { margin-right:.4em; color:var(--gp-soft) }
+.quick-chat.strip.folded .strip-mode { height:auto }
+.strip.folded .strip-last, .strip.folded .strip-unread { display:block; align-self:center; padding:0 var(--chat-side) }
+.strip.folded .strip-last { display:flex; align-self:stretch; align-items:center; flex:1; min-width:0; cursor:pointer }
+.strip-message { width:fit-content; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.strip-message:active { background:var(--gp-selected-fill) }
 .strip-message .sender { color:var(--gp-gold); font-weight:700 }

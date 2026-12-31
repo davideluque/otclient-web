@@ -34,7 +34,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390], [1920,1080]]) t
       };
       await document.fonts.ready;
     });
-    const bag = page.locator('body > .combat-buttons .loot-nearby'), menu = page.locator('.game-menu-pane.open');
+    const bag = page.locator('body > .combat-buttons .loot-nearby,.action-bar .loot-nearby'), menu = page.locator('.game-menu-pane.open');
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     const dialog = page.getByRole('dialog', { name: 'What to loot' }), rows = dialog.locator('.gp-row');
     const sheet = page.locator('.action-sheet'), active = dialog.locator('.gp-tabs [aria-pressed=true]');

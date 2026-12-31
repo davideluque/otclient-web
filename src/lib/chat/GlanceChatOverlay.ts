@@ -2,7 +2,8 @@ import '../ui/gamePanel.css';
 import { createIcon } from '../ui/icon';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
 import type { ChatMessage } from '../net/common/types';
-import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
+import { isPersistentGlanceMessage } from './chatDom';
+import { createMessageMenu, type MessageMenuOptions } from './messageMenu';
 
 export interface GlanceChatOverlayHandle {
   readonly el: HTMLElement;
@@ -42,15 +43,15 @@ function ensureStyles(): void {
   style.textContent = `
     /* Plain lines on a soft shade in the corner (#693, #808), a few rows high. The lines fill it from
        the bottom, and the first that does not fit whole wraps to a next column, out of sight.
-       They only show something: a press goes to the tile below them (#1131). */
+       A press on the words opens their chat (#1087). Beside them it goes to the tile below (#1131). */
     .chat-glance-stack {
       -webkit-tap-highlight-color: transparent; pointer-events: none;
       position: fixed; z-index: 19; display: flex; flex-direction: column-reverse; /* The newest line comes first. */ user-select: none;
       left: var(--glance-left); bottom: var(--glance-bottom); color: var(--gp-text);
-      box-sizing: border-box; width: var(--glance-width); padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      box-sizing: border-box; width: var(--glance-width); padding: var(--chat-pad) 0 var(--chat-pad) var(--chat-side);
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
-      font: 600 var(--glance-font)/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
-      flex-wrap: wrap; max-height: calc(1.3em * var(--glance-lines) + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
+      font: 600 var(--glance-font)/var(--chat-line) var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+      flex-wrap: wrap; max-height: calc(1em * var(--chat-line) * var(--glance-lines) + 2 * var(--chat-pad) + (var(--glance-lines) - 1) * var(--chat-gap)); overflow: hidden; contain: layout paint;
     }
     /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
     .tv-layout.pad-input .chat-glance-stack, .tv-layout.computer .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + calc(34 * var(--gp-u)) + 10 * var(--gp-u)); }
@@ -60,12 +61,15 @@ function ensureStyles(): void {
     .chat-fades:not(.phone-strip) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     /* Quick phrases: read what the others say while you answer. */
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
-    .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
+    .chat-glance-stack > * + * { margin-bottom: var(--chat-gap); }
     .chat-glance-msg {
-      box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0;
+      box-sizing: border-box; padding-right: var(--chat-side);
       flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .chat-glance-msg .timestamp { display: none; }
+    html:not(.pad-input) .chat-glance-msg > * { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+    .chat-fades:not(.phone-strip) .chat-glance-stack.idle .chat-glance-msg > * { pointer-events: none; }
+    .chat-glance-msg:active { background: var(--gp-selected-fill); }
     .chat-open-btn {
       position: fixed; z-index: 19;
       width: calc(44*var(--px)); height: calc(44*var(--px)); min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
@@ -86,9 +90,9 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
-export interface GlanceChatOverlayOptions {
+export interface GlanceChatOverlayOptions extends MessageMenuOptions {
   chatManager: ChatManager;
-  onOpenQuick: () => void;
+  onOpenQuick: (msg?: ChatMessage) => void;
   /** The chat button: it closes the quick chat again. Without it the button only opens. */
   onToggle?: () => void;
   parent?: HTMLElement;
@@ -103,6 +107,8 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
   stack.setAttribute('role', 'log');
   stack.setAttribute('aria-label', 'Recent chat messages');
   parent.appendChild(stack);
+  const lines = createMessageMenu(stack, opts.chatManager, opts, () => opts.onOpenQuick());
+  lines.bind(stack);
 
   const buttonEl = document.createElement('button');
   buttonEl.type = 'button';
@@ -135,7 +141,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     };
     add(channel.messages);
     add(opts.chatManager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages, msg => isDefault || age(msg) < newsAge);
-    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => !msg.toNpc);
+    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => !msg.toNpc && !found.includes(msg));
     return found.reverse().sort(asHeard);
   };
   const latest = (channel: Channel): ChatMessage[] => newest(channel, STAY_MAX).slice(-STAY_MAX);
@@ -154,7 +160,8 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     if (recent.length !== shown.length || recent.some((msg, i) => msg !== shown[i])) {
       shown = recent;
       stack.replaceChildren(...recent.map((msg, i) => {
-        const row = buildMessageRow(msg, 'chat-glance-msg');
+        const row = lines.row(msg, 'chat-glance-msg');
+        row.onclick = () => opts.onOpenQuick(msg);
         if (isPersistentGlanceMessage(msg)) row.classList.add('persistent');
         else if (i < recent.length - 1) row.classList.add('faded');
         return row;
@@ -178,6 +185,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     buttonEl,
     render,
     destroy: () => {
+      lines.destroy();
       clearTimeout(idleTimer);
       stack.remove();
       buttonEl.remove();

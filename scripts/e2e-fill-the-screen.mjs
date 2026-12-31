@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 import { openMenu } from './controller-flow.mjs';
+import {choose as chooseSetting} from './lib/settings.mjs';
 
 async function enter(page) {
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -28,9 +29,8 @@ async function choose(page, from, to) {
   await menu(page,'Settings');
   await page.getByRole('tab',{name:'Display'}).click();
   const world = page.getByRole('group',{name:'World',exact:true});
-  await expect(world.getByRole('button',{name:from})).toHaveAttribute('aria-pressed','true');
-  await world.getByRole('button',{name:to}).click();
-  await expect(world.getByRole('button',{name:to})).toHaveAttribute('aria-pressed','true');
+  await expect(world.locator('[aria-pressed=true]')).toHaveText(from);
+  await chooseSetting(world,to);
   await page.getByRole('button',{name:'Close settings'}).click();
 }
 
@@ -97,7 +97,7 @@ for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[3440,1440]]) {
         await choose(page,standard,fill);
         await page.getByRole('button',{name:'Open chat',exact:true}).click();
       }
-      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap','body > .combat-buttons','.touch-hotkeys'];
+      const panels = ['.quick-chat.open','.container-pane .window','.inventory-pane','.battle-list','.game-menu-btn','.minimap','.action-bar'];
       for (const part of panels) await expect(page.locator(part)).toBeVisible();
       await expect(page.locator('.quick-chat.open input')).toBeVisible();
       await page.mouse.move(0,0);

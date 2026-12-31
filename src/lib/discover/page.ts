@@ -1,6 +1,7 @@
 import { npcTextNodes, plainNpcText } from '../chat/npcKeywords';
 import { openListWindow } from '../listWindow';
 import { keyBadge, padHas, padInput, type Hint, type PadInput, type PanelButtonName } from '../ui/gamePanel';
+import { pick } from './adventure';
 import { groupPlaces, type Discover, type Point } from './state';
 import { showPopup } from '../ui/popup';
 import { picture } from './pictures';
@@ -45,18 +46,20 @@ function show(parent: HTMLElement, name?: Picture) {
 }
 
 /** What stands above the places, named so that no place can have the same name. */
-const LANGUAGES = '', CITY = ' city', FILTER = ' filter', TOWN = ' town ', TRAIL = ' trail ';
+const LANGUAGES = '', CITY = ' city', ADVENTURE = ' adventure', FILTER = ' filter', TOWN = ' town ', TRAIL = ' trail ';
 const choice = (stop?: string) => stop?.startsWith(TOWN) || stop?.startsWith(TRAIL);
 const above = (stop: string) => stop === LANGUAGES || stop.startsWith(' ');
 type Place = { x: number; y: number };
 const nearest = <T extends Place>(all: Iterable<T>, { x, y }: Place): T | undefined =>
   [...all].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
 
-export function openDiscover(state: Discover, buttonName: () => PanelButtonName | null = () => null, player?: () => Place) {
+export function openDiscover(state: Discover, buttonName: () => PanelButtonName | null = () => null, player?: () => Place & { level: number | null }) {
   if (!state.offered) return;
   let town: string | undefined, trail: string | undefined, choosing = false, discovered = false;
   /** Its first step finds the trail again when another language gives it another name. */
   let trailStart: string | undefined;
+  /** The place picked for somebody who feels adventurous. It stands above all others. */
+  let picked: string | undefined, here: string | undefined;
   const current = () => trail ? TRAIL + trail : TOWN + town;
   /** What a pad, a remote or the arrow keys go through: the languages, then every place. */
   let stops: { id: string; el: HTMLElement }[] = [], at: string | undefined, whole = false;
@@ -78,7 +81,19 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     list.scrollTop = 0;
     if (on) stops.find(stop => stop.id === at)?.el.scrollIntoView({ block: 'nearest' });
   }
+  function adventure() {
+    if (state.busy) return;
+    const one = pick(state.points.values(), { city: here ?? null, level: player?.().level ?? null, last: picked ?? null, random: Math.random });
+    if (!one) return;
+    picked = one.id;
+    town = one.town;
+    discovered = false;
+    at = ADVENTURE; // The next press brings something else.
+    if (state.active === one.id) draw(); else state.hint(one.id, 3);
+    list.scrollTop = 0;
+  }
   function go(id: string) {
+    picked = undefined;
     trail = id.startsWith(TRAIL) ? id.slice(TRAIL.length) : undefined;
     if (!trail) town = id.slice(TOWN.length);
     discovered = false;
@@ -86,6 +101,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   }
   function filter(on: boolean) {
     if (whole || choosing || trail) return;
+    picked = undefined;
     discovered = on;
     if (at !== FILTER) at = undefined;
     draw();
@@ -97,6 +113,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     else if (whole) return;
     else if (at === LANGUAGES) speak(!state.spanish);
     else if (at === CITY) choose(!choosing);
+    else if (at === ADVENTURE) adventure();
     else if (at === FILTER) filter(!discovered);
     else if (at && choice(at)) go(at);
     else if (point) state.hint(point.id, point.level === 1 ? 2 : 3);
@@ -142,7 +159,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
   function hints(): readonly Hint[] {
     const other = state.spanish ? 'English' : 'Español', point = at === undefined ? undefined : state.points.get(at);
     const does = state.status === 'retry' && (whole || state.active === at) ? t('Try again', 'Reintentar')
-      : whole ? '' : at === LANGUAGES ? other : at === CITY || choice(at) ? t('Choose', 'Elegir') : at === FILTER ? t('Change', 'Cambiar') : !point ? '' : point.level === 1 ? t('Hint', 'Pista')
+      : whole ? '' : at === LANGUAGES ? other : at === CITY || at === ADVENTURE || choice(at) ? t('Choose', 'Elegir') : at === FILTER ? t('Change', 'Cambiar') : !point ? '' : point.level === 1 ? t('Hint', 'Pista')
         : state.active === at ? t('Hide', 'Ocultar') : point.been ? t('Read', 'Leer') : t('More', 'Más');
     return [...does ? [[['cross'], does] as const] : [], ...!whole && !choosing ? [[['triangle'], t('Cities', 'Ciudades')] as const] : [],
       // On a narrow phone there is no room for it: the languages stand at the top.
@@ -258,6 +275,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     if (latest) {
       if (choosing || trail !== latest.trail) trail = undefined;
       choosing = false;
+      picked = undefined;
       town = latest.town;
       discovered = true;
       at = latest.id;
@@ -281,7 +299,7 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
     if (trail && !trails.has(trail)) trail = state.points.get(trailStart ?? '')?.trail;
     trailStart = trail && trails.get(trail)![0].id;
     const spot = player?.(), middle = state.towns.filter(one => towns.has(one.name));
-    const here = !spot ? undefined : middle.length ? nearest(middle, spot)!.name : nearest(state.points.values(), spot)?.town;
+    here = !spot ? undefined : middle.length ? nearest(middle, spot)!.name : nearest(state.points.values(), spot)?.town;
     if (town === undefined || !towns.has(town)) town = here ?? [...towns.keys()][0];
 
     const top = add(list, 'div', '', 'summary');
@@ -327,6 +345,19 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       for (const p of trails.get(trail)!) open = entry(route, p) ?? open;
     } else {
       const all = towns.get(town)!, been = all.filter(p => p.been).length;
+      const one = picked === undefined ? undefined : state.points.get(picked);
+      if ([...state.points.values()].some(p => !p.been)) {
+        const row = add(list, 'div', '', 'adventure');
+        stops.push({ id: ADVENTURE, el: row });
+        const button = add(row, 'button', one ? t('Something else', 'Otra cosa') : t('I feel adventurous', 'Tengo ganas de aventura'), 'gp-button');
+        button.disabled = state.busy;
+        button.onclick = adventure;
+      }
+      if (one) {
+        const parent = one.trail ? group(one.trail) : add(list, 'div');
+        if (one.trail) add(add(parent, 'h3', one.trail), 'span', found(trails.get(one.trail)!));
+        open = entry(parent, one);
+      }
       const tabs = add(list, 'div', '', 'gp-tabs');
       stops.push({ id: FILTER, el: tabs });
       for (const half of [false, true]) {
@@ -338,8 +369,8 @@ export function openDiscover(state: Discover, buttonName: () => PanelButtonName 
       const key = buttonName();
       if (key && padHas('l1')) tabs.prepend(keyBadge(key('l1')));
       if (key && padHas('r1')) tabs.append(keyBadge(key('r1')));
-      const groups = inTown(town, discovered);
-      if (!groups.length) {
+      const groups = inTown(town, discovered).map(places => places.filter(p => p !== one)).filter(places => places.length);
+      if (!groups.length && !one) {
         const empty = add(list, 'div', '', 'whole notice');
         add(empty, 'div', discovered ? t('Nothing discovered here yet.', 'Aún no has descubierto nada aquí.') : t('You have discovered everything here.', 'Aquí ya lo has descubierto todo.'));
         if (!discovered && towns.size > 1) add(empty, 'button', t('Other cities', 'Otras ciudades'), 'gp-button').onclick = () => choose(true);

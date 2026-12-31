@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import {choose as chooseSetting} from './lib/settings.mjs';
 
 for (const tv of [0,1]) {
   test('lighting settings control the live overlay with tv=' + tv, async ({page}) => {
@@ -23,9 +24,8 @@ for (const tv of [0,1]) {
     await expect(page.getByRole('slider',{name:'Brightness at night'})).toHaveValue('20');
     const overlay = () => page.evaluate(() => window.jameraPixi.stage.children[0].children.some(c => c.blendMode === 'multiply'));
     await expect.poll(overlay).toBe(true);
-    // A TV shows only the chosen option; Right on it asks for the next one.
     if (tv) { await follow.focus(); await page.keyboard.press('ArrowRight'); }
-    else await day.getByRole('button',{name:'Fixed',exact:true}).click();
+    else await chooseSetting(day,'Fixed');
     await expect(day.locator('[aria-pressed=true]')).toHaveText('Fixed');
     await expect.poll(overlay).toBe(false);
     await level.focus();

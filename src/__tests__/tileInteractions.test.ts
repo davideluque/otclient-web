@@ -16,12 +16,11 @@ const empty = {x:50, y:51, z:7};
 const far = {x:56, y:50, z:7};
 const creature = {id:4001} as MapCreature;
 const from = {position:inventorySlotPosition(5), thingId:2270, stackPos:5};
-function setup(itemId: number, attr: number, fixed = false) {
+function setup(itemId: number, attr: number, fixed = false, protocol: GameProtocol | Protocol86 = new GameProtocol()) {
   const item = {id:itemId, count:4};
   const tile: MapTile = {...pos, items:[item], creatures:[creature], things:[
     {kind:'item', item}, {kind:'creature', creature},
   ]};
-  const protocol = new GameProtocol();
   const world = new GameWorld(protocol);
   world.playerX = 50;
   world.playerY = 50;
@@ -50,6 +49,24 @@ const pickUp = (api: InteractionsHandle, at: typeof pos): boolean => {
   return !!item && api.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
 };
 describe('tile interaction entry points', () => {
+  it('lets the server walk to a field but never borrows a target from a pending use', () => {
+    const old = setup(1987, DatAttr.Container);
+    expect(old.api.browseField).toBeUndefined();
+    old.api.destroy();
+    const protocol = new Protocol86();
+    const { api, sent, nextContainerId } = setup(1987, DatAttr.Container, false, protocol);
+    expect(api.floorItem(far)?.thingId).toBe(1987);
+    expect(api.browseField!(far)).toBe(true);
+    expect(api.browseField!(empty)).toBe(false);
+    api.armUseWith(from);
+    expect(api.browseField!(pos)).toBe(false);
+    expect(api.useWithArmed).toBe(true);
+    expect(sent).toEqual([[0xcb, 56, 0, 50, 0, 7]]);
+    expect(nextContainerId).not.toHaveBeenCalled();
+    expect([...protocol.browseField({ x: 0x1234, y: 0xabcd, z: 8 }).toUint8Array()]).toEqual([0xcb, 52, 18, 205, 171, 8]);
+    api.destroy();
+  });
+
   it.each([[1948, DatAttr.ForceUse, 'use'], [1987, DatAttr.Container, 'open']] as const)('describes and uses %i without walking', (id,attr,verb) => {
     const {api,sent,protocol,nextContainerId} = setup(id,attr);
     expect(api.describeTile(pos)).toMatchObject({use:verb, inReach:true, creatureId:creature.id, canPickUp:true});

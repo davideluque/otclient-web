@@ -1,4 +1,5 @@
-// #1092: on a computer a window opens beside the character and never over the bars.
+// #1092: where the world fills the screen, a window opens beside the character and never over the bars. The usual screen of a
+// computer has places of its own: e2e-computer-layout.mjs.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {openMenu, saveHotkeys} from './controller-flow.mjs';
@@ -12,6 +13,7 @@ async function enter(page) {
   await expect(page.locator('.quick-chat.strip')).toBeVisible();
 }
 async function open(page, width, height) {
+  await page.addInitScript(() => localStorage.setItem('otclient.settings.device.fillWorld','true'));
   await page.setViewportSize({width,height});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file, r => r.fulfill({body}));
   await page.goto('/play.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');

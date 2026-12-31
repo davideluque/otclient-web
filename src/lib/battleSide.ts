@@ -1,4 +1,5 @@
 import { isBigScreen } from './screenLayout';
+import { shownPlan } from './ui/desktopPlan';
 import type { Explained, SettingsChoice } from './settingsPane';
 
 const KEY = 'otclient.battle.side';
@@ -10,7 +11,7 @@ export function battleSideSetting(): Explained<SettingsChoice> {
   const show = () => document.documentElement.classList.toggle('battle-left', left);
   show();
   return {
-    kind: 'choice', section: 'Display', group: 'Map and chat', label: 'Battle list', defaultValue: 0, visible: isBigScreen, obvious: true,
+    kind: 'choice', section: 'Display', group: 'Map and chat', label: 'Battle list', defaultValue: 0, visible: () => isBigScreen() && !shownPlan(), obvious: true,
     hint: 'While Skills is open at the left, the list is under the map.',
     options: [{ value: 0, label: 'Right, under the map' }, { value: 1, label: 'Left' }],
     get: () => left ? 1 : 0,

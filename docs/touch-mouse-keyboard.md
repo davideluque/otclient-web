@@ -41,7 +41,19 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Read a long message or book again | In **Server Log**, tap the line with its time | In **Server Log**, click the line with its time |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
-| Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. With nothing open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
+| Close the last window you opened | Tap its ✕ | Click its ✕ or press **Esc**. **Esc** leaves the windows in the columns open. With nothing else open, **Esc** ends a talk with an NPC or stops attacking, following and walking |
+
+## The screen of a computer
+
+Everything has its own place, and nothing covers the world:
+
+- **Right:** the menu, the map, your health, mana and level, what you wear with the fighting buttons beside it, and the battle list.
+- **Left:** a shop or a trade while you have one, your bags with the newest below, and your skills. Click a bag's title to fold it and again to open it. With many bags the column scrolls.
+- **In the middle:** the world, the action bar and the chat. Pull the chat's upper edge to make it higher.
+
+In a narrow window all of it stands in one column at the right. **Esc** closes a letter or a page over the world, but leaves the windows in the columns open: close those with their **✕**. The battle list, your equipment and your backpack are open the first time, and after that the way you left them.
+
+**Settings → Display → World → Fill the screen** puts the windows over the world instead, where you can move them.
 
 ## Hotkeys
 

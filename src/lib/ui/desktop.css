@@ -147,3 +147,6 @@ html.framed.computer:not(.pad-input) .game-menu-pane.gp-panel { top:var(--right-
 @media (max-height:719px) {
   html.framed.computer:not(.pad-input) .text-window.gp-shade { --card-room:calc(100vh - 32px); align-items:center; z-index:90; padding:16px }
 }
+
+/* The menu of a chat line opens over the chat. */
+html.framed.computer:not(.pad-input) .action-sheet-backdrop { z-index:142 }

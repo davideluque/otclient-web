@@ -135,6 +135,7 @@ import { keepBrowserOut } from './gameKeys';
 import { showPopup } from '../ui/popup';
 import { BAG, CHARACTER } from '../gameMenu';
 import { canFillWorld, hasChatStrip, mouseComputer } from '../ui/chatStrip';
+import { shownPlan } from '../ui/desktopPlan';
 import { movedWindows, putWindowsBack } from '../draggable';
 import { isUprightPhone, PHONE_CHAT_EVENT, phoneChatOpen } from '../ui/phoneScreen';
 import '../ui/phone.css';
@@ -837,7 +838,7 @@ const login = mountLoginScreen(root, {
       interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized),
       {
         kind: 'choice', section: 'Display', group: 'Size', label: 'World', defaultValue: 0, visible: canFillWorld,
-        hint: 'Put the chat over the world. Very wide screens keep wood at the sides to show eight rows.',
+        hint: 'Fill the screen: the world is as large as the window, with the windows and the chat over it.',
         options: [{ value: 0, label: 'Standard' }, { value: 1, label: 'Fill the screen' }],
         get: () => Number(deviceSetting('fillWorld')),
         set: value => {
@@ -977,7 +978,7 @@ const login = mountLoginScreen(root, {
       chatLevelsSetting,
       battleSideSetting(),
       {
-        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: mouseComputer,
+        kind: 'action', section: 'Display', group: 'Map and chat', label: 'Put all windows back', visible: () => mouseComputer() && !shownPlan(),
         hint: 'Each window opens at its first place again.',
         getValue: () => movedWindows() ? movedWindows() + ' moved' : 'None moved',
         run: putWindowsBack,

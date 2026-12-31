@@ -67,7 +67,7 @@ async function fits(bar) {
       if (b.left < frame.left || b.right > frame.right || b.top < frame.top || b.bottom > frame.bottom ||
         b.top !== boxes[0].top || b.width !== b.height || !button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
         issues.push('square ' + i);
-      if (i && Math.round(b.left - boxes[i-1].right) !== (i === 6 || i === 12 ? 20 : 6)) issues.push('gap ' + i);
+      if (i && Math.abs(b.left - boxes[i-1].right - b.width * (i === 6 || i === 12 ? .5 : .14)) > 1) issues.push('gap ' + i);
       if (!key) continue;
       const k = key.getBoundingClientRect();
       if (parseFloat(getComputedStyle(key).fontSize) < 13 || k.left < b.left || k.right > b.right || k.bottom > b.bottom ||

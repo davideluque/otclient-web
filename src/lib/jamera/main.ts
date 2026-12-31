@@ -1021,7 +1021,7 @@ const login = mountLoginScreen(root, {
     const { discover, frags } = teardownCombatModes;
     stopArrivals?.();
     stopArrivals = discover ? watchArrivals(discover, () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
-      point => tellFound(point, discover.spanish), inSpanish) : null;
+      (point, call) => tellFound(point, discover.spanish, call), inSpanish) : null;
     let levelSeen = 0, outfitSeen = '';
     noticeOutfit = () => {
       const look = world.getCreature(world.playerCreatureId)?.outfit;

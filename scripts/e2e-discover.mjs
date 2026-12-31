@@ -576,6 +576,62 @@ for (const [width, height] of [[390,844], [1440,900], [1920,1080]]) {
   });
 }
 
+for (const [width, height] of [[390,844], [844,390], [1440,900], [1920,1080]]) {
+  const touch = width < 1000, pad = width === 1920;
+  test.describe('a trail that opens at ' + width, () => {
+    test.use({viewport:{width,height}, hasTouch:touch, isMobile:touch});
+    test('standing at a step says where the trail goes on, and its story brings the next one', async ({page}) => {
+      const [cross, options, down, r1] = [0,9,13,5], call = 'Somebody at the well keeps asking who took the bucket. Go and ask back.';
+      const dialog = page.locator('.discover'), popup = page.locator('.gp-popup'), list = dialog.locator('.gp-list');
+      const press = async (target, key = cross) => { await waitForBounces(page); await (pad ? tap(page,key) : touch ? target.tap() : target.click()); };
+      const shot = name => page.screenshot({path:'test-results/final/steps-' + width + '-' + name + '.png'});
+      await play(page,pad);
+      const me = await page.evaluate(() => { const w = window.jameraWorld; return {x:w.playerX, y:w.playerY, z:w.playerZ}; });
+      const rope = {...trailPoint, ...me, id:'rope', step:1, teaser:'A wet rope'}, bucket = {...trailPoint, id:'bucket', step:2, teaser:'The empty hook'};
+      const leaf = trailPlaces[1], seen = {...rope, been:true, level:3, title:'The cut rope'};
+      const story = {id:'rope', level:3, been:true, title:'The cut rope', story:'It was cut with a kitchen knife, from below.', part:1, parts:1, opened:'bucket', call};
+      const asked = () => page.evaluate(() => window.requests.splice(0));
+      await page.evaluate(() => { window.manualDiscover = true; window.reply('can discover-v1'); });
+      await expect.poll(asked,{timeout:15_000}).toEqual(['d1 list -']);
+      await reply(page, trailPage([rope,leaf]));
+      await expect.poll(asked).toEqual(['d1 hint rope 3']);
+      await reveal(page, story);
+      await expect(popup.locator('strong')).toHaveText('You found: The cut rope');
+      await expect(popup.locator('p').last()).toHaveText(call);
+      await page.waitForTimeout(400);
+      await shot('1-found');
+      await expect(popup).toBeInViewport({ratio:1});
+      expect(await asked()).toEqual(['d1 list -']);
+      await reply(page, trailPage([seen,bucket,leaf]));
+
+      await press(page.locator('.game-menu-btn'), options);
+      const entry = page.locator('.game-menu-pane.open').getByRole('button', {name:'Discover',exact:true});
+      await expect(entry).toBeVisible();
+      if (pad) for (let i=0; i<20 && !await entry.evaluate(el => el.matches(':focus,.pad-focus,.selected,[aria-selected=true]')); i++) await tap(page,down);
+      await press(entry);
+      await expect.poll(asked).toEqual(['d1 list -']);
+      await expect(popup).toHaveCount(0);
+      await reply(page, trailPage([seen,leaf])); // A list from before the step opened.
+      await press(dialog.locator('.gp-tabs button').last(), r1);
+      await press(dialog.locator('.been .hook'));
+      await expect.poll(asked).toEqual(['d1 hint rope 3']);
+      await reveal(page, story);
+      await expect(dialog.locator('.call')).toHaveText(call);
+      await expect(dialog.locator('.call')).toBeInViewport({ratio:1});
+      expect(await asked()).toEqual(['d1 list -']);
+      const top = () => dialog.locator('.story').evaluate(el => el.getBoundingClientRect().top), before = await top();
+      await reply(page, trailPage([seen,bucket,leaf]));
+      await expect(dialog.locator('.story')).toHaveCount(1);
+      expect(await top()).toBeCloseTo(before,0);
+      await expect(dialog.locator('.trail h3')).toContainText('1 of 3 found');
+      expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await shot('2-story');
+      await expect(dialog.locator('.gp-tabs button').first()).toHaveText('To discover 2');
+      expect(await asked()).toEqual([]);
+    });
+  });
+}
+
 test('with 150 places from four pages a town and a trail open at once', async ({page}) => {
   await play(page);
   await page.evaluate(() => { window.manualDiscover = true; window.reply('can discover-v1'); });

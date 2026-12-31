@@ -56,7 +56,9 @@ export interface Town { name: string; x: number; y: number }
 type Page = { rev: string; next: string | null; total: number; langs: string[]; points: Point[]; towns?: Town[] } | { no: 'later' };
 export type Reveal =
   | { id: string; level: 2; been: boolean; nudge: string; warnings?: string[]; marks?: string[]; lang?: string }
-  | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string }
+  | { id: string; level: 3; been: true; title: string; story: string; part: number; parts: number; lang?: string;
+    /** The step of the trail that this visit opened, and one line that makes you want to go there. */
+    opened?: string; call?: string }
   | { id: string; no: 'go-there' | 'unknown' | 'later' };
 type Request = { cursor: string | null } | { id: string; level: 2 | 3 };
 export interface DiscoverProtocol {
@@ -77,9 +79,11 @@ export class Discover {
   status: 'ready' | 'loading' | 'later' | 'retry' | 'go-there' | 'unknown' = 'ready';
   active?: string;
   story?: string;
+  /** Stands under the story while the trail's next step waits for a visit. */
+  call?: string;
   changed?: () => void;
   /** The character stands at a place for the first time. */
-  found?: (point: Point) => void;
+  found?: (point: Point, call?: string) => void;
   /** The visit the server could not look at yet. */
   postponed?: string;
 
@@ -92,6 +96,10 @@ export class Discover {
   private parts = new Map<number, string>();
   private count?: number;
   private lang?: string;
+  /** The list as it comes again, behind a page that stays as it is: a step has opened that was not in it. */
+  private fresh?: { points: Map<string, Point>; rev?: string };
+  private freshTimer?: ReturnType<typeof setTimeout>;
+  private freshTries = 0;
 
   constructor(wire: DiscoverProtocol, send: (packet: OutputPacket) => void) {
     this.wire = wire;
@@ -107,10 +115,55 @@ export class Discover {
   }
 
   private ask(request: Request) {
+    if (this.fresh) this.refreshSoon(1000); // One question at a time, and the player's goes first.
     this.request = request;
     this.update('loading');
     this.timer = setTimeout(() => this.update('retry'), 8000);
     this.send(this.wire.build(request, this.spanish));
+  }
+
+  private refreshSoon(ms = 10000) {
+    this.forgetFresh();
+    if (this.freshTries < 5) this.freshTimer = setTimeout(() => this.refresh(), ms);
+  }
+
+  private refresh() {
+    if (this.busy) return this.refreshSoon(1000);
+    this.freshTries++;
+    this.fresh = { points: new Map() };
+    this.askFresh(null);
+  }
+
+  private askFresh(cursor: string | null) {
+    clearTimeout(this.freshTimer);
+    this.freshTimer = setTimeout(() => this.refreshSoon(), 8000);
+    this.send(this.wire.build({ cursor }, this.spanish));
+  }
+
+  private refreshed(page: Page, { points, rev }: NonNullable<Discover['fresh']>) {
+    if ('no' in page) return this.refreshSoon();
+    if (!this.spanish && page.points.some(point => point.lang)) return;
+    const known = points.size;
+    for (const point of page.points) points.set(point.id, point);
+    if (rev !== undefined && rev !== page.rev || (page.next === null ? points.size !== page.total : points.size === known)) return this.refreshSoon();
+    if (page.next !== null) {
+      this.fresh!.rev = page.rev;
+      return this.askFresh(page.next);
+    }
+    this.forgetFresh();
+    for (const [id, point] of points) {
+      const old = this.points.get(id);
+      if (old && old.level > point.level) points.set(id, old);
+    }
+    this.points = points;
+    this.revision = page.rev;
+    if (page.towns) this.towns = page.towns;
+    this.changed?.();
+  }
+
+  private forgetFresh() {
+    clearTimeout(this.freshTimer);
+    this.fresh = undefined;
   }
 
   retry() {
@@ -127,15 +180,16 @@ export class Discover {
   }
 
   private start() {
+    this.forgetFresh();
     this.points.clear();
-    this.active = this.story = this.revision = undefined;
+    this.active = this.story = this.call = this.revision = undefined;
     this.ask({ cursor: null });
   }
 
   hint(id: string, level: 2 | 3) {
     const point = this.points.get(id);
     if (!point || this.busy) return;
-    this.story = undefined;
+    this.story = this.call = undefined;
     if (this.active === id && level === 3) {
       this.active = undefined;
       return this.update('ready');
@@ -154,6 +208,7 @@ export class Discover {
   receive = (text: string) => {
     const reply = this.wire.parse(text), request = this.request;
     if (reply === 'offer') { this.offered = true; return; }
+    if (reply && 'page' in reply && this.fresh) return this.refreshed(reply.page, this.fresh);
     if (!reply || !request || this.status !== 'loading') return;
     if ('cursor' in request) {
       if (!('page' in reply)) return;
@@ -204,9 +259,15 @@ export class Discover {
           const visited = { ...point, been: true, level: 3 as const, title: r.title };
           this.points.set(r.id, visited);
           this.latest = r.id;
-          this.found?.(visited);
+          this.found?.(visited, r.call);
         }
         this.story = Array.from({ length: r.parts }, (_, i) => this.parts.get(i + 1)).join('');
+        this.call = r.call;
+        if (r.opened !== undefined && !this.points.has(r.opened)) {
+          this.update('ready');
+          this.freshTries = 0;
+          return this.refresh();
+        }
       }
     }
     this.update('ready');
@@ -220,7 +281,8 @@ export class Discover {
   destroy() {
     this.receive = () => {};
     this.offered = this.spanish = false;
-    this.active = this.story = this.revision = this.latest = undefined;
+    this.forgetFresh();
+    this.active = this.story = this.call = this.revision = this.latest = undefined;
     this.towns = [];
     this.request = undefined;
     this.restarts = 0;

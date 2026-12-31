@@ -1,4 +1,5 @@
 import type { DiscoverProtocol } from '../../discover/state';
+import type { FragsProtocol } from '../../frags/state';
 import type { LootListProtocol } from '../../loot/lootList';
 import type { NpcHearing } from '../../npcEarshot';
 import type { InputPacket } from './InputPacket';
@@ -1079,6 +1080,7 @@ export interface CarriedItemsProtocol {
 
 export interface GameProtocol {
   readonly discover?: DiscoverProtocol;
+  readonly frags?: FragsProtocol;
   /** Its messages come along with the answer to `lootNearby`'s question. */
   readonly carriedItems?: CarriedItemsProtocol;
   readonly lootList?: LootListProtocol;

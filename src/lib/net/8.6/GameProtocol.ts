@@ -83,6 +83,7 @@ import { registerWireSkips } from './wireSkips';
 import { carriedItems } from './carriedItems';
 import { lootList } from './lootList';
 import { discover } from './discover';
+import { frags } from './frags';
 import { lootNearby } from './lootNearby';
 import { ServerOp, ClientOp } from './opcodes';
 
@@ -120,6 +121,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly shop: ShopProtocol;
   readonly lootNearby = lootNearby;
   readonly discover = discover;
+  readonly frags = frags;
   readonly carriedItems = carriedItems;
   readonly lootList = lootList;
   readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };

@@ -1,0 +1,23 @@
+.frags .gp-card { height:var(--card-room); font-size:max(18px,20*var(--gp-u)); line-height:1.4 }
+.frags button { min-width:44px; min-height:44px }
+.frags .gp-card .text { flex:auto; max-height:none; white-space:normal; padding:0 .6em 1.4em; word-break:break-word }
+.frags .gp-soft { white-space:normal; font-size:.94em }
+.frags .skull { display:flex; align-items:center; margin:.8em 0; font:700 1.3em/1.3 var(--gp-title-font) }
+.frags .skull canvas { flex:none; width:1.3em; height:1.3em; margin-right:.5em; image-rendering:pixelated }
+.frags .period { margin-bottom:1.1em }
+.frags .total { display:flex; justify-content:space-between; align-items:baseline }
+.frags .total strong { margin-left:.6em; text-align:right }
+.frags .bar { height:.45em; margin:.28em 0; background:var(--gp-sunken); border:1px solid var(--gp-divider); border-radius:.25em; overflow:hidden }
+.frags .bar div { height:100%; background:#81b49c }
+.frags .bar .gold { background:var(--gp-gold) }
+.frags .bar .danger { background:var(--gp-danger) }
+.frags .text h3 { margin:1.5em 0 .4em; font-weight:500; color:var(--gp-soft) }
+.frags .kill { display:grid; grid-template-columns:1fr 1fr 1.45fr; align-items:center; padding:.7em 0; border-top:1px solid var(--gp-divider) }
+.frags .kill > * { min-width:0 }
+.frags .kill strong { margin-right:.6em }
+.frags .counts { text-align:right; margin-left:.6em }
+.frags .gp-button { display:block; margin:1em auto 0 }
+@media (max-width:499px) {
+  .frags .kill { grid-template-columns:1fr 1fr }
+  .frags .counts { grid-column:2; grid-row:1 / 3 }
+}

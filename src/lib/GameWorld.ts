@@ -165,6 +165,8 @@ export class GameWorld {
   onPlayerAttacked: (() => void) | null = null;
   /** The player changed how they look. */
   onSelfOutfit: (() => void) | null = null;
+  /** The player's skull, from a marker update or a fresh description of the player. */
+  onSelfSkull: ((skull: CreatureMarkers['skull']) => void) | null = null;
 
   /**
    * Callback when the server cancels a walk (0xB5). The movement binding
@@ -602,6 +604,7 @@ export class GameWorld {
     Object.assign(creature, markers);
     const onTile = this.getTile(creature.x, creature.y, creature.z)?.creatures.find(c => c.id === creatureId);
     if (onTile) Object.assign(onTile, markers);
+    if (creatureId === this.playerCreatureId && 'skull' in markers) this.onSelfSkull?.(creature.skull);
     this.creatureRevision++;
     this.notifyChange();
   }
@@ -743,6 +746,7 @@ export class GameWorld {
       lightLevel: creature.lightLevel,
       lightColor: creature.lightColor,
     });
+    if (creature.id === this.playerCreatureId) this.onSelfSkull?.(creature.skull);
   }
 
   /**

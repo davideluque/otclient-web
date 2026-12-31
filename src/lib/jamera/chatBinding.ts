@@ -69,6 +69,7 @@ export interface ChatBindingOptions {
   /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
   isNpc?: (name: string) => boolean;
   isMonster?: (name: string) => boolean;
+  ownSender?: ChatManager['ownSender'];
   /** Is this the player's own character? */
   isSelf?: (name: string) => boolean;
   /**
@@ -115,6 +116,7 @@ export function bindChat(
     tell: text => gameMessages.show('statusSmall', text),
   });
   /** A line is half written, in the field or on the controller's keyboard. */
+  manager.ownSender = opts.ownSender;
   manager.writing = () => !!drafts.get(manager.activeChannel) || !!document.querySelector('.pad-keyboard');
   const drafts = opts.drafts ?? createDrafts();
 
@@ -311,7 +313,7 @@ export function bindChat(
     afterSmallStatus: () => dispatcher.previousOpcode === op.TextMessage && lastTextKind === 'statusSmall',
     lastAnswer: name => {
       if (!talk.partners.includes(name)) return null;
-      const said = manager.getChannel(NPC_CHANNEL_ID)?.messages.filter(line => line.senderName === name) ?? [];
+      const said = manager.getChannel(NPC_CHANNEL_ID)?.messages.filter(line => line.fromNpc && line.senderName === name) ?? [];
       return said.length ? said[said.length - 1].text : null;
     },
     destroy: () => {

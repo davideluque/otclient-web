@@ -8,6 +8,7 @@
   --gp-gold:#dcb765; --gp-selected:#f0d68a; --gp-selected-fill:#46361a; --gp-danger:#ff8276;
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
+  --chat-line:1.45;
   --gp-u:1px; --px:1px; --readable:0px; --gp-fade:3em;
   --world-u:.72px; /* Text in the game world (render/worldText.ts): on a phone a name has the size of a row in the battle list. */
   /* The bars, the map and the chat lines (hud.ts, minimap.ts, GlanceChatOverlay.ts) on a phone. Its places are in phone.css. */
@@ -141,6 +142,17 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 .chat-earlier[hidden] { display:none }
 .chat-earlier:active { color:var(--gp-text) }
 
+.quick-chat, .full-chat-card, .chat-glance-stack {
+  --chat-gap:calc(4*var(--gp-u)); --chat-pad:max(8px,8*var(--gp-u));
+  --chat-side:max(12px,12*var(--gp-u)); --chat-tab-side:max(14px,14*var(--gp-u));
+  --chat-control:calc(44*var(--px)) }
+.quick-chat-messages, .full-chat-messages { padding:var(--chat-pad) var(--chat-side); line-height:var(--chat-line) }
+.quick-chat-messages .msg, .full-chat-messages .msg { overflow-wrap:break-word; overflow-wrap:anywhere }
+.quick-chat-messages .msg + .msg, .full-chat-messages .msg + .msg { margin-top:var(--chat-gap) }
+.msg .timestamp, .strip-message .timestamp { margin-right:.45em; color:var(--gp-soft) }
+/* The sender already ends in a space, also when the line is copied. */
+.msg .sender, .chat-glance-msg .sender, .strip-message .sender { margin-right:.2em }
+
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 .sender-level { opacity:.75; white-space:nowrap; user-select:none; -webkit-user-select:none }
@@ -148,7 +160,7 @@ div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
 /* The blues of OTClient (console.lua): what an NPC or a player says to me alone, my own words to them, and the words an NPC reacts to. */
 .msg.npc, .msg.npc .sender, .chat-glance-msg.npc, .chat-glance-msg.npc .sender,
 .msg.private, .msg.private .sender, .chat-glance-msg.private, .chat-glance-msg.private .sender { color:#5ff7f7 }
-.msg.mine, .msg.mine .sender, .chat-glance-msg.mine, .chat-glance-msg.mine .sender { color:#9f9dfd }
+.msg.mine, .msg.mine .sender, .chat-glance-msg.mine, .chat-glance-msg.mine .sender, .strip-message.mine, .strip-message.mine .sender { color:#9f9dfd }
 .npc-word { color:#1f9ffe; font-weight:700 }
 .msg .npc-word, .chat-glance-msg .npc-word { cursor:pointer; pointer-events:auto; padding:calc(6*var(--px)) calc(3*var(--px)); margin:0 calc(-3*var(--px)) }
 

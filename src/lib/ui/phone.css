@@ -153,7 +153,7 @@ html.phone-typing .battle-list.whole { visibility:hidden }
   html:not(.tv-layout):not(.pad-input) .loot-row { left:var(--corner-left); right:var(--corner-right) }
   /* Between the map with its line and the two switches. */
   html:not(.tv-layout) .battle-list { --battle-top:calc(var(--below-map) + 4px); top:var(--battle-top); max-height:calc(var(--battle-end,var(--world-bottom,40vh)) - var(--battle-top) - 6px - var(--switches,50px)); right:var(--corner-right) }
-  html.phone-upright:not(.phone-strip):not(.phone-chat):not(.body-open) { --battle-end:calc(var(--world-bottom) - 56px) } /* The chat lines are below it there. */
+  html.phone-upright:not(.phone-strip):not(.phone-chat):not(.body-open) { --battle-end:calc(var(--world-bottom) - 64px) } /* The chat lines are below it there. */
   html.phone-upright.body-open { --battle-end:min(var(--world-bottom),var(--row-top)) }
   html.phone-upright.switches-left { --switches:0px }
   html:not(.tv-layout) { --below-map:calc(var(--map-top) + max(var(--map),66px)) }
@@ -170,7 +170,7 @@ html.phone-typing .battle-list.whole { visibility:hidden }
 html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }
 /* The last two lines of the chat have their own place there: they cover nothing, so they stay. Only the button opens the chat: a thumb lands here by accident. */
 html:not(.tv-layout) .chat-glance-msg { -webkit-line-clamp:2 }
-html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding:max(4px,(var(--strip) - 2.6em - 4px)/2) 0 max(4px,(var(--strip) - 2.6em - 4px)/2) 8px; background:none; border:0; opacity:1; visibility:visible }
+html.phone-strip .chat-glance-stack.chat-glance-stack { --strip:calc(var(--chat-bottom) - var(--world-bottom) - 2px); height:var(--strip); max-height:none; padding-top:max(var(--chat-pad),(var(--strip) - 2em*var(--chat-line) - var(--chat-gap))/2); padding-bottom:max(var(--chat-pad),(var(--strip) - 2em*var(--chat-line) - var(--chat-gap))/2); background:none; border:0; opacity:1; visibility:visible }
 html.phone-upright .controller-corner { top:calc(var(--world-bottom) - 8px); bottom:auto !important; transform:translateY(-100%) }
 html.phone-upright:not(.switches-left) body > .combat-buttons { left:auto; right:var(--corner-right) }
 html.phone-upright body > .combat-buttons { top:calc(var(--world-bottom) - 6px); bottom:auto; transform:translateY(-100%) }

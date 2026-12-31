@@ -107,19 +107,18 @@ function ensureStyles(): void {
     .quick-chat-tabs.more-right { --right-fade: 14px; }
     html:not(.tv-layout) .quick-chat.landscape .quick-chat-tabs button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .quick-chat button { font: inherit; font-weight: 700; color: var(--gp-soft); background: none; border: 0; cursor: pointer; }
-    .quick-chat-tabs button { flex: none; padding: 0 calc(12*var(--px)); white-space: nowrap; min-height: calc(44*var(--px)); border-bottom: 3px solid transparent; }
+    .quick-chat-tabs button { flex: none; padding: 0 var(--chat-tab-side); white-space: nowrap; min-height: var(--chat-control); border-bottom: 3px solid transparent; }
     .quick-chat-tabs button.active { color: #fff; border-bottom-color: var(--gp-selected); }
     .quick-chat-tabs button[data-unread] { color: var(--gp-text); }
     .quick-chat-tabs button[data-unread]::after { content: attr(data-unread); display: inline-block; box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
       background: var(--gp-gold); border-radius: .75em; color: var(--gp-outline); font-size: .8em; line-height: 1.5; text-align: center; }
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
-    .quick-chat-head-actions button { width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0; font-size: 1.1em; }
+    .quick-chat-head-actions button { width: var(--chat-control); min-height: var(--chat-control); padding: 0; font-size: 1.1em; }
     .quick-chat-head-actions button:active { color: #fff; }
     /* On an upright phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
     html.phone-upright:not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
-    .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
-    .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
+    .quick-chat-messages { flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+    .quick-chat-messages .msg .timestamp { font-size: max(var(--readable), .85em); }
     .quick-chat.portrait .msg:not(.system) .timestamp { display: none; }
     .quick-chat-npc {
       display: none; flex-wrap: wrap;
@@ -133,13 +132,13 @@ function ensureStyles(): void {
     .quick-chat-npc .npc-label { width: 100%; color: var(--gp-gold); font-size: max(var(--readable), .85em); }
     .quick-chat-npc button { background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 3px; padding: calc(6*var(--px)) calc(12*var(--px)); min-height: calc(32*var(--px)); }
     .chat-audience { flex: none; overflow: hidden; padding: calc(3*var(--px)) calc(10*var(--px)) 0; color: var(--gp-soft); font-size: max(var(--readable), .85em); text-overflow: ellipsis; white-space: nowrap; }
-    .quick-chat-input-row { display: flex; padding: calc(6*var(--px)) calc(8*var(--px)); flex-shrink: 0; }
-    .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
+    .quick-chat-input-row { display: flex; padding: var(--chat-pad); flex-shrink: 0; }
+    .quick-chat-input-row > * + * { margin-left: var(--chat-pad); }
     .quick-chat-input-row .chat-earlier { width: calc(44*var(--px)); margin-left: calc(-44*var(--px)); }
     /* 16 px: with smaller text an iPhone zooms the page in. */
     .quick-chat-input-row input { flex: 1; min-width: 0; padding: 0 calc(44*var(--px)) 0 calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none; }
     .quick-chat-input-row input:focus { border-color: var(--gp-selected); }
-    .quick-chat-input-row button { min-width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0 calc(14*var(--px)); background: var(--gp-raised); color: var(--gp-text); border: 2px solid var(--gp-frame); border-radius: 3px; }
+    .quick-chat-input-row button { min-width: calc(44*var(--px)); min-height: var(--chat-control); padding: 0 calc(14*var(--px)); background: var(--gp-raised); color: var(--gp-text); border: 2px solid var(--gp-frame); border-radius: 3px; }
     .quick-chat-emergency {
       display: none; position: fixed; z-index: 26;
       right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));

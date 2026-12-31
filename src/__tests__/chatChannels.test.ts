@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { ChannelListRequests } from '../lib/chat/channelListRequests';
 import { ChatManager, DEFAULT_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, OWN_PRIVATE_SENDER } from '../lib/chat/ChatManager';
+import { chatLevelsSetting } from '../lib/chat/chatDom';
 import { parseCommand } from '../lib/chat/ChatUI';
 import { GameProtocol as GameProtocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as GameProtocol86 } from '../lib/net/8.6/GameProtocol';
@@ -130,6 +131,35 @@ describe('ChatManager private tabs', () => {
     expect(chat.getChannel(id)?.messages).toMatchObject([{ senderName: OWN_PRIVATE_SENDER, text: 'hello' }]);
   });
 
+  it('takes the current name and level for private and NPC lines without speaking on the map', () => {
+    const chat = new ChatManager();
+    const id = chat.openPrivateChannel('Bob');
+    let level: number | null = null;
+    chat.ownSender = () => ({ name: 'Trinity', level });
+    chat.recordOwnPrivateMessage('Bob', 'hello');
+    level = 8;
+    chat.recordOwnPrivateMessage('Bob', 'hi');
+    level = 9;
+    chat.recordOwnToNpc('hi');
+    const tab = chat.getChannel(id)!;
+    expect(tab.messages[0].level).toBeUndefined();
+    expect(tab.messages).toMatchObject([
+      { senderName: 'Trinity', own: true },
+      { senderName: 'Trinity', level: 8, own: true },
+    ]);
+    expect(chat.latest).toMatchObject({ senderName: 'Trinity', level: 9, own: true });
+    expect(chat.latest?.position).toBeUndefined();
+    expect(tab.unread).toBe(0);
+    expect(chat.unreadCount).toBe(0);
+    expect(chat.speechBubbles).toHaveLength(0);
+    chat.handleMessage({ senderName: 'Trinity', messageType: 'say', text: 'hi', timestamp: Date.now(), position: { x: 1, y: 1, z: 7 } });
+    expect(chat.speechBubbles).toHaveLength(1);
+    chat.ownSender = () => ({ level: 9 });
+    chat.recordOwnToNpc('bye');
+    expect(chat.latest?.senderName).toBe('You');
+    expect(chat.latest?.level).toBeUndefined();
+  });
+
   it('switches to a server channel before notifying when asked to', () => {
     const chat = new ChatManager();
     let seen = -1;
@@ -202,7 +232,7 @@ describe.each(versions)('%s channel picker', (_name, make) => {
   it('opens a private conversation by name and talks in it', () => {
     const protocol = make();
     const { client, dispatcher, sent, channelLists } = makeClient(protocol);
-    const binding = bindChat(client, document.body, { channelLists });
+    const binding = bindChat(client, document.body, { channelLists, ownSender: () => ({ name: 'Trinity', level: 8 }) });
     binding.presentation.openFull();
 
     (document.querySelector('.full-chat-new') as HTMLButtonElement).click();
@@ -219,10 +249,18 @@ describe.each(versions)('%s channel picker', (_name, make) => {
     input.value = 'hello';
     (document.querySelector('.full-chat-input-row button') as HTMLButtonElement).click();
     expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildPrivateMessage('Bob', 'hello')));
-    expect(binding.manager.activeChannel?.messages.at(-1)).toMatchObject({ senderName: OWN_PRIVATE_SENDER, text: 'hello' });
+    const own = document.querySelector<HTMLElement>('.full-chat-messages .mine')!;
+    expect(own.textContent).toContain('Trinity [8]: hello');
+    const level = own.querySelector<HTMLElement>('.sender-level')!;
+    chatLevelsSetting.set(false);
+    expect(level.hidden).toBe(true);
+    chatLevelsSetting.set(true);
+    expect(level.hidden).toBe(false);
+    const before = sent.length;
+    own.click();
+    expect(sent.length).toBe(before);
 
     // Leaving a private tab sends nothing: the server has no channel for it.
-    const before = sent.length;
     (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
     expect(sent.length).toBe(before);
     expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);

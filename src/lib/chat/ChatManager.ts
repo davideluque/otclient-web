@@ -82,7 +82,7 @@ export function canCloseChannel(id: number): boolean {
   return !isLocalChannel(id) || id === NPC_CHANNEL_ID;
 }
 
-/** Sender shown on the player's own lines in a private tab. */
+/** Fallback until the host knows the character's name. */
 export const OWN_PRIVATE_SENDER = 'You';
 
 export class ChatManager {
@@ -289,8 +289,15 @@ export class ChatManager {
     this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, ...this.quiet ? { inPreview: false } : null });
   }
 
+  ownSender?: () => { name?: string; level?: number | null };
+
   private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
-    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line };
+    const sender = this.ownSender?.();
+    const msg: ChatMessage = {
+      senderName: sender?.name || OWN_PRIVATE_SENDER,
+      ...(sender?.name && sender.level ? { level: sender.level } : null),
+      timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line,
+    };
     this.appendMessage(channel, msg);
     if (msg.inPreview !== false) this.latest = msg;
     for (const listener of this.messageListeners) listener(msg);

@@ -15,7 +15,7 @@ export const CONTROLS_PX = 212;
 /** Less than one row for a finger is no place for lines of chat. */
 export const SMALLEST_STRIP_PX = 44;
 /** Two lines of chat stay under the world while the chat is hidden. */
-const STRIP_PX = 56;
+const STRIP_PX = 64;
 /** The address bar of a browser changes the height a little: only more than this is a keyboard. */
 export const KEYBOARD_PX = 120;
 /** Tiles across: never fewer than 9, and never more than the 11 a phone always had. */

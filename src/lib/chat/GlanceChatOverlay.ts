@@ -47,10 +47,10 @@ function ensureStyles(): void {
       -webkit-tap-highlight-color: transparent; pointer-events: none;
       position: fixed; z-index: 19; display: flex; flex-direction: column-reverse; /* The newest line comes first. */ user-select: none;
       left: var(--glance-left); bottom: var(--glance-bottom); color: var(--gp-text);
-      box-sizing: border-box; width: var(--glance-width); padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      box-sizing: border-box; width: var(--glance-width); padding: var(--chat-pad) 0 var(--chat-pad) var(--chat-side);
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
-      font: 600 var(--glance-font)/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
-      flex-wrap: wrap; max-height: calc(1.3em * var(--glance-lines) + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
+      font: 600 var(--glance-font)/var(--chat-line) var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+      flex-wrap: wrap; max-height: calc(1em * var(--chat-line) * var(--glance-lines) + 2 * var(--chat-pad) + (var(--glance-lines) - 1) * var(--chat-gap)); overflow: hidden; contain: layout paint;
     }
     /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
     .tv-layout.pad-input .chat-glance-stack, .tv-layout.computer .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + calc(34 * var(--gp-u)) + 10 * var(--gp-u)); }
@@ -60,9 +60,9 @@ function ensureStyles(): void {
     .chat-fades:not(.phone-strip) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     /* Quick phrases: read what the others say while you answer. */
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
-    .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
+    .chat-glance-stack > * + * { margin-bottom: var(--chat-gap); }
     .chat-glance-msg {
-      box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0;
+      box-sizing: border-box; padding-right: var(--chat-side);
       flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .chat-glance-msg .timestamp { display: none; }

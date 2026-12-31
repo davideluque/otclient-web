@@ -208,3 +208,24 @@ it('keeps the previous hotkey and explains when the new one would not fit', () =
   expect(key('R').getAttribute('aria-label')).toBe('R: Next set');
   expect(keys.binding('KeyR')).toBe('action:next-set');
 });
+
+it('opens from the action bar on the chosen key and edits the displayed set even after using Ring', () => {
+  localStorage.setItem('otclient.hotkeysPage', 'ring');
+  const words = Array<string>(24).fill(''), keys = createKeyMap(words, Array(24).fill(false), false);
+  keys.assign('Digit2', 'utevo lux');
+  const change = vi.fn();
+  const panel = openBindings(words, change, { touch:{ keys, place:'Digit2', set:2 } });
+  expect(key('2').getAttribute('aria-pressed')).toBe('true');
+  expect(key('2').getAttribute('aria-label')).toBe('2: Empty');
+  heal();
+  button('Repeat while held').click();
+  expect(keys.binding('Digit2')).toBe('utevo lux');
+  expect(keys.binding('Digit2',2)).toBe('exura');
+  expect(keys.repeats('Digit2',2)).toBe(true);
+  panel.close();
+  openBindings(words, change, { touch:{ keys, place:'Shift+Digit2', set:2 } });
+  expect(button('Shift + key').getAttribute('aria-selected')).toBe('true');
+  expect(key('Shift + 2').getAttribute('aria-pressed')).toBe('true');
+  heal();
+  expect(keys.binding('Digit2',1)).toBe('exura');
+});

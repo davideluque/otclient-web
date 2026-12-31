@@ -31,7 +31,7 @@ async function checkLine(line) {
   const look = await line.evaluate(el => {
     const box = el.getBoundingClientRect();
     const px = key => parseFloat(document.documentElement.style.getPropertyValue(key));
-    const covered = [...document.querySelectorAll('.hud,.status-bar,.battle-list,.game-menu-btn,.menu-quick-btn,.joystick,.touch-hotkeys,.touch-set,.controller-hud,.combat-buttons,.quick-chat,.chat-glance-stack')].filter(other => {
+    const covered = [...document.querySelectorAll('.hud,.status-bar,.battle-list,.game-menu-btn,.menu-quick-btn,.joystick,.action-bar,.touch-hotkeys,.touch-set,.controller-hud,.combat-buttons,.quick-chat,.chat-glance-stack')].filter(other => {
       const at = other.getBoundingClientRect();
       return at.width && at.height && getComputedStyle(other).visibility !== 'hidden'
         && at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top;
@@ -52,13 +52,13 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
   if (pad && !tv) await page.addInitScript(fakeController);
   const fight = await play(page,tv);
   await fight(true);
-  const keys = page.locator(pad ? '.controller-hud ul.on' : '.touch-hotkeys ul.on');
+  const keys = page.locator(pad ? '.controller-hud ul.on' : '.action-bar');
   if (pad) {
     await press(page,4);
     await expect(keys).toBeVisible();
     await press(page,4,false);
   }
-  const slot = keys.locator('[data-key=square]');
+  const slot = keys.locator(pad ? '[data-key=square]' : '[data-key=Digit2]');
   await expect(slot).toHaveAttribute('data-empty','true');
   await page.clock.fastForward(5000);
   const hint = page.locator('.gp-popup',{hasText:'Nothing on this hotkey yet. Menu, then Hotkeys.'});
@@ -73,6 +73,21 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
   await down();
   await shot('02-pressed');
   await up();
+  if (input === 'mouse') {
+    const chosen = page.locator('.key-board [aria-pressed=true]');
+    for (const round of [1,2]) {
+      if (round === 2) await slot.click();
+      await expect(chosen).toHaveAccessibleName('2: Empty');
+      await expect(hint).toBeHidden();
+      await shot('edit-' + round);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.pad-editor')).toHaveCount(0);
+      await waitForBounces(page);
+      await shot('closed-' + round);
+      expect(await differentPixels(page,before,await picture())).toBeLessThan(60);
+    }
+    return;
+  }
   // On a slow computer a picture can take as long as the hint.
   await expect(hint).toBeVisible({timeout:1000});
   await checkLine(hint);
@@ -85,7 +100,7 @@ for (const input of ['mouse','keyboard','controller','TV']) test('empty hotkeys 
   await down();
   await up();
   await waitForBounces(page);
-  await expect(page.locator('.pad-editor,.hotkey-slots [data-pressed=true]')).toHaveCount(0);
+  await expect(page.locator('.pad-editor,.hotkey-slots [data-pressed=true],.action-bar [data-pressed=true]')).toHaveCount(0);
   await expect(hint).toBeHidden();
   await shot('05-again');
   for (const round of [1,2]) {

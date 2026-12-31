@@ -36,7 +36,7 @@ export interface BindingsOptions {
   presets?: Presets;
   controller?: ControllerSettings;
   /** Opened with a finger or the mouse: the round buttons on the screen instead of a controller. `index`: starts at the choice for this one. */
-  touch?: { keys?: KeyMap; index?: number; tips?(): void };
+  touch?: { keys?: KeyMap; index?: number; place?: string; set?: number; tips?(): void };
 }
 /** What belongs to the controller itself (#966). */
 export interface ControllerSettings {
@@ -59,7 +59,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
   const keys = document.documentElement.matches('.computer:not(.pad-input)') && touch?.keys;
   const last = 'otclient.hotkeysPage';
   let keyboard = !!keys;
-  try { if (keys && !itemChoices && localStorage.getItem(last) === 'ring') keyboard = false; } catch { /* Start on the keyboard. */ }
+  try { if (keys && !touch?.place && !itemChoices && localStorage.getItem(last) === 'ring') keyboard = false; } catch { /* Start on the keyboard. */ }
   let leave: (() => void) | null = null;
   panel.onClose(() => leave?.());
   const clear = () => {
@@ -128,7 +128,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
         close.className = 'gp-close';
         close.setAttribute('aria-label', 'Close');
         close.dataset.padBack = '';
-        leave = drawKeyboardPage(panel, { keys, owner, change, presets, edit: presetView, itemChoices });
+        leave = drawKeyboardPage(panel, { keys, owner, change, presets, edit: presetView, itemChoices, place: touch?.place, set: touch?.set });
         return;
       }
     }

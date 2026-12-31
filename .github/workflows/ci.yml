@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['1/5', '2/5', '3/5', '4/5', '5/5', walkthroughs]
+        part: ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8', walkthroughs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -95,22 +95,23 @@ html.computer.in-game:not(.pad-input):not(.chat-full) {
   --panel-middle:calc((var(--above-strip) + var(--below-status)) / 2);
   --list-u:var(--gp-u);
 }
-html.computer:not(.pad-input) .touch-hotkeys, html.computer:not(.pad-input) .loot-row,
-html.computer:not(.pad-input) .body-row, html.computer:not(.pad-input) body > .combat-buttons {bottom:calc(100vh - var(--above-strip))}
+html.computer:not(.pad-input) .touch-hotkeys {bottom:calc(100vh - var(--above-strip))}
+html.computer:not(.pad-input) .loot-row, html.computer:not(.pad-input) .body-row {bottom:var(--above-bar)}
 html.computer:not(.pad-input) .battle-list {max-height:calc(var(--above-strip) - var(--top) - 232*var(--gp-u))}
 html.computer:not(.pad-input).battle-left:not(.skills-open) .battle-list {max-height:calc(var(--above-strip) - var(--top) - 60*var(--gp-u));margin-right:0!important}
 /* In a low world the list fits beside the map, as it does beside the frame rate. */
 html.computer:not(.pad-input).low-world:not(.no-minimap) .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u) + var(--map-tools,0px))!important}
 html.computer:not(.pad-input) .skill-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 60*var(--gp-u))}
 /* Where a window stands at first: beside the character and never over the bars, also at 1440 x 900. In a small window it may cover something else.
-   Bags stand two in a column at the left edge, below the bars and above the buttons, and scroll by themselves. No column reaches the character. */
+   Bags stand two in a column at the left edge, below the bars and above the action bar, and scroll by themselves. No column reaches the character. */
 html.computer:not(.pad-input) .container-pane, html.computer:not(.pad-input) .container-pane:not(:empty) ~ .skill-pane {
-  --half:max(104*var(--px),calc((var(--above-strip) - var(--under-bars) - 56*var(--gp-u) - 8*var(--px)) / 2))}
+  --bar-room:calc(1.4*var(--bar-side) + 20px - 12*var(--gp-u));
+  --half:max(104*var(--px),calc((var(--above-strip) - var(--under-bars) - var(--bar-room) - 8*var(--px)) / 2))}
 html.computer:not(.pad-input) .container-pane {--cell:clamp(34*var(--px),calc((var(--half) - 68*var(--px)) / 5),46*var(--px));
   top:var(--under-bars);max-width:calc(var(--player-x) - .5*var(--world-tile) - 24*var(--px));max-height:none;overflow-x:auto;
   display:grid;grid-auto-flow:column;grid-template-rows:auto auto;gap:calc(8*var(--px));align-items:start;align-content:start;pointer-events:none}
 html.computer:not(.pad-input):not(.skills-open) .container-pane.one-row {
-  --half:calc(var(--above-strip) - var(--under-bars) - 56*var(--gp-u));grid-template-rows:auto}
+  --half:calc(var(--above-strip) - var(--under-bars) - var(--bar-room));grid-template-rows:auto}
 html.computer:not(.pad-input) .container-pane > * + * {margin-top:0}
 html.computer:not(.pad-input) .container-pane .window {pointer-events:auto;box-sizing:border-box;max-height:var(--half);display:flex;flex-direction:column}
 html.computer:not(.pad-input) .container-pane .grid {grid-template-columns:repeat(4,var(--cell));grid-auto-rows:var(--cell);overflow-y:auto}
@@ -135,15 +136,14 @@ html.computer:not(.pad-input) .gp-shade:not(.full-chat), html.computer:not(.pad-
 html.computer:not(.pad-input) .settings-pane, html.computer:not(.pad-input) .action-sheet-backdrop {bottom:var(--strip-space)}
 html.computer:not(.pad-input) .action-sheet-backdrop:not(.at-mouse) .action-sheet {top:var(--panel-middle);max-height:var(--panel-room)}
 html.computer:not(.pad-input) .at-mouse .action-sheet.gp-panel {max-height:calc(var(--world-bottom) - 8px)}
-html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup {bottom:calc(var(--strip-space) + 88*var(--gp-u))}
+html.computer.in-game:not(.pad-input):not(.chat-full) .gp-panel.gp-popup {bottom:calc(var(--above-bar) + 8px)}
 
 /* The controller's small chat shares the left side with the computer's bags and combat buttons. */
 html.computer.fill-world {--chat-room: min(33vh,300*var(--px))}
 html.computer.fill-world .quick-chat.landscape, html.computer.fill-world .chat-glance-stack {
-  max-width:40vw;max-height:var(--chat-room)}
+  max-width:40vw;max-height:var(--chat-room);bottom:calc(var(--bar-side) + 20px)}
 html.computer.fill-world .container-pane, html.computer.fill-world .container-pane:not(:empty) ~ .skill-pane, html.computer.fill-world.battle-left:not(.skills-open) .battle-list {
-  --above-strip:calc(100vh - var(--chat-room) - 20*var(--gp-u))}
-html.computer.fill-world body > .combat-buttons {left:calc(var(--glance-left) + 52*var(--px))}
+  --above-strip:calc(100vh - var(--chat-room) - var(--bar-side))}
 /* One row of bags where a second one would extend into the chat. */
 html.computer.fill-world .container-pane {max-height:calc(var(--above-strip) - var(--under-bars) - 56*var(--gp-u));grid-template-rows:repeat(auto-fill,var(--half))}
 html.computer.fill-world.battle-left .container-pane {left:calc(203*var(--gp-u));max-width:calc(var(--player-x) - .5*var(--world-tile) - 211*var(--gp-u))}

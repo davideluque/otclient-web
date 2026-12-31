@@ -26,10 +26,12 @@ interface KeyboardPage {
   presets?: Presets;
   edit(): void;
   itemChoices?: string[];
+  place?: string;
+  set?: number;
 }
 
 /** A key and its choices stay on screen together. Only the choices scroll. */
-export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner, change, presets, edit, itemChoices }: KeyboardPage) {
+export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner, change, presets, edit, itemChoices, place: start = 'KeyF', set = 0 }: KeyboardPage) {
   const { el } = panel;
   el.classList.add('key-editor');
   function make<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, name = '', text = '') {
@@ -40,7 +42,8 @@ export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner
   }
   const item = itemChoices && hotkeyItemName(parseHotkey(itemChoices[0]).item!);
   const prompt = item ? 'Click a key, or press it, for ' + item + '.' : 'Click a key, or press it. Then choose below what it does.';
-  let modifier: Modifier = '', code = 'KeyF', layout: Layout | undefined;
+  let modifier: Modifier = modifiers.find(prefix => prefix && start.startsWith(prefix)) ?? '';
+  let code = start.slice(modifier.length), layout: Layout | undefined;
   const place = () => modifier + code;
   const line = make('div', el, 'key-line'), tabs = make('div', line, 'gp-tabs');
   tabs.setAttribute('role', 'tablist');
@@ -80,9 +83,9 @@ export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner
   const tick = make('button', bar, 'settings-switch', 'Repeat while held');
   tick.type = 'button';
   tick.setAttribute('role', 'checkbox');
-  tick.onclick = () => assign(keys.binding(place()), !keys.repeats(place()));
+  tick.onclick = () => assign(keys.binding(place(), set), !keys.repeats(place(), set));
   const remove = panel.button('Take off', () => assign(''), bar);
-  const picker = itemChoices ? null : drawHotkeyPicker(panel, { owner, current: keys.binding(place()), turns: false, keyboard: true, assign });
+  const picker = itemChoices ? null : drawHotkeyPicker(panel, { owner, current: keys.binding(place(), set), turns: false, keyboard: true, assign });
   const uses = itemChoices && panel.list('key-uses');
   if (uses) uses.hidden = true;
   if (uses && itemChoices) for (const word of itemChoices) {
@@ -102,12 +105,12 @@ export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner
   reset.onblur = () => { reset.textContent = original; };
 
   function assign(value: string, again?: boolean) {
-    const where = place(), before = keys.binding(where);
+    const where = place(), before = keys.binding(where, set);
     if (fixedKey(where, keys.mac)) return;
-    if (!keys.assign(where, value, again)) { status.textContent = 'There is no room for this hotkey.'; return; }
+    if (!keys.assign(where, value, again, set)) { status.textContent = 'There is no room for this hotkey.'; return; }
     if (ringNumber(where) !== null) change();
     if (parseHotkey(value).item) itemAssigned();
-    const lost = gameActions.has(before) && !keys.find(before) ? hotkeyName(before) + ' has no key now. You find it under Actions.' : '';
+    const lost = gameActions.has(before) && !keys.find(before, set) ? hotkeyName(before) + ' has no key now. You find it under Actions.' : '';
     if (itemChoices) {
       panel.close();
       if (lost) showPopup(lost);
@@ -136,14 +139,14 @@ export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner
       ? "Not tried on a Mac yet, so these keys can't be chosen." : 'Faint keys belong to the browser or the system.' : '';
     const where = place(), chosen = !fixedKey(where, keys.mac);
     for (const [key, button] of buttons) {
-      const at = modifier + key, fixed = fixedKey(at, keys.mac), binding = keys.binding(at);
+      const at = modifier + key, fixed = fixedKey(at, keys.mac), binding = keys.binding(at, set);
       const selected = chosen && key === code;
       button.tabIndex = selected ? 0 : -1;
       button.disabled = fixed === 'browser' || fixed === 'reserved';
       button.setAttribute('aria-disabled', String(!!fixed));
       button.setAttribute('aria-pressed', String(selected));
       const label = key === 'MetaLeft' && !keys.mac ? 'Win' : keyLabel(key, layout);
-      const what = fixed ? reasons[fixed] : (hotkeyName(binding) || 'Empty') + (keys.repeats(at) ? ', repeats' : '');
+      const what = fixed ? reasons[fixed] : (hotkeyName(binding) || 'Empty') + (keys.repeats(at, set) ? ', repeats' : '');
       button.setAttribute('aria-label', keyLabel(at, layout) + ': ' + what);
       const word = fixedWords[fixed] || (gameActions.has(binding) ? hotkeyName(binding).toLowerCase() : '');
       button.classList.toggle('game-key', !!word);
@@ -153,12 +156,12 @@ export function drawKeyboardPage(panel: ReturnType<typeof dialog>, { keys, owner
       make('b', button, '', label);
       if (word) make('small', button, '', word === 'loot nearby' ? 'loot' : word);
     }
-    const value = keys.binding(where), hotkey = parseHotkey(value);
+    const value = keys.binding(where, set), hotkey = parseHotkey(value);
     badge.textContent = chosen ? keyLabel(where, layout) : '–';
     name.textContent = chosen ? hotkeyName(value) || 'Empty' : 'Choose another tab';
     about.textContent = hotkey.item ? hotkeyItemUse(hotkey.item) : hotkey.text ?? hotkey.spell?.words ?? '';
     tick.disabled = !repeatable(value) || !!item;
-    tick.setAttribute('aria-checked', String(keys.repeats(where)));
+    tick.setAttribute('aria-checked', String(keys.repeats(where, set)));
     remove.disabled = !value || !!item;
     el.classList.toggle('no-choice', !chosen);
     picker?.update(value);

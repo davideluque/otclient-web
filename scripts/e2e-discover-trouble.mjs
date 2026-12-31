@@ -110,7 +110,7 @@ test('Discover keeps focus through place and language changes during combat', as
 
 test('Alt+Q loots beside a body once Discover is closed, like after every window', async ({page}) => {
   await play(page);
-  const loot = page.locator('body > .combat-buttons .loot-nearby');
+  const loot = page.locator('.action-bar .loot-nearby');
   await expect(loot).toBeHidden();
   await page.evaluate(() => window.jameraClient.send(window.jameraClient.getProtocol().chat.buildSay('fixture body')));
   await expect(loot).toBeVisible();

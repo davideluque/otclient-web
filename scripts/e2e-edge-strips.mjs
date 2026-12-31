@@ -157,6 +157,8 @@ for (const latency of [0, 50, 150, 300]) {
   test(`clicked routes, ${latency} ms: no unsent or unpainted tile on screen while walking`, async ({ page }) => {
     test.setTimeout(120_000);
     await enter(page, { width: 960, height: 540, query: '' }, latency);
+    // The routes to the south start where the action bar stands in so low a window.
+    await page.addStyleTag({ content: '.action-bar { display:none!important }' });
     await watchEdges(page);
     for (const [name, [dx, dy]] of Object.entries(ROUTES)) {
       const from = await page.evaluate(name => {

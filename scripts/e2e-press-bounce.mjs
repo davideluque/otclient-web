@@ -59,7 +59,7 @@ test.describe('with a finger', () => {
 test('the mouse and the keys on a computer get the same answer', async ({page}) => {
   await page.setViewportSize({width:1280,height:800});
   await enterGame(page,false);
-  const chase = page.locator('.combat-buttons .chase'), hotkey = page.locator('.touch-hotkeys ul.on li').filter({has:page.locator('img,canvas')}).first();
+  const chase = page.locator('.combat-buttons .chase'), hotkey = page.locator('.action-bar button').filter({has:page.locator('img,canvas')}).first();
   for (const button of [chase, hotkey, page.locator('.game-menu-btn')]) {
     await button.hover();
     await answers(button, () => page.mouse.down(), () => page.mouse.up());
@@ -71,7 +71,7 @@ test('the mouse and the keys on a computer get the same answer', async ({page}) 
     Element.prototype.animate = function (...how) { window.grown.add(this); return plain.apply(this,how); };
   });
   await page.keyboard.press('1');
-  await expect.poll(() => page.evaluate(() => [...window.grown].some(el => el.closest('.touch-hotkeys')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => [...window.grown].some(el => el.closest('.action-bar')))).toBe(true);
 });
 
 test('a controller button grows its hotkey while it is down', async ({page}) => {

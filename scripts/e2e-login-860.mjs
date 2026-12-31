@@ -144,7 +144,7 @@ async function play(page) {
 
 test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({ page }) => {
   const say = await play(page);
-  const row = page.locator('body > .combat-buttons');
+  const row = page.locator('.combat-buttons');
   const loot = row.getByRole('button', { name: 'Loot nearby', exact: true });
   const chase = row.locator('.chase'), hand = row.locator('.secure');
   await expect(hand).toBeVisible();
@@ -164,7 +164,8 @@ test('Loot nearby follows bodies, and Alt + Q also works out of reach', async ({
     await expect.poll(async () => {
       const bag = await loot.boundingBox(), left = await chase.boundingBox(), right = await hand.boundingBox();
       return bag && left && right && bag.width === 44 && bag.height === 44 && bag.y === left.y && bag.x < left.x;
-    }).toBe(true);
+    // Without a graphics card the first picture of the new squares can hold up the change of size.
+    }, { timeout: 15000 }).toBe(true);
   }
   await page.keyboard.down('ArrowRight');
   try {

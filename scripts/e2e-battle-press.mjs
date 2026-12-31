@@ -156,6 +156,7 @@ for (const touch of [false, true]) {
       });
       const rows = page.locator('.battle-list .entry .name'), rat = page.locator('.battle-list .entry').filter({hasText:'Rat'});
       await expect(rows).toHaveText(['Rat','Wolf']);
+      await page.evaluate(() => document.fonts.ready);
       const box = await rat.boundingBox();
       const point = {x:Math.round(box.x + box.width / 2), y:Math.round(box.y + box.height / 2)};
       const cdp = touch ? await context.newCDPSession(page) : null;

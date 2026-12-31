@@ -66,7 +66,7 @@ async function room(panel) {
     }
     const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     if (!panel.classList.contains('full-chat')) {
-      for (const other of document.querySelectorAll('.chat-open-btn,.game-menu-btn,.touch-hotkeys ul.on li,.controller-r3,.joystick')) {
+      for (const other of document.querySelectorAll('.chat-open-btn,.game-menu-btn,.touch-hotkeys ul.on li,.action-bar,.controller-r3,.joystick')) {
         const r = box(other);
         if (r.width && r.height && getComputedStyle(other).visibility === 'visible' && overlaps(box(panel),r)) errors.push(other.className);
       }

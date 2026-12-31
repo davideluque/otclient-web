@@ -88,9 +88,7 @@ for (const [width, height, tv = false] of [[1280,720], [390,844], [1920,1080,tru
           const boxes = [...parts].map(part => part.getBoundingClientRect()).filter(r => r.width && r.height);
           return boxes.every((a, i) => boxes.slice(i + 1).every(b => a.right <= b.left || a.left >= b.right || a.top >= b.bottom || a.bottom <= b.top));
         })).toBe(true);
-        // The first picture without the world can still show an edge a shade differently: take one that stays.
-        let before = await picture();
-        await expect.poll(async () => { const last = before; before = await picture(); return differentPixels(page, last, before); }, {timeout:20_000}).toBe(0);
+        const before = await picture();
         await open(target, name);
         await dismiss(name);
         let after = before;

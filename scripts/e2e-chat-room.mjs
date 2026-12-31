@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { press, select, tap } from './controller-flow.mjs';
 import { enter860, login860 } from './lib/chat.mjs';
 import { differentPixels } from './lib/pictures.mjs';
+import { waitForBounces } from './lib/pressBounce.mjs';
 
 // The mock echoes plain speech, private and channel messages. Feed the other speech classes to the same dispatcher.
 async function hear(page, lines) {
@@ -25,6 +26,7 @@ async function hear(page, lines) {
 }
 
 async function room(panel) {
+  await waitForBounces(panel.page()); // A button that still grows back from its press is larger.
   const problems = await panel.evaluate(panel => {
     const errors = [];
     const box = el => el.getBoundingClientRect();

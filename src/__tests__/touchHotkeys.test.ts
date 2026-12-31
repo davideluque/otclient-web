@@ -293,6 +293,9 @@ it('shows the Hotkeys page without a controller: six buttons, four sets, no name
   expect(names()).toEqual(['Key 1: Light Healing', 'Key 2: Empty', 'Key 3: Empty', 'Key 4: Empty', 'Key 5: Empty', 'Key 6: Empty']);
   page.el.querySelector<HTMLButtonElement>('.pad-set[aria-label="Set 2"]')!.click();
   expect(names()[5]).toMatch(/^Key 6 · set 2: /);
+  const close = page.el.querySelector('.gp-close')!;
+  expect(close.getAttribute('aria-label')).toBe('Close');
+  close.remove(); // Its sign looks like the name of a pad button.
   expect(page.el.textContent).not.toMatch(/L1|L2|R3|✕|Alone/);
   page.close();
 });
